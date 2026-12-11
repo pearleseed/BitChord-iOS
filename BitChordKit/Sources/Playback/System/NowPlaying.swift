@@ -267,7 +267,8 @@ enum NowPlayingInfoBuilder {
 enum NowPlayingPlaceholderArtwork {
     static func artwork(seed: String, side: CGFloat = 600) -> MPMediaItemArtwork {
         let bounds = CGSize(width: side, height: side)
-        let hue = Double(SHA256.hash(data: Data(seed.utf8)).first ?? 0) / 255.0
+        let digest = Data(SHA256.hash(data: Data(seed.utf8)))
+        let hue = Double(digest.first ?? 0) / 255.0
         #if canImport(UIKit)
         let top = UIColor(hue: hue, saturation: 0.55, brightness: 0.55, alpha: 1)
         let bottom = UIColor(hue: hue, saturation: 0.65, brightness: 0.22, alpha: 1)

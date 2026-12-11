@@ -60,6 +60,7 @@ final class VocalTrackerTests: XCTestCase {
 
     func testTheShippedModelHearsWhenTheVoiceIsThere() throws {
         let rate = 44_100.0
+        try XCTSkipUnless(AutomixModelSession.isRuntimeAvailable, "ONNX Runtime is not linked in this build")
         let tracker = VocalTracker(threads: { 2 })
         XCTAssertTrue(tracker.isAvailable)
         let (voice, mix) = voiceOverDrums(seconds: 20, rate: rate)

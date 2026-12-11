@@ -2,7 +2,7 @@
 
 ## onnxruntime-swift-package-manager
 
-Microsoft removed `https://github.com/microsoft/onnxruntime-swift-package-manager` in November 2026. `BitChordKit/Package.swift` uses this copy by path instead.
+Microsoft removed `https://github.com/microsoft/onnxruntime-swift-package-manager` in November 2026. Set `BITCHORD_ONNXRUNTIME=vendor` to link this copy. See [the setup instructions](../docs/ONNX-RUNTIME.md).
 
 - Version: 1.24.2, upstream commit `b7fb7f7dea8a2469e6335d95a61b8f36d0dc83b2` (the revision pinned in `BitChordKit/Package.resolved` before the copy).
 - How the copy was made: every file tracked at that commit, taken unmodified from a Swift Package Manager checkout of it. Upstream CI and pipeline configuration (`.github/`, `.pipelines/`, `.config/`, `.gitignore`) was left out. No other file was changed or added.

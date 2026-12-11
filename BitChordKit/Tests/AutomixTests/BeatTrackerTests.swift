@@ -90,6 +90,7 @@ final class BeatTrackerTests: XCTestCase {
     }
 
     func testTheShippedModelTracksADrumKit() throws {
+        try XCTSkipUnless(AutomixModelSession.isRuntimeAvailable, "ONNX Runtime is not linked in this build")
         let tracker = BeatTracker(threads: { 2 })
         XCTAssertTrue(tracker.isAvailable, "the model ships as a module resource and ONNX Runtime is linked")
         let samples = SyntheticAudio.drumTrack(bpm: 96, seconds: 30, sampleRate: MelSpectrogram.sampleRate)

@@ -196,7 +196,9 @@ final class CurrentTrackCanvas {
         var croppedForTall: NowPlayingAnimatedArtwork?
         if let clip = main, canvas.tallUrl == nil, clip.pixels.height > 0,
            clip.pixels.width / clip.pixels.height < 0.68 {
-            if let cropped = await Self.croppedForTallKey(clip, cache: cache) {
+            let cropped = await Self.croppedForTallKey(clip, cache: cache)
+            guard stillWanted(tag) else { return }
+            if let cropped {
                 croppedForTall = cropped
                 main = nil // the original 9:16 file still fits neither key; only the crop does
                 mainNote += " (9:16, cropped to 3:4 for the lock screen)"

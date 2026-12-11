@@ -1,4 +1,5 @@
 // swift-tools-version: 5.10
+import Foundation
 import PackageDescription
 
 // Every non-UI piece of the BitChord iOS port lives here, one module per
@@ -27,10 +28,25 @@ import PackageDescription
 
 let core: Target.Dependency = "BitChordCore"
 
-// ONNX Runtime runs Automix's two models (Beat This! beats, open-unmix vocals).
-// A static xcframework with iOS, iOS Simulator and macOS slices, so the package
-// tests still run on the Mac host.
-let onnxRuntime: Target.Dependency = .product(name: "onnxruntime", package: "onnxruntime-swift-package-manager")
+// Automix uses the native analyzer by default. Set BITCHORD_ONNXRUNTIME to `vendor`,
+// a local package path, or a Git URL to enable the beat and vocal models.
+// See docs/ONNX-RUNTIME.md for how to verify and link the package.
+let onnxRuntimeLocation = ProcessInfo.processInfo.environment["BITCHORD_ONNXRUNTIME"].flatMap { $0.isEmpty ? nil : $0 }
+
+let onnxRuntimePackages: [Package.Dependency] = {
+    guard let location = onnxRuntimeLocation else { return [] }
+    if location == "vendor" {
+        return [.package(path: "../Vendor/onnxruntime-swift-package-manager")]
+    }
+    if location.hasPrefix("/") || location.hasPrefix(".") || location.hasPrefix("~") {
+        return [.package(path: NSString(string: location).expandingTildeInPath)]
+    }
+    return [.package(url: location, exact: "1.24.2")]
+}()
+
+let onnxRuntime: [Target.Dependency] = onnxRuntimeLocation == nil
+    ? []
+    : [.product(name: "onnxruntime", package: "onnxruntime-swift-package-manager")]
 
 let modules: [(name: String, dependencies: [Target.Dependency])] = [
     ("BitChordCore", []),
@@ -41,7 +57,7 @@ let modules: [(name: String, dependencies: [Target.Dependency])] = [
     ("AudioCache", [core, "StreamResolution"]),
     ("PlaybackPolicy", [core]),
     ("Playback", [core, "PlaybackQueue", "AudioDSP", "AudioCache", "PlaybackPolicy"]),
-    ("Automix", [core, "AudioDSP", "AutomixAnalyzer", onnxRuntime]),
+    ("Automix", [core, "AudioDSP", "AutomixAnalyzer"] + onnxRuntime),
     ("Lyrics", [core]),
     ("Downloads", [core]),
     ("Sources", [core]),
@@ -80,12 +96,10 @@ let package = Package(
     products: [
         .library(name: "BitChordKit", targets: modules.map(\.name)),
     ],
-    // NetworkLibrary streams SMB shares through AMSMB2 (LGPL-2.1, wraps libsmb2);
-    // every other module stays dependency-free.
+    // NetworkLibrary streams SMB shares through AMSMB2 (LGPL-2.1, wraps libsmb2).
     dependencies: [
         .package(url: "https://github.com/amosavian/AMSMB2.git", from: "4.0.0"),
-        .package(path: "../Vendor/onnxruntime-swift-package-manager"),
-    ],
+    ] + onnxRuntimePackages,
     targets: modules.map { module in
         .target(name: module.name, dependencies: module.dependencies, resources: moduleResources[module.name])
     } + [
