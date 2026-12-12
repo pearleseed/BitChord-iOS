@@ -1,6 +1,23 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "party_identity_disclosure" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server and other listeners can see your display name and avatar. They may recognize you across parties."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Máy chủ và người nghe khác có thể thấy tên hiển thị và ảnh đại diện của bạn. Họ có thể nhận ra bạn ở các phòng khác nhau."
+          }
+        }
+      }
+    },
     "" : {
 
     },

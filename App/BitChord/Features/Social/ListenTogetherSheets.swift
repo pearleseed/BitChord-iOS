@@ -209,6 +209,9 @@ struct NicknameRow: View {
                 .background(Color(.tertiarySystemFill), in: Capsule())
                 .accessibilityIdentifier("party.nickname")
         }
+        Text(L10n.tr("party_identity_disclosure"))
+            .font(.footnote)
+            .foregroundStyle(.secondary)
     }
 }
 

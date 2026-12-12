@@ -60,10 +60,11 @@ extension PartyClient {
         let name =
             nickname?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
             ?? who.displayName
+        let scoped = try who.scoped(to: serverBase, credentials: store.vault.credentials)
         let membership: PartyMembership = try await post(
             "\(serverBase)/api/parties",
             body: PartyJoinRequest(
-                userId: who.userId, deviceId: who.deviceId, displayName: name,
+                userId: scoped.userId, deviceId: scoped.deviceId, displayName: name,
                 avatarUrl: who.avatarUrl, maxMembers: maxMembers, autoplayEnabled: autoplayEnabled))
         commitMembership(serverBase: serverBase, membership: membership)
         connect()
@@ -108,10 +109,11 @@ extension PartyClient {
         let name =
             nickname?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
             ?? who.displayName
+        let scoped = try who.scoped(to: serverBase, credentials: store.vault.credentials)
         let membership: PartyMembership = try await post(
             "\(serverBase)/api/parties/\(cleaned)/join",
             body: PartyJoinRequest(
-                userId: who.userId, deviceId: who.deviceId, displayName: name, avatarUrl: who.avatarUrl))
+                userId: scoped.userId, deviceId: scoped.deviceId, displayName: name, avatarUrl: who.avatarUrl))
         commitMembership(serverBase: serverBase, membership: membership)
         connect()
         return membership.code
@@ -185,10 +187,11 @@ extension PartyClient {
             ?? who.displayName
         let attempt: PartyMembership
         do {
+            let scoped = try who.scoped(to: targetBase, credentials: store.vault.credentials)
             attempt = try await post(
                 "\(targetBase)/api/parties/\(cleaned)/join",
                 body: PartyJoinRequest(
-                    userId: who.userId, deviceId: who.deviceId, displayName: name, avatarUrl: who.avatarUrl))
+                    userId: scoped.userId, deviceId: scoped.deviceId, displayName: name, avatarUrl: who.avatarUrl))
         } catch let failure as PartyClientError {
             DebugLog.w(Self.logCategory, "failed to join target party: \(failure.code)")
             if let code = oldCode {
@@ -217,9 +220,9 @@ extension PartyClient {
         webSocket = nil
         activeServerBase = targetBase
         store.setCustomServer(normTarget)
-        await refreshServerHealth()
         commitMembership(serverBase: targetBase, membership: attempt)
         connect()
+        await refreshServerHealth()
         return .success(partyCode: attempt.code)
     }
 
