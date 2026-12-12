@@ -216,6 +216,10 @@ public final class AppSettings {
         didSet { write(.smartVersionAlignment, smartVersionAlignment) }
     }
 
+    public var showCacheFolder: Bool = true {
+        didSet { write(.showCacheFolder, showCacheFolder) }
+    }
+
     /// Disk budget for cached audio, clamped to default…10 GB (the floor is the default, not zero).
     public var audioCacheLimitBytes: Int64 = AppSettings.defaultAudioCacheLimitBytes {
         didSet {
@@ -960,6 +964,7 @@ public final class AppSettings {
         dontRepeatSuggestions = readBool(.dontRepeatSuggestions, default: false)
         preferMusicOnly = readBool(.preferMusicOnly, default: false)
         smartVersionAlignment = readBool(.smartVersionAlignment, default: true)
+        showCacheFolder = readBool(.showCacheFolder, default: true)
         audioCacheLimitBytes = readInt64(.audioCacheLimitBytes, default: Self.defaultAudioCacheLimitBytes)
 
         equalizerEnabled = readBool(.equalizerEnabled, default: false)

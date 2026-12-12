@@ -213,6 +213,10 @@ extension SettingsScreen {
                 router.present(.translationLanguage)
             }
 
+        case .showCacheFolder:
+            SettingsToggleRow(
+                symbol: "folder", title: L10n.tr("show_cache_folder"),
+                subtitle: L10n.tr("show_cache_folder_detail"), isOn: $settings.showCacheFolder)
         case .songCacheLimit:
             // Read straight off the setting (as Android's slider is), so a restored backup or any
             // other writer moves the slider too.

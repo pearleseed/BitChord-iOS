@@ -18,6 +18,40 @@
         }
       }
     },
+    "show_cache_folder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Offline Backup in Library"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiện Bản sao lưu ngoại tuyến trong Thư viện"
+          }
+        }
+      }
+    },
+    "show_cache_folder_detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiding this folder keeps cached songs on your device."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ẩn thư mục này vẫn giữ các bài hát đã lưu trong bộ nhớ đệm trên thiết bị."
+          }
+        }
+      }
+    },
     "" : {
 
     },

@@ -161,12 +161,15 @@ enum LibraryShelves {
                     browseId: LocalBrowseID.downloads),
                 ShelfItem(
                     title: L10n.localMusic, subtitle: L10n.audioFilesOnDevice, thumbnailUrl: nil, videoId: nil,
-                    browseId: LocalBrowseID.all),
-                ShelfItem(
-                    title: DownloadsText.offlineBackup, subtitle: DownloadsText.offlineBackupSubtitle,
-                    thumbnailUrl: nil, videoId: nil,
-                    browseId: LocalBrowseID.offlineBackup)
-            ] + remotes + playlists)
+                    browseId: LocalBrowseID.all)
+            ]
+                + (settings.showCacheFolder
+                    ? [
+                        ShelfItem(
+                            title: DownloadsText.offlineBackup, subtitle: DownloadsText.offlineBackupSubtitle,
+                            thumbnailUrl: nil, videoId: nil,
+                            browseId: LocalBrowseID.offlineBackup)
+                    ] : []) + remotes + playlists)
     }
 }
 

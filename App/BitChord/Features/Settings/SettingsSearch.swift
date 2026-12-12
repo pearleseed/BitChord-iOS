@@ -55,7 +55,7 @@ enum SettingsRowID: String, CaseIterable, Hashable {
         animatedCoverArt, animatedCoverCellular, spotifyCanvas, syncedLyrics, lyricsBlur,
         letterByLetterLyrics, lyricsSources, translationLanguage
     // Storage
-    case songCacheLimit, clearSongCache, clearImageCache
+    case showCacheFolder, songCacheLimit, clearSongCache, clearImageCache
     // Your data
     case replay, workOutGenres, exportData, importData
     // Miscellaneous
@@ -187,6 +187,7 @@ enum SettingsCatalog {
             SettingsGroupSpec(
                 id: "storage", header: L10n.storage,
                 rows: [
+                    row(.showCacheFolder, L10n.tr("show_cache_folder"), "offline backup", "cache", "library"),
                     row(.songCacheLimit, L10n.songCacheLimit, "cache", "space"),
                     row(.clearSongCache, L10n.clearSongCache, "cache", "free space"),
                     row(.clearImageCache, L10n.clearImageCache, "cache", "artwork", "free space")
