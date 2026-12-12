@@ -4,10 +4,88 @@
     "party_identity_disclosure" : {
       "extractionState" : "manual",
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Server und andere Zuhörer sehen deinen Anzeigenamen und dein Profilbild. Sie können dich in anderen Partys wiedererkennen."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "The server and other listeners can see your display name and avatar. They may recognize you across parties."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El servidor y otros oyentes pueden ver tu nombre y avatar y reconocerte en otras fiestas."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le serveur et les autres auditeurs voient votre nom et votre avatar et peuvent vous reconnaître dans d’autres sessions."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "השרת ומאזינים אחרים יכולים לראות את שם התצוגה והתמונה שלך ולזהות אותך במסיבות אחרות."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "सर्वर और अन्य श्रोता आपका नाम और अवतार देख सकते हैं और दूसरी पार्टियों में आपको पहचान सकते हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server dan pendengar lain dapat melihat nama tampilan dan avatar Anda serta mengenali Anda di pesta lain."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il server e gli altri ascoltatori possono vedere il tuo nome e avatar e riconoscerti in altre sessioni."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーバーや他のリスナーには表示名とアバターが見えるため、別のパーティーでもあなたと分かる場合があります。"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serwer i inni słuchacze widzą Twoją nazwę i awatar. Mogą Cię rozpoznać na innych imprezach."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O servidor e outros ouvintes podem ver seu nome e avatar e reconhecer você em outras festas."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервер и другие слушатели видят ваше имя и аватар и могут узнать вас на других вечеринках."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "เซิร์ฟเวอร์และผู้ฟังคนอื่นจะเห็นชื่อและรูปโปรไฟล์ของคุณ และอาจจำคุณได้ในปาร์ตี้อื่น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunucu ve diğer dinleyiciler görünen adınızı ve avatarınızı görebilir, sizi başka partilerde tanıyabilir."
           }
         },
         "vi" : {
@@ -15,16 +93,100 @@
             "state" : "translated",
             "value" : "Máy chủ và người nghe khác có thể thấy tên hiển thị và ảnh đại diện của bạn. Họ có thể nhận ra bạn ở các phòng khác nhau."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器和其他听众可以看到你的显示名称和头像，也可能在其他派对中认出你。"
+          }
         }
       }
     },
     "show_cache_folder" : {
       "extractionState" : "manual",
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline-Backup in der Mediathek anzeigen"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show Offline Backup in Library"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar la copia sin conexión en la biblioteca"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher la sauvegarde hors ligne dans la bibliothèque"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הצגת הגיבוי הלא מקוון בספרייה"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "लाइब्रेरी में ऑफ़लाइन बैकअप दिखाएँ"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tampilkan Cadangan Offline di Koleksi"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra il backup offline nella libreria"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オフラインバックアップをライブラリに表示"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pokaż kopię offline w bibliotece"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar backup offline na biblioteca"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показывать офлайн-копию в медиатеке"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "แสดงข้อมูลสำรองออฟไลน์ในคลัง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Çevrimdışı yedeği kitaplıkta göster"
           }
         },
         "vi" : {
@@ -32,16 +194,100 @@
             "state" : "translated",
             "value" : "Hiện Bản sao lưu ngoại tuyến trong Thư viện"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在资料库中显示离线备份"
+          }
         }
       }
     },
     "show_cache_folder_detail" : {
       "extractionState" : "manual",
       "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beim Ausblenden bleiben zwischengespeicherte Titel auf deinem Gerät."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hiding this folder keeps cached songs on your device."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ocultar esta carpeta conserva las canciones en caché en tu dispositivo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Masquer ce dossier conserve les morceaux en cache sur cet appareil."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הסתרת התיקייה משאירה את השירים במטמון המכשיר."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इस फ़ोल्डर को छिपाने पर कैश किए गए गाने डिवाइस पर रहेंगे।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menyembunyikan folder ini tetap menyimpan lagu dalam cache di perangkat."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se nascondi questa cartella, i brani nella cache restano sul dispositivo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このフォルダを非表示にしても、キャッシュされた曲は端末に残ります。"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Po ukryciu folderu utwory w pamięci podręcznej pozostaną na urządzeniu."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ocultar esta pasta mantém as músicas em cache no dispositivo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Если скрыть папку, песни останутся в кеше на устройстве."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "การซ่อนโฟลเดอร์นี้จะเก็บเพลงที่แคชไว้ในอุปกรณ์"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu klasörü gizlediğinizde önbellekteki şarkılar cihazınızda kalır."
           }
         },
         "vi" : {
@@ -49,9 +295,117 @@
             "state" : "translated",
             "value" : "Ẩn thư mục này vẫn giữ các bài hát đã lưu trong bộ nhớ đệm trên thiết bị."
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐藏此文件夹后，缓存的歌曲仍会保留在设备上。"
+          }
         }
       }
     },
+    "disable_spotify_canvas" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spotify Canvas deaktivieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disable Spotify Canvas"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desactivar Spotify Canvas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Désactiver Spotify Canvas"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "השבתת Spotify Canvas"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spotify Canvas बंद करें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nonaktifkan Spotify Canvas"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disattiva Spotify Canvas"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spotify Canvas を無効にする"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wyłącz Spotify Canvas"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desativar Spotify Canvas"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отключить Spotify Canvas"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ปิด Spotify Canvas"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spotify Canvas’ı devre dışı bırak"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tắt Spotify Canvas"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停用 Spotify Canvas"
+          }
+        }
+      }
+    },
+
     "" : {
 
     },

@@ -74,7 +74,7 @@ extension AlbumPlaylistScreen {
         .task(
             id: CanvasQuery(
                 type: page.type, title: page.title, credit: credit(of: page), enabled: canvasAllowed,
-                spotifyFirst: settings.prioritizeSpotifyCanvas)
+                spotifyFirst: settings.prioritizeSpotifyCanvas, spotifyDisabled: settings.disableSpotifyCanvas)
         ) {
             await loadCanvas(page: page)
         }

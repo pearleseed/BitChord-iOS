@@ -55,6 +55,7 @@ extension AlbumPlaylistScreen {
         let credit: String
         let enabled: Bool
         let spotifyFirst: Bool
+        let spotifyDisabled: Bool
     }
 
     /// The animated-canvas switch, with the player's Wi-Fi-only rule (Settings' "over cellular"
@@ -80,12 +81,13 @@ extension AlbumPlaylistScreen {
             canvas = nil
             return
         }
+        if settings.disableSpotifyCanvas, canvas?.source == .spotify { canvas = nil }
         let credit = credit(of: page)
         // Nothing to search by until the header or the tracks have said whose album this is.
         guard !page.title.isEmpty, !credit.isEmpty else { return }
         let found = await store.service.albumCanvas(
             page.title, artist: credit, spotifyFirst: settings.prioritizeSpotifyCanvas)
-        if let found { canvas = found }
+        if !Task.isCancelled, let found { canvas = found }
     }
 
     // MARK: - Actions

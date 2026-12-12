@@ -158,7 +158,9 @@ final class AppModel {
         tokens: CanvasSpotifyTokenStore(
             session: BitChordHTTP.session,
             cookie: { [settings] in await settings.spotifySpdcToken },
-            harvester: SpotifyTokenHarvester()))
+            harvester: SpotifyTokenHarvester(enabled: { [settings] in !settings.disableSpotifyCanvas }),
+            enabled: { [settings] in await !settings.disableSpotifyCanvas }),
+        spotifyEnabled: { [settings] in await !settings.disableSpotifyCanvas })
 
     /// Listen Together: party membership and the socket. The sync coordinator starts once a party
     /// is joined (see ``partySync``).

@@ -34,8 +34,11 @@ public struct SpotifyCanvas: Sendable {
     /// The live `canvas` query hash, read off the web player's own scripts.
     let queryHashes: CanvasQueryHashes
 
-    public init(session: URLSession = BitChordHTTP.session, tokens: CanvasSpotifyTokenStore) {
-        let http = CanvasHTTP(session: session)
+    public init(
+        session: URLSession = BitChordHTTP.session, tokens: CanvasSpotifyTokenStore,
+        enabled: @escaping @Sendable () async -> Bool = { true }
+    ) {
+        let http = CanvasHTTP(session: session, enabled: enabled)
         self.http = http
         self.tokens = tokens
         queryHashes = CanvasQueryHashes { url in
@@ -61,7 +64,7 @@ extension SpotifyCanvas {
     }
 
     public func search(title: String, artist: String, album: String?) async -> CanvasArtwork? {
-        guard let token = await tokens.accessToken() else {
+        guard await http.enabled(), let token = await tokens.accessToken() else {
             canvasLogDebug("SpotifyCanvas: no access token (cookie unset or mint failed); skipping")
             return nil
         }
@@ -210,7 +213,7 @@ extension SpotifyCanvas {
     /// A release's canvas, read off its first track — Spotify hangs Canvas off individual
     /// tracks, not the release itself, so there is no album-level lookup to make directly.
     public func searchAlbum(album: String, artist: String) async -> CanvasArtwork? {
-        guard let token = await tokens.accessToken() else { return nil }
+        guard await http.enabled(), let token = await tokens.accessToken() else { return nil }
         guard
             let url = CanvasURL.make(
                 Self.searchEndpoint,

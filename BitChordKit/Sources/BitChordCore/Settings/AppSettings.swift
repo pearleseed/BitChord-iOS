@@ -220,6 +220,10 @@ public final class AppSettings {
         didSet { write(.showCacheFolder, showCacheFolder) }
     }
 
+    public var disableSpotifyCanvas: Bool = false {
+        didSet { write(.disableSpotifyCanvas, disableSpotifyCanvas) }
+    }
+
     /// Disk budget for cached audio, clamped to default…10 GB (the floor is the default, not zero).
     public var audioCacheLimitBytes: Int64 = AppSettings.defaultAudioCacheLimitBytes {
         didSet {
@@ -965,6 +969,7 @@ public final class AppSettings {
         preferMusicOnly = readBool(.preferMusicOnly, default: false)
         smartVersionAlignment = readBool(.smartVersionAlignment, default: true)
         showCacheFolder = readBool(.showCacheFolder, default: true)
+        disableSpotifyCanvas = readBool(.disableSpotifyCanvas, default: false)
         audioCacheLimitBytes = readInt64(.audioCacheLimitBytes, default: Self.defaultAudioCacheLimitBytes)
 
         equalizerEnabled = readBool(.equalizerEnabled, default: false)

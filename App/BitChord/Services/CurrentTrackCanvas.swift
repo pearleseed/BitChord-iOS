@@ -60,13 +60,16 @@ final class CurrentTrackCanvas {
         var hasAlbum: Bool
         var allowed: Bool
         var spotifyFirst: Bool
+        var spotifyDisabled = false
     }
 
     /// The key for what one turn of policy and track state asks about, as the tracker reads it.
-    static func key(itemID: String? = nil, song: Song?, allowed: Bool, spotifyFirst: Bool) -> Key {
+    static func key(
+        itemID: String? = nil, song: Song?, allowed: Bool, spotifyFirst: Bool, spotifyDisabled: Bool = false
+    ) -> Key {
         Key(
             itemID: itemID, videoId: song?.videoId, hasAlbum: song?.albumName?.isEmpty == false,
-            allowed: allowed, spotifyFirst: spotifyFirst)
+            allowed: allowed, spotifyFirst: spotifyFirst, spotifyDisabled: spotifyDisabled)
     }
 
     private var tracker: ChangeTracker?
@@ -109,7 +112,8 @@ final class CurrentTrackCanvas {
                     itemID: app?.player.engine.currentItem?.id,
                     song: app?.player.currentSong,
                     allowed: Self.allowed(for: app),
-                    spotifyFirst: app?.settings.prioritizeSpotifyCanvas ?? false)
+                    spotifyFirst: app?.settings.prioritizeSpotifyCanvas ?? false,
+                    spotifyDisabled: app?.settings.disableSpotifyCanvas ?? false)
             },
             apply: { [weak self, weak app] key in
                 guard let self, let app else { return }
@@ -148,7 +152,7 @@ final class CurrentTrackCanvas {
         let allowed = Self.allowed(for: app)
         await update(
             itemID: app.player.engine.currentItem?.id, song: song, allowed: allowed,
-            spotifyFirst: app.settings.prioritizeSpotifyCanvas)
+            spotifyFirst: app.settings.prioritizeSpotifyCanvas, spotifyDisabled: app.settings.disableSpotifyCanvas)
     }
 
     /// Makes `key` the wanted one; on a change, drops the in-flight resolve and the last clip.
@@ -163,8 +167,11 @@ final class CurrentTrackCanvas {
     }
 
     /// What one turn of policy and track state resolves to. Test entry point.
-    func update(itemID: String? = nil, song: Song?, allowed: Bool, spotifyFirst: Bool) async {
-        let key = Self.key(itemID: itemID, song: song, allowed: allowed, spotifyFirst: spotifyFirst)
+    func update(itemID: String? = nil, song: Song?, allowed: Bool, spotifyFirst: Bool, spotifyDisabled: Bool = false)
+        async
+    {
+        let key = Self.key(
+            itemID: itemID, song: song, allowed: allowed, spotifyFirst: spotifyFirst, spotifyDisabled: spotifyDisabled)
         rekey(key)
         // Nothing without canvas: the switch off, Wi-Fi-only on a metered network, or a local
         // file (the same rule the player screen's canvas follows). Nothing at all is reached,

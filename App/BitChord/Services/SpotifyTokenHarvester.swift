@@ -5,13 +5,16 @@ import WebKit
 /// Loads open.spotify.com offscreen with the listener's `sp_dc` cookie and reads the token the
 /// web player mints for itself (Android: `SpotifyToken.harvestViaWebView`).
 struct SpotifyTokenHarvester: CanvasSpotifyTokenHarvester {
+    let enabled: @MainActor @Sendable () -> Bool
     static let timeout: Duration = .seconds(20)
 
     func harvest(spDcCookie: String) async -> CanvasHarvestedToken? {
-        await Self.harvest(cookie: spDcCookie)
+        await Self.harvest(cookie: spDcCookie, enabled: enabled)
     }
 
-    @MainActor private static func harvest(cookie: String) async -> CanvasHarvestedToken? {
+    @MainActor private static func harvest(cookie: String, enabled: @escaping @MainActor @Sendable () -> Bool) async
+        -> CanvasHarvestedToken?
+    {
         guard let url = URL(string: "https://open.spotify.com/"),
             let session = HTTPCookie(properties: [
                 .name: "sp_dc", .value: cookie, .domain: ".spotify.com", .path: "/", .secure: "TRUE"
@@ -35,6 +38,14 @@ struct SpotifyTokenHarvester: CanvasSpotifyTokenHarvester {
             webView.stopLoading()
             configuration.userContentController.removeScriptMessageHandler(forName: Bridge.name)
         }
+        guard enabled() else { return nil }
+        let tracker = ChangeTracker.track(enabled, initial: false) { allowed in
+            if !allowed {
+                webView.stopLoading()
+                bridge.finish(nil)
+            }
+        }
+        defer { tracker.cancel() }
         webView.load(URLRequest(url: url))
         return await bridge.token(within: timeout)
     }
@@ -61,7 +72,7 @@ struct SpotifyTokenHarvester: CanvasSpotifyTokenHarvester {
             finish(token)
         }
 
-        private func finish(_ token: CanvasHarvestedToken?) {
+        func finish(_ token: CanvasHarvestedToken?) {
             waiter?.resume(returning: token)
             waiter = nil
         }

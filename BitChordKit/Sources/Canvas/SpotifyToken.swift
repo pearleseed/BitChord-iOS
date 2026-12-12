@@ -72,9 +72,10 @@ public actor CanvasSpotifyTokenStore {
     public init(
         session: URLSession = BitChordHTTP.session,
         cookie: @escaping @Sendable () async -> String = { "" },
-        harvester: (any CanvasSpotifyTokenHarvester)? = nil
+        harvester: (any CanvasSpotifyTokenHarvester)? = nil,
+        enabled: @escaping @Sendable () async -> Bool = { true }
     ) {
-        http = CanvasHTTP(session: session)
+        http = CanvasHTTP(session: session, enabled: enabled)
         self.cookie = cookie
         self.harvester = harvester
     }
@@ -89,8 +90,9 @@ extension CanvasSpotifyTokenStore {
     }
 
     public func accessToken() async -> String? {
+        guard await http.enabled() else { return nil }
         let spDc = await cookie()
-        if spDc.isBlankForCanvas { return nil }
+        guard !spDc.isBlankForCanvas, await http.enabled() else { return nil }
 
         let now = Date()
         // A token belongs to the account whose cookie minted it.
@@ -112,7 +114,7 @@ extension CanvasSpotifyTokenStore {
         }
         let found = await harvest.value
         if harvesting?.task == harvest { harvesting = nil }
-        guard let harvested = found else { return nil }
+        guard let harvested = found, await http.enabled() else { return nil }
 
         cachedAccessToken = harvested.token
         cachedCookie = spDc
@@ -159,7 +161,8 @@ extension CanvasSpotifyTokenStore {
         let (status, body): (Int, String?) = await {
             do {
                 let (data, response) = try await withCanvasDeadline(CanvasHTTP.deadline) {
-                    try await self.httpSession().data(for: sent)
+                    guard await self.http.enabled() else { throw CancellationError() }
+                    return try await self.httpSession().data(for: sent)
                 }
                 let code = (response as? HTTPURLResponse)?.statusCode ?? -1
                 return (code, code / 100 == 2 ? CanvasHTTP.decode(data) : nil)
@@ -229,7 +232,8 @@ extension CanvasSpotifyTokenStore {
         let deviceId: String?
         do {
             let (data, response) = try await withCanvasDeadline(CanvasHTTP.deadline) {
-                try await self.httpSession().data(for: sent)
+                guard await self.http.enabled() else { throw CancellationError() }
+                return try await self.httpSession().data(for: sent)
             }
             let status = (response as? HTTPURLResponse)?.statusCode ?? -1
             guard status / 100 == 2 else { return nil }

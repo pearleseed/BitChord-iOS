@@ -23,11 +23,13 @@ struct SpotifyCanvasSetupScreen: View {
             }
             Section {
                 SettingsToggleRow(
+                    title: L10n.tr("disable_spotify_canvas"), isOn: $settings.disableSpotifyCanvas)
+                SettingsToggleRow(
                     title: L10n.spotifyCanvasAutoHide, subtitle: L10n.spotifyCanvasAutoHideSubtitle,
-                    isOn: $settings.spotifyCanvasAutoHide)
+                    enabled: !settings.disableSpotifyCanvas, isOn: $settings.spotifyCanvasAutoHide)
                 SettingsToggleRow(
                     title: L10n.prioritizeSpotifyCanvas, subtitle: L10n.prioritizeSpotifyCanvasSubtitle,
-                    isOn: $settings.prioritizeSpotifyCanvas)
+                    enabled: !settings.disableSpotifyCanvas, isOn: $settings.prioritizeSpotifyCanvas)
             } footer: {
                 Text(L10n.spotifyCanvasSetupSteps)
             }

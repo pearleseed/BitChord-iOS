@@ -138,12 +138,16 @@ enum SettingsCatalog {
             row(.legacyMeshGradient, L10n.legacyMeshGradient, "background", "player"),
             // Carries the keywords of the rows that only appear once it is on, so searching
             // "spotify" with animated covers off turns up the switch that brings that row back.
-            row(.animatedCoverArt, L10n.animatedCoverArt, "canvas", "video", "spotify")
+            row(
+                .animatedCoverArt, L10n.animatedCoverArt, L10n.tr("disable_spotify_canvas"), "canvas", "video",
+                "spotify")
         ]
         if visibilityState.animatedCanvas {
             appearance += [
                 row(.animatedCoverCellular, L10n.animatedCoverCellular, "canvas", "cellular", sub: true),
-                row(.spotifyCanvas, L10n.integrateSpotifyCanvas, "spotify", "canvas", sub: true)
+                row(
+                    .spotifyCanvas, L10n.integrateSpotifyCanvas, L10n.tr("disable_spotify_canvas"), "spotify", "canvas",
+                    sub: true)
             ]
         }
         appearance.append(row(.syncedLyrics, L10n.syncedLyrics, "lyrics", "translation", "lrclib", "musixmatch"))

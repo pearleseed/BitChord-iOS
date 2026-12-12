@@ -16,6 +16,7 @@ struct CanvasHTTP: Sendable {
     static let deadline: TimeInterval = 15
 
     let session: URLSession
+    var enabled: @Sendable () async -> Bool = { true }
 
     /// Body of a successful GET, or nil for any failure at all.
     func get(_ url: URL?, headers: [String: String] = [:]) async -> String? {
@@ -42,7 +43,7 @@ struct CanvasHTTP: Sendable {
 
     /// A POST returning raw bytes (for protobuf endpoints), on 2xx, or nil otherwise.
     func postBytes(_ url: URL?, headers: [String: String] = [:], body: Data) async -> (Int, Data?) {
-        guard let url else { return (-1, nil) }
+        guard let url, await enabled() else { return (-1, nil) }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.timeoutInterval = Self.deadline
@@ -63,7 +64,7 @@ struct CanvasHTTP: Sendable {
     private func result(
         for url: URL?, method: String, headers: [String: String], body: Data?
     ) async -> (status: Int, body: String)? {
-        guard let url else { return nil }
+        guard let url, await enabled() else { return nil }
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.timeoutInterval = Self.deadline

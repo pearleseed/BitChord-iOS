@@ -53,6 +53,13 @@ final class SettingsSearchTests: XCTestCase {
         XCTAssertEqual(groups.first { $0.id == "storage" }?.rows.count, 4)
     }
 
+    func testSpotifyDisableSearch() {
+        let disable = SettingsCatalog.groups(
+            visibility: SettingsVisibility(animatedCanvas: true),
+            search: SettingsSearch(L10n.tr("disable_spotify_canvas")))
+        XCTAssertTrue(ids(disable).contains(.spotifyCanvas))
+    }
+
     func testOfflineBackupSearch() {
         let groups = SettingsCatalog.groups(visibility: .init(), search: SettingsSearch("offline backup"))
         XCTAssertTrue(ids(groups).contains(.showCacheFolder))

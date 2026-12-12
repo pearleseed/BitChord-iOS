@@ -23,7 +23,7 @@ protocol PlayerCanvasLookup: Sendable {
 
 extension CanvasRepository: PlayerCanvasLookup {
     func cachedCanvas(for song: Song, spotifyFirst: Bool) async -> CanvasArtwork? {
-        cached(song, spotifyFirst: spotifyFirst)
+        await cached(song, spotifyFirst: spotifyFirst)
     }
 
     func lookUpCanvas(for song: Song, spotifyFirst: Bool) async -> CanvasArtwork? {
@@ -60,14 +60,16 @@ final class PlayerCanvasModel {
     /// policy inputs.
     ///
     /// - Parameter allowed: the switch and the Wi-Fi-only rule (``CanvasPolicy``) together.
-    func load(for song: Song?, allowed: Bool, spotifyFirst: Bool, lookup: PlayerCanvasLookup) async {
+    func load(
+        for song: Song?, allowed: Bool, spotifyFirst: Bool, spotifyDisabled: Bool = false, lookup: PlayerCanvasLookup
+    ) async {
         guard let song, allowed, song.localUri == nil else {
             setCanvas(nil)
             identity = nil
             return
         }
         let key = "\(song.title)\u{1F}\(song.artist)"
-        if key != identity {
+        if key != identity || (spotifyDisabled && canvas?.source == .spotify) {
             identity = key
             setCanvas(nil)
         }
