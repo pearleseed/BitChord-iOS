@@ -47,7 +47,7 @@ extension PlaybackDeck {
             }
         }
         player.insert(entry.playerItem, after: nil)
-        player.volume = storedVolume
+        applyVolume()
         updateActionAtItemEnd()
         if wantsToPlay { startPlayer() }
     }
@@ -197,7 +197,7 @@ extension PlaybackDeck {
             // The queue player refused (the item failed while waiting): put it in by hand.
             player.removeAllItems()
             player.insert(next.playerItem, after: nil)
-            player.volume = storedVolume
+            applyVolume()
         }
         updateActionAtItemEnd()
         if wantsToPlay { startPlayer() }

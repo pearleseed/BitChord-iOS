@@ -64,6 +64,7 @@ extension AppSettings {
         case canvasOverCellular = "canvas_over_cellular"
         case showCacheFolder = "show_cache_folder"
         case disableSpotifyCanvas = "disable_spotify_canvas"
+        case sleepTimerFadeOut = "sleep_timer_fade_out"
         case spotifyCanvasAutoHide = "spotify_canvas_auto_hide"
         case prioritizeSpotifyCanvas = "prioritize_spotify_canvas"
 

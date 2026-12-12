@@ -230,6 +230,14 @@ final class PlaybackDeck: TransitionDeck {
     /// the gain it had faded out on), and the next transition would then bring the incoming track in
     /// already turned down. Re-applied whenever an item goes onto the player.
     var storedVolume: Float = 1
+    // Keep the transition envelope independent from the sleep timer.
+    var sleepGain: Float = 1 {
+        didSet { applyVolume() }
+    }
+
+    func applyVolume() {
+        player.volume = storedVolume * sleepGain
+    }
 
     // MARK: - Bytes still arriving
 

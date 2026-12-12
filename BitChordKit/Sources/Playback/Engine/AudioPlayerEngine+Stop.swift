@@ -54,7 +54,7 @@ extension AudioPlayerEngine {
 
     // MARK: - Sleep timer
 
-    public func startSleepTimer(_ request: SleepTimerRequest) {
+    public func startSleepTimer(_ request: SleepTimerRequest, fadeOut: Bool = false) {
         sleepTask?.cancel()
         sleepTask = nil
         switch request {
@@ -65,7 +65,7 @@ extension AudioPlayerEngine {
         case .endOfTrack:
             sleepTimer = SleepTimerState(afterTrack: true)
         }
-        if let deadline = sleepTimer?.deadline { scheduleSleep(at: deadline) }
+        setTimedFadeEnabled(fadeOut)
         updateAdvancePolicy()
     }
 
@@ -73,6 +73,7 @@ extension AudioPlayerEngine {
         sleepTask?.cancel()
         sleepTask = nil
         sleepTimer = nil
+        applySleepGain(1)
         updateAdvancePolicy()
         crossfade.onSleepTimerCleared()
     }
@@ -83,11 +84,33 @@ extension AudioPlayerEngine {
         sleepTimer?.remaining(at: clock.now)
     }
 
-    private func scheduleSleep(at deadline: TimeInterval) {
+    private func applySleepGain(_ gain: Float) {
+        active.sleepGain = gain
+        standby.sleepGain = gain
+    }
+
+    /// Enabling or disabling the fade never moves the original deadline.
+    public func setTimedFadeEnabled(_ enabled: Bool) {
+        sleepTask?.cancel()
+        guard let deadline = sleepTimer?.deadline else {
+            applySleepGain(1)
+            return
+        }
+        let remaining = deadline - clock.now
+        applySleepGain(Float(TimedFade.gain(remainingMs: remaining * 1_000, enabled: enabled)))
         let clock = self.clock
         sleepTask = Task { [weak self] in
-            let wait = deadline - clock.now
-            if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+            while !Task.isCancelled {
+                let left = deadline - clock.now
+                guard left > 0 else { break }
+                let wait = enabled ? (left > 30 ? left - 30 : min(0.05, left)) : left
+                do { try await Task.sleep(for: .seconds(wait)) } catch { return }
+                guard !Task.isCancelled, self?.sleepTimer?.deadline == deadline else { return }
+                if enabled {
+                    let gain = TimedFade.gain(remainingMs: (deadline - clock.now) * 1_000, enabled: true)
+                    self?.applySleepGain(Float(gain))
+                }
+            }
             guard !Task.isCancelled, let self, self.sleepTimer?.deadline == deadline else { return }
             PlaybackLog.info("sleep timer ran out; pausing", about: self.currentItem?.trackID)
             self.pause()

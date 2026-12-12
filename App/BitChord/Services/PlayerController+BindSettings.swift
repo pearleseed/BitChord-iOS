@@ -15,6 +15,12 @@ extension PlayerController {
         let settings = self.settings
         trackers.append(
             ChangeTracker.track(
+                { settings.sleepTimerFadeOut },
+                apply: { [weak self] enabled in
+                    self?.engine.setTimedFadeEnabled(enabled)
+                }))
+        trackers.append(
+            ChangeTracker.track(
                 { settings.crossfadeSeconds },
                 apply: { [weak self] seconds in
                     self?.engine.crossfadeDuration = TimeInterval(seconds)

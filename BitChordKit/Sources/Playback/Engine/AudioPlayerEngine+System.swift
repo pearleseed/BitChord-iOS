@@ -129,6 +129,8 @@ extension AudioPlayerEngine {
         deckB = PlaybackDeck(id: .deckB, processor: processors[.deckB])
         wire(deckA)
         wire(deckB)
+        deckA.sleepGain = active.sleepGain
+        deckB.sleepGain = active.sleepGain
         active = deckA
         standby = deckB
         standby.rate = rate

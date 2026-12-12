@@ -1,0 +1,29 @@
+import BitChordCore
+import BitChordTestSupport
+import XCTest
+
+@MainActor
+final class QuickPreferenceTests: XCTestCase {
+    func testRelaunchRestoreAndLegacyDefaults() async {
+        let defaults = makeEphemeralDefaults()
+        func reopen() -> AppSettings { AppSettings(defaults: defaults, credentials: InMemoryCredentialStore()) }
+        let settings = reopen()
+        settings.prioritizeSpotifyCanvas = true
+        settings.showCacheFolder = false
+        settings.disableSpotifyCanvas = true
+        settings.sleepTimerFadeOut = true
+        let backup = reopen().exportPrefs()
+        XCTAssertEqual(backup["show_cache_folder"], .bool(false))
+        XCTAssertEqual(backup["disable_spotify_canvas"], .bool(true))
+        XCTAssertEqual(backup["sleep_timer_fade_out"], .bool(true))
+        _ = settings.importPrefs(["prioritize_spotify_canvas": .bool(true)])
+        XCTAssertTrue(settings.showCacheFolder)
+        XCTAssertFalse(settings.disableSpotifyCanvas)
+        XCTAssertFalse(settings.sleepTimerFadeOut)
+        _ = settings.importPrefs(backup)
+        XCTAssertTrue(settings.disableSpotifyCanvas)
+        XCTAssertTrue(settings.prioritizeSpotifyCanvas)
+        XCTAssertTrue(settings.sleepTimerFadeOut)
+        XCTAssertFalse(settings.showCacheFolder)
+    }
+}

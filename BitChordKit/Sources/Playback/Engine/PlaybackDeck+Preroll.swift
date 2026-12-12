@@ -65,7 +65,7 @@ extension PlaybackDeck {
         get { storedVolume }
         set {
             storedVolume = newValue
-            player.volume = newValue
+            applyVolume()
         }
     }
 

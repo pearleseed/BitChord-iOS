@@ -53,7 +53,9 @@ final class SettingsSearchTests: XCTestCase {
         XCTAssertEqual(groups.first { $0.id == "storage" }?.rows.count, 4)
     }
 
-    func testSpotifyDisableSearch() {
+    func testSleepTimerAndSpotifySearch() {
+        let sleep = SettingsCatalog.groups(visibility: .init(), search: SettingsSearch("sleep timer"))
+        XCTAssertTrue(ids(sleep).contains(.sleepTimerFadeOut))
         let disable = SettingsCatalog.groups(
             visibility: SettingsVisibility(animatedCanvas: true),
             search: SettingsSearch(L10n.tr("disable_spotify_canvas")))

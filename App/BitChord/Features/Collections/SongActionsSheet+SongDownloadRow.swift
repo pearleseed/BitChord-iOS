@@ -78,12 +78,18 @@ struct SleepTimerPicker: View {
     @Environment(PlayerController.self) var player
 
     var body: some View {
+        @Bindable var settings = player.settings
         let timer = player.sleepTimer
         VStack(spacing: 0) {
             TimelineView(.periodic(from: .now, by: 1)) { _ in
                 SheetPanelHeader(title: L10n.sleepTimer, subtitle: subtitle(timer), onBack: onBack)
             }
             SheetDivider(color: divider)
+            Toggle(L10n.tr("sleep_timer_fade_out"), isOn: $settings.sleepTimerFadeOut)
+                .tint(accent)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 8)
+                .accessibilityIdentifier("sleepTimer.fade")
             option(L10n.afterThisSong, selected: timer?.afterTrack == true) {
                 player.startSleepTimerAfterTrack()
             }

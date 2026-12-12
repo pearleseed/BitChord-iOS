@@ -13,7 +13,7 @@ extension PlayerController {
 
     func startSleepTimer(minutes: Int) {
         queue.sleepTimer?.cancel()
-        engine.startSleepTimer(.minutes(minutes))
+        engine.startSleepTimer(.minutes(minutes), fadeOut: settings.sleepTimerFadeOut)
     }
 
     /// "End of this track". The queue's timer is armed too, so a track that ends the queue isn't
