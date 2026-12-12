@@ -1,24 +1,24 @@
-/*
- * Copyright (C) 2026 Kushagra Singh
- *
- * This program is free software: you can redistribute it and/or modify it
- * under the terms of the GNU General Public License as published by the
- * Free Software Foundation, either version 3 of the License, or (at your
- * option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but
- * WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General
- * Public License for more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program. If not, see <https://www.gnu.org/licenses/>.
- */
+// Copyright (C) 2026 Kushagra Singh
+//
+// This program is free software: you can redistribute it and/or modify it
+// under the terms of the GNU General Public License as published by the
+// Free Software Foundation, either version 3 of the License, or (at your
+// option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General
+// Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along
+// with this program. If not, see <https://www.gnu.org/licenses/>.
 
+import BitChordCore
 import Foundation
 import os
+
 #if canImport(OnnxRuntimeBindings)
-import OnnxRuntimeBindings
+    import OnnxRuntimeBindings
 #endif
 
 /// The CPU budget for Automix's background analysis, not its audible mix algorithm. Maps from
@@ -78,14 +78,14 @@ enum AutomixModel: String {
 /// arena allocator, which the Android build turns off. Releasing the session between analyses is
 /// what bounds the retained memory here instead.
 final class AutomixModelSession: @unchecked Sendable {
-    private static let logger = Logger(subsystem: "com.music.bitchord", category: "Automix")
+    private static let logger = BitChordLogging.logger("Automix")
 
     /// True when this build links ONNX Runtime. Without it every model step answers nil.
     static var isRuntimeAvailable: Bool {
         #if canImport(OnnxRuntimeBindings)
-        return true
+            return true
         #else
-        return false
+            return false
         #endif
     }
 
@@ -94,20 +94,20 @@ final class AutomixModelSession: @unchecked Sendable {
     private let lock = NSLock()
 
     #if canImport(OnnxRuntimeBindings)
-    private var session: ORTSession?
-    private var sessionThreads = 0
-    private var outputNames: [String] = []
-    private var inputName = ""
+        private var session: ORTSession?
+        private var sessionThreads = 0
+        private var outputNames: [String] = []
+        private var inputName = ""
 
-    /// One environment per process, as ONNX Runtime recommends. Nil if it could not be created.
-    private static let environment: ORTEnv? = {
-        do {
-            return try ORTEnv(loggingLevel: .warning)
-        } catch {
-            logger.warning("ONNX Runtime environment unavailable: \(error.localizedDescription, privacy: .public)")
-            return nil
-        }
-    }()
+        /// One environment per process, as ONNX Runtime recommends. Nil if it could not be created.
+        private static let environment: ORTEnv? = {
+            do {
+                return try ORTEnv(loggingLevel: .warning)
+            } catch {
+                logger.warning("ONNX Runtime environment unavailable: \(error.localizedDescription, privacy: .public)")
+                return nil
+            }
+        }()
     #endif
 
     init(modelURL: URL?, threads: @escaping @Sendable () -> Int) {
@@ -126,41 +126,48 @@ final class AutomixModelSession: @unchecked Sendable {
         read: (_ outputs: [UnsafeBufferPointer<Float>], _ input: UnsafeBufferPointer<Float>) -> T?
     ) -> T? {
         #if canImport(OnnxRuntimeBindings)
-        guard let opened = openSession() else { return nil }
-        let (session, inputName, outputNames) = opened
-        let count = shape.reduce(1, *)
-        guard count > 0, let input = NSMutableData(length: count * MemoryLayout<Float>.stride) else { return nil }
-        let inputPointer = input.mutableBytes.bindMemory(to: Float.self, capacity: count)
-        fill(UnsafeMutableBufferPointer(start: inputPointer, count: count))
-        do {
-            let tensor = try ORTValue(
-                tensorData: input,
-                elementType: .float,
-                shape: shape.map { NSNumber(value: $0) }
-            )
-            let results = try session.run(
-                withInputs: [inputName: tensor],
-                outputNames: Set(outputNames),
-                runOptions: nil
-            )
-            var buffers: [UnsafeBufferPointer<Float>] = []
-            var retained: [NSMutableData] = []
-            for name in outputNames {
-                guard let value = results[name] else { return nil }
-                let data = try value.tensorData()
-                retained.append(data)
-                let floats = data.length / MemoryLayout<Float>.stride
-                buffers.append(UnsafeBufferPointer(start: data.mutableBytes.bindMemory(to: Float.self, capacity: floats), count: floats))
+            guard let opened = openSession() else { return nil }
+            let (session, inputName, outputNames) = opened
+            let count = shape.reduce(1, *)
+            guard count > 0, let input = NSMutableData(length: count * MemoryLayout<Float>.stride) else { return nil }
+            let inputPointer = input.mutableBytes.bindMemory(to: Float.self, capacity: count)
+            fill(UnsafeMutableBufferPointer(start: inputPointer, count: count))
+            do {
+                let tensor = try ORTValue(
+                    tensorData: input,
+                    elementType: .float,
+                    shape: shape.map { NSNumber(value: $0) }
+                )
+                let results = try session.run(
+                    withInputs: [inputName: tensor],
+                    outputNames: Set(outputNames),
+                    runOptions: nil
+                )
+                var buffers: [UnsafeBufferPointer<Float>] = []
+                var retained: [NSMutableData] = []
+                for name in outputNames {
+                    guard let value = results[name] else { return nil }
+                    let data = try value.tensorData()
+                    retained.append(data)
+                    let floats = data.length / MemoryLayout<Float>.stride
+                    buffers.append(
+                        UnsafeBufferPointer(
+                            start: data.mutableBytes.bindMemory(to: Float.self, capacity: floats), count: floats))
+                }
+                let result = read(buffers, UnsafeBufferPointer(start: inputPointer, count: count))
+                withExtendedLifetime((retained, input, tensor, results)) {}
+                return result
+            } catch {
+                Self.logger.warning(
+                    """
+                    Inference failed for \(self.modelURL?.lastPathComponent ?? "model", privacy: .public):\
+                     \(error.localizedDescription, privacy: .public)
+                    """
+                )
+                return nil
             }
-            let result = read(buffers, UnsafeBufferPointer(start: inputPointer, count: count))
-            withExtendedLifetime((retained, input, tensor, results)) {}
-            return result
-        } catch {
-            Self.logger.warning("Inference failed for \(self.modelURL?.lastPathComponent ?? "model", privacy: .public): \(error.localizedDescription, privacy: .public)")
-            return nil
-        }
         #else
-        return nil
+            return nil
         #endif
     }
 
@@ -173,46 +180,51 @@ final class AutomixModelSession: @unchecked Sendable {
     /// Whether a session can be opened right now (model present, runtime linked, graph parses).
     var isAvailable: Bool {
         #if canImport(OnnxRuntimeBindings)
-        return openSession() != nil
+            return openSession() != nil
         #else
-        return false
+            return false
         #endif
     }
 
     #if canImport(OnnxRuntimeBindings)
-    private func openSession() -> (ORTSession, String, [String])? {
-        let wanted = max(1, threads())
-        lock.lock()
-        defer { lock.unlock() }
-        if let session, sessionThreads == wanted { return (session, inputName, outputNames) }
-        session = nil
-        guard let modelURL, let environment = Self.environment else { return nil }
-        do {
-            let options = try ORTSessionOptions()
-            try options.setIntraOpNumThreads(Int32(wanted))
-            try options.setGraphOptimizationLevel(.all)
-            let opened = try ORTSession(env: environment, modelPath: modelURL.path, sessionOptions: options)
-            guard let firstInput = try opened.inputNames().first else { return nil }
-            let outputs = try opened.outputNames()
-            session = opened
-            sessionThreads = wanted
-            inputName = firstInput
-            outputNames = outputs
-            return (opened, firstInput, outputs)
-        } catch {
-            Self.logger.warning("Model \(modelURL.lastPathComponent, privacy: .public) unavailable: \(error.localizedDescription, privacy: .public)")
-            return nil
+        private func openSession() -> (ORTSession, String, [String])? {
+            let wanted = max(1, threads())
+            lock.lock()
+            defer { lock.unlock() }
+            if let session, sessionThreads == wanted { return (session, inputName, outputNames) }
+            session = nil
+            guard let modelURL, let environment = Self.environment else { return nil }
+            do {
+                let options = try ORTSessionOptions()
+                try options.setIntraOpNumThreads(Int32(wanted))
+                try options.setGraphOptimizationLevel(.all)
+                let opened = try ORTSession(env: environment, modelPath: modelURL.path, sessionOptions: options)
+                guard let firstInput = try opened.inputNames().first else { return nil }
+                let outputs = try opened.outputNames()
+                session = opened
+                sessionThreads = wanted
+                inputName = firstInput
+                outputNames = outputs
+                return (opened, firstInput, outputs)
+            } catch {
+                Self.logger.warning(
+                    """
+                    Model \(modelURL.lastPathComponent, privacy: .public) unavailable:\
+                     \(error.localizedDescription, privacy: .public)
+                    """
+                )
+                return nil
+            }
         }
-    }
     #endif
 
     /// Closes the session; the next ``run(shape:fill:read:)`` reopens it.
     func release() {
         #if canImport(OnnxRuntimeBindings)
-        lock.lock()
-        session = nil
-        sessionThreads = 0
-        lock.unlock()
+            lock.lock()
+            session = nil
+            sessionThreads = 0
+            lock.unlock()
         #endif
     }
 }

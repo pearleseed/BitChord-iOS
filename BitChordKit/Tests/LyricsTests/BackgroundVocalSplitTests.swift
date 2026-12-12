@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import Lyrics
 
 /// Only Apple's TTML marks the answering vocal outright. Every other provider writes it into
@@ -24,7 +25,9 @@ final class BackgroundVocalSplitTests: XCTestCase {
     }
 
     func testTheAnsweringLineTakesTheWordsThatWereInsideTheBracket() throws {
-        let line = split(wordSynced((1_000, 1_400, "lead"), (1_400, 1_900, "words"), (2_100, 2_500, "(echoed"), (2_500, 3_200, "words)")))
+        let line = split(
+            wordSynced(
+                (1_000, 1_400, "lead"), (1_400, 1_900, "words"), (2_100, 2_500, "(echoed"), (2_500, 3_200, "words)")))
         XCTAssertEqual(line.text, "lead words")
         XCTAssertEqual(line.words.map(\.text), ["lead", "words"])
         let backing = try XCTUnwrap(line.background)
@@ -82,7 +85,9 @@ final class BackgroundVocalSplitTests: XCTestCase {
     }
 
     func testASourceThatMarkedItsOwnAnswerIsNotSecondGuessed() {
-        let marked = LyricLine(timeMs: 1_000, text: "lead words (already split)", background: LyricLine(timeMs: 1_500, text: "(the real answer)"))
+        let marked = LyricLine(
+            timeMs: 1_000, text: "lead words (already split)",
+            background: LyricLine(timeMs: 1_500, text: "(the real answer)"))
         XCTAssertEqual(split(marked), marked)
     }
 

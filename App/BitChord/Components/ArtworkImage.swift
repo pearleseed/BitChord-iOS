@@ -1,10 +1,10 @@
 import BitChordCore
 import CryptoKit
 import ImageIO
-import os
 import SwiftUI
 import Theming
 import UIKit
+import os
 
 // Ports ui/components/RemoteArtwork.kt and the image loader BitChordApplication.kt configured for
 // Coil: a memory cache sized to a share of RAM under an absolute ceiling, a 100 MB disk cache
@@ -33,14 +33,14 @@ final class ArtworkImageCache: @unchecked Sendable {
     let memoryBudgetBytes: Int
 
     /// Decoded covers, one per URL and drawn size (see ``memoryKey(_:_:)``).
-    private let memory = NSCache<NSString, UIImage>()
+    let memory = NSCache<NSString, UIImage>()
     private let directory: URL
     private let session: URLSession
     private let lock = NSLock()
     /// Downloads (or disk reads) running, per URL: every size of a cover shares one.
     private var fetches: [URL: Task<Data?, Never>] = [:]
     /// Decodes running, per memory key: rows showing the same cover at one size share one.
-    private var decodes: [NSString: Task<UIImage?, Never>] = [:]
+    var decodes: [NSString: Task<UIImage?, Never>] = [:]
     /// Covers ``diskImage(for:pixels:)`` found missing or unreadable, so a body pass that asks
     /// again costs nothing; cleared when a load puts the cover in memory. Guarded by `lock`.
     private var diskMisses: Set<NSString> = []
@@ -174,9 +174,9 @@ final class ArtworkImageCache: @unchecked Sendable {
             return data
         }
         guard let (data, response) = try? await session.data(from: url),
-              (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
-              // An error page served with a 200 must not be cached as the cover.
-              CGImageSourceCreateWithData(data as CFData, nil).flatMap(CGImageSourceGetType) != nil
+            (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
+            // An error page served with a 200 must not be cached as the cover.
+            CGImageSourceCreateWithData(data as CFData, nil).flatMap(CGImageSourceGetType) != nil
         else { return nil }
         try? data.write(to: file, options: .atomic)
         trimIfNeeded()
@@ -193,21 +193,24 @@ final class ArtworkImageCache: @unchecked Sendable {
     /// JPEG at a fraction of the work, and the bitmap kept is the box's, not the download's. A
     /// widescreen picture keeps its short side at `pixels`, so it still fills a square box cropped.
     static func decode(_ data: Data, pixels: Int?) -> UIImage? {
-        let state = signposter.beginInterval("decode", id: signposter.makeSignpostID(), "\(data.count) bytes for \(pixels ?? 0) px")
+        let state = signposter.beginInterval(
+            "decode", id: signposter.makeSignpostID(), "\(data.count) bytes for \(pixels ?? 0) px")
         defer { signposter.endInterval("decode", state) }
         if let pixels, pixels > 0,
-           let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
-           let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-           let width = properties[kCGImagePropertyPixelWidth] as? Int,
-           let height = properties[kCGImagePropertyPixelHeight] as? Int,
-           min(width, height) > pixels {
+            let source = CGImageSourceCreateWithData(
+                data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+            let width = properties[kCGImagePropertyPixelWidth] as? Int,
+            let height = properties[kCGImagePropertyPixelHeight] as? Int,
+            min(width, height) > pixels
+        {
             let short = min(width, height)
             let options: [CFString: Any] = [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
                 kCGImageSourceShouldCacheImmediately: true,
                 // The long edge that puts the short one at `pixels`, rounded up.
-                kCGImageSourceThumbnailMaxPixelSize: (pixels * max(width, height) + short - 1) / short,
+                kCGImageSourceThumbnailMaxPixelSize: (pixels * max(width, height) + short - 1) / short
             ]
             if let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) {
                 return UIImage(cgImage: thumbnail)
@@ -242,7 +245,8 @@ final class ArtworkImageCache: @unchecked Sendable {
     /// Evicts the least recently used files until the cache fits `limit`.
     func trim(to limit: Int64) {
         let keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey]
-        guard let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys) else { return }
+        guard let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys)
+        else { return }
         var entries = files.compactMap { file -> (URL, Int64, Date)? in
             guard let values = try? file.resourceValues(forKeys: Set(keys)) else { return nil }
             return (file, Int64(values.fileSize ?? 0), values.contentModificationDate ?? .distantPast)
@@ -258,8 +262,9 @@ final class ArtworkImageCache: @unchecked Sendable {
             var current = entry.0
             current.removeAllCachedResourceValues()
             if let values = try? current.resourceValues(forKeys: [.contentModificationDateKey]),
-               let date = values.contentModificationDate,
-               date != entry.2 {
+                let date = values.contentModificationDate,
+                date != entry.2
+            {
                 continue
             }
             try? FileManager.default.removeItem(at: entry.0)
@@ -269,7 +274,9 @@ final class ArtworkImageCache: @unchecked Sendable {
 
     /// Bytes on disk.
     func diskUsage() -> Int64 {
-        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.fileSizeKey])) ?? []
+        let files =
+            (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.fileSizeKey]))
+            ?? []
         return files.reduce(0) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
     }
 
@@ -308,114 +315,14 @@ extension View {
     /// When this list item appears, starts loading the covers of the `ahead` items after it, each
     /// item's `covers` at `pixels` (the size its row draws them), so a scroll finds them in memory.
     /// Twenty rows is about an iPad screen; Compose prefetches only the next item.
-    func prefetchingCovers<Item>(after index: Int, in items: [Item], ahead: Int = 20, pixels: Int = ArtworkSize.row,
-                                 covers: @escaping (Item) -> [String?]) -> some View {
+    func prefetchingCovers<Item>(
+        after index: Int, in items: [Item], ahead: Int = 20, pixels: Int = ArtworkSize.row,
+        covers: @escaping (Item) -> [String?]
+    ) -> some View {
         onAppear {
             let urls = items.dropFirst(index + 1).prefix(ahead).flatMap(covers)
                 .compactMap { Artwork.resized($0, to: pixels).flatMap(URL.init(string:)) }
             ArtworkImageCache.shared.prefetch(urls, pixels: pixels)
         }
-    }
-}
-
-/// A remote cover, sized for where it is drawn (Core's ``Artwork/resized(_:to:)``), with a
-/// placeholder while it loads and when there is none.
-///
-/// The view is exactly the box its caller gives it, whatever the image's shape: the backing plate
-/// takes the proposed size and the picture is laid over it, so a 16:9 video thumbnail can never
-/// widen the layout. (Drawn as the ZStack's own child, a `scaledToFill` image reported its filled
-/// width as the stack's, and the stack — clip and all — grew past the caller's frame.)
-///
-/// `contentMode` is Compose's `contentScale` on the matching AsyncImage: `.fill` for Crop, which
-/// is Coil's own default and what every Android surface uses — page headers, shelf cards, back
-/// drops, the list rows and the mini player, where a widescreen video thumbnail is centre-cropped
-/// into its fixed square box.
-struct ArtworkImage: View {
-    let url: URL?
-    /// The box's long edge in pixels, which the cover is decoded to; nil decodes it whole.
-    var pixels: Int?
-    var cornerRadius: CGFloat = AppTheme.artCorner
-    var placeholderSymbol: String = AppSymbol.musicNote
-    var contentMode: ContentMode = .fill
-
-    @State private var image: UIImage?
-    @State private var loadedURL: URL?
-
-    /// A raw artwork string, resized to `pixels` on its long edge.
-    init(_ raw: String?, pixels: Int, cornerRadius: CGFloat = AppTheme.artCorner, placeholderSymbol: String = AppSymbol.musicNote,
-         contentMode: ContentMode = .fill) {
-        self.url = Artwork.resized(raw, to: pixels).flatMap(URL.init(string:))
-        self.pixels = pixels
-        self.cornerRadius = cornerRadius
-        self.placeholderSymbol = placeholderSymbol
-        self.contentMode = contentMode
-    }
-
-    /// A song's cover, resized to `pixels`.
-    init(song: Song?, pixels: Int, cornerRadius: CGFloat = AppTheme.artCorner, contentMode: ContentMode = .fill) {
-        self.init(song?.thumbnailUrl, pixels: pixels, cornerRadius: cornerRadius, contentMode: contentMode)
-    }
-
-    init(url: URL?, pixels: Int? = nil, cornerRadius: CGFloat = AppTheme.artCorner, placeholderSymbol: String = AppSymbol.musicNote,
-         contentMode: ContentMode = .fill) {
-        self.url = url
-        self.pixels = pixels
-        self.cornerRadius = cornerRadius
-        self.placeholderSymbol = placeholderSymbol
-        self.contentMode = contentMode
-    }
-
-    /// An already-decoded cover: tests (and previews) draw it without the async loader, so a
-    /// render can be inspected synchronously.
-    init(image: UIImage, cornerRadius: CGFloat = AppTheme.artCorner, contentMode: ContentMode = .fill) {
-        self.url = nil
-        self.cornerRadius = cornerRadius
-        self.placeholderSymbol = AppSymbol.musicNote
-        self.contentMode = contentMode
-        _image = State(initialValue: image)
-        _loadedURL = State(initialValue: nil)
-        _keepsImage = State(initialValue: true)
-    }
-
-    @State private var keepsImage = false
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        // The plate sets the size; everything else is an overlay proposed that same size.
-        Rectangle()
-            .fill(Color(.secondarySystemFill))
-            .overlay {
-                if let shown = currentImage {
-                    Image(uiImage: shown)
-                        .resizable()
-                        .aspectRatio(contentMode: contentMode)
-                        .transition(.opacity)
-                } else {
-                    Image(systemName: placeholderSymbol)
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(.tertiary)
-                }
-            }
-            .clipShape(shape)
-            .overlay(shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
-            .task(id: url) {
-                guard let url else {
-                    if !keepsImage { image = nil }
-                    return
-                }
-                if loadedURL == url, image != nil { return }
-                let fetched = await ArtworkImageCache.shared.image(for: url, pixels: pixels)
-                guard !Task.isCancelled else { return }
-                withAnimation(.easeOut(duration: 0.2)) {
-                    image = fetched
-                    loadedURL = url
-                }
-            }
-    }
-
-    /// The loaded image, or one already in memory so a reused row never flashes its placeholder.
-    private var currentImage: UIImage? {
-        if let image, loadedURL == url { return image }
-        return url.flatMap { ArtworkImageCache.shared.memoryImage(for: $0, pixels: pixels) }
     }
 }

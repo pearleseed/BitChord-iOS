@@ -1,3 +1,4 @@
+import BitChordCore
 import Foundation
 
 /// A fix for how AVFoundation reads YouTube's AAC files. No Android counterpart: ExoPlayer reads
@@ -83,7 +84,9 @@ public enum YouTubeMP4InitSegment {
         return patched
     }
 
-    private static func zeroDuration(_ buffer: UnsafeMutableBufferPointer<UInt8>, _ box: Box, v0Offset: Int, v1Offset: Int) -> Int {
+    private static func zeroDuration(
+        _ buffer: UnsafeMutableBufferPointer<UInt8>, _ box: Box, v0Offset: Int, v1Offset: Int
+    ) -> Int {
         guard box.bodyStart < box.end else { return 0 }
         let version = buffer[box.bodyStart]
         let offset = box.bodyStart + (version == 1 ? v1Offset : v0Offset)
@@ -114,7 +117,7 @@ public enum YouTubeMP4InitSegment {
                 size = end - offset
             }
             guard size >= header, size <= end - offset else { break }
-            let type = String(decoding: buffer[offset + 4..<offset + 8], as: UTF8.self)
+            let type = String(repairingUTF8: buffer[offset + 4..<offset + 8])
             result.append(Box(type: type, start: offset, bodyStart: offset + header, end: offset + size))
             offset += size
         }

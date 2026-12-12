@@ -1,5 +1,5 @@
-import Foundation
 import BitChordCore
+import Foundation
 
 // Ports data/sources/module/ModuleManager.kt.
 
@@ -48,22 +48,26 @@ final class ModuleManager: @unchecked Sendable {
     /// Every module in the index at `sourceUrl`. A failed fetch is never cached: a briefly
     /// unreachable index is retried next track.
     func fetchIndex(_ sourceUrl: String) async -> Result<[SpineModule], Error> {
-        await indexes.get(sourceUrl, describe: { "▶ fetchIndex(\(Self.redact(sourceUrl)))" }) { [session] in
-            do {
-                guard let url = URL(string: sourceUrl) else { throw URLError(.badURL) }
-                let (data, response) = try await session.data(from: url)
-                let status = (response as? HTTPURLResponse)?.statusCode ?? 200
-                guard (200..<300).contains(status) else {
-                    throw URLError(.badServerResponse, userInfo: [NSLocalizedDescriptionKey: "HTTP \(status) from \(Self.redact(sourceUrl))"])
+        await indexes.get(
+            sourceUrl, describe: { "▶ fetchIndex(\(Self.redact(sourceUrl)))" },
+            produce: { [session] in
+                do {
+                    guard let url = URL(string: sourceUrl) else { throw URLError(.badURL) }
+                    let (data, response) = try await session.data(from: url)
+                    let status = (response as? HTTPURLResponse)?.statusCode ?? 200
+                    guard (200..<300).contains(status) else {
+                        throw URLError(
+                            .badServerResponse,
+                            userInfo: [NSLocalizedDescriptionKey: "HTTP \(status) from \(Self.redact(sourceUrl))"])
+                    }
+                    let modules = try ModuleIndex.parseModules(data)
+                    SourcesLog.d("  Parsed \(modules.count) modules")
+                    return .success(modules)
+                } catch {
+                    SourcesLog.e("  ✗ fetchIndex FAILED for \(Self.redact(sourceUrl)): \(error.localizedDescription)")
+                    return .failure(error)
                 }
-                let modules = try ModuleIndex.parseModules(data)
-                SourcesLog.d("  Parsed \(modules.count) modules")
-                return .success(modules)
-            } catch {
-                SourcesLog.e("  ✗ fetchIndex FAILED for \(Self.redact(sourceUrl)): \(error.localizedDescription)")
-                return .failure(error)
-            }
-        }
+            })
     }
 
     // MARK: Load
@@ -71,9 +75,11 @@ final class ModuleManager: @unchecked Sendable {
     /// Downloads a module's JS (relative `download` names resolve against `indexBase`) and
     /// initialises an engine for it.
     func loadModule(_ module: SpineModule, indexBase: String) async -> Result<LoadedModule, Error> {
-        await loads.get(module.id, describe: { "▶ loadModule(\(module.id))" }) { [self] in
-            await loadModuleNow(module, indexBase: indexBase)
-        }
+        await loads.get(
+            module.id, describe: { "▶ loadModule(\(module.id))" },
+            produce: { [self] in
+                await loadModuleNow(module, indexBase: indexBase)
+            })
     }
 
     private func loadModuleNow(_ module: SpineModule, indexBase: String) async -> Result<LoadedModule, Error> {
@@ -96,9 +102,11 @@ final class ModuleManager: @unchecked Sendable {
             let (data, response) = try await session.data(from: url)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 200
             guard (200..<300).contains(status) else {
-                throw URLError(.badServerResponse, userInfo: [NSLocalizedDescriptionKey: "HTTP \(status) downloading module \(module.id)"])
+                throw URLError(
+                    .badServerResponse,
+                    userInfo: [NSLocalizedDescriptionKey: "HTTP \(status) downloading module \(module.id)"])
             }
-            let jsCode = String(decoding: data, as: UTF8.self)
+            guard let jsCode = String(data: data, encoding: .utf8) else { throw URLError(.cannotDecodeContentData) }
             let baseUrl = downloadUrl.beforeLast("/")
             try await engines.load(module.id, jsCode: jsCode, fetchBase: baseUrl)
             let loaded = LoadedModule(module: module, jsCode: jsCode, baseUrl: baseUrl)
@@ -113,39 +121,49 @@ final class ModuleManager: @unchecked Sendable {
 
     // MARK: Search and stream
 
-    func searchTracks(_ loaded: LoadedModule, query: String, limit: Int = 50, settings: [(String, String)] = []) async -> Result<ModuleSearchResponse, Error> {
+    func searchTracks(
+        _ loaded: LoadedModule, query: String, limit: Int = 50, settings: [(String, String)] = []
+    ) async
+        -> Result<ModuleSearchResponse, Error>
+    {
         let arguments = Self.json([query, limit, Self.contextArgument(settings)])
         // Everything the module is told can change its answer, settings included.
         return await searches.get(
             sharedCallKey(loaded.module.id, query, String(limit), Self.describe(settings)),
-            describe: { "▶ searchTracks() module=\(loaded.module.id) query=\"\(query)\" limit=\(limit)" }
-        ) { [engines] in
-            await Self.decode(
-                engines.call(loaded.module.id, function: "searchTracks", argumentsJSON: arguments),
-                as: ModuleSearchResponse.self,
-                what: "searchTracks for \(loaded.module.id) query='\(query)'"
-            )
-        }
+            describe: { "▶ searchTracks() module=\(loaded.module.id) query=\"\(query)\" limit=\(limit)" },
+            produce: { [engines] in
+                await Self.decode(
+                    engines.call(loaded.module.id, function: "searchTracks", argumentsJSON: arguments),
+                    as: ModuleSearchResponse.self,
+                    what: "searchTracks for \(loaded.module.id) query='\(query)'"
+                )
+            })
     }
 
     /// `quality` goes as the export's second argument *and* as a setting: modules read it from
     /// whichever they were written against, and sending only one left the better-featured modules
     /// on their own default.
-    func streamURL(_ loaded: LoadedModule, trackId: String, quality: String, settings: [(String, String)] = []) async -> Result<ModuleStreamResponse, Error> {
+    func streamURL(
+        _ loaded: LoadedModule, trackId: String, quality: String, settings: [(String, String)] = []
+    ) async
+        -> Result<ModuleStreamResponse, Error>
+    {
         let arguments = Self.json([trackId, quality, Self.contextArgument(settings)])
         return await streams.get(
             sharedCallKey(loaded.module.id, trackId, quality, Self.describe(settings)),
-            describe: { "▶ getStreamUrl() module=\(loaded.module.id) trackId=\(trackId) quality=\(quality)" }
-        ) { [engines] in
-            await Self.decode(
-                engines.call(loaded.module.id, function: "getTrackStreamUrl", argumentsJSON: arguments),
-                as: ModuleStreamResponse.self,
-                what: "getStreamUrl for \(loaded.module.id) trackId=\(trackId)"
-            )
-        }
+            describe: { "▶ getStreamUrl() module=\(loaded.module.id) trackId=\(trackId) quality=\(quality)" },
+            produce: { [engines] in
+                await Self.decode(
+                    engines.call(loaded.module.id, function: "getTrackStreamUrl", argumentsJSON: arguments),
+                    as: ModuleStreamResponse.self,
+                    what: "getStreamUrl for \(loaded.module.id) trackId=\(trackId)"
+                )
+            })
     }
 
-    private static func decode<T: Decodable>(_ raw: Result<String, Error>, as type: T.Type, what: String) -> Result<T, Error> {
+    private static func decode<T: Decodable>(_ raw: Result<String, Error>, as type: T.Type, what: String) -> Result<
+        T, Error
+    > {
         switch raw {
         case .success(let text):
             do {
@@ -171,7 +189,7 @@ final class ModuleManager: @unchecked Sendable {
 
     private static func json(_ arguments: [Any]) -> String {
         let data = (try? JSONSerialization.data(withJSONObject: arguments)) ?? Data("[]".utf8)
-        return String(decoding: data, as: UTF8.self)
+        return String(data: data, encoding: .utf8) ?? "[]"
     }
 
     private static func describe(_ settings: [(String, String)]) -> String {

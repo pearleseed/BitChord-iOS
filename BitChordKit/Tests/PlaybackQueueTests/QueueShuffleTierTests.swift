@@ -1,5 +1,6 @@
-import XCTest
 import BitChordCore
+import XCTest
+
 @testable import PlaybackQueue
 
 /// Ports QueueShuffleTierTest: shuffle respects the queue's tiers, and entry ids keep duplicates apart.
@@ -13,7 +14,7 @@ final class QueueShuffleTierTests: XCTestCase {
             testSong("c1", entryId: "entry-c1"),
             testSong("c2", entryId: "entry-c2"),
             testSong("c3", entryId: "entry-c3"),
-            testSong("a1", tier: .autoplay, entryId: "entry-a1"),
+            testSong("a1", tier: .autoplay, entryId: "entry-a1")
         ]
         let (result, original) = QueueShuffle.startingOrder(input, startIndex: 0)
         XCTAssertEqual(result[0].videoId, "selected")
@@ -38,9 +39,14 @@ final class QueueShuffleTierTests: XCTestCase {
     }
 
     func testRestoringKeepsSectionsInOrderEvenIfTheOldOrderInterleavedThem() {
-        let upcoming = [testSong("a1", tier: .autoplay, entryId: "a1"), testSong("u1", tier: .userQueue, entryId: "u1"), testSong("c1", entryId: "c1")]
-        let restored = QueueShuffle.restoreOrder(upcoming: upcoming.map { $0.queueEntryId! }, original: ["a1", "c1", "u1"])
-        XCTAssertEqual(QueueShuffle.sectioned(restored, upcoming: upcoming).map { upcoming[$0].videoId }, ["u1", "c1", "a1"])
+        let upcoming = [
+            testSong("a1", tier: .autoplay, entryId: "a1"), testSong("u1", tier: .userQueue, entryId: "u1"),
+            testSong("c1", entryId: "c1")
+        ]
+        let restored = QueueShuffle.restoreOrder(
+            upcoming: upcoming.map { $0.queueEntryId! }, original: ["a1", "c1", "u1"])
+        XCTAssertEqual(
+            QueueShuffle.sectioned(restored, upcoming: upcoming).map { upcoming[$0].videoId }, ["u1", "c1", "a1"])
     }
 
     /// Kotlin's "reproduce album alternating skip and shuffle toggle": skip and toggle shuffle over
@@ -54,7 +60,8 @@ final class QueueShuffleTierTests: XCTestCase {
         for step in 0..<20 {
             controller.skipToNext()
             if controller.state.currentIndex >= 8, controller.state.songs.count == 10 {
-                controller.appendItems((1...5).map { testSong("autoplay-\($0)", tier: .autoplay, entryId: "entry-auto-\($0)") })
+                controller.appendItems(
+                    (1...5).map { testSong("autoplay-\($0)", tier: .autoplay, entryId: "entry-auto-\($0)") })
             }
             controller.toggleShuffle()
             let ids = controller.state.songs.map { $0.queueEntryId ?? $0.videoId }

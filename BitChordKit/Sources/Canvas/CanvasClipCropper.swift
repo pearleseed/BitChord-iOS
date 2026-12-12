@@ -21,9 +21,9 @@ public enum CanvasClipCropper {
     ) async -> CGSize? {
         let asset = AVURLAsset(url: source)
         guard let track = try? await asset.loadTracks(withMediaType: .video).first,
-              let natural = try? await track.load(.naturalSize),
-              let transform = try? await track.load(.preferredTransform),
-              let duration = try? await asset.load(.duration), duration.isValid, duration > .zero
+            let natural = try? await track.load(.naturalSize),
+            let transform = try? await track.load(.preferredTransform),
+            let duration = try? await asset.load(.duration), duration.isValid, duration > .zero
         else { return nil }
 
         // The upright box the preferred transform draws the track into — its origin isn't
@@ -34,7 +34,8 @@ public enum CanvasClipCropper {
         guard size.width > 0, size.height > 0 else { return nil }
 
         let cropHeight = (size.width / targetAspect).rounded(.down)
-        guard cropHeight > 0, cropHeight < size.height - 1 else { return nil } // already fits, or too small to usefully crop
+        // already fits, or too small to usefully crop
+        guard cropHeight > 0, cropHeight < size.height - 1 else { return nil }
         let cropSize = CGSize(width: size.width, height: cropHeight)
         let yOffset = ((size.height - cropHeight) / 2).rounded(.down)
 
@@ -42,7 +43,8 @@ public enum CanvasClipCropper {
         // up by the crop's top band so the render rect — anchored at (0, 0), sized `cropSize` —
         // keeps only the centered band.
         let toOrigin = CGAffineTransform(translationX: -uprightBox.minX, y: -uprightBox.minY)
-        let finalTransform = transform
+        let finalTransform =
+            transform
             .concatenating(toOrigin)
             .concatenating(CGAffineTransform(translationX: 0, y: -yOffset))
 

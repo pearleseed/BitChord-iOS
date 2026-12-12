@@ -1,0 +1,27 @@
+included:
+  - App
+  - BitChordKit/Package.swift
+  - BitChordKit/Sources
+  - BitChordKit/Tests
+
+# Xcode swift-format owns wrapping, indentation and closure layout.
+disabled_rules:
+  - line_length
+  - opening_brace
+  - closure_parameter_position
+  - vertical_parameter_alignment
+  # Size and complexity are reviewed separately with scripts/lint.sh --audit.
+  - file_length
+  - type_body_length
+  - function_body_length
+  - function_parameter_count
+  - cyclomatic_complexity
+  - large_tuple
+  - nesting
+  # The parsers intentionally repair malformed UTF-8 as String(decoding:as:) does.
+  - optional_data_string_conversion
+
+# DSP coefficients, coordinates and units such as ms and Hz are short by design.
+identifier_name:
+  min_length: 1
+  max_length: 60

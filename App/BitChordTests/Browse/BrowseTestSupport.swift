@@ -4,6 +4,7 @@ import InnerTube
 import SwiftUI
 import UIKit
 import XCTest
+
 @testable import BitChord
 
 // Test doubles for the Browse screens: recorded InnerTube answers served through a URLProtocol
@@ -12,7 +13,8 @@ import XCTest
 
 enum BrowseFixtures {
     static func data(_ name: String) throws -> Data {
-        let url = Bundle(for: BrowseFixtureToken.self).url(forResource: name, withExtension: nil)
+        let url =
+            Bundle(for: BrowseFixtureToken.self).url(forResource: name, withExtension: nil)
             ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "Fixtures/\(name)")
         return try Data(contentsOf: url)
     }
@@ -23,7 +25,10 @@ private final class BrowseFixtureToken {}
 /// Answers `youtubei/v1/*` requests from fixtures, chosen by endpoint and body.
 final class InnerTubeStub: URLProtocol {
     /// What a request is answered with: a fixture file name, or an HTTP status to fail with.
-    enum Answer { case fixture(String), status(Int) }
+    enum Answer {
+        case fixture(String)
+        case status(Int)
+    }
 
     struct Route {
         let matches: @Sendable (_ path: String, _ body: [String: Any]) -> Bool
@@ -35,7 +40,10 @@ final class InnerTubeStub: URLProtocol {
     nonisolated(unsafe) private static var log: [String] = []
 
     static func install(_ newRoutes: [Route]) {
-        lock.withLock { routes = newRoutes; log = [] }
+        lock.withLock {
+            routes = newRoutes
+            log = []
+        }
     }
 
     /// Paths (plus browseId / query) of every request seen, in order.
@@ -50,33 +58,51 @@ final class InnerTubeStub: URLProtocol {
     /// The standard signed-out world: home, its supplements and continuation, moods, search.
     static func standardRoutes() -> [Route] {
         [
-            Route(matches: { path, body in path.hasSuffix("/browse") && body["continuation"] != nil }, answer: .fixture("home_continuation_signed_in.json")),
+            Route(
+                matches: { path, body in path.hasSuffix("/browse") && body["continuation"] != nil },
+                answer: .fixture("home_continuation_signed_in.json")),
             browse("FEmusic_home", "home.json"),
             browse("FEmusic_new_releases", "new_releases.json"),
             browse("FEmusic_explore", "explore.json"),
             browse("FEmusic_moods_and_genres", "moods_and_genres.json"),
-            Route(matches: { path, body in path.hasSuffix("/browse") && (body["browseId"] as? String) == "FEmusic_moods_and_genres_category" },
-                  answer: .fixture("mood_chill.json")),
-            Route(matches: { path, _ in path.hasSuffix("get_search_suggestions") }, answer: .fixture("search_suggestions.json")),
-            Route(matches: { path, body in path.hasSuffix("/search") && body["continuation"] != nil }, answer: .fixture("search_songs_continuation.json")),
-            Route(matches: { path, body in path.hasSuffix("/search") && (body["params"] as? String) == SearchFilter.albums.params },
-                  answer: .fixture("search_albums.json")),
-            Route(matches: { path, body in path.hasSuffix("/search") && body["params"] != nil }, answer: .fixture("search_songs.json")),
-            Route(matches: { path, _ in path.hasSuffix("/search") }, answer: .fixture("search_all.json")),
+            Route(
+                matches: { path, body in
+                    path.hasSuffix("/browse") && (body["browseId"] as? String) == "FEmusic_moods_and_genres_category"
+                },
+                answer: .fixture("mood_chill.json")),
+            Route(
+                matches: { path, _ in path.hasSuffix("get_search_suggestions") },
+                answer: .fixture("search_suggestions.json")),
+            Route(
+                matches: { path, body in path.hasSuffix("/search") && body["continuation"] != nil },
+                answer: .fixture("search_songs_continuation.json")),
+            Route(
+                matches: { path, body in
+                    path.hasSuffix("/search") && (body["params"] as? String) == SearchFilter.albums.params
+                },
+                answer: .fixture("search_albums.json")),
+            Route(
+                matches: { path, body in path.hasSuffix("/search") && body["params"] != nil },
+                answer: .fixture("search_songs.json")),
+            Route(matches: { path, _ in path.hasSuffix("/search") }, answer: .fixture("search_all.json"))
         ]
     }
 
     static func browse(_ browseId: String, _ fixture: String) -> Route {
-        Route(matches: { path, body in path.hasSuffix("/browse") && (body["browseId"] as? String) == browseId }, answer: .fixture(fixture))
+        Route(
+            matches: { path, body in path.hasSuffix("/browse") && (body["browseId"] as? String) == browseId },
+            answer: .fixture(fixture))
     }
 
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override static func canInit(with request: URLRequest) -> Bool { true }
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
         let path = request.url?.path ?? ""
         let body = Self.body(of: request)
-        let label = path + " " + ((body["browseId"] as? String) ?? (body["query"] as? String) ?? (body["input"] as? String) ?? "")
+        let label =
+            path + " "
+            + ((body["browseId"] as? String) ?? (body["query"] as? String) ?? (body["input"] as? String) ?? "")
         let route = Self.lock.withLock { () -> Route? in
             Self.log.append(label)
             return Self.routes.first { $0.matches(path, body) }
@@ -86,14 +112,21 @@ final class InnerTubeStub: URLProtocol {
         case .fixture(let name)?:
             do {
                 let data = try BrowseFixtures.data(name)
-                client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!, cacheStoragePolicy: .notAllowed)
+                client?.urlProtocol(
+                    self,
+                    didReceive: HTTPURLResponse(
+                        url: url, statusCode: 200, httpVersion: nil,
+                        headerFields: ["Content-Type": "application/json"])!,
+                    cacheStoragePolicy: .notAllowed)
                 client?.urlProtocol(self, didLoad: data)
                 client?.urlProtocolDidFinishLoading(self)
             } catch {
                 client?.urlProtocol(self, didFailWithError: error)
             }
         case .status(let status)?:
-            client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(
+                self, didReceive: HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!,
+                cacheStoragePolicy: .notAllowed)
             client?.urlProtocol(self, didLoad: Data("{}".utf8))
             client?.urlProtocolDidFinishLoading(self)
         case nil:
@@ -136,24 +169,41 @@ final class ScriptedCatalog: BrowseCatalog, @unchecked Sendable {
     var moodsAnswer: () async throws -> [MoodGenreSection] = { [] }
     var moodShelvesAnswer: (String) async throws -> [HomeShelf] = { _ in [] }
     var artworkAnswer: (String) async throws -> String? = { _ in nil }
-    var searchAnswer: (String, SearchFilter) async throws -> InnerTubeParser.SearchPage = { _, _ in .init(rows: [], continuation: nil) }
-    var continuationAnswer: (String) async throws -> InnerTubeParser.SearchPage = { _ in .init(rows: [], continuation: nil) }
+    var searchAnswer: (String, SearchFilter) async throws -> InnerTubeParser.SearchPage = { _, _ in
+        .init(rows: [], continuation: nil)
+    }
+    var continuationAnswer: (String) async throws -> InnerTubeParser.SearchPage = { _ in
+        .init(rows: [], continuation: nil)
+    }
     var suggestionsAnswer: (String) async throws -> [String] = { _ in [] }
-    var typeaheadAnswer: (String) async throws -> InnerTubeParser.SearchPage = { _ in .init(rows: [], continuation: nil) }
+    var typeaheadAnswer: (String) async throws -> InnerTubeParser.SearchPage = { _ in .init(rows: [], continuation: nil)
+    }
 
     private let lock = NSLock()
     private var _calls: [String] = []
     var calls: [String] { lock.withLock { _calls } }
     private func record(_ call: String) { lock.withLock { _calls.append(call) } }
 
-    func home() async throws -> HomeFeed { record("home"); return try await homeAnswer() }
-    func homeRecentlyPlayed() async throws -> HomeShelf? { record("recent"); return try await recentAnswer() }
+    func home() async throws -> HomeFeed {
+        record("home")
+        return try await homeAnswer()
+    }
+    func homeRecentlyPlayed() async throws -> HomeShelf? {
+        record("recent")
+        return try await recentAnswer()
+    }
     func homeSupplement(browseId: String) async throws -> [HomeShelf] {
         record("supplement:\(browseId)")
         return try await (supplementAnswers[browseId] ?? { [] })()
     }
-    func moreHome(token: String) async throws -> HomeFeed { record("more:\(token)"); return try await moreAnswer(token) }
-    func moodAndGenres() async throws -> [MoodGenreSection] { record("moods"); return try await moodsAnswer() }
+    func moreHome(token: String) async throws -> HomeFeed {
+        record("more:\(token)")
+        return try await moreAnswer(token)
+    }
+    func moodAndGenres() async throws -> [MoodGenreSection] {
+        record("moods")
+        return try await moodsAnswer()
+    }
     func moodGenreShelves(browseId: String, params: String?) async throws -> [HomeShelf] {
         record("mood:\(browseId)")
         return try await moodShelvesAnswer(browseId)
@@ -170,7 +220,10 @@ final class ScriptedCatalog: BrowseCatalog, @unchecked Sendable {
         record("continuation:\(token)")
         return try await continuationAnswer(token)
     }
-    func searchSuggestions(input: String) async throws -> [String] { record("suggest:\(input)"); return try await suggestionsAnswer(input) }
+    func searchSuggestions(input: String) async throws -> [String] {
+        record("suggest:\(input)")
+        return try await suggestionsAnswer(input)
+    }
     func searchTypeahead(input: String) async throws -> InnerTubeParser.SearchPage {
         record("typeahead:\(input)")
         return try await typeaheadAnswer(input)
@@ -178,7 +231,12 @@ final class ScriptedCatalog: BrowseCatalog, @unchecked Sendable {
 }
 
 func shelf(_ title: String, _ ids: [String], subtitle: String = "") -> HomeShelf {
-    HomeShelf(title: title, items: ids.map { ShelfItem(title: "Song \($0)", subtitle: "Song • Artist \($0)", thumbnailUrl: nil, videoId: $0, browseId: nil) }, subtitle: subtitle)
+    HomeShelf(
+        title: title,
+        items: ids.map {
+            ShelfItem(
+                title: "Song \($0)", subtitle: "Song • Artist \($0)", thumbnailUrl: nil, videoId: $0, browseId: nil)
+        }, subtitle: subtitle)
 }
 
 func track(_ id: String) -> SearchResult {
@@ -209,9 +267,11 @@ extension XCTestCase {
     /// turning until `until` holds (or `timeout`), so tasks and network stubs get to answer.
     @MainActor
     @discardableResult
-    func host<V: View>(_ view: V, app: AppModel, colorScheme: ColorScheme = .dark,
-                       size: CGSize = CGSize(width: 393, height: 852),
-                       timeout: TimeInterval = 5, until: @escaping @MainActor () -> Bool = { true }) async -> UIHostingController<AnyView> {
+    func host<V: View>(
+        _ view: V, app: AppModel, colorScheme: ColorScheme = .dark,
+        size: CGSize = CGSize(width: 393, height: 852),
+        timeout: TimeInterval = 5, until: @escaping @MainActor () -> Bool = { true }
+    ) async -> UIHostingController<AnyView> {
         let root = AnyView(
             NavigationStack { view }
                 .environment(app)

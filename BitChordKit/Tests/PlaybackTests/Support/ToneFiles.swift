@@ -24,7 +24,9 @@ enum ToneFile {
     static let sampleRate: Double = 44_100
 
     @discardableResult
-    static func write(_ segments: [Segment], to directory: URL, name: String, container: Container = .caf) throws -> URL {
+    static func write(
+        _ segments: [Segment], to directory: URL, name: String, container: Container = .caf
+    ) throws -> URL {
         let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2)!
         let url: URL
         let settings: [String: Any]
@@ -38,10 +40,11 @@ enum ToneFile {
                 AVFormatIDKey: kAudioFormatMPEG4AAC,
                 AVSampleRateKey: sampleRate,
                 AVNumberOfChannelsKey: 2,
-                AVEncoderBitRateKey: bitrate,
+                AVEncoderBitRateKey: bitrate
             ]
         }
-        let file = try AVAudioFile(forWriting: url, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+        let file = try AVAudioFile(
+            forWriting: url, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
         var phase = 0.0
         for segment in segments {
             let frames = AVAudioFrameCount(segment.seconds * sampleRate)

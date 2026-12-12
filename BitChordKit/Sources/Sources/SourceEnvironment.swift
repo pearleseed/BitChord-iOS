@@ -1,5 +1,5 @@
-import Foundation
 import BitChordCore
+import Foundation
 
 /// YouTube Music search, as the ``YouTubeSource`` needs it. Implemented by the InnerTube module's
 /// repository (a songs-filtered search); the app wires it in.

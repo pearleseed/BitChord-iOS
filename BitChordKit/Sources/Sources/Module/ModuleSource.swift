@@ -1,5 +1,5 @@
-import Foundation
 import BitChordCore
+import Foundation
 
 // Ports data/sources/ModuleSource.kt. Legacy (PORTING Q4): configs from before addons keep working;
 // the registry refuses to add new ones.
@@ -35,7 +35,7 @@ public final class ModuleSource: MusicSource, @unchecked Sendable {
         case .success(let modules) where modules.isEmpty:
             return .rejected("The index answered but listed no modules — check the URL")
         case .success(let modules):
-            return .ok(detail: "\(modules.count) module\(modules.count == 1 ? "" : "s")")
+            return .available(detail: "\(modules.count) module\(modules.count == 1 ? "" : "s")")
         case .failure(let error):
             SourcesLog.w("module index fetch failed for \(displayName): \(error.localizedDescription)")
             return .unreachable(error.localizedDescription.nonBlank ?? "Could not reach the module index")
@@ -53,7 +53,9 @@ public final class ModuleSource: MusicSource, @unchecked Sendable {
     /// - **Not to the last straggler**: the slowest module (7.5 s against 1.5 s on the same query)
     ///   became the price of every track, so the fan-out closes a grace period after the first
     ///   useful answer. The patient pass (`waitForAll`) gives everyone longer, but not forever.
-    public func search(_ query: String, limit: Int, waitForAll: Bool, tier: StreamRequest.Tier?) async throws -> [Song] {
+    public func search(
+        _ query: String, limit: Int, waitForAll: Bool, tier: StreamRequest.Tier?
+    ) async throws -> [Song] {
         if query.nonBlank == nil { return [] }
         let indexUrl = sourceConfig.baseUrl
         let indexBase = indexUrl.beforeLast("/")
@@ -83,7 +85,7 @@ public final class ModuleSource: MusicSource, @unchecked Sendable {
         } onCancel: {
             Task { await collector.abandon() }
         }
-        tasks.forEach { $0.cancel() }
+        for task in tasks { task.cancel() }
         try Task.checkCancellation()
         return Array(Self.interleave(await collector.answers).prefix(max(limit, 0)))
     }
@@ -101,7 +103,8 @@ public final class ModuleSource: MusicSource, @unchecked Sendable {
         case .success(let response):
             return response.tracks.map { track in
                 Song(
-                    videoId: SourceRegistry.trackKey(configId: configId, trackId: "\(module.id)\(Self.moduleSeparator)\(track.id)"),
+                    videoId: SourceRegistry.trackKey(
+                        configId: configId, trackId: "\(module.id)\(Self.moduleSeparator)\(track.id)"),
                     title: track.title,
                     artist: track.artist,
                     thumbnailUrl: track.albumCover,
@@ -121,7 +124,9 @@ public final class ModuleSource: MusicSource, @unchecked Sendable {
     /// aggregator module publishes that menu on rows whose lossless backend then declines.
     static func rowTier(_ track: ModuleSearchResult) -> SourceQuality? {
         if let stated = sourceQuality("\(track.audioQuality) \(track.format)") { return stated }
-        let best = track.availableQualities.max { tiers.firstIndex(of: qualityTier($0) ?? "") ?? -1 < tiers.firstIndex(of: qualityTier($1) ?? "") ?? -1 }
+        let best = track.availableQualities.max {
+            tiers.firstIndex(of: qualityTier($0) ?? "") ?? -1 < tiers.firstIndex(of: qualityTier($1) ?? "") ?? -1
+        }
         return best.flatMap(sourceQuality)
     }
 
@@ -167,7 +172,9 @@ public final class ModuleSource: MusicSource, @unchecked Sendable {
         let tierName = Self.tierName(tier)
         let atmos = await environment.atmosWanted()
         let response: ModuleStreamResponse
-        switch await manager.streamURL(loaded, trackId: upstreamId, quality: tierName, settings: Self.settings(tier, atmos: atmos)) {
+        switch await manager.streamURL(
+            loaded, trackId: upstreamId, quality: tierName, settings: Self.settings(tier, atmos: atmos))
+        {
         case .success(let found): response = found
         case .failure(let error):
             SourcesLog.w("\(displayName): getStreamUrl failed for \(upstreamId) — \(error.localizedDescription)")
@@ -179,7 +186,12 @@ public final class ModuleSource: MusicSource, @unchecked Sendable {
             return nil
         }
         if Self.malformed(url) {
-            SourcesLog.w("\(displayName): \(moduleId) returned a malformed URL for \(upstreamId); skipping it — \(url.prefix(120))")
+            SourcesLog.w(
+                """
+                \(displayName): \(moduleId) returned a malformed URL for \(upstreamId); skipping it —\
+                 \(url.prefix(120))
+                """
+            )
             return nil
         }
         let meta = response.track
@@ -192,7 +204,8 @@ public final class ModuleSource: MusicSource, @unchecked Sendable {
         let playsAtmos = environment.deviceCodecs.playsDolbyAtmos
         if Self.unplayable(format, atmosAllowed: atmos) {
             let why = playsAtmos ? "which is switched off in Settings" : "which this device has no decoder for"
-            SourcesLog.w("\(displayName): \(moduleId) answered a \(tierName) request with \(format.summary), \(why) — passing")
+            SourcesLog.w(
+                "\(displayName): \(moduleId) answered a \(tierName) request with \(format.summary), \(why) — passing")
             return nil
         }
         guard let streamURL = URL(string: url) else { return nil }
@@ -206,7 +219,8 @@ public final class ModuleSource: MusicSource, @unchecked Sendable {
         )
         // ExoPlayer sniffed a DASH answer and played it; AVPlayer can't, so it is converted.
         if DashToHLS.looksLikeDash(url: url, mimeType: stream.mimeType) {
-            return await DashToHLS.playable(stream, environment: environment, atmosAllowed: atmos, label: "\(displayName) \(moduleId)")
+            return await DashToHLS.playable(
+                stream, environment: environment, atmosAllowed: atmos, label: "\(displayName) \(moduleId)")
         }
         return stream
     }
@@ -214,7 +228,9 @@ public final class ModuleSource: MusicSource, @unchecked Sendable {
     /// Codec from the mime type, then an Atmos or lossless label, then the URL's extension. Nil when
     /// none knows — `kbps` carries what is known instead.
     static func codec(mimeType: String?, quality: String?, url: String) -> String? {
-        if let fromMime = mimeType?.afterLast("/").before(";").trimmingCharacters(in: .whitespaces).lowercased(), !fromMime.isEmpty {
+        if let fromMime = mimeType?.afterLast("/").before(";").trimmingCharacters(in: .whitespaces).lowercased(),
+            !fromMime.isEmpty
+        {
             return fromMime
         }
         let text = (quality ?? "").uppercased()
@@ -251,7 +267,7 @@ public final class ModuleSource: MusicSource, @unchecked Sendable {
         [
             ("quality", tierName(tier)),
             ("fallbackMode", tier == .lossless ? "strict" : "flexible"),
-            ("dolbyAtmos", atmos ? "true" : "false"),
+            ("dolbyAtmos", atmos ? "true" : "false")
         ]
     }
 
@@ -266,7 +282,9 @@ public final class ModuleSource: MusicSource, @unchecked Sendable {
 
     // MARK: Constants
 
-    private static let audioExtensions: Set<String> = ["flac", "alac", "wav", "aiff", "mp3", "m4a", "aac", "ogg", "opus", "webm"]
+    private static let audioExtensions: Set<String> = [
+        "flac", "alac", "wav", "aiff", "mp3", "m4a", "aac", "ogg", "opus", "webm"
+    ]
     private static let kbpsLabel = Pattern(#"(\d{2,4})\s*kbps"#, caseInsensitive: true)
     private static let kbpsURL = Pattern(#"\.(\d{2,4})\.(?:mp3|m4a|aac|ogg)"#, caseInsensitive: true)
 

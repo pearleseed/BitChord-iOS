@@ -1,6 +1,6 @@
+import BitChordCore
 import Foundation
 import Observation
-import BitChordCore
 
 // Ports the queue half of download/Downloads.kt (enqueue, cancel, run, prepare, transfer, routeFor)
 // and download/DownloadService.kt (the workers), onto background URLSession transfers.
@@ -52,7 +52,7 @@ struct DownloadJob: Codable, Hashable, Sendable {
 }
 
 /// A job a worker has taken, and the task doing it.
-private struct RunningJob {
+struct RunningJob {
     var job: DownloadJob
     let task: Task<Void, Never>
 }
@@ -98,77 +98,51 @@ private struct RunningJob {
 @MainActor
 @Observable
 public final class DownloadManager {
-    public struct Configuration: Sendable {
-        /// Tracks fetched at once.
-        public var workers: Int
-        /// The largest googlevideo range asked for at once.
-        public var chunkBytes: Int64
-        /// Waits between attempts after a transient network failure, per request.
-        public var retryDelays: [Double]
-        /// How long a finished transfer may wait for its lyrics (Android's `LyricsTag.LOOKUP_MS`).
-        public var lyricsTimeout: Double
-
-        public init(workers: Int = 4, chunkBytes: Int64 = 2 * 1024 * 1024, retryDelays: [Double] = [1, 2, 4],
-                    lyricsTimeout: Double = 30) {
-            self.workers = max(1, workers)
-            self.chunkBytes = max(1, chunkBytes)
-            self.retryDelays = retryDelays
-            self.lyricsTimeout = lyricsTimeout
-        }
-    }
 
     /// What is happening now — queued, running, just failed — by videoId. Empty for a track that is
     /// either not downloaded or already saved (ask ``library`` which).
-    public private(set) var active: [String: DownloadState] = [:]
+    public internal(set) var active: [String: DownloadState] = [:]
     /// Everything asked for in this sitting, and whether the user has seen how it went.
     public let session: DownloadSession
     /// What is on the device.
     public let library: DownloadLibrary
     /// The connection as the Wi-Fi-only gate last saw it.
-    public private(set) var networkStatus: NetworkStatus
+    public internal(set) var networkStatus: NetworkStatus
     /// Supplies lyrics to embed; the Lyrics module is wired in by the app. Nil embeds none.
     @ObservationIgnored public var lyricsProvider: DownloadLyricsProvider?
     /// Told about a googlevideo refusal before the track is resolved again; see
     /// ``DownloadStreamRefusalHandler``.
     @ObservationIgnored public var refusalHandler: DownloadStreamRefusalHandler?
 
-    /// Whether the queue is holding because Wi-Fi only is on and the connection is metered.
-    public var isWaitingForWiFi: Bool {
-        !downloadsAllowed && active.values.contains { $0.isInFlight }
-    }
-
-    /// Whether the Wi-Fi-only setting lets downloads use the current connection.
-    public var downloadsAllowed: Bool { settings.downloadsAllowed(on: networkStatus) }
-
-    @ObservationIgnored private let settings: AppSettings
-    @ObservationIgnored private let resolver: any StreamResolving
+    @ObservationIgnored let settings: AppSettings
+    @ObservationIgnored let resolver: any StreamResolving
     @ObservationIgnored private let network: any NetworkStatusProviding
-    @ObservationIgnored private let transport: any DownloadTransport
-    @ObservationIgnored private var downloader: Downloader
+    @ObservationIgnored let transport: any DownloadTransport
+    @ObservationIgnored var downloader: Downloader
     /// Answers a playlist kept on this device (a source's converted DASH manifest); see
     /// ``Downloader/localPlaylist``. The app wires the Sources module's manifest files here.
     @ObservationIgnored public var localPlaylist: (@Sendable (URL) -> String?)? {
         didSet { downloader.localPlaylist = localPlaylist }
     }
-    @ObservationIgnored private let tagger: MediaTagger
-    @ObservationIgnored private let configuration: Configuration
-    @ObservationIgnored private var pending: [DownloadJob] = []
-    @ObservationIgnored private var running: [String: RunningJob] = [:]
+    @ObservationIgnored let tagger: MediaTagger
+    @ObservationIgnored let configuration: Configuration
+    @ObservationIgnored var pending: [DownloadJob] = []
+    @ObservationIgnored var running: [String: RunningJob] = [:]
     /// Which job picked each file name, so a same-name job running beside it picks another before
     /// either has a progress record.
-    @ObservationIgnored private var chosenNames: [String: String] = [:]
-    @ObservationIgnored private var networkWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
-    @ObservationIgnored private var idleWaiters: [CheckedContinuation<Void, Never>] = []
-    @ObservationIgnored private var lastProgress: [String: Double] = [:]
-    @ObservationIgnored private var monitorTask: Task<Void, Never>?
-    @ObservationIgnored private var terminated = false
+    @ObservationIgnored var chosenNames: [String: String] = [:]
+    @ObservationIgnored var networkWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
+    @ObservationIgnored var idleWaiters: [CheckedContinuation<Void, Never>] = []
+    @ObservationIgnored var lastProgress: [String: Double] = [:]
+    @ObservationIgnored var monitorTask: Task<Void, Never>?
+    @ObservationIgnored var terminated = false
 
-    private static let queueFile = "queue.json"
+    static let queueFile = "queue.json"
     /// The extensions a saved file can carry that say, on their own, that a lossless request has
     /// already been answered. `m4a` is deliberately absent: it may be ALAC or the AAC a High
     /// download wrote, and adopting the wrong one would answer a request for lossless with a
     /// transcode.
-    private static let losslessExtensions = ["flac", "wav"]
+    static let losslessExtensions = ["flac", "wav"]
 
     public init(
         settings: AppSettings,
@@ -192,8 +166,9 @@ public final class DownloadManager {
         self.refusalHandler = refusalHandler
         self.configuration = configuration
         self.networkStatus = network.status
-        self.downloader = Downloader(transport: transport, http: http, chunkBytes: configuration.chunkBytes,
-                                     retryDelays: configuration.retryDelays)
+        self.downloader = Downloader(
+            transport: transport, http: http, chunkBytes: configuration.chunkBytes,
+            retryDelays: configuration.retryDelays)
         self.tagger = MediaTagger(store: library.store, http: http)
         try? library.store.prepare()
 
@@ -206,6 +181,38 @@ public final class DownloadManager {
         observeSettings()
         restoreQueue()
     }
+
+}
+
+extension DownloadManager {
+    public struct Configuration: Sendable {
+        /// Tracks fetched at once.
+        public var workers: Int
+        /// The largest googlevideo range asked for at once.
+        public var chunkBytes: Int64
+        /// Waits between attempts after a transient network failure, per request.
+        public var retryDelays: [Double]
+        /// How long a finished transfer may wait for its lyrics (Android's `LyricsTag.LOOKUP_MS`).
+        public var lyricsTimeout: Double
+
+        public init(
+            workers: Int = 4, chunkBytes: Int64 = 2 * 1024 * 1024, retryDelays: [Double] = [1, 2, 4],
+            lyricsTimeout: Double = 30
+        ) {
+            self.workers = max(1, workers)
+            self.chunkBytes = max(1, chunkBytes)
+            self.retryDelays = retryDelays
+            self.lyricsTimeout = lyricsTimeout
+        }
+    }
+
+    /// Whether the queue is holding because Wi-Fi only is on and the connection is metered.
+    public var isWaitingForWiFi: Bool {
+        !downloadsAllowed && active.values.contains { $0.isInFlight }
+    }
+
+    /// Whether the Wi-Fi-only setting lets downloads use the current connection.
+    public var downloadsAllowed: Bool { settings.downloadsAllowed(on: networkStatus) }
 
     /// The app's queue: a background `URLSession` and the library in Application Support. Create
     /// one at launch, before the app delegate is asked about background session events.
@@ -220,8 +227,9 @@ public final class DownloadManager {
         let settings = settings ?? .shared
         let library = library ?? .live()
         let transport = URLSessionDownloadTransport.background(stagingDirectory: library.store.stagingDirectory)
-        return DownloadManager(settings: settings, resolver: resolver, network: network, transport: transport,
-                               library: library, lyricsProvider: lyricsProvider, refusalHandler: refusalHandler)
+        return DownloadManager(
+            settings: settings, resolver: resolver, network: network, transport: transport,
+            library: library, lyricsProvider: lyricsProvider, refusalHandler: refusalHandler)
     }
 
     // MARK: Asking
@@ -337,462 +345,5 @@ public final class DownloadManager {
         while !pending.isEmpty || !running.isEmpty {
             await withCheckedContinuation { idleWaiters.append($0) }
         }
-    }
-
-    // MARK: Workers
-
-    private func isQueuedOrRunning(_ videoId: String) -> Bool {
-        running[videoId] != nil || pending.contains { $0.song.videoId == videoId }
-    }
-
-    private func startWorkers() {
-        guard !terminated else { return }
-        while running.count < configuration.workers, downloadsAllowed, !pending.isEmpty {
-            let job = pending.removeFirst()
-            let task = Task { [weak self] in
-                guard let self else { return }
-                await self.run(job)
-            }
-            running[job.song.videoId] = RunningJob(job: job, task: task)
-        }
-    }
-
-    private func isCurrent(_ job: DownloadJob) -> Bool {
-        running[job.song.videoId]?.job.id == job.id
-    }
-
-    private func run(_ job: DownloadJob) async {
-        let id = job.song.videoId
-        guard isCurrent(job) else { return }
-        // Set before the lookup, not after it: resolving is the long part of a lossless download,
-        // and leaving the row on "Queued" for all of it reads as a queue that has stopped.
-        if case .running = active[id] {} else { setProgress(job, 0) }
-        do {
-            // The whole track's work is filed against it in the shareable TrackLog (the in-app
-            // "Copy log"): what was resolved, what was fetched and why something failed, so a
-            // pasted log carries the download's part of the story.
-            try await TrackLog.about(id) { try await perform(job) }
-        } catch {
-            if terminated { return }
-            if isCurrent(job) {
-                if Task.isCancelled || error is CancellationError {
-                    active.removeValue(forKey: id)
-                    session.forget(id)
-                } else {
-                    // Full fidelity stays in the unified log; the shareable line carries the
-                    // user-language reason only: a reflected URLSession error can name the
-                    // stream URL (and its session token), and a paste must not copy that.
-                    DebugLog.w("Downloads", "download failed for \(id)", error: error)
-                    let reason = Self.friendly(error)
-                    TrackLog.w("Downloads", "download failed for \(id) — \(reason)", about: id)
-                    active[id] = .failed(reason: reason)
-                    session.failed(id, reason: reason)
-                }
-            }
-        }
-        guard !terminated else { return }
-        if isCurrent(job) {
-            running.removeValue(forKey: id)
-            lastProgress.removeValue(forKey: id)
-        }
-        persistQueue()
-        startWorkers()
-        notifyIfIdle()
-    }
-
-    /// One track, start to finish.
-    private func perform(_ original: DownloadJob) async throws {
-        var job = original
-        let song = job.song
-        let store = library.store
-
-        let record: DownloadProgressRecord
-        if let saved = job.progress {
-            record = saved
-        } else {
-            try await waitForAllowedNetwork()
-            let quality = settings.downloadQuality
-            // A file already saved under a lossless-only extension is the answer to the whole
-            // question; spending a module search to arrive at a name we could have guessed is the
-            // difference between re-running a 300-track queue in seconds and in hours.
-            if quality.keepsLossless {
-                for ext in Self.losslessExtensions {
-                    if let existing = store.existing(name: fileName(for: song, extension: ext)) {
-                        adopt(job, file: existing)
-                        return
-                    }
-                }
-            }
-            let stream = try await resolver.resolveStream(for: song, request: .download(quality))
-            try Task.checkCancellation()
-            let route = try await route(for: stream)
-            let name = fileName(for: song, extension: route.fileExtension)
-            TrackLog.d("Downloads", "downloading \(song.videoId) as .\(route.fileExtension) (\(route.describe), \(quality.label))")
-            // Already there from a run the record lost track of: adopt it rather than writing a
-            // second copy beside it. Not for a lossless or Atmos stream: the name carries no
-            // quality, so the file there may be the AAC an earlier download wrote.
-            if stream.format.isLossless != true, !stream.format.isDolbyAtmos, let existing = store.existing(name: name) {
-                adopt(job, file: existing)
-                return
-            }
-            var transfer = TransferCheckpoint(written: 0, stream: stream, reresolved: false)
-            var total: Int64?
-            switch route.kind {
-            case .ranged:
-                guard let length = try await downloader.contentLength(of: stream) else {
-                    throw DownloadError("Track unavailable: no length to fetch")
-                }
-                total = length
-            case .hls, .dash:
-                transfer.segments = try await downloader.packageSegments(stream, dash: route.kind == .dash)
-            case .direct:
-                break
-            }
-            record = DownloadProgressRecord(quality: quality, route: route, fileName: name, total: total, transfer: transfer)
-            job.progress = record
-            guard isCurrent(original) else { throw CancellationError() }
-            running[song.videoId]?.job = job
-            persistQueue()
-        }
-
-        let route = record.route
-        // A resumed job skipped the wait above, and the lyric services don't honour Wi-Fi only.
-        try await waitForAllowedNetwork()
-        // Started before the transfer, so the lyric services are raced while the bytes move. Done
-        // after it instead, every download would pay the slowest of them in dead time.
-        let wantsLyrics = MediaTagger.carriesTags(route.fileExtension)
-            && settings.syncedLyrics && !settings.lyricsSources.isEmpty
-        let provider = wantsLyrics ? lyricsProvider : nil
-        let timeout = configuration.lyricsTimeout
-        let lyricsTask = Task { await LyricsEmbedding.fetch(provider, track: song, timeout: timeout) }
-        let allowsMetered = !settings.wifiOnlyDownloads
-        let artworkTask = Task { [tagger] in await tagger.artwork(for: song, allowsMeteredNetwork: allowsMetered) }
-        defer {
-            lyricsTask.cancel()
-            artworkTask.cancel()
-        }
-
-        let pendingFile = try store.begin(name: record.fileName, token: job.token, resumeAt: record.transfer.written)
-        // A part file that lost its bytes (purged, or not restored from a backup) starts over;
-        // carrying on from the checkpoint would leave a hole of zeros at the front of the song.
-        var transfer = record.transfer
-        if pendingFile.partSize != transfer.written {
-            transfer.written = 0
-            transfer.nextSegment = 0
-        }
-        do {
-            let hooks = hooks(for: job, quality: record.quality)
-            switch route.kind {
-            case .ranged:
-                _ = try await downloader.fetchRanged(jobKey: job.key, part: pendingFile.partURL, total: record.total ?? 0,
-                                                     from: transfer, hooks: hooks)
-            case .direct:
-                _ = try await downloader.fetchDirect(jobKey: job.key, stream: transfer.stream,
-                                                     part: pendingFile.partURL, hooks: hooks)
-            case .hls, .dash:
-                try await downloader.fetchPackage(jobKey: job.key, part: pendingFile.partURL, dash: route.kind == .dash,
-                                                  from: transfer, hooks: hooks)
-            }
-            try Task.checkCancellation()
-            // YouTube's AAC (and every flattened package) is fragmented MP4, whose header declares
-            // a duration AVFoundation then adds the fragments to: patched before anything reads it.
-            if route.fileExtension == "m4a" {
-                do {
-                    let patched = try FragmentedMP4Durations.patchFile(at: pendingFile.partURL)
-                    if patched > 0 { DebugLog.d("Downloads", "zeroed \(patched) declared durations in \(record.fileName)") }
-                } catch {
-                    DebugLog.w("Downloads", "could not check \(record.fileName)'s declared duration", error: error)
-                }
-            }
-            let lyrics = await lyricsTask.value
-            let artwork = await artworkTask.value
-            // Publish only after the metadata is part of the file, so concurrent album workers
-            // never expose an untagged track.
-            await tagger.embed(file: pendingFile.partURL, track: song, extension: route.fileExtension,
-                               lyrics: lyrics, artwork: artwork)
-            let artworkPath = tagger.persistArtwork(sourceUrl: song.thumbnailUrl, artwork: artwork)
-            try Task.checkCancellation()
-            guard isCurrent(original) else { throw CancellationError() }
-            let file = try pendingFile.commit()
-            library.remember(asked: song, fetched: song, file: file, downloadFormat: route.downloadFormat, artworkPath: artworkPath)
-            session.done(song.videoId)
-            active.removeValue(forKey: song.videoId)
-            TrackLog.d("Downloads", "saved \(record.fileName)")
-        } catch {
-            // A terminated process keeps its part file: the next launch resumes into it.
-            if !terminated { pendingFile.abort() }
-            throw error
-        }
-    }
-
-    /// `Artist - Title.ext`, with the video id added when another track already holds that name,
-    /// saved or still downloading: two albums' "Intro" by one artist must neither share one file
-    /// nor overwrite it.
-    private func fileName(for song: Song, extension ext: String) -> String {
-        let name = DownloadStore.fileName(for: song, extension: ext)
-        let store = library.store
-        let path = store.relativePath(of: store.tracksDirectory.appending(path: name, directoryHint: .notDirectory))
-        let saved = library.saved.contains { $0.key != song.videoId && $0.value == path }
-        let downloading = running.values.contains { $0.job.song.videoId != song.videoId && $0.job.progress?.fileName == name }
-            || chosenNames[name].map { $0 != song.videoId && running[$0] != nil } == true
-        guard saved || downloading else {
-            chosenNames[name] = song.videoId
-            return name
-        }
-        return "\(name.dropLast(ext.count + 1)) [\(DownloadStore.sanitise(song.videoId))].\(ext)"
-    }
-
-    private func adopt(_ job: DownloadJob, file: URL) {
-        DebugLog.d("Downloads", "\(file.lastPathComponent) is already saved; adopting it")
-        library.remember(asked: job.song, fetched: job.song, file: file)
-        session.done(job.song.videoId)
-        active.removeValue(forKey: job.song.videoId)
-    }
-
-    /// Where this download's bytes come from and what to call the file.
-    private func route(for stream: ResolvedStream) async throws -> DownloadRoute {
-        let mime = stream.mimeType?.lowercased() ?? ""
-        let badge = stream.format.downloadBadge
-        if OfflineDash.handles(stream.url) || mime.contains("dash+xml") {
-            return DownloadRoute(kind: .dash, fileExtension: "m4a", downloadFormat: badge, describe: stream.format.summary)
-        }
-        if stream.isHLS {
-            return DownloadRoute(kind: .hls, fileExtension: "m4a", downloadFormat: badge, describe: stream.format.summary)
-        }
-        if stream.origin == .youtube || Downloader.isGoogleVideo(stream.url) {
-            // What googlevideo sends is what lands on disk — nothing here remuxes — so the extension
-            // follows the container. YouTube's Opus is WebM, which AVPlayer can't play; the resolver
-            // must hand downloads the AAC rendition.
-            let isMP4 = mime.contains("mp4") || mime.contains("m4a")
-                || (mime.isEmpty && stream.url.query()?.contains("mime=audio%2Fmp4") == true)
-            guard isMP4 else {
-                throw DownloadError(mime.contains("webm") ? "Can't save WebM audio on this device — try again" : "Can't save \(mime) — try again")
-            }
-            let kbps = stream.format.kbps ?? 0
-            return DownloadRoute(kind: Downloader.isGoogleVideo(stream.url) ? .ranged : .direct, fileExtension: "m4a",
-                                 downloadFormat: youtubeDownloadBadge(extension: "m4a", kbps: kbps),
-                                 describe: "\(kbps)kbps \(mime)")
-        }
-        // A configured source: look at the bytes before trusting the label.
-        let probed = try await downloader.probe(stream)
-        let sniffed: String?
-        switch probed {
-        case .hlsPlaylist:
-            return DownloadRoute(kind: .hls, fileExtension: "m4a", downloadFormat: badge, describe: stream.format.summary)
-        case .dashManifest:
-            return DownloadRoute(kind: .dash, fileExtension: "m4a", downloadFormat: badge, describe: stream.format.summary)
-        case .refused(let status):
-            throw DownloadError("Download failed (HTTP \(status))")
-        case .flac: sniffed = "flac"
-        case .mp4: sniffed = "m4a"
-        case .mp3: sniffed = "mp3"
-        case .wav: sniffed = "wav"
-        case .unknown: sniffed = nil
-        }
-        guard let ext = sniffed ?? DownloadStore.storable(stream.format.codec)?.fileExtension ?? Self.fileExtension(forMime: mime) else {
-            throw DownloadError("This track's format can't be saved on this device")
-        }
-        return DownloadRoute(kind: .direct, fileExtension: ext, downloadFormat: badge, describe: stream.format.summary)
-    }
-
-    private static func fileExtension(forMime mime: String) -> String? {
-        if mime.contains("flac") { return "flac" }
-        if mime.contains("mp4") || mime.contains("m4a") || mime.contains("aac") { return "m4a" }
-        if mime.contains("mpeg") || mime.contains("mp3") { return "mp3" }
-        if mime.contains("wav") { return "wav" }
-        return nil
-    }
-
-    private func hooks(for job: DownloadJob, quality: DownloadQuality) -> TransferHooks {
-        let song = job.song
-        let resolver = self.resolver
-        let refusalHandler = self.refusalHandler
-        return TransferHooks(
-            waitForNetwork: { [weak self] in try await self?.waitForAllowedNetwork() },
-            allowsMeteredNetwork: { [weak self] in await self?.allowsMeteredRequests ?? false },
-            progress: { [weak self] done, total in
-                guard total > 0 else { return }
-                let fraction = min(max(Double(done) / Double(total), 0), 1)
-                Task { @MainActor [weak self] in self?.setProgress(job, fraction) }
-            },
-            checkpoint: { [weak self] checkpoint in await self?.saveCheckpoint(job, checkpoint) },
-            reresolve: { try await resolver.resolveStream(for: song, request: .download(quality)) },
-            refused: { url, status in await refusalHandler?(url, status) }
-        )
-    }
-
-    private var allowsMeteredRequests: Bool { !settings.wifiOnlyDownloads }
-
-    private func setProgress(_ job: DownloadJob, _ fraction: Double) {
-        let id = job.song.videoId
-        guard isCurrent(job) else { return }
-        // Several tracks post progress a few times a second each; a row only needs to move when
-        // the change is visible.
-        if let last = lastProgress[id], fraction < 1, fraction - last < 0.005, fraction >= last { return }
-        lastProgress[id] = fraction
-        active[id] = .running(fraction: fraction)
-        session.running(id, fraction: fraction)
-    }
-
-    private func saveCheckpoint(_ job: DownloadJob, _ checkpoint: TransferCheckpoint) {
-        guard !terminated, var entry = running[job.song.videoId], entry.job.id == job.id else { return }
-        entry.job.progress?.transfer = checkpoint
-        running[job.song.videoId] = entry
-        persistQueue()
-    }
-
-    // MARK: Wi-Fi only
-
-    private func networkChanged(_ status: NetworkStatus) {
-        guard status != networkStatus else { return }
-        networkStatus = status
-        reevaluateGate()
-    }
-
-    private func observeSettings() {
-        withObservationTracking {
-            _ = settings.wifiOnlyDownloads
-        } onChange: { [weak self] in
-            Task { @MainActor [weak self] in
-                self?.reevaluateGate()
-                self?.observeSettings()
-            }
-        }
-    }
-
-    private func reevaluateGate() {
-        guard downloadsAllowed else { return }
-        let waiters = networkWaiters.values
-        networkWaiters.removeAll()
-        waiters.forEach { $0.resume() }
-        startWorkers()
-    }
-
-    /// Holds until the Wi-Fi-only setting allows the connection in hand.
-    func waitForAllowedNetwork() async throws {
-        while !downloadsAllowed {
-            try Task.checkCancellation()
-            let token = UUID()
-            await withTaskCancellationHandler {
-                await withCheckedContinuation { continuation in
-                    if Task.isCancelled {
-                        continuation.resume()
-                    } else {
-                        networkWaiters[token] = continuation
-                    }
-                }
-            } onCancel: {
-                Task { @MainActor [weak self] in self?.networkWaiters.removeValue(forKey: token)?.resume() }
-            }
-        }
-        try Task.checkCancellation()
-    }
-
-    // MARK: Persistence and relaunch
-
-    private func persistQueue() {
-        guard !terminated else { return }
-        let jobs = running.values.map(\.job).sorted { $0.id.uuidString < $1.id.uuidString } + pending
-        do {
-            if jobs.isEmpty {
-                try library.store.records.remove(Self.queueFile)
-            } else {
-                try library.store.records.save(jobs, to: Self.queueFile)
-            }
-        } catch {
-            DebugLog.e("Downloads", "could not save the download queue", error: error)
-        }
-    }
-
-    /// Picks the queue back up after a relaunch: every job that was queued or running is queued
-    /// again, and the running ones resume from their checkpoint.
-    private func restoreQueue() {
-        let jobs: [DownloadJob]
-        do {
-            jobs = try library.store.records.load([DownloadJob].self, from: Self.queueFile) ?? []
-        } catch {
-            DebugLog.e("Downloads", "download queue unreadable; dropping it", error: error)
-            jobs = []
-        }
-        transport.discardResults(keepingPrefixes: Set(jobs.map { $0.key + "@" }))
-        removeStrayPartFiles(keeping: jobs)
-        guard !jobs.isEmpty else { return }
-        // Resumable ones first: they have bytes on disk already.
-        let ordered = jobs.filter { $0.progress != nil } + jobs.filter { $0.progress == nil }
-        for job in ordered where !isQueuedOrRunning(job.song.videoId) {
-            pending.append(job)
-            active[job.song.videoId] = .queued
-            session.queued(job.song, from: job.from)
-        }
-        DebugLog.i("Downloads", "resuming \(pending.count) downloads")
-        startWorkers()
-    }
-
-    /// Part files no job will resume are what a crash between an abort and its delete leaves.
-    private func removeStrayPartFiles(keeping jobs: [DownloadJob]) {
-        let directory = library.store.tracksDirectory
-        guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path(percentEncoded: false)) else { return }
-        let keep = Set(jobs.compactMap { job in job.progress.map { DownloadStore.partName(for: $0.fileName, token: job.token) } })
-        for name in names where name.hasSuffix(".part") && !keep.contains(name) {
-            try? FileManager.default.removeItem(at: directory.appending(path: name))
-        }
-    }
-
-    /// Stops every job the way the process dying would: nothing is cleaned up, the persisted queue
-    /// and part files stay, transfers keep running for the next launch. For tests.
-    func simulateTermination() {
-        terminated = true
-        transport.detachAll()
-        monitorTask?.cancel()
-        for entry in running.values { entry.task.cancel() }
-        let waiters = networkWaiters.values
-        networkWaiters.removeAll()
-        waiters.forEach { $0.resume() }
-        running.removeAll()
-        pending.removeAll()
-        notifyIfIdle()
-    }
-
-    private func notifyIfIdle() {
-        guard pending.isEmpty, running.isEmpty else { return }
-        let waiters = idleWaiters
-        idleWaiters.removeAll()
-        waiters.forEach { $0.resume() }
-    }
-
-    // MARK: Errors
-
-    private static func transportFailure(_ error: URLError, storage: String) -> String {
-        let code = error.code.rawValue
-        switch error.code {
-        case .unknown: return "The system couldn’t complete the download — try again (\(code))"
-        case .cancelled: return "The system cancelled the download — try again (\(code))"
-        case .userAuthenticationRequired: return "The audio source requires sign-in (\(code))"
-        case .cannotCreateFile, .cannotOpenFile, .cannotCloseFile, .cannotWriteToFile, .cannotRemoveFile,
-            .cannotMoveFile:
-            return storage
-        default: return "Download failed — \(error.localizedDescription) (\(code))"
-        }
-    }
-
-    /// A user-facing reason for the failed track.
-    static func friendly(_ error: Error) -> String {
-        if let error = error as? DownloadError { return error.message }
-        if let error = error as? OfflinePackageError { return error.message }
-        let storage = "Couldn't save the download to this device's storage"
-        if let error = error as? URLError {
-            return transportFailure(error, storage: storage)
-        }
-        if let error = error as? CocoaError {
-            switch error.code {
-            case .fileNoSuchFile, .fileReadUnknown, .fileReadNoPermission, .fileReadNoSuchFile,
-                .fileWriteUnknown, .fileWriteNoPermission, .fileWriteOutOfSpace, .fileWriteVolumeReadOnly,
-                .fileWriteFileExists:
-                return storage
-            default: break
-            }
-        }
-        if let described = (error as? LocalizedError)?.errorDescription, !described.isBlank { return described }
-        return "Download failed — check your connection"
     }
 }

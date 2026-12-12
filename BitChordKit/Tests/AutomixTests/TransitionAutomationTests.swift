@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import Automix
 
 /// The per-deck gain and filter curves Playback renders a plan with.
@@ -8,7 +9,9 @@ final class TransitionAutomationTests: XCTestCase {
         for style in TransitionStyle.allCases {
             let automation = TransitionAutomation(style: style, bassSwap: true, filterSweep: 1, vocalOverlap: 0.5)
             for frame in automation.frames(count: 21) {
-                XCTAssertEqual(frame.incomingGain * frame.incomingGain + frame.outgoingGain * frame.outgoingGain, 1, accuracy: 1e-12)
+                XCTAssertEqual(
+                    frame.incomingGain * frame.incomingGain + frame.outgoingGain * frame.outgoingGain, 1,
+                    accuracy: 1e-12)
             }
             XCTAssertEqual(automation.frame(at: 0).outgoingGain, 1)
             XCTAssertEqual(automation.frame(at: 1).incomingGain, 1)
@@ -28,7 +31,7 @@ final class TransitionAutomationTests: XCTestCase {
             TransitionAutomation(style: .gapless, bassSwap: true, filterSweep: 1, vocalOverlap: 1),
             TransitionAutomation(style: .equalPower),
             TransitionAutomation(style: .djBlend, bassSwap: false),
-            TransitionAutomation(style: .djFilter, filterSweep: 0),
+            TransitionAutomation(style: .djFilter, filterSweep: 0)
         ] {
             XCTAssertFalse(automation.filtersAtAll)
             for frame in automation.frames(count: 11) {
@@ -109,15 +112,21 @@ final class TransitionAutomationTests: XCTestCase {
     }
 
     func testAutomationIsCapturedFromThePlanStyleFields() {
-        let plan = TransitionPlan(transitionStyle: .djBlend, bassSwap: true, bassSwapFraction: 0.625, filterSweep: 0, vocalOverlap: 0.3)
-        XCTAssertEqual(plan.automation, TransitionAutomation(style: .djBlend, bassSwap: true, bassSwapFraction: 0.625, filterSweep: 0, vocalOverlap: 0.3))
+        let plan = TransitionPlan(
+            transitionStyle: .djBlend, bassSwap: true, bassSwapFraction: 0.625, filterSweep: 0, vocalOverlap: 0.3)
+        XCTAssertEqual(
+            plan.automation,
+            TransitionAutomation(
+                style: .djBlend, bassSwap: true, bassSwapFraction: 0.625, filterSweep: 0, vocalOverlap: 0.3))
     }
 
     func testFadeProgressIsMeasuredFromTheCueAndTightensForAShortIncomingTrack() {
         let plan = TransitionPlan(fadeSeconds: 10, incomingCueTime: 30)
         XCTAssertEqual(plan.fadeProgress(incomingPosition: 30, incomingDuration: nil), 0)
         XCTAssertEqual(plan.fadeProgress(incomingPosition: 35, incomingDuration: nil), 0.5, accuracy: 1e-9)
-        XCTAssertEqual(plan.fadeProgress(incomingPosition: 12, incomingDuration: nil), 0, "before the cue is not negative progress")
+        XCTAssertEqual(
+            plan.fadeProgress(incomingPosition: 12, incomingDuration: nil), 0, "before the cue is not negative progress"
+        )
         // Only 15 s of track after the cue: the fade shrinks to a third of that.
         XCTAssertEqual(plan.fadeProgress(incomingPosition: 35, incomingDuration: 45), 1, accuracy: 1e-9)
     }

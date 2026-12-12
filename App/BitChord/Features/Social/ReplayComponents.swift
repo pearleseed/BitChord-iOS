@@ -34,8 +34,9 @@ struct ReplayMeshBackground: View {
                 .clipped()
         }
         .overlay(
-            LinearGradient(stops: MeshGradientLayout.scrimStops.map { .init(color: $0.color.color, location: $0.location) },
-                           startPoint: .top, endPoint: .bottom)
+            LinearGradient(
+                stops: MeshGradientLayout.scrimStops.map { .init(color: $0.color.color, location: $0.location) },
+                startPoint: .top, endPoint: .bottom)
         )
         .accessibilityHidden(true)
         .allowsHitTesting(false)
@@ -50,12 +51,15 @@ private struct ReplayBlobLayer: View {
     var body: some View {
         Canvas { context, size in
             for blob in MeshGradientLayout.blobs(colors: colors, phase: 0, in: size) {
-                let rect = CGRect(x: blob.center.x - blob.radius, y: blob.center.y - blob.radius,
-                                  width: blob.radius * 2, height: blob.radius * 2)
-                context.fill(Path(ellipseIn: rect), with: .radialGradient(
-                    Gradient(colors: [blob.color.color, blob.color.withAlpha(0).color]),
-                    center: blob.center, startRadius: 0, endRadius: blob.radius
-                ))
+                let rect = CGRect(
+                    x: blob.center.x - blob.radius, y: blob.center.y - blob.radius,
+                    width: blob.radius * 2, height: blob.radius * 2)
+                context.fill(
+                    Path(ellipseIn: rect),
+                    with: .radialGradient(
+                        Gradient(colors: [blob.color.color, blob.color.withAlpha(0).color]),
+                        center: blob.center, startRadius: 0, endRadius: blob.radius
+                    ))
             }
         }
         .background(colors.base.color)
@@ -78,11 +82,12 @@ struct ReplayWalletCard: View {
             ZStack {
                 ReplayMeshBackground(artwork: card.artworkUrl, blurRadius: 34)
                 // Deepened towards the foot, where the pale embossed lines are.
-                LinearGradient(stops: [
-                    .init(color: .black.opacity(0.18), location: 0),
-                    .init(color: .black.opacity(0.30), location: 0.55),
-                    .init(color: .black.opacity(0.55), location: 1),
-                ], startPoint: .top, endPoint: .bottom)
+                LinearGradient(
+                    stops: [
+                        .init(color: .black.opacity(0.18), location: 0),
+                        .init(color: .black.opacity(0.30), location: 0.55),
+                        .init(color: .black.opacity(0.55), location: 1)
+                    ], startPoint: .top, endPoint: .bottom)
                 face
             }
             .aspectRatio(1.586, contentMode: .fit)
@@ -122,7 +127,9 @@ struct ReplayWalletCard: View {
             Spacer(minLength: 0).frame(maxHeight: .infinity).layoutPriority(-1)
             HStack(alignment: .bottom, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    ReplayEmbossed(text: (holder.isEmpty ? L10n.defaultReplayHolder : holder).uppercased(with: ReplayText.locale), size: 13)
+                    ReplayEmbossed(
+                        text: (holder.isEmpty ? L10n.defaultReplayHolder : holder).uppercased(with: ReplayText.locale),
+                        size: 13)
                     if let detail = card.detail {
                         Text(detail)
                             .font(.system(size: 11))
@@ -166,8 +173,10 @@ struct ReplayLogo: View {
 /// The fill on every raised line: bright along the top edge, cooler below.
 enum ReplayInk {
     static let polished = LinearGradient(
-        colors: [Color(white: 1), Color(red: 0xF3 / 255, green: 0xF4 / 255, blue: 0xF8 / 255),
-                 Color(red: 0xC9 / 255, green: 0xCC / 255, blue: 0xD6 / 255)],
+        colors: [
+            Color(white: 1), Color(red: 0xF3 / 255, green: 0xF4 / 255, blue: 0xF8 / 255),
+            Color(red: 0xC9 / 255, green: 0xCC / 255, blue: 0xD6 / 255)
+        ],
         startPoint: .top, endPoint: .bottom
     )
 }
@@ -256,9 +265,10 @@ struct ReplayCover<S: Shape>: View {
 extension Color {
     /// HSL, as Android's `Color.hsl`.
     init(replayHue hue: Double, saturation: Double, lightness: Double) {
-        let l = lightness, s = saturation
-        let brightness = l + s * min(l, 1 - l)
-        let hsbSaturation = brightness == 0 ? 0 : 2 * (1 - l / brightness)
+        let localLightness = lightness
+        let colorSaturation = saturation
+        let brightness = localLightness + colorSaturation * min(localLightness, 1 - localLightness)
+        let hsbSaturation = brightness == 0 ? 0 : 2 * (1 - localLightness / brightness)
         self.init(hue: hue, saturation: hsbSaturation, brightness: brightness)
     }
 }

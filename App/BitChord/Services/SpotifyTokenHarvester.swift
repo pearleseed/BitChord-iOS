@@ -13,9 +13,9 @@ struct SpotifyTokenHarvester: CanvasSpotifyTokenHarvester {
 
     @MainActor private static func harvest(cookie: String) async -> CanvasHarvestedToken? {
         guard let url = URL(string: "https://open.spotify.com/"),
-              let session = HTTPCookie(properties: [
-                  .name: "sp_dc", .value: cookie, .domain: ".spotify.com", .path: "/", .secure: "TRUE",
-              ])
+            let session = HTTPCookie(properties: [
+                .name: "sp_dc", .value: cookie, .domain: ".spotify.com", .path: "/", .secure: "TRUE"
+            ])
         else { return nil }
         let bridge = Bridge()
         let configuration = WKWebViewConfiguration()
@@ -23,9 +23,10 @@ struct SpotifyTokenHarvester: CanvasSpotifyTokenHarvester {
         // and the hook would have nothing to see.
         configuration.websiteDataStore = .nonPersistent()
         configuration.userContentController.add(bridge, name: Bridge.name)
-        configuration.userContentController.addUserScript(WKUserScript(
-            source: CanvasSpotifyTokenStore.harvestHookScript(bridge: Bridge.name),
-            injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        configuration.userContentController.addUserScript(
+            WKUserScript(
+                source: CanvasSpotifyTokenStore.harvestHookScript(bridge: Bridge.name),
+                injectionTime: .atDocumentStart, forMainFrameOnly: true))
         await configuration.websiteDataStore.httpCookieStore.setCookie(session)
 
         let webView = WKWebView(frame: .zero, configuration: configuration)
@@ -55,7 +56,8 @@ struct SpotifyTokenHarvester: CanvasSpotifyTokenHarvester {
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
             guard let body = message.body as? String,
-                  let token = CanvasSpotifyTokenStore.harvestedToken(in: body) else { return }
+                let token = CanvasSpotifyTokenStore.harvestedToken(in: body)
+            else { return }
             finish(token)
         }
 

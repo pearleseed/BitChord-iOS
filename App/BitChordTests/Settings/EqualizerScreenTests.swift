@@ -2,6 +2,7 @@ import AudioDSP
 import BitChordCore
 import SwiftUI
 import XCTest
+
 @testable import BitChord
 
 /// PORTING §2.7 "Equalizer": the tone pad, seven bands with sixteen presets, balance, and the
@@ -11,9 +12,13 @@ final class EqualizerScreenTests: XCTestCase {
     func testTheTonePadMapsCornersCentreAndOutsideToSteps() {
         let size = CGSize(width: 338, height: 230)
         let inset: CGFloat = 19
-        XCTAssertTrue(EqualizerMath.toneStep(at: CGPoint(x: size.width / 2, y: size.height / 2), in: size, inset: inset) == (0, 0))
+        XCTAssertTrue(
+            EqualizerMath.toneStep(at: CGPoint(x: size.width / 2, y: size.height / 2), in: size, inset: inset) == (0, 0)
+        )
         XCTAssertTrue(EqualizerMath.toneStep(at: CGPoint(x: inset, y: inset), in: size, inset: inset) == (-5, 5))
-        XCTAssertTrue(EqualizerMath.toneStep(at: CGPoint(x: size.width - inset, y: size.height - inset), in: size, inset: inset) == (5, -5))
+        XCTAssertTrue(
+            EqualizerMath.toneStep(at: CGPoint(x: size.width - inset, y: size.height - inset), in: size, inset: inset)
+                == (5, -5))
         // Past the edge the puck stays on the grid.
         XCTAssertTrue(EqualizerMath.toneStep(at: CGPoint(x: -100, y: 999), in: size, inset: inset) == (-5, -5))
     }

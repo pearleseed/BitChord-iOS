@@ -1,6 +1,7 @@
 import BitChordCore
 import SwiftUI
 import XCTest
+
 @testable import BitChord
 
 /// Localization audit: the screens in the audit's scope must read from the generated `L10n`
@@ -66,8 +67,9 @@ final class LocalizedScreensRenderingTests: XCTestCase {
         settings.crossfadeSeconds = 12
         let app = makeSettingsTestApp(settings: settings)
         // Tall enough that the list draws the Playback rows without scrolling.
-        let controller = settingsHostAndLayOut(NavigationStack { SettingsScreen() }.settingsTestEnvironment(app),
-                                               size: CGSize(width: 393, height: 3_000))
+        let controller = settingsHostAndLayOut(
+            NavigationStack { SettingsScreen() }.settingsTestEnvironment(app),
+            size: CGSize(width: 393, height: 3_000))
         addTeardownBlock { @MainActor in controller.view.window?.isHidden = true }
 
         let values = await settledRenderedValues(controller, until: "12秒")

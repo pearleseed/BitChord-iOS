@@ -113,8 +113,10 @@ enum LyricsShareCard {
     }
 
     /// Loads the sleeve the card carries, then draws the card off the main thread.
-    static func render(request: LyricsShareRequest, story: Bool,
-                       loader: @escaping @Sendable (String) async -> UIImage? = ReplayPoster.loadCover) async -> UIImage {
+    static func render(
+        request: LyricsShareRequest, story: Bool,
+        loader: @escaping @Sendable (String) async -> UIImage? = ReplayPoster.loadCover
+    ) async -> UIImage {
         var cover: UIImage?
         if let url = request.artworkUrl {
             cover = await loader(url)
@@ -139,8 +141,8 @@ enum LyricsShareCard {
         format.opaque = true
         let renderer = UIGraphicsImageRenderer(size: CGSize(width: layout.width, height: cardHeight), format: format)
         return renderer.image { context in
-            let cg = context.cgContext
-            ReplayPoster.drawBackdrop(cg, lead: content.cover, hue: 0, height: cardHeight)
+            let graphics = context.cgContext
+            ReplayPoster.drawBackdrop(graphics, lead: content.cover, hue: 0, height: cardHeight)
 
             // ── Header ────────────────────────────────────────────────────────────────────────
             // The mark alone, at the top right — the same one the Replay carries, so two of these
@@ -148,8 +150,9 @@ enum LyricsShareCard {
             // the verse, not a caption for it.
             let brandFont = ReplayPoster.heading(46)
             let brand = layout.brand
-            ReplayPoster.text(brand, x: layout.width - layout.margin, baseline: layout.headerBaseline,
-                              font: brandFont, color: ReplayPoster.white(0xE6), alignRight: true)
+            ReplayPoster.text(
+                brand, x: layout.width - layout.margin, baseline: layout.headerBaseline,
+                font: brandFont, color: ReplayPoster.white(0xE6), alignRight: true)
             ReplayPoster.drawLogo(
                 right: layout.width - layout.margin - ReplayPoster.measure(brand, font: brandFont) - layout.logoGap,
                 baseline: layout.headerBaseline
@@ -158,33 +161,39 @@ enum LyricsShareCard {
             // ── The passage ───────────────────────────────────────────────────────────────────
             // Every row that exists is drawn: the frame below is measured from wherever these rows
             // end, so there is never room to be short of and nothing that has to be cut to make it.
-            var y = layout.bodyTop(contentHeight: plan.content, story: content.story)
+            var vertical = layout.bodyTop(contentHeight: plan.content, story: content.story)
             for row in plan.rows {
-                let baseline = y + row.gapBefore + row.font.ascender
+                let baseline =
+                    vertical + row.gapBefore + row.font.ascender
                     + (row.isGap ? row.font.pointSize * layout.gapMarkerOffset : 0)
                 // The omission mark is centred in the card, the words hang off the left edge
                 // (Android's `Row.centered`, which `CARD_W / 2` places).
-                let x = row.centered
+                let horizontal =
+                    row.centered
                     ? (layout.width - ReplayPoster.measure(row.text, font: row.font, tracking: row.tracking)) / 2
                     : layout.margin
-                ReplayPoster.text(row.text, x: x, baseline: baseline, font: row.font,
-                                  color: row.color, tracking: row.tracking)
-                y += row.gapBefore + row.height
+                ReplayPoster.text(
+                    row.text, x: horizontal, baseline: baseline, font: row.font,
+                    color: row.color, tracking: row.tracking)
+                vertical += row.gapBefore + row.height
             }
 
             // ── Footer ────────────────────────────────────────────────────────────────────────
             // Which song this is — which only the backdrop had been saying until now.
             let thumbY = cardHeight - layout.footerPad - layout.footerThumb
-            ReplayPoster.drawArtwork(content.cover, fallback: content.request.song.title,
-                                     x: layout.margin, y: thumbY, size: layout.footerThumb, circular: false)
+            ReplayPoster.drawArtwork(
+                content.cover, fallback: content.request.song.title,
+                x: layout.margin, y: thumbY, size: layout.footerThumb, circular: false)
             let textX = layout.margin + layout.footerThumb + 34
             let room = layout.width - layout.margin - textX
             let title = ReplayPoster.body(50, bold: true)
-            ReplayPoster.text(ReplayPoster.ellipsised(content.request.song.title, font: title, width: room),
-                              x: textX, baseline: thumbY + 74, font: title, color: .white)
+            ReplayPoster.text(
+                ReplayPoster.ellipsised(content.request.song.title, font: title, width: room),
+                x: textX, baseline: thumbY + 74, font: title, color: .white)
             let artist = ReplayPoster.body(42)
-            ReplayPoster.text(ReplayPoster.ellipsised(content.request.song.artist, font: artist, width: room),
-                              x: textX, baseline: thumbY + 132, font: artist, color: ReplayPoster.white(0x99))
+            ReplayPoster.text(
+                ReplayPoster.ellipsised(content.request.song.artist, font: artist, width: room),
+                x: textX, baseline: thumbY + 132, font: artist, color: ReplayPoster.white(0x99))
         }
     }
 
@@ -243,9 +252,11 @@ enum LyricsShareCard {
                 // preceding lyric closely; the regular gap on the next lyric line provides the
                 // separation below it.
                 let marker = ReplayPoster.body(size * 0.65)
-                rows.append(Row(text: "(...)", font: marker, color: ReplayPoster.white(0x66), tracking: 0,
-                                height: marker.ascender - marker.descender, gapBefore: 0,
-                                isGap: true, centered: true))
+                rows.append(
+                    Row(
+                        text: "(...)", font: marker, color: ReplayPoster.white(0x66), tracking: 0,
+                        height: marker.ascender - marker.descender, gapBefore: 0,
+                        isGap: true, centered: true))
                 continue
             }
             var firstOfLine = true
@@ -261,8 +272,10 @@ enum LyricsShareCard {
                 } else {
                     gap = 0
                 }
-                rows.append(Row(text: text, font: font, color: color, tracking: tracking,
-                                height: height, gapBefore: gap))
+                rows.append(
+                    Row(
+                        text: text, font: font, color: color, tracking: tracking,
+                        height: height, gapBefore: gap))
                 firstOfLine = false
             }
             for text in wrapped(line.text, font: primary, tracking: layout.tracking, width: layout.contentWidth) {
@@ -324,7 +337,9 @@ enum LyricsShareCard {
     }
 
     /// How many characters of `characters` fit on one row, from the start (Android's `breakText`).
-    private static func fittingCount(_ characters: [Character], font: UIFont, tracking: CGFloat, width: CGFloat) -> Int {
+    private static func fittingCount(
+        _ characters: [Character], font: UIFont, tracking: CGFloat, width: CGFloat
+    ) -> Int {
         var count = characters.count
         while count > 0 {
             if ReplayPoster.measure(String(characters[0..<count]), font: font, tracking: tracking) <= width {

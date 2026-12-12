@@ -51,7 +51,7 @@ public struct TranslationLanguage: Hashable, Sendable, Identifiable {
         ("tt", "Tatar"), ("te", "Telugu"), ("th", "Thai"), ("ti", "Tigrinya"), ("ts", "Tsonga"),
         ("tr", "Turkish"), ("tk", "Turkmen"), ("ak", "Twi"), ("uk", "Ukrainian"), ("ur", "Urdu"),
         ("ug", "Uyghur"), ("uz", "Uzbek"), ("vi", "Vietnamese"), ("cy", "Welsh"), ("xh", "Xhosa"),
-        ("yi", "Yiddish"), ("yo", "Yoruba"), ("zu", "Zulu"),
+        ("yi", "Yiddish"), ("yo", "Yoruba"), ("zu", "Zulu")
     ].map { TranslationLanguage(code: $0.0, fallbackName: $0.1) }
 
     private static let byCode = Dictionary(uniqueKeysWithValues: all.map { ($0.code.lowercased(), $0) })

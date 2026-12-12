@@ -1,5 +1,6 @@
-import XCTest
 import BitChordTestSupport
+import XCTest
+
 @testable import BitChordCore
 
 /// Song is persisted by the queue, downloads and party sync, so its JSON is a contract.
@@ -73,7 +74,9 @@ final class SongModelTests: XCTestCase {
     }
 
     func testNilFieldsAreOmittedFromJSON() throws {
-        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(Song(videoId: "x", title: "T", artist: "A"))) as? [String: Any]
+        let json =
+            try JSONSerialization.jsonObject(with: JSONEncoder().encode(Song(videoId: "x", title: "T", artist: "A")))
+            as? [String: Any]
         XCTAssertEqual(Set((json ?? [:]).keys), ["videoId", "title", "artist", "isVideo", "isVideoOrigin", "queueTier"])
     }
 
@@ -104,10 +107,13 @@ final class SongModelTests: XCTestCase {
     // MARK: Artwork
 
     func testArtworkAtRewritesTheSizeHint() {
-        let song = Song(videoId: "x", title: "T", artist: "A", thumbnailUrl: "https://lh3.googleusercontent.com/abc=w120-h120-l90-rj")
+        let song = Song(
+            videoId: "x", title: "T", artist: "A",
+            thumbnailUrl: "https://lh3.googleusercontent.com/abc=w120-h120-l90-rj")
         XCTAssertEqual(song.artworkAt(ArtworkSize.player), "https://lh3.googleusercontent.com/abc=w1200-h1200-l90-rj")
         XCTAssertEqual(song.artworkAt(ArtworkSize.row), "https://lh3.googleusercontent.com/abc=w160-h160-l90-rj")
-        XCTAssertEqual(song.artworkURL(at: 480)?.absoluteString, "https://lh3.googleusercontent.com/abc=w480-h480-l90-rj")
+        XCTAssertEqual(
+            song.artworkURL(at: 480)?.absoluteString, "https://lh3.googleusercontent.com/abc=w480-h480-l90-rj")
     }
 
     func testArtworkWithoutAHintIsUnchanged() {
@@ -118,7 +124,8 @@ final class SongModelTests: XCTestCase {
     }
 
     func testArtworkLadderMatchesAndroid() {
-        XCTAssertEqual([ArtworkSize.row, ArtworkSize.card, ArtworkSize.header, ArtworkSize.lockScreen, ArtworkSize.player],
-                       [160, 480, 720, 544, 1200])
+        XCTAssertEqual(
+            [ArtworkSize.row, ArtworkSize.card, ArtworkSize.header, ArtworkSize.lockScreen, ArtworkSize.player],
+            [160, 480, 720, 544, 1200])
     }
 }

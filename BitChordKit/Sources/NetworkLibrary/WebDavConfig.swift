@@ -13,7 +13,7 @@ public enum WebDavConfig {
     public static let browseID = "local:webdav"
 
     public static let audioExtensions: Set<String> = [
-        "mp3", "m4a", "flac", "ogg", "opus", "aac", "wav", "wma", "aif", "aiff", "webm",
+        "mp3", "m4a", "flac", "ogg", "opus", "aac", "wav", "wma", "aif", "aiff", "webm"
     ]
 
     public static func normalizeUrl(_ raw: String) -> String {
@@ -42,7 +42,7 @@ public enum WebDavConfig {
 
     public static func hostOf(_ url: String) -> String? {
         guard let host = URLComponents(string: normalizeUrl(url))?.host?.lowercased(),
-              !host.isEmpty
+            !host.isEmpty
         else { return nil }
         return host
     }

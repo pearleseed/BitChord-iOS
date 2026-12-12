@@ -1,6 +1,6 @@
+import BitChordCore
 import Foundation
 import Observation
-import BitChordCore
 
 // Ports download/DownloadSession.kt.
 

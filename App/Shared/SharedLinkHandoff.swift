@@ -61,7 +61,8 @@ enum SharedLinkHandoff {
                     }
                 }
                 if text == nil, provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier),
-                   let string = try? await provider.loadItem(forTypeIdentifier: UTType.plainText.identifier) as? String {
+                    let string = try? await provider.loadItem(forTypeIdentifier: UTType.plainText.identifier) as? String
+                {
                     text = string
                 }
             }

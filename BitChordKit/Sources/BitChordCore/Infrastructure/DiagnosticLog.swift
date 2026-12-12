@@ -76,9 +76,9 @@ public final class DiagnosticLog: @unchecked Sendable {
 
     /// Turns the file on or off. Off stops writing and deletes both files; on writes `header` first
     /// (the build, the device and the time zone, which a log pulled later has to say for itself).
-    public func setEnabled(_ on: Bool, header: String? = nil) {
-        lock.withLock { enabled = on }
-        if !on {
+    public func setEnabled(_ isEnabled: Bool, header: String? = nil) {
+        lock.withLock { enabled = isEnabled }
+        if !isEnabled {
             queue.async { [self] in
                 closeFile()
                 for url in [fileURL, rotatedFileURL] { try? FileManager.default.removeItem(at: url) }
@@ -91,10 +91,12 @@ public final class DiagnosticLog: @unchecked Sendable {
     /// Queues one line. Does nothing, and costs a lock, while the log is off.
     public func record(_ level: TrackLog.Level, category: String, track: String?, message: String) {
         guard isEnabled else { return }
-        let at = now()
+        let timestamp = now()
         queue.async { [self] in
-            append(Self.format(at: at, formatter: formatter, level: level, category: category,
-                               track: track, message: Self.scrub(Self.cap(message, to: maxMessageCharacters))))
+            append(
+                Self.format(
+                    at: timestamp, formatter: formatter, level: level, category: category,
+                    track: track, message: Self.scrub(Self.cap(message, to: maxMessageCharacters))))
         }
     }
 
@@ -103,10 +105,12 @@ public final class DiagnosticLog: @unchecked Sendable {
 
     // MARK: Formatting
 
-    static func format(at: Date, formatter: DateFormatter, level: TrackLog.Level, category: String,
-                       track: String?, message: String) -> String {
+    static func format(
+        at timestamp: Date, formatter: DateFormatter, level: TrackLog.Level, category: String,
+        track: String?, message: String
+    ) -> String {
         let body = message.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\n", with: "\n    ")
-        return "\(formatter.string(from: at)) \(level.rawValue) \(category) [\(track ?? "-")] \(body)\n"
+        return "\(formatter.string(from: timestamp)) \(level.rawValue) \(category) [\(track ?? "-")] \(body)\n"
     }
 
     /// `message` cut to `limit` characters, with a note of how many went.
@@ -114,11 +118,15 @@ public final class DiagnosticLog: @unchecked Sendable {
         message.count > limit ? String(message.prefix(limit)) + "…(\(message.count - limit) more)" : message
     }
 
-    private static let queryString = try! NSRegularExpression(pattern: #"(https?://[^\s"'<>?#]*)\?[^\s"'<>]*"#)
-    private static let secretPair = try! NSRegularExpression(
-        pattern: #"(?i)\b((?:[a-z_]*(?:token|cookie|password|passwd|secret|sapisid|spdc|api[_-]?key|authorization|session[_-]?key))["']?\s*[:=]\s*["']?)[^\s"',;&)\]}]+"#
+    private static let queryString = compiledPattern(pattern: #"(https?://[^\s"'<>?#]*)\?[^\s"'<>]*"#)
+    private static let secretPair = compiledPattern(
+        pattern:
+            #"""
+            (?i)\b((?:[a-z_]*(?:token|cookie|password|passwd|secret|sapisid|spdc|api[_-]?key|authori\#
+            zation|session[_-]?key))["']?\s*[:=]\s*["']?)[^\s"',;&)\]}]+
+            """#
     )
-    private static let bearer = try! NSRegularExpression(pattern: #"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]+"#)
+    private static let bearer = compiledPattern(pattern: #"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]+"#)
 
     /// Takes what must not sit in a file the owner shares: a URL's query string (signatures and
     /// tokens ride there; a reflected `URLError` carries the whole URL), `token=`-style pairs, and
@@ -191,6 +199,9 @@ public final class DiagnosticLog: @unchecked Sendable {
 
     /// The line that opens the log: which build, on which device, in which time zone.
     public static func launchHeader() -> String {
-        "log started: BitChord \(TrackLog.buildDescription()) · \(TrackLog.deviceDescription()) · tz \(TimeZone.current.identifier)"
+        """
+        log started: BitChord \(TrackLog.buildDescription()) · \(TrackLog.deviceDescription()) ·\
+         tz \(TimeZone.current.identifier)
+        """
     }
 }

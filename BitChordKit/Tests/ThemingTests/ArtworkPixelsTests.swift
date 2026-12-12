@@ -1,6 +1,7 @@
 import CoreGraphics
 import ImageIO
 import XCTest
+
 @testable import Theming
 
 /// Reading `CGImage`s and encoded bytes into the pixel layout the colour code
@@ -16,7 +17,8 @@ final class ArtworkPixelsTests: XCTestCase {
         }
         let pixels = try XCTUnwrap(ArtworkPixels(image: image))
         XCTAssertEqual([pixels.width, pixels.height], [4, 2])
-        XCTAssertEqual(pixels.argb, Array(repeating: argb(255, 0, 0), count: 4) + Array(repeating: argb(0, 255, 0), count: 4))
+        XCTAssertEqual(
+            pixels.argb, Array(repeating: argb(255, 0, 0), count: 4) + Array(repeating: argb(0, 255, 0), count: 4))
     }
 
     func testFitsTheLongerSideUpOrDown() throws {
@@ -27,9 +29,9 @@ final class ArtworkPixelsTests: XCTestCase {
         let down = try XCTUnwrap(ArtworkPixels(image: image, fittingLongestSide: 50))
         XCTAssertEqual([down.width, down.height], [50, 25])
         // Like Coil's exact-precision request, a small source is scaled up.
-        let up = try XCTUnwrap(ArtworkPixels(image: image, fittingLongestSide: 400))
-        XCTAssertEqual([up.width, up.height], [400, 200])
-        XCTAssertEqual(Set(up.argb), [argb(128, 128, 128)])
+        let upward = try XCTUnwrap(ArtworkPixels(image: image, fittingLongestSide: 400))
+        XCTAssertEqual([upward.width, upward.height], [400, 200])
+        XCTAssertEqual(Set(upward.argb), [argb(128, 128, 128)])
     }
 
     func testTranslucentPixelsComeBackStraightAlpha() throws {
@@ -46,9 +48,9 @@ final class ArtworkPixelsTests: XCTestCase {
     }
 
     func testWideGamutArtworkIsColourMatchedToSRGB() throws {
-        let p3 = try XCTUnwrap(CGColorSpace(name: CGColorSpace.displayP3))
-        let image = makeCGImage(width: 2, height: 2, space: p3) { context in
-            context.setFillColor(CGColor(colorSpace: p3, components: [0.8, 0.3, 0.3, 1])!)
+        let displayP3Color = try XCTUnwrap(CGColorSpace(name: CGColorSpace.displayP3))
+        let image = makeCGImage(width: 2, height: 2, space: displayP3Color) { context in
+            context.setFillColor(CGColor(colorSpace: displayP3Color, components: [0.8, 0.3, 0.3, 1])!)
             context.fill(CGRect(x: 0, y: 0, width: 2, height: 2))
         }
         let pixel = try XCTUnwrap(ArtworkPixels(image: image)).argb[0]
@@ -76,7 +78,9 @@ final class ArtworkPixelsTests: XCTestCase {
     }
 
     func testMakeCGImageRoundTrips() throws {
-        let source = makePixels(width: 5, height: 3) { x, y in argb(x * 50, y * 100, 7, alpha: 255) }
+        let source = makePixels(width: 5, height: 3) { horizontal, vertical in
+            argb(horizontal * 50, vertical * 100, 7, alpha: 255)
+        }
         let image = try XCTUnwrap(source.makeCGImage())
         XCTAssertEqual(try XCTUnwrap(ArtworkPixels(image: image)), source)
         XCTAssertNil(ArtworkPixels(width: 0, height: 0, argb: []).makeCGImage())
@@ -94,7 +98,9 @@ final class ArtworkPixelsTests: XCTestCase {
         XCTAssertFalse(solidPixels(argb(0, 30, 0)).isLikelyBlackFrame)
         XCTAssertTrue(ArtworkPixels(width: 0, height: 0, argb: []).isLikelyBlackFrame)
         // A dark sleeve with a bright element is not black.
-        let darkSleeve = makePixels(width: 64, height: 64) { x, y in (20..<44).contains(x) && (20..<44).contains(y) ? argb(200, 180, 60) : argb(3, 3, 3) }
+        let darkSleeve = makePixels(width: 64, height: 64) { horizontal, vertical in
+            (20..<44).contains(horizontal) && (20..<44).contains(vertical) ? argb(200, 180, 60) : argb(3, 3, 3)
+        }
         XCTAssertFalse(darkSleeve.isLikelyBlackFrame)
     }
 
@@ -104,13 +110,16 @@ final class ArtworkPixelsTests: XCTestCase {
         let flat = solidPixels(width: 128, height: 128, argb(40, 80, 120))
         XCTAssertEqual(flat.boxBlurred(), flat)
 
-        let edge = makePixels(width: 128, height: 128) { x, _ in x < 64 ? argb(0, 0, 0) : argb(240, 240, 240) }
+        let edge = makePixels(width: 128, height: 128) { horizontal, _ in
+            horizontal < 64 ? argb(0, 0, 0) : argb(240, 240, 240)
+        }
         let blurred = edge.boxBlurred()
         let row = (0..<128).map { Int(blurred.pixel(x: $0, y: 64) & 0xFF) }
         XCTAssertEqual(row[0], 0)
         XCTAssertEqual(row[127], 240)
         XCTAssertEqual(row, row.sorted(), "a blurred step is monotonic")
-        XCTAssertTrue((100...140).contains(row[63]) || (100...140).contains(row[64]), "the edge is softened: \(row[60...67])")
+        XCTAssertTrue(
+            (100...140).contains(row[63]) || (100...140).contains(row[64]), "the edge is softened: \(row[60...67])")
         XCTAssertGreaterThan(row.filter { $0 > 0 && $0 < 240 }.count, 20)
     }
 

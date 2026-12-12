@@ -1,3 +1,4 @@
+import BitChordCore
 import Foundation
 
 // Better than PlaybackService.kt's fixed opening (`UPGRADE_HEADER_BYTES`, warmed from byte zero
@@ -33,6 +34,10 @@ public enum UpgradeWarm {
     /// The most a window warms, whatever the bitrate: Android's audition buffer, well past twelve
     /// seconds of 24-bit/192 kHz FLAC, so it only binds on a mapping gone wrong.
     public static let windowCapBytes: Int64 = 24 * 1_024 * 1_024
+
+}
+
+extension UpgradeWarm {
 
     /// A time whose byte offset the container states.
     public struct Anchor: Hashable, Sendable {
@@ -156,8 +161,10 @@ public enum UpgradeWarm {
             case "mdat":
                 guard let moov else { return .unknown }
                 let start = Int64(offset + headerLength)
-                return .found(Layout(headerEnd: start, audio: start..<max(start, min(Int64(end), bytes.length)),
-                                     anchors: soundChunks(bytes, in: moov)))
+                return .found(
+                    Layout(
+                        headerEnd: start, audio: start..<max(start, min(Int64(end), bytes.length)),
+                        anchors: soundChunks(bytes, in: moov)))
             case "moof":
                 // ponytail: a fragmented file's `sidx` would pin its fragments; interpolated instead.
                 guard moov != nil else { return .unknown }
@@ -181,17 +188,19 @@ public enum UpgradeWarm {
             guard let mdia = bytes.boxes(in: trak.body).first(where: { $0.type == "mdia" }) else { continue }
             let media = bytes.boxes(in: mdia.body)
             guard let hdlr = media.first(where: { $0.type == "hdlr" }), bytes.has(hdlr.body.lowerBound + 8, 4),
-                  bytes.fourCC(hdlr.body.lowerBound + 8) == "soun",
-                  let mdhd = media.first(where: { $0.type == "mdhd" }), bytes.has(mdhd.body.lowerBound, 4),
-                  let minf = media.first(where: { $0.type == "minf" }),
-                  let stbl = bytes.boxes(in: minf.body).first(where: { $0.type == "stbl" }) else { continue }
+                bytes.fourCC(hdlr.body.lowerBound + 8) == "soun",
+                let mdhd = media.first(where: { $0.type == "mdhd" }), bytes.has(mdhd.body.lowerBound, 4),
+                let minf = media.first(where: { $0.type == "minf" }),
+                let stbl = bytes.boxes(in: minf.body).first(where: { $0.type == "stbl" })
+            else { continue }
             let timescaleAt = mdhd.body.lowerBound + (bytes.raw[mdhd.body.lowerBound] == 1 ? 20 : 12)
             guard bytes.has(timescaleAt, 4), mdhd.body.upperBound >= timescaleAt + 4 else { return [] }
             let timescale = Double(bytes.be(timescaleAt, 4))
             let tables = bytes.boxes(in: stbl.body)
             guard timescale > 0,
-                  let stts = tables.first(where: { $0.type == "stts" }),
-                  let stsc = tables.first(where: { $0.type == "stsc" }) else { return [] }
+                let stts = tables.first(where: { $0.type == "stts" }),
+                let stsc = tables.first(where: { $0.type == "stsc" })
+            else { return [] }
             let offsets: [Int64]
             if let stco = tables.first(where: { $0.type == "stco" }) {
                 offsets = bytes.entries(of: stco, width: 4).map { Int64(bytes.be($0, 4)) }
@@ -200,8 +209,12 @@ public enum UpgradeWarm {
             } else {
                 return []
             }
-            let durations = bytes.entries(of: stts, width: 8).map { (count: bytes.be($0, 4), delta: bytes.be($0 + 4, 4)) }
-            let runs = bytes.entries(of: stsc, width: 12).map { (firstChunk: bytes.be($0, 4), samples: bytes.be($0 + 4, 4)) }
+            let durations = bytes.entries(of: stts, width: 8).map {
+                (count: bytes.be($0, 4), delta: bytes.be($0 + 4, 4))
+            }
+            let runs = bytes.entries(of: stsc, width: 12).map {
+                (firstChunk: bytes.be($0, 4), samples: bytes.be($0 + 4, 4))
+            }
             guard !runs.isEmpty else { return [] }
 
             var anchors: [Anchor] = []
@@ -262,10 +275,15 @@ public enum UpgradeWarm {
             if isLast {
                 let start = Int64(end)
                 let anchors = points.compactMap { point -> Anchor? in
-                    guard sampleRate > 0, let offset = Int64(exactly: point.offset), offset <= bytes.length else { return nil }
+                    guard sampleRate > 0, let offset = Int64(exactly: point.offset), offset <= bytes.length else {
+                        return nil
+                    }
                     return Anchor(seconds: Double(point.sample) / sampleRate, offset: start + offset)
                 }
-                return .found(Layout(headerEnd: start, audio: start..<max(start, bytes.length), anchors: anchors, isWalkedFromTheStart: true))
+                return .found(
+                    Layout(
+                        headerEnd: start, audio: start..<max(start, bytes.length), anchors: anchors,
+                        isWalkedFromTheStart: true))
             }
             offset = end
         }
@@ -283,94 +301,6 @@ public enum UpgradeWarm {
                 return .found(Layout(headerEnd: body, audio: body..<max(body, min(body + size, bytes.length))))
             }
             offset = Int(body + size + (size & 1))
-        }
-    }
-
-    /// Core Audio Format: the chunks up to `data`, whose body opens with a 4-byte edit count. A
-    /// `data` size of -1 runs to the end of the file.
-    fileprivate static func caf(_ bytes: Bytes) -> Scan {
-        var offset = 8
-        while true {
-            guard bytes.has(offset, 12) else { return bytes.more(offset + 12) }
-            let size = Int64(bitPattern: bytes.be(offset + 4, 8))
-            let body = Int64(offset + 12)
-            let fits = size >= 0 && size <= bytes.length - body
-            if bytes.ascii(offset, "data") {
-                let start = body + 4
-                let end = fits ? body + size : bytes.length
-                return .found(Layout(headerEnd: start, audio: start..<max(start, end)))
-            }
-            guard fits else { return .unknown }
-            offset = Int(body + size)
-        }
-    }
-
-    // MARK: Bytes
-
-    fileprivate struct Box {
-        var type: String
-        var body: Range<Int>
-    }
-
-    fileprivate struct Bytes {
-        let raw: [UInt8]
-        /// The whole file's length, of which `raw` is the opening.
-        let length: Int64
-
-        func has(_ offset: Int, _ count: Int) -> Bool { offset >= 0 && count >= 0 && offset + count <= raw.count }
-
-        func ascii(_ offset: Int, _ text: String) -> Bool {
-            let wanted = Array(text.utf8)
-            return has(offset, wanted.count) && Array(raw[offset..<(offset + wanted.count)]) == wanted
-        }
-
-        func fourCC(_ offset: Int) -> String {
-            guard has(offset, 4) else { return "" }
-            return String(decoding: raw[offset..<(offset + 4)], as: UTF8.self)
-        }
-
-        func be(_ offset: Int, _ count: Int) -> UInt64 {
-            (0..<count).reduce(UInt64(0)) { $0 << 8 | UInt64(raw[offset + $1]) }
-        }
-
-        func le(_ offset: Int, _ count: Int) -> UInt64 {
-            (0..<count).reversed().reduce(UInt64(0)) { $0 << 8 | UInt64(raw[offset + $1]) }
-        }
-
-        /// Asks for bytes through `end`, unless the whole file is already in hand.
-        func more(_ end: Int) -> Scan {
-            Int64(raw.count) >= length ? .unknown : .needMore(through: Int64(end))
-        }
-
-        /// The boxes wholly inside `range`, stopping at the first that isn't.
-        func boxes(in range: Range<Int>) -> [Box] {
-            var result: [Box] = []
-            var offset = range.lowerBound
-            while offset + 8 <= range.upperBound, has(offset, 8) {
-                var size = Int(be(offset, 4))
-                var headerLength = 8
-                if size == 1 {
-                    guard has(offset, 16), let large = Int(exactly: be(offset + 8, 8)) else { break }
-                    size = large
-                    headerLength = 16
-                } else if size == 0 {
-                    size = range.upperBound - offset
-                }
-                guard size >= headerLength, size <= range.upperBound - offset else { break }
-                result.append(Box(type: fourCC(offset + 4), body: (offset + headerLength)..<(offset + size)))
-                offset += size
-            }
-            return result
-        }
-
-        /// Where each entry of a full box's table starts (version and flags, a count, then
-        /// `width`-byte entries), as many as fit in the box.
-        func entries(of box: Box, width: Int) -> [Int] {
-            let start = box.body.lowerBound
-            guard has(start, 8), box.body.upperBound >= start + 8 else { return [] }
-            let fits = (box.body.upperBound - start - 8) / width
-            let count = min(Int(be(start + 4, 4)), fits)
-            return (0..<max(0, count)).map { start + 8 + $0 * width }
         }
     }
 }

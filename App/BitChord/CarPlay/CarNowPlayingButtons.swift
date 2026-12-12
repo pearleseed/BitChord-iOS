@@ -6,15 +6,17 @@ import PlaybackPolicy
 /// Shuffle, as on the phone's notification, plus Radio and Revert for a car with room for them.
 enum CarNowPlayingButton: Equatable {
     case favorite(liked: Bool)
-    case shuffle(on: Bool)
+    case shuffle(enabled: Bool)
     /// Start a station from the song (`canStartStation`: a catalogue id, not a file on the phone).
     case radio
     /// Go back to YouTube's own upload after a substitute source took over (`hasYouTubeOriginal`,
     /// not a download, not already pinned).
     case revert
 
-    static func buttons(for song: Song?, liked: Bool, shuffle: Bool, isPinnedToOriginal: (String) -> Bool) -> [CarNowPlayingButton] {
-        var buttons: [CarNowPlayingButton] = [.favorite(liked: liked), .shuffle(on: shuffle)]
+    static func buttons(
+        for song: Song?, liked: Bool, shuffle: Bool, isPinnedToOriginal: (String) -> Bool
+    ) -> [CarNowPlayingButton] {
+        var buttons: [CarNowPlayingButton] = [.favorite(liked: liked), .shuffle(enabled: shuffle)]
         guard let song else { return buttons }
         if canStartStation(song) { buttons.append(.radio) }
         if PlaybackFallback.hasYouTubeOriginal(song), song.localUri == nil, !isPinnedToOriginal(song.videoId) {

@@ -24,7 +24,7 @@ struct DockFrame: Equatable {
     var edgeShare: CGFloat = 0
 
     /// What the artwork and the fade read: held at 1 while not docking (Android's `dockT`).
-    var t: CGFloat { docks ? fraction : 1 }
+    var artworkProgress: CGFloat { docks ? fraction : 1 }
     /// How far below fully open the player is drawn (Android's `position()`). Docked on the mini
     /// player the player is invisible (fade 0), so it stays laid out on screen instead: a view
     /// parked below the window gets no geometry updates, and its first layout was the one the
@@ -32,7 +32,7 @@ struct DockFrame: Equatable {
     var stageOffset: CGFloat { docks && fraction == 0 ? 0 : (1 - fraction) * travel }
     /// Never quite 0: a view at opacity 0 is dropped from the render tree and stops reporting its
     /// geometry, so a player docked on the mini player would keep its first layout (Android's 1/255).
-    var fade: Double { max(Double(PlayerDockMotion.fade(t)), 1.0 / 255) }
+    var fade: Double { max(Double(PlayerDockMotion.fade(artworkProgress)), 1.0 / 255) }
     var scrim: Double { PlayerDockMotion.scrimAlpha * Double(fraction) }
     /// How deep the sheet's top edge has dissolved this frame, in points: up as soon as it moves,
     /// clear as it lands. 0 when not docking (Reduce animation, nothing to dock into).
@@ -57,15 +57,17 @@ struct DockFrame: Equatable {
                 scale: pose.scale, offset: pose.offset
             )
         }
-        let shown = shape.dissolves ? t : 0
-        func lerp(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a * (1 - t) + b * t }
+        let shown = shape.dissolves ? artworkProgress : 0
+        func lerp(_ startValue: CGFloat, _ endValue: CGFloat) -> CGFloat {
+            startValue * (1 - artworkProgress) + endValue * artworkProgress
+        }
         return ArtworkPlacement(
-            rect: PlayerDockMotion.rect(open: open, mini: mini.rect, t: t, travel: travel),
+            rect: PlayerDockMotion.rect(open: open, mini: mini.rect, t: artworkProgress, travel: travel),
             corner: lerp(mini.corner, shape.dissolves ? PlayerDockMotion.cardCorner * (1 - shown) : shape.corner),
-            shadow: shape.castsShadow ? max(1 - 2 * shown, 0) * t : 0,
+            shadow: shape.castsShadow ? max(1 - 2 * shown, 0) * artworkProgress : 0,
             dissolve: shown,
-            scale: 1 - t + pose.scale * t,
-            offset: CGSize(width: pose.offset.width * t, height: pose.offset.height * t)
+            scale: 1 - artworkProgress + pose.scale * artworkProgress,
+            offset: CGSize(width: pose.offset.width * artworkProgress, height: pose.offset.height * artworkProgress)
         )
     }
 }
@@ -131,16 +133,18 @@ enum PlayerDockMotion {
     static let layoutQuiet: Duration = .milliseconds(80)
     static let liftSpringBack = Animation.interpolatingSpring(mass: 1, stiffness: 400, damping: 26)
 
-    static func rect(open: CGRect, mini: CGRect, t: CGFloat, travel: CGFloat) -> CGRect {
+    static func rect(open: CGRect, mini: CGRect, t progress: CGFloat, travel: CGFloat) -> CGRect {
         let ride = travel > 0 ? clamp((mini.minY - open.minY) / travel, 0, 1) : 0
-        let from = open.offsetBy(dx: 0, dy: (1 - t) * travel * ride)
-        func lerp(_ a: CGFloat, _ b: CGFloat, by share: CGFloat) -> CGFloat { a * (1 - share) + b * share }
+        let from = open.offsetBy(dx: 0, dy: (1 - progress) * travel * ride)
+        func lerp(_ startValue: CGFloat, _ endValue: CGFloat, by share: CGFloat) -> CGFloat {
+            startValue * (1 - share) + endValue * share
+        }
         // The size leaves its rest with no speed: taken straight from t, a banner dropped into an
         // inset card with its edges showing the moment the sheet moved.
-        let grown = 1 - (1 - t) * (1 - t)
+        let grown = 1 - (1 - progress) * (1 - progress)
         return CGRect(
             x: lerp(mini.minX, from.minX, by: grown),
-            y: flightY(open: open, mini: mini, t: t, travel: travel) ?? lerp(mini.minY, from.minY, by: t),
+            y: flightY(open: open, mini: mini, t: progress, travel: travel) ?? lerp(mini.minY, from.minY, by: progress),
             width: lerp(mini.width, from.width, by: grown), height: lerp(mini.height, from.height, by: grown)
         )
     }
@@ -149,21 +153,21 @@ enum PlayerDockMotion {
     /// the mini cover at no speed. Eased toward its place alone, it trailed the header by about 50 pt
     /// halfway up and caught up in the spring's last stretch: the cover snapped into its slot on
     /// arrival. Nil when the cover is too near the top for this curve to stay above it.
-    private static func flightY(open: CGRect, mini: CGRect, t: CGFloat, travel: CGFloat) -> CGFloat? {
+    private static func flightY(open: CGRect, mini: CGRect, t progress: CGFloat, travel: CGFloat) -> CGFloat? {
         // On the mini player it is exactly the cover, which this sum misses by a rounding error.
-        guard travel > 0, t > 0 else { return nil }
+        guard travel > 0, progress > 0 else { return nil }
         let ride = (mini.minY - open.minY) / travel
         guard ride >= 1.0 / 3 else { return nil }
-        let left = 1 - t
+        let left = 1 - progress
         return open.minY + travel * (left + (3 * ride - 2) * left * left + (1 - 2 * ride) * left * left * left)
     }
 
-    static func fade(_ t: CGFloat) -> CGFloat { clamp((t - fadeLead) / (1 - fadeLead), 0, 1) }
+    static func fade(_ progress: CGFloat) -> CGFloat { clamp((progress - fadeLead) / (1 - fadeLead), 0, 1) }
 
     /// The banner's clip over its still cover. They are framed differently, so blended across the
     /// trip they read as a double exposure: the clip goes only near the mini cover, where the
     /// artwork is small.
-    static func clipFade(_ t: CGFloat) -> CGFloat { clamp((t - 0.05) / 0.15, 0, 1) }
+    static func clipFade(_ progress: CGFloat) -> CGFloat { clamp((progress - 0.05) / 0.15, 0, 1) }
 
     /// The band's depth by how far through the move the player is: up to full over the first 30% of
     /// the way, then clearing at one steady rate until it lands. Held to 68% and cleared on a curve,
@@ -205,16 +209,19 @@ enum PlayerDockMotion {
     /// Decided once, at the slop: up and within 1.5× sideways is a pull; mostly sideways is a skip
     /// swipe; anything else belongs to the page behind. `pullAllowed` false turns pulls into scrolls.
     static func miniAxis(_ translation: CGSize, pullAllowed: Bool) -> MiniAxis {
-        let dx = abs(translation.width), dy = translation.height
-        if dy < 0, dx < -dy * pullBias { return pullAllowed ? .pull : .scroll }
-        return dx > abs(dy) ? .swipe : .scroll
+        let deltaX = abs(translation.width)
+        let deltaY = translation.height
+        if deltaY < 0, deltaX < -deltaY * pullBias { return pullAllowed ? .pull : .scroll }
+        return deltaX > abs(deltaY) ? .swipe : .scroll
     }
 
     /// A released pull: the faster of the lift-off and whole-pull speeds; a flick (≥ 400 pt/s)
     /// decides by direction, otherwise above half way opens. `offset` is how far below fully open
     /// the player was let go; velocities in pt/s, + = downward.
-    static func pullRelease(offset: CGFloat, travel: CGFloat,
-                            releaseVelocity: CGFloat, averageVelocity: CGFloat) -> (opens: Bool, velocity: CGFloat) {
+    static func pullRelease(
+        offset: CGFloat, travel: CGFloat,
+        releaseVelocity: CGFloat, averageVelocity: CGFloat
+    ) -> (opens: Bool, velocity: CGFloat) {
         let speed = abs(releaseVelocity) >= abs(averageVelocity) ? releaseVelocity : averageVelocity
         let opens = abs(speed) >= flickSpeed ? speed < 0 : offset < travel / 2
         return (opens, speed)
@@ -222,16 +229,19 @@ enum PlayerDockMotion {
 
     /// Critically damped spring, closed form. Settled once within
     /// `threshold` of the target; the value is clamped to [0, 1].
-    static func spring(from: CGFloat, to: CGFloat, velocity: CGFloat,
-                       elapsed: TimeInterval, threshold: CGFloat) -> (value: CGFloat, velocity: CGFloat, settled: Bool) {
+    static func spring(
+        from: CGFloat, to destination: CGFloat, velocity: CGFloat,
+        elapsed: TimeInterval, threshold: CGFloat
+    ) -> (value: CGFloat, velocity: CGFloat, settled: Bool) {
         let omega = stiffness.squareRoot()
         let tau = max(elapsed, 0)
-        let d = Double(from - to), v = Double(velocity)
+        let decimal = Double(from - destination)
+        let parsedValue = Double(velocity)
         let decay = exp(-omega * tau)
-        let x = Double(to) + (d + (v + omega * d) * tau) * decay
-        let speed = (v - omega * (v + omega * d) * tau) * decay
-        let value = clamp(CGFloat(x), 0, 1)
-        return (value, CGFloat(speed), abs(CGFloat(x) - to) <= threshold)
+        let horizontal = Double(destination) + (decimal + (parsedValue + omega * decimal) * tau) * decay
+        let speed = (parsedValue - omega * (parsedValue + omega * decimal) * tau) * decay
+        let value = clamp(CGFloat(horizontal), 0, 1)
+        return (value, CGFloat(speed), abs(CGFloat(horizontal) - destination) <= threshold)
     }
 
     private static func clamp(_ value: CGFloat, _ low: CGFloat, _ high: CGFloat) -> CGFloat {
@@ -244,609 +254,101 @@ enum PlayerDockMotion {
 @MainActor
 @Observable
 final class PlayerDock {
-    private(set) var isPresented = false
+    var isPresented = false
     /// 0 on the mini player, 1 open. Read per frame, only through ``DockFrame``.
-    private(set) var fraction: CGFloat = 0
+    var fraction: CGFloat = 0
     /// The mini cover stands aside (Android `coversMiniArt`). Flips twice a trip.
-    private(set) var coversMiniArt = false
+    var coversMiniArt = false
     /// A trip is under way: canvas clips pause. Flips twice a trip.
-    private(set) var isMoving = false
+    var isMoving = false
     /// The banner is drawn over the rest of the player. Only once that has faded out, so the change
     /// of order can't be seen. Flips twice a trip.
-    private(set) var bannerOverPlayer = false
+    var bannerOverPlayer = false
     /// Window height, written by RootTabView only.
     var travel: CGFloat = 0
-    /// Pulls from the mini player are on (off under Reduce animation, or before a window is measured).
-    var allowsPull: Bool { travel > 0 && !reduced() }
 
-    private var miniArt: [AppTab: MiniArt] = [:]
-    private var attached = false
-    @ObservationIgnored private var lastLayoutChange = ContinuousClock.now
+    var miniArt: [AppTab: MiniArt] = [:]
+    var attached = false
+    @ObservationIgnored var lastLayoutChange = ContinuousClock.now
     /// Whether the full-bleed banner stands in for the sleeve. Latched for a trip: a report is taken
     /// only at rest, before the slide has moved, or when none is held yet, so a banner that settles
     /// mid-open swaps in at t = 1. The landing rect itself stays live: the layout is still settling
     /// in the first frames of an open, and a rect latched then flew to the wrong place (verify 47).
-    @ObservationIgnored private var landingIsBanner: Bool?
-    @ObservationIgnored private var closing = false
-    @ObservationIgnored private var held = false
+    @ObservationIgnored var landingIsBanner: Bool?
+    @ObservationIgnored var closing = false
+    @ObservationIgnored var held = false
     /// The way the player is heading: set as a finger takes hold and as a slide starts.
-    @ObservationIgnored private var headingUp = true
+    @ObservationIgnored var headingUp = true
     /// A slide that turned back mid-trip: the edge's strength as it turned, let go over the
     /// slide's span. Outlives the slide when a finger catches it; a new trip clears it.
-    @ObservationIgnored private var carry: (share: CGFloat, from: CGFloat, to: CGFloat)?
-    @ObservationIgnored private var slide: Slide?
-    @ObservationIgnored private var pendingOpenVelocity: CGFloat?
-    @ObservationIgnored private var layoutWait: Task<Void, Never>?
-    @ObservationIgnored private var link: CADisplayLink?
-    @ObservationIgnored private let reduced: @MainActor () -> Bool
-    @ObservationIgnored private let drivesFrames: Bool
-
-    private struct Slide {
-        var from: CGFloat, to: CGFloat, velocity: CGFloat   // fraction units, fraction/s
-        var start: CFTimeInterval?
-        var then: (@MainActor () -> Void)?
-    }
+    @ObservationIgnored var carry: (share: CGFloat, from: CGFloat, to: CGFloat)?
+    @ObservationIgnored var slide: Slide?
+    @ObservationIgnored var pendingOpenVelocity: CGFloat?
+    @ObservationIgnored var layoutWait: Task<Void, Never>?
+    @ObservationIgnored var link: CADisplayLink?
+    @ObservationIgnored let reduced: @MainActor () -> Bool
+    @ObservationIgnored let drivesFrames: Bool
 
     init(reduced: @escaping @MainActor () -> Bool = PlayerDock.systemReduced, drivesFrames: Bool = true) {
         self.reduced = reduced
         self.drivesFrames = drivesFrames
     }
 
-    /// Reduce animation, the app's switch or the system's.
-    static func systemReduced() -> Bool {
-        #if DEBUG
-        // A drive can't flip either switch from a launch argument: `-dockReduce YES`.
-        if UserDefaults.standard.bool(forKey: "dockReduce") { return true }
-        #endif
-        return AppSettings.shared.reduceAnimation || UIAccessibility.isReduceMotionEnabled
-    }
-
-    func frame(miniOn tab: AppTab) -> DockFrame {
-        let mini = miniArt[tab]
-        return DockFrame(fraction: fraction, travel: travel, mini: mini,
-                         docks: isPresented && mini != nil && !reduced(), edgeShare: edgeShare)
-    }
-
-    /// How far along the whole trip the player is, by the way it is heading: the fraction going
-    /// up, 1 − fraction going down. The whole trip, not the current slide: a finger let go near
-    /// the top hands over to a short slide, and measured from the slide's own start the band
-    /// would flash full again over its last few points. At rest the player is where it was
-    /// heading, 1.
-    private var moved: CGFloat { min(max(headingUp ? fraction : 1 - fraction, 0), 1) }
-
-    /// The dissolve's strength: the curve along the trip, except on a slide that turned back from
-    /// the way the player was heading (a pull let go short, a drag flicked back open). Its trip
-    /// starts over from the far end, where the curve reads differently, so such a slide carries
-    /// the strength it started with and lets it go as it lands.
-    private var edgeShare: CGFloat {
-        if let carry, carry.to != carry.from {
-            return carry.share * (1 - min(max((fraction - carry.from) / (carry.to - carry.from), 0), 1))
-        }
-        return PlayerDockMotion.edgeShare(moved)
-    }
-
-    var presentation: Binding<Bool> {
-        Binding(get: { self.isPresented }, set: { on in
-            if !on, self.isPresented { self.reset() }
-        })
-    }
-
-    /// Slides the player fully open from wherever it is, carrying `velocity` (pt/s, + = down).
-    /// Not presented: raises the cover at fraction 0 with no UIKit slide, and starts once the
-    /// player has appeared (≤ 300 ms). Idempotent while already opening or open.
-    func open(velocity: CGFloat = 0) {
-        held = false
-        if isPresented {
-            if pendingOpenVelocity != nil { return }
-            if !closing, slide == nil, fraction == 1 { return }
-            if !closing, slide?.to == 1, velocity == 0 { return }
-        }
-        #if DEBUG
-        flightSample = nil
-        #endif
-        closing = false
-        guard !isPresented else {
-            start(to: 1, velocity: velocity)
-            return
-        }
-        setFraction(0)
-        pendingOpenVelocity = velocity
-        setPresented(true)
-        layoutWait = Task { [weak self] in
-            try? await Task.sleep(for: PlayerDockMotion.layoutWait)
-            guard !Task.isCancelled else { return }
-            self?.startPendingOpen()
-        }
-    }
-
-    /// Docks the player into the mini player from wherever it is, then drops the cover with no
-    /// slide of its own. A second call while closing does nothing (Android's `closing` guard).
-    func close(velocity: CGFloat = 0) {
-        held = false
-        guard isPresented, !closing else { return }
-        closing = true
-        #if DEBUG
-        flightSample = nil
-        #endif
-        cancelPendingOpen()
-        if fraction == 0 || travel <= 0 { return finishClose() }
-        start(to: 0, velocity: max(velocity, 0)) { [self] in finishClose() }
-    }
-
-    /// A finger holds the player `offset` points below fully open. Cancels any slide. From a
-    /// closed player (the mini player's pull) it raises the cover first, if pulls are allowed.
-    func hold(offset: CGFloat) {
-        guard travel > 0 else { return }
-        // A finger caught at rest heads away from the end it is at; one caught mid-slide keeps the
-        // slide's heading (set when it started), so the band doesn't jump at the catch.
-        if !self.held, slide == nil {
-            headingUp = !isPresented || fraction < 0.5
-            carry = nil
-        }
-        let held = min(max(1 - offset / travel, 0), 1)
-        if !isPresented {
-            guard allowsPull else { return }
-            setFraction(held)
-            setPresented(true)
-        } else {
-            #if DEBUG
-            holds.record(held)
-            #endif
-        }
-        slide = nil
-        stopLink()
-        closing = false
-        self.held = true
-        cancelPendingOpen()
-        setFraction(held)
-        refreshFlags()
-    }
-
-    /// A gesture the system cancelled never released its hold: settle the player rather than leave
-    /// it part-way. The mini player's pull docks; the open player's own drags settle open. A no-op
-    /// once `open` or `close` has decided.
-    func abandonHold(settlingOpen: Bool = false) {
-        guard held else { return }
-        if settlingOpen { open() } else { close() }
-    }
-
-    func reportBanner(_ isBanner: Bool) {
-        guard acceptsReports || landingIsBanner == nil else { return }
-        landingIsBanner = isBanner
-    }
-
-    func isBanner(live: Bool) -> Bool {
-        isMoving ? landingIsBanner ?? live : live
-    }
-
-    private var acceptsReports: Bool { fraction == 0 || fraction == 1 }
-
-    /// A tab's cover is kept once placed, through the tab going off screen: a hidden tab's bar
-    /// gets `onDisappear` while another tab is up, and coming back relays it out only if its place
-    /// moved, so a rect dropped there was never reported again and the cover slid instead of
-    /// flying. A bar that is rebuilt reports its place again on its first layout.
-    func reportMiniArt(_ art: MiniArt, on tab: AppTab) {
-        if miniArt[tab] != art { miniArt[tab] = art }
-    }
-
-    func playerDidAppear() {
-        attached = true
-        if drivesFrames { startOnceLayoutSettles() } else { startPendingOpen() }
-        refreshFlags()
-    }
-
-    /// The artwork's landing moved (called by `.docked`). The player has been laid out in
-    /// stages, so a flight that starts on the first pass heads for a place that is gone by the
-    /// time it arrives.
-    func layoutDidChange() {
-        lastLayoutChange = ContinuousClock.now
-    }
-
-    func playerDidDisappear() {
-        attached = false
-        refreshFlags()
-    }
-
-    /// Advances the slide to `now` (display link; tests call it directly with `drivesFrames: false`).
-    func step(to now: CFTimeInterval) {
-        guard var current = slide else { return }
-        let start = current.start ?? now
-        if current.start == nil {
-            current.start = now
-            slide = current
-        }
-        let result = PlayerDockMotion.spring(
-            from: current.from, to: current.to, velocity: current.velocity,
-            elapsed: (now - start) * (reduced() ? PlayerDockMotion.reducedPace : 1) / Self.timeScale,
-            threshold: PlayerDockMotion.settledPoints / max(travel, 1)
-        )
-        setFraction(result.settled ? current.to : result.value)
-        refreshFlags()
-        guard result.settled else { return }
-        slide = nil
-        stopLink()
-        current.then?()
-    }
-
-    // MARK: Private
-
-    private func start(to target: CGFloat, velocity: CGFloat, then: (@MainActor () -> Void)? = nil) {
-        let up = target >= fraction
-        let midTrip = fraction > 0 && fraction < 1
-        // Turned back mid-trip: carry the strength from here. Carrying on the same way mid-trip
-        // keeps any carry already running; from either end a new trip starts.
-        if !midTrip {
-            carry = nil
-        } else if up != headingUp {
-            carry = (edgeShare, fraction, target)
-        }
-        headingUp = up
-        // A finger let go near the end hands over its speed at lift-off, which spikes; uncapped it
-        // crossed the last 15-20 pt in one frame, overshot and was stopped at the end: the player
-        // jumped to the top (measured from a screen recording). Capped by the distance left, a flick from midway
-        // keeps its speed and a release near the end settles over a few frames.
-        let cap = abs(target - fraction) / PlayerDockMotion.leastSettle
-        let speed = min(max(-velocity / max(travel, 1), -cap), cap)
-        slide = Slide(from: fraction, to: target, velocity: speed, start: nil, then: then)
-        if drivesFrames { startLink() }
-    }
-
-    /// Starts a waiting open once the layout has been quiet for `layoutQuiet`; `layoutWait` still
-    /// starts it at the latest.
-    private func startOnceLayoutSettles() {
-        Task { [weak self] in
-            while let self, self.pendingOpenVelocity != nil, ContinuousClock.now - self.lastLayoutChange < PlayerDockMotion.layoutQuiet {
-                try? await Task.sleep(for: .milliseconds(20))
-            }
-            self?.startPendingOpen()
-        }
-    }
-
-    private func startPendingOpen() {
-        guard let velocity = pendingOpenVelocity, isPresented else { return }
-        cancelPendingOpen()
-        start(to: 1, velocity: velocity)
-    }
-
-    private func cancelPendingOpen() {
-        pendingOpenVelocity = nil
-        layoutWait?.cancel()
-        layoutWait = nil
-    }
-
-    private func finishClose() {
-        landingIsBanner = nil
-        slide = nil
-        stopLink()
-        setFraction(0)
-        setPresented(false)
-        closing = false
-        refreshFlags()
-    }
-
-    private func reset() {
-        landingIsBanner = nil
-        slide = nil
-        stopLink()
-        cancelPendingOpen()
-        closing = false
-        held = false
-        setFraction(0)
-        isPresented = false
-        refreshFlags()
-    }
-
-    private func setPresented(_ presented: Bool) {
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) { isPresented = presented }
-    }
-
-    private func setFraction(_ value: CGFloat) {
-        if fraction != value { fraction = value }
-    }
-
-    /// Writes `isMoving` / `coversMiniArt` only when they change (@Observable doesn't dedupe).
-    private func refreshFlags() {
-        let calm = reduced()
-        let moving = isPresented && fraction < 1 && !calm && !miniArt.isEmpty
-        let covers = isPresented && attached && !calm && fraction > 0
-        if moving != isMoving { isMoving = moving }
-        let over = moving && fraction <= PlayerDockMotion.fadeLead
-        if over != bannerOverPlayer { bannerOverPlayer = over }
-        // Not moving, nothing is latched: the next trip locks in what the player shows when it
-        // starts (see ``reportBanner(_:)``). Kept, a banner that settled mid-open was still latched
-        // as the sleeve, and the close began by snapping the whole layout to it. Cleared on every
-        // pass at rest, not only as the flag flips, which a trip with no mini cover never does.
-        if !moving { landingIsBanner = nil }
-        if covers != coversMiniArt { coversMiniArt = covers }
-    }
-
-    private func startLink() {
-        guard link == nil else { return }
-        let clock = FrameClock { [weak self] timestamp in self?.step(to: timestamp) }
-        let link = CADisplayLink(target: clock, selector: #selector(FrameClock.fire(_:)))
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
-        link.add(to: .main, forMode: .common)
-        self.link = link
-    }
-
-    private func stopLink() {
-        link?.invalidate()
-        link = nil
-    }
-
     #if DEBUG
-    /// `-dockTimeScale N` runs the clock N times slower, so a drive can screenshot any frame of
-    /// a tap-open or a close without a finger holding it.
-    private static let timeScale: Double = max(UserDefaults.standard.double(forKey: "dockTimeScale"), 1)
+        /// `-dockTimeScale N` runs the clock N times slower, so a drive can screenshot any frame of
+        /// a tap-open or a close without a finger holding it.
+        static let timeScale: Double = max(UserDefaults.standard.double(forKey: "dockTimeScale"), 1)
 
-    /// Publish the rendered and expected rectangles together. Separate callbacks
-    /// exposed the previous frame's rendered rect next to a new placement.
-    struct ArtworkSample: Equatable {
-        let progress: CGFloat
-        let mini: CGRect?
-        let open: CGRect
-        let placed: CGRect
-        let shown: CGRect
-    }
-
-    private var artworkSamples: [ArtworkRole: ArtworkSample] = [:]
-
-    /// XCTest can wait for the entire spring before returning from a tap. Retain
-    /// one measured frame from each trip so the drive can still check its actual geometry.
-    struct FlightSample {
-        let artwork: ArtworkSample
-        let fraction: CGFloat
-        let covered: Bool
-    }
-
-    @ObservationIgnored private(set) var flightSample: FlightSample?
-
-    func recordArtwork(_ sample: ArtworkSample?, for role: ArtworkRole) {
-        artworkSamples[role] = sample
-        guard slide != nil, flightSample == nil, (0.4...0.6).contains(fraction), let sample else { return }
-        flightSample = FlightSample(artwork: sample, fraction: fraction, covered: coversMiniArt)
-    }
-
-    /// On rotation SwiftUI can keep the outgoing portrait thumbnail mounted at its initial
-    /// position. Read whichever surface is following this frame, preferring the active sleeve
-    /// over the banner behind it when both are moving together.
-    func artworkSample(at progress: CGFloat) -> ArtworkSample? {
-        guard let sleeve = artworkSamples[.sleeve] else { return artworkSamples[.banner] }
-        guard let banner = artworkSamples[.banner] else { return sleeve }
-        return abs(sleeve.progress - progress) <= abs(banner.progress - progress) ? sleeve : banner
-    }
-
-    /// What `hold` saw after the cover was already up.
-    @ObservationIgnored fileprivate(set) var holds = HoldTrace()
-    struct HoldTrace {
-        var count = 0
-        var low: CGFloat = 1
-        var high: CGFloat = 0
-        mutating func record(_ fraction: CGFloat) {
-            count += 1
-            low = min(low, fraction)
-            high = max(high, fraction)
+        /// Publish the rendered and expected rectangles together. Separate callbacks
+        /// exposed the previous frame's rendered rect next to a new placement.
+        struct ArtworkSample: Equatable {
+            let progress: CGFloat
+            let mini: CGRect?
+            let open: CGRect
+            let placed: CGRect
+            let shown: CGRect
         }
-    }
+
+        private var artworkSamples: [ArtworkRole: ArtworkSample] = [:]
+
+        /// XCTest can wait for the entire spring before returning from a tap. Retain
+        /// one measured frame from each trip so the drive can still check its actual geometry.
+        struct FlightSample {
+            let artwork: ArtworkSample
+            let fraction: CGFloat
+            let covered: Bool
+        }
+
+        @ObservationIgnored var flightSample: FlightSample?
+
+        func recordArtwork(_ sample: ArtworkSample?, for role: ArtworkRole) {
+            artworkSamples[role] = sample
+            guard slide != nil, flightSample == nil, (0.4...0.6).contains(fraction), let sample else { return }
+            flightSample = FlightSample(artwork: sample, fraction: fraction, covered: coversMiniArt)
+        }
+
+        /// On rotation SwiftUI can keep the outgoing portrait thumbnail mounted at its initial
+        /// position. Read whichever surface is following this frame, preferring the active sleeve
+        /// over the banner behind it when both are moving together.
+        func artworkSample(at progress: CGFloat) -> ArtworkSample? {
+            guard let sleeve = artworkSamples[.sleeve] else { return artworkSamples[.banner] }
+            guard let banner = artworkSamples[.banner] else { return sleeve }
+            return abs(sleeve.progress - progress) <= abs(banner.progress - progress) ? sleeve : banner
+        }
+
+        /// What `hold` saw after the cover was already up.
+        @ObservationIgnored var holds = HoldTrace()
+        struct HoldTrace {
+            var count = 0
+            var low: CGFloat = 1
+            var high: CGFloat = 0
+            mutating func record(_ fraction: CGFloat) {
+                count += 1
+                low = min(low, fraction)
+                high = max(high, fraction)
+            }
+        }
     #else
-    private static let timeScale: Double = 1
+        static let timeScale: Double = 1
     #endif
 }
-
-/// The display link's target: a plain NSObject, since a `CADisplayLink` wants a selector.
-@MainActor
-private final class FrameClock: NSObject {
-    private let tick: @MainActor (CFTimeInterval) -> Void
-    init(tick: @escaping @MainActor (CFTimeInterval) -> Void) { self.tick = tick }
-    @objc func fire(_ link: CADisplayLink) { tick(link.timestamp) }
-}
-
-extension AppRouter {
-    var dockFrame: DockFrame { nowPlaying.frame(miniOn: selectedTab) }
-}
-
-extension View {
-    /// The whole player: offset by the real position, with the 0.32·fraction scrim behind it from
-    /// the window's top. Applied once, in NowPlayingScreen. The only per-frame reader, so a frame
-    /// invalidates this body and not the player's.
-    func dockStage() -> some View { modifier(DockStage()) }
-    /// The rest of the player: opacity `fade(t)`, gone with 15% of the way still to go, and cut
-    /// clear along the moving sheet's top edge. Backdrop, foreground, landscape content and the
-    /// banner's clip. What rides the flying artwork (its canvas, the nerd stats) passes
-    /// `cutsEdge: false`: the edge is the sheet's, and the artwork flies out past it.
-    func dockFade(cutsEdge: Bool = true) -> some View { modifier(DockFade(cutsEdge: cutsEdge)) }
-    /// The banner's clip: opacity ``PlayerDockMotion/clipFade(_:)``, never quite 0, for the reason
-    /// ``DockFrame/fade`` gives.
-    func dockClipFade() -> some View { modifier(DockClipFade()) }
-    /// The nerd stats on the artwork's foot: faded like the rest of the player, and not drawn
-    /// while the artwork is flying, since they don't fly with it.
-    func dockStats() -> some View { modifier(DockStats()) }
-    /// The artwork at `open` (in this view's space), flown to the mini cover by t: frame, position,
-    /// corner clip, shadow, banner dissolve and pose. At t = 1 it is the artwork's rest look.
-    /// Rides inside the stage, so its place is the window place less the stage's offset.
-    func docked(open: CGRect, shape: ArtworkShape, pose: ArtworkPose = .rest) -> some View {
-        modifier(Docked(open: open, shape: shape, pose: pose))
-    }
-    /// A place in the layout the artwork is drawn into. Gestures and accessibility stay on it.
-    func artworkSlot(_ surface: ArtworkSurface) -> some View {
-        anchorPreference(key: ArtworkSlotKey.self, value: .bounds) { [ArtworkSlot(bounds: $0, surface: surface)] }
-    }
-}
-
-/// A slot's surface. The card and the collapsed thumb are both alive for the length of the
-/// collapse, so the overlay picks the one the pane wants.
-enum ArtworkSurface: Equatable { case card, thumb, landscape }
-
-struct ArtworkSlot {
-    var bounds: Anchor<CGRect>
-    var surface: ArtworkSurface
-}
-
-struct ArtworkSlotKey: PreferenceKey {
-    static let defaultValue: [ArtworkSlot] = []
-    static func reduce(value: inout [ArtworkSlot], nextValue: () -> [ArtworkSlot]) { value += nextValue() }
-}
-
-private struct DockFade: ViewModifier {
-    let cutsEdge: Bool
-    @Environment(AppRouter.self) private var router
-
-    func body(content: Content) -> some View {
-        let frame = router.dockFrame
-        // Always masked, so the content keeps its identity as the sheet starts and stops moving.
-        content
-            .opacity(frame.fade)
-            .mask { EdgeMask(edge: cutsEdge ? frame.edge : 0, sheetTop: frame.stageOffset) }
-    }
-}
-
-private struct DockClipFade: ViewModifier {
-    @Environment(AppRouter.self) private var router
-
-    func body(content: Content) -> some View {
-        content.opacity(max(Double(PlayerDockMotion.clipFade(router.dockFrame.t)), 1.0 / 255))
-    }
-}
-
-private struct DockStats: ViewModifier {
-    @Environment(AppRouter.self) private var router
-
-    func body(content: Content) -> some View {
-        let shown = router.dockFrame.showsStats
-        content
-            .dockFade(cutsEdge: false)
-            .opacity(shown ? 1 : 0)
-            .animation(.easeOut(duration: 0.2), value: shown)
-    }
-}
-
-private struct Docked: ViewModifier {
-    let open: CGRect
-    let shape: ArtworkShape
-    let pose: ArtworkPose
-    @Environment(AppRouter.self) private var router
-
-    func body(content: Content) -> some View {
-        let dock = router.nowPlaying
-        let frame = router.dockFrame
-        // Placed against where this space really is in the window, read in the same pass as the
-        // stage's offset: the space's origin moves with the stage, so no anchor measured once
-        // would hold.
-        GeometryReader { proxy in
-            let origin = proxy.frame(in: .global).origin
-            let window = open.offsetBy(dx: origin.x, dy: origin.y - frame.stageOffset)
-            let placed = frame.artwork(open: window, shape: shape, pose: pose)
-            let rect = placed.rect
-            content
-                .frame(width: rect.width, height: rect.height)
-                #if DEBUG
-            .onGeometryChange(
-                for: PlayerDock.ArtworkSample.self,
-                of: { geometry in
-                    PlayerDock.ArtworkSample(
-                        progress: frame.t, mini: frame.mini?.rect, open: window,
-                        placed: rect, shown: geometry.frame(in: .global))
-                },
-                action: { dock.recordArtwork($0, for: shape.role) }
-            )
-                #endif
-                .modifier(BannerDissolve(share: shape.dissolves ? placed.dissolve : nil))
-                .clipShape(RoundedRectangle(cornerRadius: placed.corner, style: .continuous))
-                .shadow(color: .black.opacity(0.35 * placed.shadow), radius: 14 * placed.shadow, y: 8 * placed.shadow)
-                .animation(.easeOut(duration: 0.25), value: shape.castsShadow)
-                .scaleEffect(placed.scale)
-                .offset(placed.offset)
-                .position(x: rect.midX - origin.x, y: rect.midY - origin.y)
-                #if DEBUG
-            .onDisappear { dock.recordArtwork(nil, for: shape.role) }
-                #endif
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-        .onChange(of: open, initial: true) { dock.layoutDidChange() }
-    }
-}
-
-/// The banner's gradient foot: black down to the dissolve's start, then to `1 − share` at the bottom.
-/// A sleeve passes nil and is not masked, so it is not drawn into a buffer of its own.
-private struct BannerDissolve: ViewModifier {
-    let share: CGFloat?
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if let share {
-            content.mask(
-                LinearGradient(
-                    stops: [
-                        .init(color: .black, location: 0),
-                        .init(color: .black, location: 1 - NowPlayingLayout.heroFadeFraction),
-                        .init(color: .black.opacity(1 - share), location: 1),
-                    ],
-                    startPoint: .top, endPoint: .bottom
-                )
-            )
-        } else {
-            content
-        }
-    }
-}
-
-private struct DockStage: ViewModifier {
-    @Environment(AppRouter.self) private var router
-
-    func body(content: Content) -> some View {
-        let frame = router.dockFrame
-        content
-            .offset(y: frame.stageOffset)
-            .background { Color.black.opacity(frame.scrim).ignoresSafeArea() }
-    }
-}
-
-#if DEBUG
-extension View {
-    /// An invisible element a verify drive reads: `t=0.430 fraction=0.430 mini=x,y,w,h art=x,y,w,h covered=1 presented=1 holds=n low=a high=b`.
-    func dockProbe() -> some View { overlay(alignment: .topLeading) { DockProbe() } }
-}
-
-private struct DockProbe: View {
-    @Environment(AppRouter.self) private var router
-
-    private static func text(_ rect: CGRect?) -> String {
-        rect.map { [$0.minX, $0.minY, $0.width, $0.height].map { String(Int($0.rounded())) }.joined(separator: ",") } ?? "none"
-    }
-
-    private func value(for dock: PlayerDock, frame: DockFrame) -> String {
-        let holds = dock.holds
-        let sample = dock.artworkSample(at: frame.t)
-        let live = String(
-            format:
-                "t=%.3f fraction=%.3f mini=%@ art=%@ shown=%@ open=%@ covered=%d"
-                + " presented=%d holds=%d low=%.3f high=%.3f",
-            Double(sample?.progress ?? frame.t), Double(frame.fraction),
-            Self.text(sample?.mini ?? frame.mini?.rect), Self.text(sample?.placed),
-            Self.text(sample?.shown), Self.text(sample?.open),
-            dock.coversMiniArt ? 1 : 0, dock.isPresented ? 1 : 0, holds.count, Double(holds.low), Double(holds.high)
-        )
-        guard let flight = dock.flightSample else { return live }
-        let art = flight.artwork
-        return live
-            + String(
-                format: " | t=%.3f fraction=%.3f mini=%@ art=%@ shown=%@ open=%@ covered=%d",
-                Double(art.progress), Double(flight.fraction), Self.text(art.mini), Self.text(art.placed),
-                Self.text(art.shown), Self.text(art.open), flight.covered ? 1 : 0
-            )
-    }
-
-    var body: some View {
-        Color.clear
-            .frame(width: 1, height: 1)
-            .accessibilityElement()
-            .accessibilityLabel("dock")
-            .accessibilityIdentifier("dock.probe")
-            .accessibilityValue(value(for: router.nowPlaying, frame: router.dockFrame))
-            .allowsHitTesting(false)
-    }
-}
-#endif

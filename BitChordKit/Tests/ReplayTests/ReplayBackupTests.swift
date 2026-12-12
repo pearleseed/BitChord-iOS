@@ -1,6 +1,7 @@
-import XCTest
-import BitChordTestSupport
 import BitChordCore
+import BitChordTestSupport
+import XCTest
+
 @testable import Replay
 
 // Backup round-trips, Android-format import, and refusal of anything that isn't one of ours.
@@ -20,7 +21,7 @@ final class ReplayBackupTests: XCTestCase {
             "audio_cache_limit_bytes": .long(1_073_741_824),
             "playback_speed": .float(1.5),
             "theme_mode": .string("DARK"),
-            "pinned": .stringSet(["PLabc", "PLdef"]),
+            "pinned": .stringSet(["PLabc", "PLdef"])
         ]
         let data = try ReplayBackup.encode(
             versionName: "1.0", exportedAt: "2026-08-14T10:00:00Z",
@@ -67,8 +68,8 @@ final class ReplayBackupTests: XCTestCase {
     func testAndroidSettingsApplyToAppSettings() async throws {
         let fixtures = FixtureLoader(bundle: .module)
         let backup = try ReplayBackup.decode(fixtures.data("android-backup.json"))
-        let defaults = makeEphemeralDefaults()
         let applied: Int = await MainActor.run {
+            let defaults = self.makeEphemeralDefaults()
             let settings = AppSettings(defaults: defaults, credentials: InMemoryCredentialStore())
             let count = settings.importPrefs(backup.settings)
             XCTAssertTrue(settings.autoplay)
@@ -93,13 +94,21 @@ final class ReplayBackupTests: XCTestCase {
         XCTAssertThrowsError(try ReplayBackup.decode(Data(#"{"app":"otherapp"}"#.utf8))) { error in
             XCTAssertEqual(error as? ReplayBackupError, .foreignBackup(app: "otherapp"))
         }
-        XCTAssertThrowsError(try ReplayBackup.decode(Data(#"{"app":"bitchord","version":99,"versionName":"9.9","exportedAt":"now"}"#.utf8))) { error in
+        XCTAssertThrowsError(
+            try ReplayBackup.decode(
+                Data(#"{"app":"bitchord","version":99,"versionName":"9.9","exportedAt":"now"}"#.utf8))
+        ) { error in
             XCTAssertEqual(error as? ReplayBackupError, .newerSchema(version: 99))
         }
     }
 
     func testUnknownSettingTypesSurviveAsUnsupported() throws {
-        let data = Data(#"{"app":"bitchord","version":1,"versionName":"x","exportedAt":"y","settings":{"mystery":{"type":"double","value":"1.5"}}}"#.utf8)
+        let data = Data(
+            #"""
+            {"app":"bitchord","version":1,"versionName":"x","exportedAt":"y","settings":{"mystery":\#
+            {"type":"double","value":"1.5"}}}
+            """#
+            .utf8)
         let backup = try ReplayBackup.decode(data)
         XCTAssertEqual(backup.settings["mystery"], .unsupported(type: "double"))
     }

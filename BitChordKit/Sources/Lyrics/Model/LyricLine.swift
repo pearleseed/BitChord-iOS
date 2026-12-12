@@ -43,7 +43,10 @@ public struct LyricLine: Sendable {
 
     public var background: LyricLine? {
         get { backgroundBox?.line }
-        set { backgroundBox = newValue.map(LyricLineBox.init); invalidate() }
+        set {
+            backgroundBox = newValue.map(LyricLineBox.init)
+            invalidate()
+        }
     }
 
     /// Display-only translation: drive its highlight from the original vocal. See

@@ -1,6 +1,7 @@
 import BitChordTestSupport
 import Foundation
 import XCTest
+
 @testable import Integrations
 
 /// Now-playing and scrobble request encoding, stubbed at the HTTP layer.
@@ -22,9 +23,10 @@ final class LastFMRequestTests: XCTestCase {
         let body = request.httpBody.flatMap { String(data: $0, encoding: .utf8) } ?? ""
         var out: [String: String] = [:]
         for pair in body.split(separator: "&") {
-            let kv = pair.split(separator: "=", maxSplits: 1).map(String.init)
-            guard kv.count == 2 else { continue }
-            out[kv[0].removingPercentEncoding ?? kv[0]] = kv[1].removingPercentEncoding ?? kv[1]
+            let localPair = pair.split(separator: "=", maxSplits: 1).map(String.init)
+            guard localPair.count == 2 else { continue }
+            out[localPair[0].removingPercentEncoding ?? localPair[0]] =
+                localPair[1].removingPercentEncoding ?? localPair[1]
         }
         return out
     }

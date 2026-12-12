@@ -1,6 +1,7 @@
-import XCTest
 import BitChordCore
 import BitChordTestSupport
+import XCTest
+
 @testable import AudioCache
 
 /// prefetchQueue: the next track's bytes in full, the one after warmed only, a queue change
@@ -25,16 +26,21 @@ final class ReadAheadTests: XCTestCase {
         let beyond = AudioCacheKey.youtube(videoId: "beyond")
 
         await cache.prefetch([
-            AudioCachePrefetchItem(key: next, source: HTTPAudioSource(stream: stream(url, length: body.count), session: server.session), warmUp: { calls.record("next") }),
-            AudioCachePrefetchItem(key: after, source: MemoryAudioSource(patternData(count: 100)), warmUp: { calls.record("after") }),
-            AudioCachePrefetchItem(key: beyond, source: MemoryAudioSource(patternData(count: 100)), warmUp: { calls.record("beyond") }),
+            AudioCachePrefetchItem(
+                key: next, source: HTTPAudioSource(stream: stream(url, length: body.count), session: server.session),
+                warmUp: { calls.record("next") }),
+            AudioCachePrefetchItem(
+                key: after, source: MemoryAudioSource(patternData(count: 100)), warmUp: { calls.record("after") }),
+            AudioCachePrefetchItem(
+                key: beyond, source: MemoryAudioSource(patternData(count: 100)), warmUp: { calls.record("beyond") })
         ])
 
         await eventually(timeout: 10) { await cache.isFullyCached(next) }
         await eventually { calls.all == ["after", "beyond"] }
         let ranges = server.ranges().sorted { $0.lowerBound < $1.lowerBound }
-        for (a, b) in zip(ranges, ranges.dropFirst()) {
-            XCTAssertLessThanOrEqual(a.upperBound, b.lowerBound, "no byte fetched twice: \(a) and \(b)")
+        for (first, second) in zip(ranges, ranges.dropFirst()) {
+            XCTAssertLessThanOrEqual(
+                first.upperBound, second.lowerBound, "no byte fetched twice: \(first) and \(second)")
         }
         XCTAssertEqual(ranges.first?.lowerBound, 0)
         XCTAssertEqual(ranges.last?.upperBound, 5_000_000)
@@ -51,10 +57,11 @@ final class ReadAheadTests: XCTestCase {
         let calls = Calls()
         let next = AudioCacheKey.youtube(videoId: "next")
         await cache.prefetch([
-            AudioCachePrefetchItem(key: next, source: MemoryAudioSource(patternData(count: 100_000)), warmUp: { calls.record("next") }),
+            AudioCachePrefetchItem(
+                key: next, source: MemoryAudioSource(patternData(count: 100_000)), warmUp: { calls.record("next") }),
             AudioCachePrefetchItem(key: .youtube(videoId: "second"), source: nil, warmUp: { calls.record("second") }),
             AudioCachePrefetchItem(key: .youtube(videoId: "third"), source: nil, warmUp: { calls.record("third") }),
-            AudioCachePrefetchItem(key: .youtube(videoId: "fourth"), source: nil, warmUp: { calls.record("fourth") }),
+            AudioCachePrefetchItem(key: .youtube(videoId: "fourth"), source: nil, warmUp: { calls.record("fourth") })
         ])
 
         await eventually(timeout: 3) { calls.all == ["second", "third", "fourth"] }
@@ -73,7 +80,8 @@ final class ReadAheadTests: XCTestCase {
         await cache.warmRange(partial, source: MemoryAudioSource(patternData(count: 4_000_000)), range: 0..<100_000)
 
         let complete = await cache.completeRenditions()
-        XCTAssertEqual(Set(complete.map(\.key)), [whole, upgraded], "a track with only its opening on disk is not complete")
+        XCTAssertEqual(
+            Set(complete.map(\.key)), [whole, upgraded], "a track with only its opening on disk is not complete")
     }
 
     func testOpeningIsFetchedBeforeTheRest() async throws {
@@ -95,7 +103,7 @@ final class ReadAheadTests: XCTestCase {
 
         await cache.prefetch([
             AudioCachePrefetchItem(key: unpinned, source: nil, warmUp: { calls.record("sub") }),
-            AudioCachePrefetchItem(key: .youtube(videoId: "two"), source: nil, warmUp: { calls.record("two") }),
+            AudioCachePrefetchItem(key: .youtube(videoId: "two"), source: nil, warmUp: { calls.record("two") })
         ])
 
         await eventually { calls.all == ["sub", "two"] }
@@ -107,7 +115,7 @@ final class ReadAheadTests: XCTestCase {
         let cache = try makeCache()
         let calls = Calls()
         let items = [
-            AudioCachePrefetchItem(key: .youtube(videoId: "a"), source: nil, warmUp: { calls.record("a") }),
+            AudioCachePrefetchItem(key: .youtube(videoId: "a"), source: nil, warmUp: { calls.record("a") })
         ]
         await cache.prefetch(items)
         await eventually { calls.all == ["a"] }
@@ -158,7 +166,7 @@ final class ReadAheadTests: XCTestCase {
         let calls = Calls()
         let items = [
             AudioCachePrefetchItem(key: .youtube(videoId: "a"), source: nil, warmUp: { calls.record("a") }),
-            AudioCachePrefetchItem(key: .youtube(videoId: "b"), source: nil, warmUp: { calls.record("b") }),
+            AudioCachePrefetchItem(key: .youtube(videoId: "b"), source: nil, warmUp: { calls.record("b") })
         ]
         await cache.prefetch(items)
         await eventually { calls.all == ["a", "b"] }
@@ -174,10 +182,12 @@ final class ReadAheadTests: XCTestCase {
         struct Offline: Error {}
         let cache = try makeCache()
         let calls = Calls()
-        let item = AudioCachePrefetchItem(key: .youtube(videoId: "a"), source: nil, warmUp: {
-            calls.record("a")
-            throw Offline()
-        })
+        let item = AudioCachePrefetchItem(
+            key: .youtube(videoId: "a"), source: nil,
+            warmUp: {
+                calls.record("a")
+                throw Offline()
+            })
         await cache.prefetch([item])
         await eventually { calls.all == ["a"] }
 
@@ -266,7 +276,8 @@ final class ReadAheadTests: XCTestCase {
         let body = patternData(count: 3_000_000)
         let url = URL(string: "https://lossless.example/track.flac")!
         server.host(body, at: url, mimeType: "audio/flac")
-        let source = HTTPAudioSource(stream: stream(url, length: body.count, mimeType: "audio/flac"), session: server.session)
+        let source = HTTPAudioSource(
+            stream: stream(url, length: body.count, mimeType: "audio/flac"), session: server.session)
         let cache = try makeCache()
         let key = AudioCacheKey.youtube(videoId: "swapPoint", rendition: "hifi")
 

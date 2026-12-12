@@ -72,7 +72,7 @@ final class SourcesModel {
         if !config.isComplete { return L10n.sourceSetupRequired }
         if config.kind == .jioSaavn { return L10n.jiosaavnMismatchWarning }
         switch health {
-        case .ok(let detail): return ([detail].compactMap { $0 } + [labels]).joined(separator: " · ")
+        case .available(let detail): return ([detail].compactMap { $0 } + [labels]).joined(separator: " · ")
         case .rejected(let reason): return reason
         case .unreachable(let reason): return L10n.sourceUnreachable(reason)
         case nil: return config.kind.needsServer ? L10n.checking : labels
@@ -93,9 +93,9 @@ final class SourcesModel {
 
     /// Flips a source. Returns true instead when turning JioSaavn on needs the mismatch warning
     /// confirmed first (then call ``confirmJioSaavn()``).
-    func setEnabled(_ config: SourceConfig, _ on: Bool) -> Bool {
-        if config.kind == .jioSaavn && on && !config.enabled { return true }
-        registry.setEnabled(config.id, on)
+    func setEnabled(_ config: SourceConfig, _ isEnabled: Bool) -> Bool {
+        if config.kind == .jioSaavn && isEnabled && !config.enabled { return true }
+        registry.setEnabled(config.id, isEnabled)
         return false
     }
 
@@ -173,7 +173,8 @@ final class AddonEditorModel {
         guard !Task.isCancelled, isNew || registry.config(original.id) != nil else { return false }
         statusIsGood = health.isOk
         switch health {
-        case .ok(let detail): status = ([L10n.connected, found.kind.label] + [detail].compactMap { $0 }).joined(separator: " · ")
+        case .available(let detail):
+            status = ([L10n.connected, found.kind.label] + [detail].compactMap { $0 }).joined(separator: " · ")
         case .rejected(let reason), .unreachable(let reason): status = reason
         }
         guard save else { return false }
@@ -216,7 +217,8 @@ enum RemoteLibraryKind: String, Identifiable {
         switch self {
         case .webDAV:
             if settings.webdavUrl.isEmpty { return L10n.webdavNotConfigured }
-            return settings.webdavUsername.isEmpty ? settings.webdavUrl : "\(settings.webdavUrl) · \(settings.webdavUsername)"
+            return settings.webdavUsername.isEmpty
+                ? settings.webdavUrl : "\(settings.webdavUrl) · \(settings.webdavUsername)"
         case .smb:
             if !settings.isSMBConfigured { return L10n.smbNotConfigured }
             let base = "\(settings.smbHost) · \(settings.smbShare)"
@@ -231,7 +233,7 @@ enum RemoteLibraryKind: String, Identifiable {
             return [
                 ServerField(placeholder: L10n.webdavServerUrlHint, value: settings.webdavUrl, kind: .url),
                 ServerField(placeholder: L10n.username, value: settings.webdavUsername),
-                ServerField(placeholder: L10n.password, value: settings.webdavPassword, kind: .password),
+                ServerField(placeholder: L10n.password, value: settings.webdavPassword, kind: .password)
             ]
         case .smb:
             return [
@@ -239,7 +241,7 @@ enum RemoteLibraryKind: String, Identifiable {
                 ServerField(placeholder: L10n.smbShareHint, value: settings.smbShare),
                 ServerField(placeholder: L10n.smbFolderHint, value: settings.smbBasePath),
                 ServerField(placeholder: L10n.username, value: settings.smbUsername),
-                ServerField(placeholder: L10n.password, value: settings.smbPassword, kind: .password),
+                ServerField(placeholder: L10n.password, value: settings.smbPassword, kind: .password)
             ]
         }
     }
@@ -252,17 +254,19 @@ enum RemoteLibraryKind: String, Identifiable {
 
     /// Stores the fields, trimmed (passwords as typed).
     func save(_ values: [String], to settings: AppSettings) {
-        let v = values.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let trimmedValues = values.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         switch self {
         case .webDAV:
-            settings.configureWebDAV(url: v[0], username: v[1], password: values[2])
+            settings.configureWebDAV(url: trimmedValues[0], username: trimmedValues[1], password: values[2])
         case .smb:
-            settings.configureSMB(host: v[0], share: v[1], basePath: v[2], username: v[3], password: values[4])
+            settings.configureSMB(
+                host: trimmedValues[0], share: trimmedValues[1], basePath: trimmedValues[2], username: trimmedValues[3],
+                password: values[4])
         }
     }
 
     func disconnect(_ settings: AppSettings) {
-        self == .webDAV ? settings.clearWebDAV() : settings.clearSMB()
+        if self == .webDAV { settings.clearWebDAV() } else { settings.clearSMB() }
     }
 }
 
@@ -280,7 +284,9 @@ typealias RemoteLibraryTester = @MainActor (RemoteLibraryKind, [String]) async t
 
 /// The result line of a Test action: "Connected" or "<kind> test failed: <reason>".
 @MainActor
-func remoteLibraryTestResult(_ kind: RemoteLibraryKind, values: [String], tester: RemoteLibraryTester) async -> (message: String, ok: Bool) {
+func remoteLibraryTestResult(_ kind: RemoteLibraryKind, values: [String], tester: RemoteLibraryTester) async -> (
+    message: String, ok: Bool
+) {
     do {
         try await tester(kind, values)
         return (L10n.connected, true)

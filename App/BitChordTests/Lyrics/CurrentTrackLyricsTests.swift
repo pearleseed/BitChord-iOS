@@ -3,6 +3,7 @@ import Lyrics
 import PlaybackQueue
 import SwiftUI
 import XCTest
+
 @testable import BitChord
 
 /// The playing track's lyrics belong to the app, not to the player screen (Android: the lyrics
@@ -83,7 +84,8 @@ final class CurrentTrackLyricsTests: XCTestCase {
                 .nowPlayingEnvironment(app: app, harness: harness),
             settings: settings
         )
-        XCTAssertFalse(host.view.lyricsDescendants(of: LyricLineUIView.self).isEmpty, "the lines, not the loading placeholder")
+        XCTAssertFalse(
+            host.view.lyricsDescendants(of: LyricLineUIView.self).isEmpty, "the lines, not the loading placeholder")
         XCTAssertEqual(counter.count(for: "lyr-a"), 1, "opening the player looks nothing up")
     }
 
@@ -182,6 +184,8 @@ final class CurrentTrackLyricsTests: XCTestCase {
         XCTAssertNotEqual(base, CurrentTrackLyrics.key(song: song, playerDuration: 0, settings: settings))
         settings.syncedLyrics = true
         settings.lyricsSourceOrder = settings.lyricsSourceOrder.reversed()
-        XCTAssertEqual(base, CurrentTrackLyrics.key(song: song, playerDuration: 0, settings: settings), "the order isn't in Android's key")
+        XCTAssertEqual(
+            base, CurrentTrackLyrics.key(song: song, playerDuration: 0, settings: settings),
+            "the order isn't in Android's key")
     }
 }

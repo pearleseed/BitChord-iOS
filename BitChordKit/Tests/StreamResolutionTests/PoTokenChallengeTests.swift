@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import StreamResolution
 
 /// BotGuard wire formats (Android's `JavaScriptUtil.kt`), against a recorded `Create` answer.
@@ -59,8 +60,11 @@ final class PoTokenChallengeTests: XCTestCase {
 
     /// Only a syntax error in our own page means the engine is unusable for the session.
     func testJavaScriptErrorsClassifyLikeAndroid() {
-        XCTAssertEqual(StreamPoTokenError.fromJavaScriptError("SyntaxError: Unexpected token"), .badWebView("SyntaxError: Unexpected token"))
-        XCTAssertEqual(StreamPoTokenError.fromJavaScriptError("TypeError: x is undefined"), .failed("TypeError: x is undefined"))
+        XCTAssertEqual(
+            StreamPoTokenError.fromJavaScriptError("SyntaxError: Unexpected token"),
+            .badWebView("SyntaxError: Unexpected token"))
+        XCTAssertEqual(
+            StreamPoTokenError.fromJavaScriptError("TypeError: x is undefined"), .failed("TypeError: x is undefined"))
     }
 
     /// The page is the Android asset, unchanged.
@@ -77,9 +81,15 @@ final class PoTokenChallengeTests: XCTestCase {
     func testTimeoutHelperGivesUp() async {
         let hungCall = Latch()
         // Ends the hung call much later, so a regression fails this test instead of hanging it.
-        let backstop = Task { try? await Task.sleep(nanoseconds: 30_000_000_000); hungCall.open() }
+        let backstop = Task {
+            try? await Task.sleep(nanoseconds: 30_000_000_000)
+            hungCall.open()
+        }
         do {
-            _ = try await withStreamTimeout(0.1) { await hungCall.wait(); return 1 }
+            _ = try await withStreamTimeout(0.1) {
+                await hungCall.wait()
+                return 1
+            }
             XCTFail("expected a timeout")
         } catch {
             XCTAssertTrue(error is StreamTimeoutError)
@@ -97,9 +107,17 @@ final class PoTokenChallengeTests: XCTestCase {
     func testCancellingTheWaiterThrowsCancellationAtOnce() async {
         for cancelBeforeItStarts in [false, true] {
             let hungCall = Latch()
-            let backstop = Task { try? await Task.sleep(nanoseconds: 30_000_000_000); hungCall.open() }
+            let backstop = Task {
+                try? await Task.sleep(nanoseconds: 30_000_000_000)
+                hungCall.open()
+            }
             let started = ContinuousClock.now
-            let waiter = Task { try await withStreamTimeout(30) { await hungCall.wait(); return 1 } }
+            let waiter = Task {
+                try await withStreamTimeout(30) {
+                    await hungCall.wait()
+                    return 1
+                }
+            }
             if !cancelBeforeItStarts { try? await Task.sleep(nanoseconds: 100_000_000) }
             waiter.cancel()
             do {
@@ -140,7 +158,7 @@ private final class Latch: @unchecked Sendable {
             defer { waiters = [] }
             return waiters
         }
-        waiting.forEach { $0.resume() }
+        for waiter in waiting { waiter.resume() }
     }
 }
 
@@ -185,35 +203,54 @@ final class StreamAuthSessionTests: XCTestCase {
 /// A tiny reference SHA-1 so the SAPISIDHASH test does not check CryptoKit against itself.
 enum SHA1Reference {
     static func hex(_ message: [UInt8]) -> String {
-        var h0: UInt32 = 0x67452301, h1: UInt32 = 0xEFCDAB89, h2: UInt32 = 0x98BADCFE, h3: UInt32 = 0x10325476, h4: UInt32 = 0xC3D2E1F0
+        var h0Value: UInt32 = 0x6745_2301
+        var h1Value: UInt32 = 0xEFCD_AB89
+        var h2Value: UInt32 = 0x98BA_DCFE
+        var h3Value: UInt32 = 0x1032_5476
+        var h4Value: UInt32 = 0xC3D2_E1F0
         var data = message
         let bitLength = UInt64(message.count) * 8
         data.append(0x80)
         while data.count % 64 != 56 { data.append(0) }
-        for shift in stride(from: 56, through: 0, by: -8) { data.append(UInt8(truncatingIfNeeded: bitLength >> UInt64(shift))) }
-        for chunk in stride(from: 0, to: data.count, by: 64) {
-            var w = [UInt32](repeating: 0, count: 80)
-            for i in 0..<16 {
-                w[i] = data[chunk + i * 4..<chunk + i * 4 + 4].reduce(0) { $0 << 8 | UInt32($1) }
-            }
-            for i in 16..<80 {
-                let x = w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16]
-                w[i] = x << 1 | x >> 31
-            }
-            var a = h0, b = h1, c = h2, d = h3, e = h4
-            for i in 0..<80 {
-                let (f, k): (UInt32, UInt32)
-                switch i {
-                case 0..<20: (f, k) = ((b & c) | (~b & d), 0x5A827999)
-                case 20..<40: (f, k) = (b ^ c ^ d, 0x6ED9EBA1)
-                case 40..<60: (f, k) = ((b & c) | (b & d) | (c & d), 0x8F1BBCDC)
-                default: (f, k) = (b ^ c ^ d, 0xCA62C1D6)
-                }
-                let temp = (a << 5 | a >> 27) &+ f &+ e &+ k &+ w[i]
-                e = d; d = c; c = b << 30 | b >> 2; b = a; a = temp
-            }
-            h0 = h0 &+ a; h1 = h1 &+ b; h2 = h2 &+ c; h3 = h3 &+ d; h4 = h4 &+ e
+        for shift in stride(from: 56, through: 0, by: -8) {
+            data.append(UInt8(truncatingIfNeeded: bitLength >> UInt64(shift)))
         }
-        return [h0, h1, h2, h3, h4].map { String(format: "%08x", $0) }.joined()
+        for chunk in stride(from: 0, to: data.count, by: 64) {
+            var width = [UInt32](repeating: 0, count: 80)
+            for index in 0..<16 {
+                width[index] = data[chunk + index * 4..<chunk + index * 4 + 4].reduce(0) { $0 << 8 | UInt32($1) }
+            }
+            for index in 16..<80 {
+                let horizontal = width[index - 3] ^ width[index - 8] ^ width[index - 14] ^ width[index - 16]
+                width[index] = horizontal << 1 | horizontal >> 31
+            }
+            var first = h0Value
+            var second = h1Value
+            var component = h2Value
+            var decimal = h3Value
+            var element = h4Value
+            for index in 0..<80 {
+                let (fraction, key): (UInt32, UInt32)
+                switch index {
+                case 0..<20: (fraction, key) = ((second & component) | (~second & decimal), 0x5A82_7999)
+                case 20..<40: (fraction, key) = (second ^ component ^ decimal, 0x6ED9_EBA1)
+                case 40..<60:
+                    (fraction, key) = ((second & component) | (second & decimal) | (component & decimal), 0x8F1B_BCDC)
+                default: (fraction, key) = (second ^ component ^ decimal, 0xCA62_C1D6)
+                }
+                let temp = (first << 5 | first >> 27) &+ fraction &+ element &+ key &+ width[index]
+                element = decimal
+                decimal = component
+                component = second << 30 | second >> 2
+                second = first
+                first = temp
+            }
+            h0Value = h0Value &+ first
+            h1Value = h1Value &+ second
+            h2Value = h2Value &+ component
+            h3Value = h3Value &+ decimal
+            h4Value = h4Value &+ element
+        }
+        return [h0Value, h1Value, h2Value, h3Value, h4Value].map { String(format: "%08x", $0) }.joined()
     }
 }

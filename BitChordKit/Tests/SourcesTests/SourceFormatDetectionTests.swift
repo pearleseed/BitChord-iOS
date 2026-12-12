@@ -1,6 +1,7 @@
-import XCTest
 import BitChordCore
 import BitChordTestSupport
+import XCTest
+
 @testable import Sources
 
 /// Telling one JSON document from another: whether a paste on the Sources screen becomes a working
@@ -19,13 +20,16 @@ final class SourceFormatDetectionTests: XCTestCase {
     /// Captured from a live addon.
     func testARealAddonManifestIsRecognisedAndItsNameRead() {
         let body = """
-        {"id":"com.unified.music.quality","name":"Unified · Quality First","version":"1.0.0",
-         "description":"Tidal + Qobuz + YouTube Music + JioSaavn in one addon.",
-         "icon":"https://unified-addon.netlify.app/icon.png",
-         "resources":["search","stream","catalog"],
-         "types":["track","album","artist","playlist"],"contentType":"music"}
-        """
-        guard case .addon(let manifest, let baseUrl) = SourceFormats.detect(body, url: "https://host/tok/quality/manifest.json") else {
+            {"id":"com.unified.music.quality","name":"Unified · Quality First","version":"1.0.0",
+             "description":"Tidal + Qobuz + YouTube Music + JioSaavn in one addon.",
+             "icon":"https://unified-addon.netlify.app/icon.png",
+             "resources":["search","stream","catalog"],
+             "types":["track","album","artist","playlist"],"contentType":"music"}
+            """
+        guard
+            case .addon(let manifest, let baseUrl) = SourceFormats.detect(
+                body, url: "https://host/tok/quality/manifest.json")
+        else {
             return XCTFail("expected an addon")
         }
         XCTAssertEqual(manifest.displayName, "Unified · Quality First")
@@ -34,7 +38,10 @@ final class SourceFormatDetectionTests: XCTestCase {
     }
 
     func testAManifestServedAsSomeOtherJsonFilenameStillResolvesItsBase() {
-        guard case .addon(_, let baseUrl) = SourceFormats.detect(#"{"id":"x","name":"X","resources":["search","stream"]}"#, url: "https://host/addon.json") else {
+        guard
+            case .addon(_, let baseUrl) = SourceFormats.detect(
+                #"{"id":"x","name":"X","resources":["search","stream"]}"#, url: "https://host/addon.json")
+        else {
             return XCTFail("expected an addon")
         }
         XCTAssertEqual(baseUrl, "https://host")
@@ -42,11 +49,13 @@ final class SourceFormatDetectionTests: XCTestCase {
 
     func testAModuleIndexIsRecognisedByItsCategoryKeys() {
         let body = """
-        {"category:music":[
-          {"id":"m1","name":"One","download":"one.js"},
-          {"id":"m2","name":"Two","download":"two.js"}]}
-        """
-        XCTAssertEqual(SourceFormats.detect(body, url: "https://host/index.json"), .moduleIndex(moduleCount: 2, url: "https://host/index.json"))
+            {"category:music":[
+              {"id":"m1","name":"One","download":"one.js"},
+              {"id":"m2","name":"Two","download":"two.js"}]}
+            """
+        XCTAssertEqual(
+            SourceFormats.detect(body, url: "https://host/index.json"),
+            .moduleIndex(moduleCount: 2, url: "https://host/index.json"))
     }
 
     /// A row may carry its own streamURL, so a search-only addon can still play.
@@ -73,7 +82,9 @@ final class SourceFormatDetectionTests: XCTestCase {
     }
 
     func testAPageThatIsNotJSONSaysSo() {
-        XCTAssertTrue(reason(SourceFormats.detect("<!doctype html><html><body>Not found</body></html>")).contains("did not return JSON"))
+        XCTAssertTrue(
+            reason(SourceFormats.detect("<!doctype html><html><body>Not found</body></html>")).contains(
+                "did not return JSON"))
     }
 
     func testABareJSONArrayIsRefused() {
@@ -81,15 +92,17 @@ final class SourceFormatDetectionTests: XCTestCase {
     }
 
     func testAnUnknownIndexNamesTheListItHolds() {
-        XCTAssertTrue(reason(SourceFormats.detect(#"{"schemaVersion":2,"providers":[{"id":"a"},{"id":"b"}]}"#)).contains("providers"))
+        XCTAssertTrue(
+            reason(SourceFormats.detect(#"{"schemaVersion":2,"providers":[{"id":"a"},{"id":"b"}]}"#)).contains(
+                "providers"))
     }
 
     func testAnExtensionRegistryFallsToTheGenericUnrecognisedAnswer() {
         let body = """
-        {"version":1,"updated_at":"2026-08-30T00:00:00Z","extensions":[
-          {"id":"deezer","display_name":"Deezer","download_url":"https://x/deezer.sflx"},
-          {"id":"qobuz-web","display_name":"Qobuz","download_url":"https://x/qobuz-web.sflx"}]}
-        """
+            {"version":1,"updated_at":"2026-08-30T00:00:00Z","extensions":[
+              {"id":"deezer","display_name":"Deezer","download_url":"https://x/deezer.sflx"},
+              {"id":"qobuz-web","display_name":"Qobuz","download_url":"https://x/qobuz-web.sflx"}]}
+            """
         let text = reason(SourceFormats.detect(body, url: "https://host/registry.json"))
         XCTAssertTrue(text.contains("extensions"), text)
         XCTAssertTrue(text.contains("not a format BitChord reads"), text)
@@ -105,7 +118,9 @@ final class SourceFormatDetectionTests: XCTestCase {
 
     func testIdentifyFindsTheManifestUnderABareAddress() async throws {
         let stub = URLProtocolStub()
-        stub.register(url: URL(string: "https://addon.example/tok/manifest.json")!, response: .json(#"{"id":"a","name":"A","resources":["search","stream"]}"#))
+        stub.register(
+            url: URL(string: "https://addon.example/tok/manifest.json")!,
+            response: .json(#"{"id":"a","name":"A","resources":["search","stream"]}"#))
         let found = try await SourceFormats.identify("https://addon.example/tok/", session: stub.makeSession())
         guard case .addon(let manifest, let baseUrl) = found else { return XCTFail("\(found)") }
         XCTAssertEqual(manifest.name, "A")
@@ -115,7 +130,7 @@ final class SourceFormatDetectionTests: XCTestCase {
     /// No manifest anywhere, but `/search` answers: the endpoints are the addon.
     func testIdentifyAcceptsAnAddonWithNoManifestWhenItsSearchAnswers() async throws {
         let stub = URLProtocolStub()
-        stub.register(matching: { _ in true }) { _ in .status(404) }
+        stub.register(matching: { _ in true }, { _ in .status(404) })
         stub.register(host: "bare.example", path: "/search", response: .json(#"{"tracks":[]}"#))
         let found = try await SourceFormats.identify("https://bare.example", session: stub.makeSession())
         guard case .addon(let manifest, let baseUrl) = found else { return XCTFail("\(found)") }
@@ -126,8 +141,9 @@ final class SourceFormatDetectionTests: XCTestCase {
 
     func testIdentifyReportsWhatItFoundOverATransportError() async throws {
         let stub = URLProtocolStub()
-        stub.register(matching: { _ in true }) { _ in .status(404) }
-        stub.register(url: URL(string: "https://host.example/registry.json")!, response: .json(#"{"extensions":[{"id":"x"}]}"#))
+        stub.register(matching: { _ in true }, { _ in .status(404) })
+        stub.register(
+            url: URL(string: "https://host.example/registry.json")!, response: .json(#"{"extensions":[{"id":"x"}]}"#))
         let found = try await SourceFormats.identify("https://host.example/registry.json", session: stub.makeSession())
         XCTAssertTrue(reason(found).contains("extensions"))
     }
@@ -142,9 +158,14 @@ final class SourceFormatDetectionTests: XCTestCase {
     @MainActor
     func testTheRegistryRefusesToAddANewModuleIndexButKeepsEditingAnExistingOne() async throws {
         let stub = URLProtocolStub()
-        stub.register(matching: { _ in true }) { _ in .status(404) }
-        stub.register(url: URL(string: "https://modules.example/index.json")!, response: .json(#"{"category:music":[{"id":"m","name":"M","download":"m.js"}]}"#))
-        let registry = SourceRegistry(store: nil, environment: SourceEnvironment(session: stub.makeSession(), deviceCodecs: .fixed(false), dolbyAtmosEnabled: { false }))
+        stub.register(matching: { _ in true }, { _ in .status(404) })
+        stub.register(
+            url: URL(string: "https://modules.example/index.json")!,
+            response: .json(#"{"category:music":[{"id":"m","name":"M","download":"m.js"}]}"#))
+        let registry = SourceRegistry(
+            store: nil,
+            environment: SourceEnvironment(
+                session: stub.makeSession(), deviceCodecs: .fixed(false), dolbyAtmosEnabled: { false }))
         do {
             _ = try await registry.identify("https://modules.example/index.json")
             XCTFail("a new module index was accepted")

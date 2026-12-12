@@ -1,5 +1,6 @@
-import XCTest
 import BitChordCore
+import XCTest
+
 @testable import PlaybackQueue
 
 /// "Start radio" from a song's menu, and the station CarPlay starts from the playing track
@@ -8,7 +9,8 @@ import BitChordCore
 final class RadioTests: XCTestCase {
 
     private func makeController(radio: FakeRadioSource, store: LastPlayedStore? = nil) -> PlaybackQueueController {
-        let controller = PlaybackQueueController(settings: makeSettings(autoplay: false), lastPlayed: store, radioSource: radio)
+        let controller = PlaybackQueueController(
+            settings: makeSettings(autoplay: false), lastPlayed: store, radioSource: radio)
         controller.autoplayEmptyRefreshDelay = .milliseconds(10)
         return controller
     }
@@ -135,7 +137,8 @@ final class RadioTests: XCTestCase {
         let store = LastPlayedStore(store: .init(directory: try makeTemporaryDirectory()))
         let controller = makeController(radio: radio, store: store)
         controller.playSongs([testSong("mine-1"), testSong("mine-2")], startIndex: 0)
-        controller.party = AutoplayPartyContext(code: "ABC123", yourMemberId: "me", members: [.init(memberId: "me", isHost: true)])
+        controller.party = AutoplayPartyContext(
+            code: "ABC123", yourMemberId: "me", members: [.init(memberId: "me", isHost: true)])
 
         let result = await controller.startRadio(from: testSong("seed"))
         XCTAssertEqual(result, .started(name: "Title seed"))
@@ -157,7 +160,9 @@ final class RadioTests: XCTestCase {
         let radio = FakeRadioSource()
         radio.setStation("seed", station("r", count: 5))
         let controller = makeController(radio: radio)
-        controller.party = AutoplayPartyContext(code: "ABC123", yourMemberId: "me", members: [.init(memberId: "host", isHost: true), .init(memberId: "me")], controlsLocked: true)
+        controller.party = AutoplayPartyContext(
+            code: "ABC123", yourMemberId: "me", members: [.init(memberId: "host", isHost: true), .init(memberId: "me")],
+            controlsLocked: true)
         let result = await controller.startRadio(from: testSong("seed"))
         XCTAssertEqual(result, .refusedByHost)
         XCTAssertTrue(radio.requests.isEmpty)
@@ -168,7 +173,9 @@ final class RadioTests: XCTestCase {
         radio.setStation("a", station("r", count: 5))
         let controller = makeController(radio: radio)
         controller.setItems([testSong("a"), testSong("b")], startIndex: 0)
-        controller.party = AutoplayPartyContext(code: "ABC123", yourMemberId: "me", members: [.init(memberId: "host", isHost: true), .init(memberId: "me")], controlsLocked: true)
+        controller.party = AutoplayPartyContext(
+            code: "ABC123", yourMemberId: "me", members: [.init(memberId: "host", isHost: true), .init(memberId: "me")],
+            controlsLocked: true)
         let result = await controller.startStationFromCurrentTrack()
         XCTAssertEqual(result, .refusedByHost)
         XCTAssertTrue(radio.requests.isEmpty)

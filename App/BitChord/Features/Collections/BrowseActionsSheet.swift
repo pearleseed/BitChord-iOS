@@ -50,10 +50,12 @@ struct BrowseActionsSheet: View {
     var body: some View {
         Group {
             if renaming, let playlist {
-                RenamePlaylistForm(playlist: playlist, onBack: { renaming = false }) { name in
-                    close()
-                    Task { await store.renamePlaylist(playlist, to: name) }
-                }
+                RenamePlaylistForm(
+                    playlist: playlist, onBack: { renaming = false },
+                    onRename: { name in
+                        close()
+                        Task { await store.renamePlaylist(playlist, to: name) }
+                    })
             } else {
                 ScrollView {
                     VStack(spacing: 0) { rows }
@@ -97,12 +99,17 @@ struct BrowseActionsSheet: View {
             downloadAllRow
         }
         if fromCard {
-            SheetActionRow(symbol: AppSymbol.chevronRight, label: DetailText.openLabel(of: item.type), identifier: "browseActions.open") {
+            SheetActionRow(
+                symbol: AppSymbol.chevronRight, label: DetailText.openLabel(of: item.type),
+                identifier: "browseActions.open"
+            ) {
                 close()
                 model.router.open(AppRoute.item(item))
             }
         }
-        if remote, item.type == .album || item.type == .playlist, let url = DetailText.shareURL(browseId: item.browseId, type: item.type) {
+        if remote, item.type == .album || item.type == .playlist,
+            let url = DetailText.shareURL(browseId: item.browseId, type: item.type)
+        {
             ShareLink(item: url, subject: Text(item.title)) {
                 SheetActionRowLabel(symbol: AppSymbol.share, label: L10n.share)
             }
@@ -111,12 +118,16 @@ struct BrowseActionsSheet: View {
         }
         if let pinnableId {
             let pinned = settings.pinnedPlaylists.contains(pinnableId)
-            SheetActionRow(symbol: pinned ? "pin.slash" : AppSymbol.pin, label: pinned ? L10n.unpin : L10n.pin, identifier: "browseActions.pin") {
+            SheetActionRow(
+                symbol: pinned ? "pin.slash" : AppSymbol.pin, label: pinned ? L10n.unpin : L10n.pin,
+                identifier: "browseActions.pin"
+            ) {
                 // Pinning touches only this device's Library order, never the account. Past the cap
                 // it is refused rather than evicting a pin made on purpose.
                 let nowPinned = settings.togglePinnedPlaylist(pinnableId)
                 if !nowPinned && !pinned {
-                    player.notice = QueueNotice(message: L10n.pinnedPlaylistLimit(AppSettings.maxPinnedPlaylists), symbol: AppSymbol.pin)
+                    player.notice = QueueNotice(
+                        message: L10n.pinnedPlaylistLimit(AppSettings.maxPinnedPlaylists), symbol: AppSymbol.pin)
                 }
                 close()
             }
@@ -124,8 +135,10 @@ struct BrowseActionsSheet: View {
         if playlist != nil {
             SheetActionRow(symbol: "pencil", label: L10n.rename, identifier: "browseActions.rename") { renaming = true }
             if confirmingDelete {
-                SheetActionRow(symbol: "trash.fill", label: L10n.deletePlaylistConfirmation(item.title), tint: .red,
-                               identifier: "browseActions.confirmDelete") {
+                SheetActionRow(
+                    symbol: "trash.fill", label: L10n.deletePlaylistConfirmation(item.title), tint: .red,
+                    identifier: "browseActions.confirmDelete"
+                ) {
                     guard let playlist else { return }
                     close()
                     Task { await store.deletePlaylist(playlist) }
@@ -138,13 +151,16 @@ struct BrowseActionsSheet: View {
         }
         if let downloadId {
             if confirmingDeleteDownload {
-                SheetActionRow(symbol: "trash.fill", label: L10n.deleteDownloadConfirmation(item.title), tint: .red,
-                               identifier: "browseActions.confirmDeleteDownload") {
+                SheetActionRow(
+                    symbol: "trash.fill", label: L10n.deleteDownloadConfirmation(item.title), tint: .red,
+                    identifier: "browseActions.confirmDeleteDownload"
+                ) {
                     close()
                     store.service.deleteDownloadedCollection(downloadId)
                 }
             } else {
-                SheetActionRow(symbol: "trash", label: L10n.deleteDownload, identifier: "browseActions.deleteDownload") {
+                SheetActionRow(symbol: "trash", label: L10n.deleteDownload, identifier: "browseActions.deleteDownload")
+                {
                     withAnimation { confirmingDeleteDownload = true }
                 }
             }
@@ -200,8 +216,10 @@ struct BrowseSheetHeader: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            ArtworkImage(item.thumbnailUrl, pixels: ArtworkSize.row, cornerRadius: item.type == .artist ? 26 : AppTheme.artCorner)
-                .artworkFrame(52, cornerRadius: item.type == .artist ? 26 : AppTheme.artCorner)
+            ArtworkImage(
+                item.thumbnailUrl, pixels: ArtworkSize.row, cornerRadius: item.type == .artist ? 26 : AppTheme.artCorner
+            )
+            .artworkFrame(52, cornerRadius: item.type == .artist ? 26 : AppTheme.artCorner)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title)
                     .font(CollectionsType.title)

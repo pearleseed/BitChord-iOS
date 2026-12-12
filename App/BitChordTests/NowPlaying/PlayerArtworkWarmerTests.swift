@@ -2,6 +2,7 @@ import BitChordCore
 import PlaybackQueue
 import Theming
 import XCTest
+
 @testable import BitChord
 
 /// A skip finds the next and previous tracks' cover, mesh, tint and blur already read, from one
@@ -9,14 +10,17 @@ import XCTest
 @MainActor
 final class PlayerArtworkWarmerTests: XCTestCase {
     private func song(_ id: String) -> Song {
-        Song(videoId: id, title: id, artist: "a", thumbnailUrl: "https://covers.test/\(UUID().uuidString)/\(id)-w120-h120.png")
+        Song(
+            videoId: id, title: id, artist: "a",
+            thumbnailUrl: "https://covers.test/\(UUID().uuidString)/\(id)-w120-h120.png")
     }
 
     func testOnlyTheNeighboursOfTheCurrentTrackAreWarmed() {
         let songs = ["a", "b", "c", "d", "e"].map(song)
         let state = PlaybackQueueState(songs: songs, currentIndex: 2)
         XCTAssertEqual(PlayerArtworkWarmer.neighbours(in: state).map(\.videoId), ["b", "d"])
-        XCTAssertEqual(PlayerArtworkWarmer.neighbours(in: PlaybackQueueState(songs: songs, currentIndex: 0)).map(\.videoId), ["b"])
+        XCTAssertEqual(
+            PlayerArtworkWarmer.neighbours(in: PlaybackQueueState(songs: songs, currentIndex: 0)).map(\.videoId), ["b"])
         XCTAssertTrue(PlayerArtworkWarmer.neighbours(in: PlaybackQueueState()).isEmpty)
         // Repeat all wraps: the first track's previous is the last, and the last's next the first.
         let wrapped = PlaybackQueueState(songs: songs, currentIndex: 0, repeatMode: .all)
@@ -27,7 +31,8 @@ final class PlayerArtworkWarmerTests: XCTestCase {
         let images = ArtworkImageCache(directory: makeTemporaryDirectory(self), session: CoverServer.session())
         let palettes = ArtworkPaletteCache(loader: ArtworkCacheLoader(cache: images))
         let warmer = PlayerArtworkWarmer(images: images, palettes: palettes)
-        let next = song("next"), later = song("later")
+        let next = song("next")
+        let later = song("later")
         let url = try XCTUnwrap(PlayerArtworkLoader.url(for: next))
 
         await warmer.warm([next])

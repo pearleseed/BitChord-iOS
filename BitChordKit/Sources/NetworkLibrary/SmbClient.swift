@@ -113,7 +113,8 @@ public struct SmbClient: Sendable {
             // the end of the file is taken from the entry, never probed for.
             while length < 0 || offset < length {
                 try Task.checkCancellation()
-                let chunk = try await session.readFile(path, range: offset..<(length < 0 ? offset + 64 * 1024 : min(offset + 64 * 1024, length)))
+                let chunk = try await session.readFile(
+                    path, range: offset..<(length < 0 ? offset + 64 * 1024 : min(offset + 64 * 1024, length)))
                 if chunk.isEmpty { break }
                 offset += Int64(chunk.count)
                 guard offset <= maxBytes else { throw SmbError.fileTooLargeForCover }

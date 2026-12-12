@@ -32,8 +32,9 @@ enum SharedStrings {
     static var bundle: Bundle {
         let app = appBundle
         if let code = languageOverride,
-           let path = app.path(forResource: code, ofType: "lproj"),
-           let localized = Bundle(path: path) {
+            let path = app.path(forResource: code, ofType: "lproj"),
+            let localized = Bundle(path: path)
+        {
             return localized
         }
         return app
@@ -53,9 +54,15 @@ enum SharedStrings {
     static var widgetSquareLabel: String { tr("widget_square_label", "Now playing 2×2") }
     static var widgetWideLabel: String { tr("widget_wide_label", "Now playing 4×2") }
     static var widgetPillLabel: String { tr("widget_pill_label", "Now playing 4×1") }
-    static var widgetSquareDescription: String { tr("widget_square_description", "Album art with playback controls, in a square.") }
-    static var widgetWideDescription: String { tr("widget_wide_description", "Album art with the track and playback controls, full width.") }
-    static var widgetPillDescription: String { tr("widget_pill_description", "The track with Like, Shuffle and playback controls, in a single row.") }
+    static var widgetSquareDescription: String {
+        tr("widget_square_description", "Album art with playback controls, in a square.")
+    }
+    static var widgetWideDescription: String {
+        tr("widget_wide_description", "Album art with the track and playback controls, full width.")
+    }
+    static var widgetPillDescription: String {
+        tr("widget_pill_description", "The track with Like, Shuffle and playback controls, in a single row.")
+    }
     static var widgetPreviewTitle: String { tr("widget_preview_title", "Song title") }
     static var widgetPreviewArtist: String { tr("widget_preview_artist", "Artist") }
     static var like: String { tr("like", "Like") }

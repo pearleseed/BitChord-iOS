@@ -93,8 +93,7 @@ public struct ResolvedStream: Codable, Hashable, Sendable {
     /// Whether this is an HLS playlist rather than one progressive file. HLS can't be saved as a
     /// single file with a plain download task (use `AVAssetDownloadURLSession`).
     public var isHLS: Bool {
-        if let mimeType = mimeType?.lowercased(),
-           mimeType.contains("mpegurl") {
+        if let mimeType = mimeType?.lowercased(), mimeType.contains("mpegurl") {
             return true
         }
         return url.pathExtension.lowercased() == "m3u8"
@@ -110,8 +109,9 @@ public struct ResolvedStream: Codable, Hashable, Sendable {
     /// The `expire` query parameter (Unix seconds) that googlevideo URLs carry, as a date.
     public static func expiry(in url: URL) -> Date? {
         guard let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
-              let raw = items.first(where: { $0.name == "expire" })?.value,
-              let seconds = TimeInterval(raw) else { return nil }
+            let raw = items.first(where: { $0.name == "expire" })?.value,
+            let seconds = TimeInterval(raw)
+        else { return nil }
         return Date(timeIntervalSince1970: seconds)
     }
 }

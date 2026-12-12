@@ -28,21 +28,23 @@ public struct SpineModule: Decodable, Hashable, Sendable {
     }
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: AnyCodingKey.self)
+        let codingContainer = try decoder.container(keyedBy: AnyCodingKey.self)
         // id and name are required, as in the Kotlin data class: a descriptor without them is not
         // a module and fails its own decode (the list decode drops it).
-        guard let id = c.lenientString("id"), let name = c.lenientString("name") else {
-            throw DecodingError.keyNotFound(AnyCodingKey("id"), .init(codingPath: c.codingPath, debugDescription: "module without id/name"))
+        guard let id = codingContainer.lenientString("id"), let name = codingContainer.lenientString("name") else {
+            throw DecodingError.keyNotFound(
+                AnyCodingKey("id"),
+                .init(codingPath: codingContainer.codingPath, debugDescription: "module without id/name"))
         }
         self.id = id
         self.name = name
-        author = c.lenientString("author") ?? ""
-        version = c.lenientString("version") ?? ""
-        description = c.lenientString("description") ?? ""
-        let declaredTags = c.lenientStrings("tags")
-        tags = declaredTags.isEmpty ? c.lenientStrings("labels") : declaredTags
-        download = c.lenientString("download") ?? ""
-        trusted = c.lenientBool("trusted") ?? false
+        author = codingContainer.lenientString("author") ?? ""
+        version = codingContainer.lenientString("version") ?? ""
+        description = codingContainer.lenientString("description") ?? ""
+        let declaredTags = codingContainer.lenientStrings("tags")
+        tags = declaredTags.isEmpty ? codingContainer.lenientStrings("labels") : declaredTags
+        download = codingContainer.lenientString("download") ?? ""
+        trusted = codingContainer.lenientBool("trusted") ?? false
     }
 
     public var isLossless: Bool {
@@ -63,15 +65,18 @@ public enum ModuleIndex {
 
     public static func parseModules(_ body: Data) throws -> [SpineModule] {
         guard let root = JSONValue.parse(body), let object = root.objectValue else {
-            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "module index is not a JSON object"))
+            throw DecodingError.dataCorrupted(
+                .init(codingPath: [], debugDescription: "module index is not a JSON object"))
         }
         var seen = Set<String>()
         var modules: [SpineModule] = []
-        for key in SourceFormats.orderedKeys(body) where key.hasPrefix("category:") && !excludedCategories.contains(key) {
+        for key in SourceFormats.orderedKeys(body) where key.hasPrefix("category:") && !excludedCategories.contains(key)
+        {
             guard let list = object[key]?.arrayValue else { continue }
             // A category that fails to decode as a whole is skipped (Kotlin's getOrElse { empty }).
             guard let data = try? JSONSerialization.data(withJSONObject: list.map(\.foundationValue)),
-                  let decoded = try? JSONDecoder().decode([SpineModule].self, from: data) else { continue }
+                let decoded = try? JSONDecoder().decode([SpineModule].self, from: data)
+            else { continue }
             for module in decoded where seen.insert(module.id).inserted {
                 modules.append(module)
             }
@@ -95,16 +100,16 @@ struct ModuleSearchResult: Decodable, Hashable, Sendable {
     var availableQualities: [String]
 
     init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: AnyCodingKey.self)
-        id = c.lenientString("id") ?? ""
-        title = c.lenientString("title") ?? ""
-        artist = c.lenientString("artist") ?? ""
-        album = c.lenientString("album") ?? ""
-        albumCover = c.lenientString("albumCover")
-        duration = c.lenientInt("duration") ?? 0
-        audioQuality = c.lenientString("audioQuality") ?? ""
-        format = c.lenientString("format") ?? ""
-        availableQualities = c.lenientStrings("availableQualities")
+        let codingContainer = try decoder.container(keyedBy: AnyCodingKey.self)
+        id = codingContainer.lenientString("id") ?? ""
+        title = codingContainer.lenientString("title") ?? ""
+        artist = codingContainer.lenientString("artist") ?? ""
+        album = codingContainer.lenientString("album") ?? ""
+        albumCover = codingContainer.lenientString("albumCover")
+        duration = codingContainer.lenientInt("duration") ?? 0
+        audioQuality = codingContainer.lenientString("audioQuality") ?? ""
+        format = codingContainer.lenientString("format") ?? ""
+        availableQualities = codingContainer.lenientStrings("availableQualities")
     }
 }
 
@@ -113,9 +118,9 @@ struct ModuleSearchResponse: Decodable, Sendable {
     var total: Int
 
     init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: AnyCodingKey.self)
-        tracks = c.lenientArray("tracks", of: ModuleSearchResult.self)
-        total = c.lenientInt("total") ?? 0
+        let codingContainer = try decoder.container(keyedBy: AnyCodingKey.self)
+        tracks = codingContainer.lenientArray("tracks", of: ModuleSearchResult.self)
+        total = codingContainer.lenientInt("total") ?? 0
     }
 }
 
@@ -126,9 +131,9 @@ struct ModuleStreamResponse: Decodable, Sendable {
     var track: ModuleStreamTrack?
 
     init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: AnyCodingKey.self)
-        streamUrl = c.lenientString("streamUrl")
-        track = c.lenientObject("track", as: ModuleStreamTrack.self)
+        let codingContainer = try decoder.container(keyedBy: AnyCodingKey.self)
+        streamUrl = codingContainer.lenientString("streamUrl")
+        track = codingContainer.lenientObject("track", as: ModuleStreamTrack.self)
     }
 }
 
@@ -140,11 +145,11 @@ struct ModuleStreamTrack: Decodable, Sendable {
     var bitrate: Int?
 
     init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: AnyCodingKey.self)
-        audioQuality = c.lenientString("audioQuality") ?? ""
-        mimeType = c.lenientString("mimeType")
-        bitDepth = c.lenientInt("bitDepth")
-        sampleRate = c.lenientDouble("sampleRate")
-        bitrate = c.lenientInt("bitrate")
+        let codingContainer = try decoder.container(keyedBy: AnyCodingKey.self)
+        audioQuality = codingContainer.lenientString("audioQuality") ?? ""
+        mimeType = codingContainer.lenientString("mimeType")
+        bitDepth = codingContainer.lenientInt("bitDepth")
+        sampleRate = codingContainer.lenientDouble("sampleRate")
+        bitrate = codingContainer.lenientInt("bitrate")
     }
 }

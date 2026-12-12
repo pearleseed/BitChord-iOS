@@ -15,31 +15,36 @@ struct AccountIdentity: Equatable {
     var activeAccountId: String?
     var activeProfileId: String?
 
-    static let signedOut = AccountIdentity(signedIn: false, account: nil, channelName: nil, accounts: [],
-                                           activeAccountId: nil, activeProfileId: nil)
+    static let signedOut = AccountIdentity(
+        signedIn: false, account: nil, channelName: nil, accounts: [],
+        activeAccountId: nil, activeProfileId: nil)
 
     @MainActor
     init(_ manager: YouTubeAccountManager) {
         #if DEBUG
-        if let demo = AccountDebugLaunch.demoIdentity {
-            self = demo
-            return
-        }
+            if let demo = AccountDebugLaunch.demoIdentity {
+                self = demo
+                return
+            }
         #endif
         signedIn = manager.isSignedIn
         // The top bar and the card show the account menu's answer; until it arrives, the stored
         // profile (name, handle, photo) stands in, as Android's cached listener did.
-        account = manager.account ?? manager.activeProfile.map {
-            Account(name: $0.name, email: manager.activeSession?.email ?? $0.handle, thumbnailUrl: $0.avatar)
-        }
+        account =
+            manager.account
+            ?? manager.activeProfile.map {
+                Account(name: $0.name, email: manager.activeSession?.email ?? $0.handle, thumbnailUrl: $0.avatar)
+            }
         channelName = manager.selectedChannelName
         accounts = manager.accounts
         activeAccountId = manager.activeAccountId
         activeProfileId = manager.activeProfileId
     }
 
-    init(signedIn: Bool, account: Account?, channelName: String?, accounts: [GoogleAccountSession],
-         activeAccountId: String?, activeProfileId: String?) {
+    init(
+        signedIn: Bool, account: Account?, channelName: String?, accounts: [GoogleAccountSession],
+        activeAccountId: String?, activeProfileId: String?
+    ) {
         self.signedIn = signedIn
         self.account = account
         self.channelName = channelName

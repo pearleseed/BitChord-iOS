@@ -40,15 +40,18 @@ final class Media3SilenceSkipperReference {
         let bufferBytes: Int
         switch arithmetic {
         case .media3:
-            bufferBytes = Self.mediaThreeBufferBytes(minimumSilence: configuration.minimumSilenceDuration,
-                                                     sampleRate: sampleRate, channelCount: channelCount)
+            bufferBytes = Self.mediaThreeBufferBytes(
+                minimumSilence: configuration.minimumSilenceDuration,
+                sampleRate: sampleRate, channelCount: channelCount)
         case .intended:
-            bufferBytes = Self.intendedBufferBytes(minimumSilence: configuration.minimumSilenceDuration,
-                                                   sampleRate: sampleRate, channelCount: channelCount)
+            bufferBytes = Self.intendedBufferBytes(
+                minimumSilence: configuration.minimumSilenceDuration,
+                sampleRate: sampleRate, channelCount: channelCount)
         }
         self.arithmetic = arithmetic
         silenceRetentionRatio = configuration.silenceRetentionRatio
-        maxSilenceToKeepFrames = SilenceDetector.frames(for: configuration.maxSilenceToKeepDuration, sampleRate: sampleRate)
+        maxSilenceToKeepFrames = SilenceDetector.frames(
+            for: configuration.maxSilenceToKeepDuration, sampleRate: sampleRate)
         silenceThresholdLevel = configuration.silenceThresholdLevel
         bytesPerFrame = channelCount * 2
         maybeSilenceBuffer = [UInt8](repeating: 0, count: bufferBytes)
@@ -106,7 +109,8 @@ final class Media3SilenceSkipperReference {
         let indexToWriteTo: Int
         let contiguousBufferRemaining: Int
         if maybeSilenceBufferStartIndex + maybeSilenceBufferContentsSize < maybeSilenceBuffer.count {
-            contiguousBufferRemaining = maybeSilenceBuffer.count - (maybeSilenceBufferContentsSize + maybeSilenceBufferStartIndex)
+            contiguousBufferRemaining =
+                maybeSilenceBuffer.count - (maybeSilenceBufferContentsSize + maybeSilenceBufferStartIndex)
             indexToWriteTo = maybeSilenceBufferStartIndex + maybeSilenceBufferContentsSize
         } else {
             let amountInUpperPartOfBuffer = maybeSilenceBuffer.count - maybeSilenceBufferStartIndex
@@ -168,10 +172,11 @@ final class Media3SilenceSkipperReference {
         switch arithmetic {
         case .media3:
             // Verbatim: a frame count minus a byte count, used as bytes.
-            bytesNeededToReachMax = (maxSilenceToKeepFrames - outputSilenceFramesSinceNoise) - maybeSilenceBuffer.count / 2
+            bytesNeededToReachMax =
+                (maxSilenceToKeepFrames - outputSilenceFramesSinceNoise) - maybeSilenceBuffer.count / 2
         case .intended:
-            bytesNeededToReachMax = (maxSilenceToKeepFrames - outputSilenceFramesSinceNoise) * bytesPerFrame -
-                maybeSilenceBuffer.count / 2
+            bytesNeededToReachMax =
+                (maxSilenceToKeepFrames - outputSilenceFramesSinceNoise) * bytesPerFrame - maybeSilenceBuffer.count / 2
         }
         precondition(bytesNeededToReachMax >= 0)
         let value = min(Float(silenceToShortenBytes) * silenceRetentionRatio + 0.5, Float(bytesNeededToReachMax))
@@ -190,7 +195,9 @@ final class Media3SilenceSkipperReference {
     private func findNoiseLimit(_ buffer: [UInt8], from position: Int, to limit: Int) -> Int {
         var index = limit - 1
         while index >= position {
-            if isNoise(buffer[index], buffer[index - 1]) { return bytesPerFrame * (index / bytesPerFrame) + bytesPerFrame }
+            if isNoise(buffer[index], buffer[index - 1]) {
+                return bytesPerFrame * (index / bytesPerFrame) + bytesPerFrame
+            }
             index -= 2
         }
         return position

@@ -39,7 +39,10 @@ public struct StreamPlayerClient: Sendable, Hashable {
     static let youtubeOrigin = "https://www.youtube.com"
 
     static let webUserAgent =
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
+        """
+        Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/\
+        141.0.0.0 Safari/537.36
+        """
 
     static let ios = StreamPlayerClient(
         clientName: "IOS",
@@ -120,7 +123,7 @@ public struct StreamPlayerClient: Sendable, Hashable {
     /// beats sending a smart TV's headers for a URL an iPhone asked for.
     public static func forStreamURL(_ url: URL) -> StreamPlayerClient {
         guard url.scheme == "http" || url.scheme == "https", url.host != nil,
-              let name = url.streamQueryValue("c")?.uppercased()
+            let name = url.streamQueryValue("c")?.uppercased()
         else { return ios }
         let version = url.streamQueryValue("cver")
         if name.hasPrefix("IOS") { return version == iosRecent.clientVersion ? iosRecent : ios }

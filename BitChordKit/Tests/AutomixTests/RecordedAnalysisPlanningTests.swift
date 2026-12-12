@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import Automix
 
 /// The planner over analyses of real songs, recorded by ``AutomixLiveTests`` (SoundHelix songs 1
@@ -8,7 +9,8 @@ final class RecordedAnalysisPlanningTests: XCTestCase {
     private func recorded(_ id: String) throws -> TrackAnalysis {
         let fixture = try XCTUnwrap(Bundle.module.url(forResource: "Fixtures/\(id).analysis", withExtension: "json"))
         let directory = try SyntheticAudio.temporaryDirectory(for: self)
-        try FileManager.default.copyItem(at: fixture, to: directory.appendingPathComponent(AutomixAnalysisStore.fileName(for: id)))
+        try FileManager.default.copyItem(
+            at: fixture, to: directory.appendingPathComponent(AutomixAnalysisStore.fileName(for: id)))
         return try XCTUnwrap(AutomixAnalysisStore(directory: directory).load(id))
     }
 
@@ -75,21 +77,30 @@ final class RecordedAnalysisPlanningTests: XCTestCase {
         // time — needs two it can trust.
         XCTAssertLessThan(outgoing.keyConfidence, 0.25)
         XCTAssertEqual(TransitionPlanner.trustedKey(outgoing), "")
-        XCTAssertFalse(TransitionPlanner.harmonicallyCompatible(TransitionPlanner.trustedKey(outgoing), TransitionPlanner.trustedKey(incoming)))
+        XCTAssertFalse(
+            TransitionPlanner.harmonicallyCompatible(
+                TransitionPlanner.trustedKey(outgoing), TransitionPlanner.trustedKey(incoming)))
 
         // With the key gate set aside, the beat-matched plan itself exists and keeps its rules.
-        guard case let .planned(wsola) = TransitionPlanner.planWsolaTransition(outgoing, incoming) else {
+        guard case .planned(let wsola) = TransitionPlanner.planWsolaTransition(outgoing, incoming) else {
             return XCTFail("the grids and intros support a phrase switch")
         }
-        print("RECORDED wsola beats=\(wsola.beats) start=\(wsola.transitionStart) cue=\(wsola.incomingCueTime) clash=\(wsola.vocalClash)")
+        print(
+            """
+            RECORDED wsola beats=\(wsola.beats) start=\(wsola.transitionStart)\
+             cue=\(wsola.incomingCueTime) clash=\(wsola.vocalClash)
+            """
+        )
         XCTAssertEqual(wsola.beats % 4, 0)
         XCTAssertGreaterThanOrEqual(wsola.transitionStart, 5)
         XCTAssertLessThanOrEqual(wsola.transitionEnd, outgoing.duration)
         // This song's grid covers only its opening; the blend must still sit at its end, not be
         // snapped back to the last downbeat the model found five minutes earlier.
         let beat = 60 / outgoing.bpm
-        XCTAssertGreaterThanOrEqual(outgoing.contentEndTime - wsola.transitionEnd, 0, "the blend must not run into the trailing silence")
-        XCTAssertLessThanOrEqual(outgoing.contentEndTime - wsola.transitionEnd, 12 * beat + 1e-6, "arrangement overlap plus at most a bar")
+        XCTAssertGreaterThanOrEqual(
+            outgoing.contentEndTime - wsola.transitionEnd, 0, "the blend must not run into the trailing silence")
+        XCTAssertLessThanOrEqual(
+            outgoing.contentEndTime - wsola.transitionEnd, 12 * beat + 1e-6, "arrangement overlap plus at most a bar")
         XCTAssertLessThanOrEqual(wsola.incomingResumeTime + 5, incoming.duration)
     }
 }

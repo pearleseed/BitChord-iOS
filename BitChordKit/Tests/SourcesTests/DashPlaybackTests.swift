@@ -1,6 +1,7 @@
 import AVFoundation
-import XCTest
 import BitChordCore
+import XCTest
+
 @testable import Sources
 
 /// The claim the DASH conversion rests on, checked against AVFoundation itself: an HLS playlist
@@ -37,17 +38,18 @@ final class DashPlaybackTests: XCTestCase {
         let timescale = 44_100
         let timeline = segments.map { #"<S d="\#(Int(($0.duration * Double(timescale)).rounded()))"/>"# }.joined()
         let mpd = """
-        <?xml version="1.0"?>
-        <MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="PT9S">
-          <Period><AdaptationSet contentType="audio" mimeType="audio/mp4">
-            <Representation id="aac" codecs="mp4a.40.2" bandwidth="128000" audioSamplingRate="44100">
-              <SegmentTemplate timescale="\(timescale)" startNumber="1" initialization="init.mp4" media="seg-$Number$.m4s">
-                <SegmentTimeline>\(timeline)</SegmentTimeline>
-              </SegmentTemplate>
-            </Representation>
-          </AdaptationSet></Period>
-        </MPD>
-        """
+            <?xml version="1.0"?>
+            <MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="PT9S">
+              <Period><AdaptationSet contentType="audio" mimeType="audio/mp4">
+                <Representation id="aac" codecs="mp4a.40.2" bandwidth="128000" audioSamplingRate="44100">
+                  <SegmentTemplate timescale="\(timescale)" startNumber="1" initialization="init.mp4"\
+             media="seg-$Number$.m4s">
+                    <SegmentTimeline>\(timeline)</SegmentTimeline>
+                  </SegmentTemplate>
+                </Representation>
+              </AdaptationSet></Period>
+            </MPD>
+            """
         let manifestURL = server.baseURL.appending(path: "track/manifest.mpd")
         let parsed = try DashManifest.parse(Data(mpd.utf8), url: manifestURL)
         guard case .playlist(let text, _) = try DashToHLS.convert(parsed, atmosAllowed: false) else {
@@ -55,7 +57,9 @@ final class DashPlaybackTests: XCTestCase {
         }
         let files = SourceManifestFiles(directory: try makeTemporaryDirectory())
         let playlist = try files.write(text, for: manifestURL)
-        return Served(server: server, text: text, files: files, playlist: playlist, duration: segments.reduce(0) { $0 + $1.duration })
+        return Served(
+            server: server, text: text, files: files, playlist: playlist,
+            duration: segments.reduce(0) { $0 + $1.duration })
     }
 
     /// Why the loader exists: AVFoundation refuses the same playlist as a `file://` URL
@@ -104,7 +108,8 @@ final class DashPlaybackTests: XCTestCase {
         XCTAssertEqual(item.status, .readyToPlay, "item failed: \(String(describing: item.error))")
         player.play()
         let advanced = await Self.wait(upTo: 20) { player.currentTime().seconds > 0.5 }
-        XCTAssertGreaterThan(player.currentTime().seconds, 0.5, "playback didn't advance within 20s (advanced=\(advanced))")
+        XCTAssertGreaterThan(
+            player.currentTime().seconds, 0.5, "playback didn't advance within 20s (advanced=\(advanced))")
         player.pause()
         XCTAssertTrue(server.requestedPaths.contains("/track/init.mp4"), "\(server.requestedPaths)")
         XCTAssertTrue(server.requestedPaths.contains("/track/seg-1.m4s"), "\(server.requestedPaths)")
@@ -133,8 +138,10 @@ final class DashPlaybackTests: XCTestCase {
     private final class SegmentCollector: NSObject, AVAssetWriterDelegate, @unchecked Sendable {
         var initialization = Data()
         var segments: [Segment] = []
-        func assetWriter(_ writer: AVAssetWriter, didOutputSegmentData segmentData: Data, segmentType: AVAssetSegmentType,
-                         segmentReport: AVAssetSegmentReport?) {
+        func assetWriter(
+            _ writer: AVAssetWriter, didOutputSegmentData segmentData: Data, segmentType: AVAssetSegmentType,
+            segmentReport: AVAssetSegmentReport?
+        ) {
             switch segmentType {
             case .initialization:
                 initialization = segmentData
@@ -156,12 +163,14 @@ final class DashPlaybackTests: XCTestCase {
         writer.initialSegmentStartTime = .zero
         let collector = SegmentCollector()
         writer.delegate = collector
-        let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
-            AVFormatIDKey: kAudioFormatMPEG4AAC,
-            AVSampleRateKey: sampleRate,
-            AVNumberOfChannelsKey: 2,
-            AVEncoderBitRateKey: 128_000,
-        ])
+        let input = AVAssetWriterInput(
+            mediaType: .audio,
+            outputSettings: [
+                AVFormatIDKey: kAudioFormatMPEG4AAC,
+                AVSampleRateKey: sampleRate,
+                AVNumberOfChannelsKey: 2,
+                AVEncoderBitRateKey: 128_000
+            ])
         input.expectsMediaDataInRealTime = false
         writer.add(input)
         guard writer.startWriting() else { throw writer.error ?? URLError(.cannotCreateFile) }
@@ -170,11 +179,13 @@ final class DashPlaybackTests: XCTestCase {
         var description = AudioStreamBasicDescription(
             mSampleRate: sampleRate, mFormatID: kAudioFormatLinearPCM,
             mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
-            mBytesPerPacket: 8, mFramesPerPacket: 1, mBytesPerFrame: 8, mChannelsPerFrame: 2, mBitsPerChannel: 32, mReserved: 0
+            mBytesPerPacket: 8, mFramesPerPacket: 1, mBytesPerFrame: 8, mChannelsPerFrame: 2, mBitsPerChannel: 32,
+            mReserved: 0
         )
         var format: CMAudioFormatDescription?
-        CMAudioFormatDescriptionCreate(allocator: nil, asbd: &description, layoutSize: 0, layout: nil,
-                                       magicCookieSize: 0, magicCookie: nil, extensions: nil, formatDescriptionOut: &format)
+        CMAudioFormatDescriptionCreate(
+            allocator: nil, asbd: &description, layoutSize: 0, layout: nil,
+            magicCookieSize: 0, magicCookie: nil, extensions: nil, formatDescriptionOut: &format)
         let totalFrames = Int(seconds * sampleRate)
         let chunk = 4_096
         var written = 0
@@ -189,10 +200,12 @@ final class DashPlaybackTests: XCTestCase {
             }
             var block: CMBlockBuffer?
             let bytes = frames * 8
-            CMBlockBufferCreateWithMemoryBlock(allocator: nil, memoryBlock: nil, blockLength: bytes, blockAllocator: nil,
-                                               customBlockSource: nil, offsetToData: 0, dataLength: bytes, flags: 0, blockBufferOut: &block)
+            CMBlockBufferCreateWithMemoryBlock(
+                allocator: nil, memoryBlock: nil, blockLength: bytes, blockAllocator: nil,
+                customBlockSource: nil, offsetToData: 0, dataLength: bytes, flags: 0, blockBufferOut: &block)
             samples.withUnsafeBytes { raw in
-                _ = CMBlockBufferReplaceDataBytes(with: raw.baseAddress!, blockBuffer: block!, offsetIntoDestination: 0, dataLength: bytes)
+                _ = CMBlockBufferReplaceDataBytes(
+                    with: raw.baseAddress!, blockBuffer: block!, offsetIntoDestination: 0, dataLength: bytes)
             }
             var sample: CMSampleBuffer?
             CMAudioSampleBufferCreateReadyWithPacketDescriptions(

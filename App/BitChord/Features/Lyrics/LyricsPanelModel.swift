@@ -201,7 +201,8 @@ enum LyricFollow: Equatable {
 enum LyricHandover {
     static let steps = 3
     static let fraction = 0.06
-    private static let curve = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.41, y: 0), endControlPoint: UnitPoint(x: 0.12, y: 0.99))
+    private static let curve = UnitCurve.bezier(
+        startControlPoint: UnitPoint(x: 0.41, y: 0), endControlPoint: UnitPoint(x: 0.12, y: 0.99))
 
     /// The last row to arrive does so this long after the page sets off.
     static func spanMs(durationMs: Int) -> Double { Double(durationMs) * (1 + fraction * Double(steps)) }
@@ -221,7 +222,9 @@ enum LyricHandover {
     /// is held back, `elapsedMs` into a move of `delta` points over `durationMs`.
     static func shift(delta: CGFloat, elapsedMs: Double, durationMs: Int, delayMs: Double) -> CGFloat {
         guard delayMs > 0, durationMs > 0 else { return 0 }
-        func eased(_ ms: Double) -> Double { curve.value(at: min(max(ms / Double(durationMs), 0), 1)) }
+        func eased(_ milliseconds: Double) -> Double {
+            curve.value(at: min(max(milliseconds / Double(durationMs), 0), 1))
+        }
         return delta * CGFloat(eased(elapsedMs) - eased(elapsedMs - delayMs))
     }
 }
@@ -230,7 +233,8 @@ extension String {
     /// Whether a translation actually says something different from the original — a line the
     /// service handed back unchanged gets no second copy of itself.
     func lyricDiffers(from original: String) -> Bool {
-        trimmingCharacters(in: .whitespacesAndNewlines).lowercased() != original.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            != original.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 }
 

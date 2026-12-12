@@ -3,6 +3,7 @@ import PlaybackQueue
 import StreamResolution
 import SwiftUI
 import XCTest
+
 @testable import BitChord
 
 /// Deep links (PORTING.md "Deep links and sharing into the app"): each link lands on its screen.
@@ -19,17 +20,23 @@ final class DeepLinkRoutingTests: XCTestCase {
     }
 
     func testAnAlbumsShareLinkThroughItsPlaylistIdAlsoOpensAnAlbum() throws {
-        let url = try XCTUnwrap(URL(string: "https://music.youtube.com/playlist?list=OLAK5uy_nfQzzqXOaZhe8S7w0dLlKT1_Jmf8Ci8Yc&si=abc"))
+        let url = try XCTUnwrap(
+            URL(string: "https://music.youtube.com/playlist?list=OLAK5uy_nfQzzqXOaZhe8S7w0dLlKT1_Jmf8Ci8Yc&si=abc"))
         let router = AppRouter()
         router.handle(try XCTUnwrap(DeepLink.parse(url)), player: nil) { _ in nil }
-        XCTAssertEqual(router.path(for: .home).last, .album(browseId: "VLOLAK5uy_nfQzzqXOaZhe8S7w0dLlKT1_Jmf8Ci8Yc", seed: nil))
+        XCTAssertEqual(
+            router.path(for: .home).last, .album(browseId: "VLOLAK5uy_nfQzzqXOaZhe8S7w0dLlKT1_Jmf8Ci8Yc", seed: nil))
     }
 
     func testAPlaylistAndAnArtistLinkOpenTheirPages() throws {
         let router = AppRouter()
-        router.handle(try XCTUnwrap(DeepLink.parse(URL(string: "https://www.youtube.com/playlist?list=PLabc")!)), player: nil) { _ in nil }
+        router.handle(
+            try XCTUnwrap(DeepLink.parse(URL(string: "https://www.youtube.com/playlist?list=PLabc")!)), player: nil
+        ) { _ in nil }
         XCTAssertEqual(router.path(for: .home).last, .playlist(browseId: "VLPLabc", seed: nil))
-        router.handle(try XCTUnwrap(DeepLink.parse(URL(string: "https://music.youtube.com/channel/UCabc")!)), player: nil) { _ in nil }
+        router.handle(
+            try XCTUnwrap(DeepLink.parse(URL(string: "https://music.youtube.com/channel/UCabc")!)), player: nil
+        ) { _ in nil }
         XCTAssertEqual(router.path(for: .home).last, .artist(browseId: "UCabc", seed: nil))
     }
 
@@ -45,7 +52,8 @@ final class DeepLinkRoutingTests: XCTestCase {
     }
 
     func testTheAppSchemesPartyInviteCarriesItsServer() throws {
-        let link = try XCTUnwrap(DeepLink.parse(URL(string: "bitchord://party/XYZ789?server=https%3A%2F%2Fparty.example.com")!))
+        let link = try XCTUnwrap(
+            DeepLink.parse(URL(string: "bitchord://party/XYZ789?server=https%3A%2F%2Fparty.example.com")!))
         guard case .party(let code, let server) = link else { return XCTFail("not a party link: \(link)") }
         XCTAssertEqual(code, "XYZ789")
         XCTAssertEqual(server, "https://party.example.com")
@@ -53,11 +61,17 @@ final class DeepLinkRoutingTests: XCTestCase {
 
     func testTrackLinksPlayAndSearchLinksSearch() throws {
         XCTAssertEqual(DeepLink.parse(URL(string: "https://youtu.be/dQw4w9WgXcQ")!), .track(videoId: "dQw4w9WgXcQ"))
-        XCTAssertEqual(DeepLink.parse(URL(string: "https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=RDAMVM")!), .track(videoId: "dQw4w9WgXcQ"))
-        XCTAssertEqual(DeepLink.parse(URL(string: "https://music.youtube.com/search?q=daft+punk")!), .search(query: "daft punk", play: false))
+        XCTAssertEqual(
+            DeepLink.parse(URL(string: "https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=RDAMVM")!),
+            .track(videoId: "dQw4w9WgXcQ"))
+        XCTAssertEqual(
+            DeepLink.parse(URL(string: "https://music.youtube.com/search?q=daft+punk")!),
+            .search(query: "daft punk", play: false))
         XCTAssertEqual(DeepLink.parse(URL(string: "bitchord://player")!), .player)
         XCTAssertEqual(DeepLink.parse(URL(string: "bitchord://settings")!), .route(.settings))
-        XCTAssertEqual(DeepLink.parse(sharedText: "Listen on YouTube Music: https://music.youtube.com/watch?v=abcdefghijk"), .track(videoId: "abcdefghijk"))
+        XCTAssertEqual(
+            DeepLink.parse(sharedText: "Listen on YouTube Music: https://music.youtube.com/watch?v=abcdefghijk"),
+            .track(videoId: "abcdefghijk"))
 
         let router = AppRouter()
         router.handle(.search(query: "daft punk", play: false), player: nil) { _ in nil }
@@ -81,7 +95,8 @@ final class DeepLinkRoutingTests: XCTestCase {
 final class TabNavigationTests: XCTestCase {
     func testTabsKeepTheirOwnPagesAndReselectingPopsToTheRoot() {
         let router = AppRouter()
-        XCTAssertEqual(AppTab.allCases.map(\.title), [L10n.home, L10n.explore, L10n.library, L10n.search], "Android's order")
+        XCTAssertEqual(
+            AppTab.allCases.map(\.title), [L10n.home, L10n.explore, L10n.library, L10n.search], "Android's order")
         router.open(.settings)
         router.select(.explore)
         router.open(.history)
@@ -149,8 +164,9 @@ final class TabNavigationTests: XCTestCase {
         router.nowPlaying.open()
         router.openPlaybackSource(QueueSource(title: "Discovery", type: .browse, id: "MPREb_x"))
         XCTAssertFalse(router.nowPlaying.isPresented)
-        XCTAssertEqual(router.path(for: .home), [.artist(browseId: "UC_a", seed: nil), .album(browseId: "MPREb_x", seed: card)],
-                       "the album the song was played from, not a second copy of it")
+        XCTAssertEqual(
+            router.path(for: .home), [.artist(browseId: "UC_a", seed: nil), .album(browseId: "MPREb_x", seed: card)],
+            "the album the song was played from, not a second copy of it")
 
         router.open(.artist(browseId: "UC_b", seed: nil))
         router.openPlaybackSource(QueueSource(title: "Discovery", type: .browse, id: "MPREb_x"))
@@ -159,18 +175,22 @@ final class TabNavigationTests: XCTestCase {
 
     func testEveryRouteAndSheetHasAScreen() {
         let routes: [AppRoute] = [
-            .album(browseId: "MPREb", seed: nil), .playlist(browseId: "VLPL", seed: nil), .artist(browseId: "UC", seed: nil),
-            .moodGenre(MoodGenre(title: "Chill", browseId: "FEmusic_moods", params: "p", thumbnailUrl: nil)), .history, .downloads,
+            .album(browseId: "MPREb", seed: nil), .playlist(browseId: "VLPL", seed: nil),
+            .artist(browseId: "UC", seed: nil),
+            .moodGenre(MoodGenre(title: "Chill", browseId: "FEmusic_moods", params: "p", thumbnailUrl: nil)), .history,
+            .downloads,
             .localMusic,
             .networkLibrary(.smb), .networkLibrary(.webDAV), .settings, .equalizer, .sources, .account, .discord,
-            .listenTogether, .replay, .libraryShowAll(browseId: "FE", title: "All"),
+            .listenTogether, .replay, .libraryShowAll(browseId: "FE", title: "All")
         ]
         for route in routes { _ = RouteDestination(route: route).body }
         let song = Song(videoId: "v", title: "t", artist: "a")
         let item = BrowseItem(browseId: "MPREb", title: "t", subtitle: "s", thumbnailUrl: nil, type: .album)
-        let sheets: [AppSheet] = [.songActions(song), .browseActions(item), .playlistPicker([song]), .downloadManager, .lyricsSources,
-                                  .lyricsProvider, .lyricsOffset, .translationLanguage, .profileSwitcher, .googleSignIn,
-                                  .partyInvite(code: "ABC234", server: nil)]
+        let sheets: [AppSheet] = [
+            .songActions(song), .browseActions(item), .playlistPicker([song]), .downloadManager, .lyricsSources,
+            .lyricsProvider, .lyricsOffset, .translationLanguage, .profileSwitcher, .googleSignIn,
+            .partyInvite(code: "ABC234", server: nil)
+        ]
         for sheet in sheets { _ = SheetDestination(sheet: sheet).body }
         XCTAssertEqual(Set(sheets.map(\.id)).count, sheets.count, "sheet ids are distinct")
     }
@@ -200,8 +220,10 @@ final class MiniPlayerTests: XCTestCase {
         XCTAssertEqual(MiniPlayerSwipe.action(forTranslation: -100, locked: false), .next)
         XCTAssertEqual(MiniPlayerSwipe.action(forTranslation: 100, locked: false), .previous)
         XCTAssertEqual(MiniPlayerSwipe.action(forTranslation: -40, locked: false), .none, "short of the threshold")
-        XCTAssertEqual(MiniPlayerSwipe.action(forTranslation: -100, verticalTranslation: 200, locked: false), .none, "a scroll")
-        XCTAssertEqual(MiniPlayerSwipe.action(forTranslation: -100, locked: true), .blocked, "a party host holds the controls")
+        XCTAssertEqual(
+            MiniPlayerSwipe.action(forTranslation: -100, verticalTranslation: 200, locked: false), .none, "a scroll")
+        XCTAssertEqual(
+            MiniPlayerSwipe.action(forTranslation: -100, locked: true), .blocked, "a party host holds the controls")
     }
 
     func testSwipingTheMiniPlayerLeftPlaysTheNextSong() async throws {
@@ -245,7 +267,9 @@ final class MiniPlayerTests: XCTestCase {
         XCTAssertFalse(shell.router.nowPlaying.isPresented)
         XCTAssertNil(shell.host.presentedViewController)
 
-        let action = try XCTUnwrap(shell.mini.accessibilityCustomActions?.first { $0.name == L10n.nowPlaying }, "the mini player offers no Now Playing action")
+        let action = try XCTUnwrap(
+            shell.mini.accessibilityCustomActions?.first { $0.name == L10n.nowPlaying },
+            "the mini player offers no Now Playing action")
         if let handler = action.actionHandler {
             _ = handler(action)
         } else if let target = action.target as? NSObject {
@@ -271,10 +295,10 @@ final class MiniPlayerTests: XCTestCase {
     }
 }
 
-private extension UIView {
+extension UIView {
     /// The accessibility element that directly holds the one labelled `label`: SwiftUI's container
     /// for a group of controls, which is what a tap on the group lands on.
-    func accessibilityParent(ofLabel label: String) -> NSObject? {
+    fileprivate func accessibilityParent(ofLabel label: String) -> NSObject? {
         func find(_ element: Any, parent: NSObject?) -> NSObject? {
             if let object = element as? NSObject {
                 if object.accessibilityLabel == label, let parent { return parent }

@@ -55,15 +55,15 @@ extension Array where Element == Song {
             }.map(\.element)
         case .dateAddedAsc:
             return enumerated().sorted { lhs, rhs in
-                let l = lhs.element.localDateAddedSeconds ?? .max
-                let r = rhs.element.localDateAddedSeconds ?? .max
-                return l == r ? lhs.offset < rhs.offset : l < r
+                let lightness = lhs.element.localDateAddedSeconds ?? .max
+                let red = rhs.element.localDateAddedSeconds ?? .max
+                return lightness == red ? lhs.offset < rhs.offset : lightness < red
             }.map(\.element)
         case .dateAddedDesc:
             return enumerated().sorted { lhs, rhs in
-                let l = lhs.element.localDateAddedSeconds ?? .min
-                let r = rhs.element.localDateAddedSeconds ?? .min
-                return l == r ? lhs.offset > rhs.offset : l > r
+                let lightness = lhs.element.localDateAddedSeconds ?? .min
+                let red = rhs.element.localDateAddedSeconds ?? .min
+                return lightness == red ? lhs.offset > rhs.offset : lightness > red
             }.map(\.element)
         }
     }
@@ -71,7 +71,7 @@ extension Array where Element == Song {
     /// The rows a typed query leaves standing, each still carrying its place in the full list, so an
     /// album's track numbers stay the album's (DetailScreen.kt's `matching`).
     func matching(_ query: String) -> [(offset: Int, element: Song)] {
-        let all = Array<(offset: Int, element: Song)>(enumerated())
+        let all = [(offset: Int, element: Song)](enumerated())
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !needle.isEmpty else { return all }
         return all.filter { entry in
@@ -128,8 +128,9 @@ struct DetailTrackList {
 
     init(_ input: Input) {
         sorted = input.songs.sortedForDetail(input.sort)
-        numbers = Dictionary(input.songs.enumerated().map { ($0.element.videoId, $0.offset + 1) },
-                             uniquingKeysWith: { first, _ in first })
+        numbers = Dictionary(
+            input.songs.enumerated().map { ($0.element.videoId, $0.offset + 1) },
+            uniquingKeysWith: { first, _ in first })
         rows = sorted.matching(input.query).map(\.element)
         suggested = input.suggested.matching(input.query).map(\.element)
         playtime = sorted.playtime
@@ -149,7 +150,9 @@ enum PlaylistBatchNotice {
 
 enum DetailText {
     /// Subtitle words that name what a page *is* rather than who made it.
-    static let kindWords: Set<String> = ["album", "single", "ep", "playlist", "artist", "podcast", "episode", "song", "video"]
+    static let kindWords: Set<String> = [
+        "album", "single", "ep", "playlist", "artist", "podcast", "episode", "song", "video"
+    ]
 
     /// "3:45" or "1:02:33" as seconds; 0 for anything that isn't a duration.
     static func seconds(_ text: String?) -> Int {
@@ -169,8 +172,11 @@ enum DetailText {
     /// Splits the one subtitle a browse row hands over — "Album • Travis Scott • 2023", or just
     /// "Travis Scott" — into the credit line and the metadata line the header shows separately
     /// (DetailScreen.kt's `headerLines`).
-    static func headerLines(subtitle: String, type: BrowseType, trackCount: Int, playtime: String? = nil) -> (credit: String, meta: String) {
-        let parts = subtitle
+    static func headerLines(subtitle: String, type: BrowseType, trackCount: Int, playtime: String? = nil) -> (
+        credit: String, meta: String
+    ) {
+        let parts =
+            subtitle
             .components(separatedBy: CharacterSet(charactersIn: "•·"))
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
@@ -248,10 +254,12 @@ extension HomeShelf {
         guard !pinnedItems.isEmpty else { return self }
         let pinnedIds = Set(pinnedItems.compactMap(\.browseId))
         var copy = self
-        copy.items = pinnedItems + items.filter { item in
-            guard let id = item.browseId else { return true }
-            return !pinnedIds.contains(id)
-        }
+        copy.items =
+            pinnedItems
+            + items.filter { item in
+                guard let id = item.browseId else { return true }
+                return !pinnedIds.contains(id)
+            }
         return copy
     }
 
@@ -290,7 +298,8 @@ extension ShelfItem {
     /// id's prefix; `fallback` covers ids that say nothing (a card of unknown kind).
     func asBrowseItem(fallback: BrowseType = .other) -> BrowseItem? {
         guard let browseId, !browseId.isEmpty else { return nil }
-        return BrowseItem(browseId: browseId, title: title, subtitle: subtitle, thumbnailUrl: thumbnailUrl,
-                          type: BrowseType.of(browseId: browseId, fallback: fallback))
+        return BrowseItem(
+            browseId: browseId, title: title, subtitle: subtitle, thumbnailUrl: thumbnailUrl,
+            type: BrowseType.of(browseId: browseId, fallback: fallback))
     }
 }

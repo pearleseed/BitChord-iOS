@@ -60,8 +60,10 @@ final class SearchModel {
         var continuation: String?
     }
 
-    init(catalog: BrowseCatalog? = nil, suggestDelay: Duration = SearchModel.suggestDebounce,
-         typeaheadDelay: Duration = SearchModel.typeaheadDebounce) {
+    init(
+        catalog: BrowseCatalog? = nil, suggestDelay: Duration = SearchModel.suggestDebounce,
+        typeaheadDelay: Duration = SearchModel.typeaheadDebounce
+    ) {
         self.catalog = catalog
         self.suggestDelay = suggestDelay
         self.typeaheadDelay = typeaheadDelay
@@ -234,7 +236,8 @@ final class SearchModel {
             guard !Task.isCancelled, stillWanted(input) else { return }
             // A failure is left on the floor: the typed text is a working first row regardless.
             guard let fetched = try? await catalog.searchSuggestions(input: input),
-                  !Task.isCancelled, stillWanted(input) else { return }
+                !Task.isCancelled, stillWanted(input)
+            else { return }
             suggestions = [input] + fetched.filter { $0.caseInsensitiveCompare(input) != .orderedSame }
         }
         typeaheadTask = Task {
@@ -296,7 +299,8 @@ struct SearchCache {
     /// The rows of the longest earlier query (same filter) that `query` starts with.
     func prefixMatch(_ query: String, filter: SearchFilter) -> [SearchResult]? {
         let prefix = "\(filter.rawValue):"
-        return entries
+        return
+            entries
             .filter { key, _ in
                 guard key.hasPrefix(prefix) else { return false }
                 let earlier = String(key.dropFirst(prefix.count))
@@ -330,7 +334,7 @@ struct SearchSection: Identifiable {
             SearchSection(title: L10n.artists, rows: browse(.artist)),
             SearchSection(title: L10n.albums, rows: browse(.album)),
             SearchSection(title: L10n.playlists, rows: browse(.playlist)),
-            SearchSection(title: BrowseStrings.sectionMore, rows: browse(.other)),
+            SearchSection(title: BrowseStrings.sectionMore, rows: browse(.other))
         ].filter { !$0.rows.isEmpty }
     }
 }

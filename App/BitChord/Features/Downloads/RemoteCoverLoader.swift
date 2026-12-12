@@ -49,7 +49,8 @@ actor RemoteCoverLoader {
     init(directory: URL, session: URLSession = BitChordHTTP.session) {
         self.directory = directory
         self.session = session
-        embedded = RemoteArtworkStore(cacheDirectory: directory.appending(path: "embedded", directoryHint: .isDirectory))
+        embedded = RemoteArtworkStore(
+            cacheDirectory: directory.appending(path: "embedded", directoryHint: .isDirectory))
     }
 
     /// A URL ``ArtworkImage`` can draw for `song`, or nil when it has no cover anywhere.
@@ -69,11 +70,13 @@ actor RemoteCoverLoader {
 
     private func fetch(_ song: Song, access: RemoteLibraryAccess) async -> Fetched {
         let isRemote = SmbConfig.isSmbId(song.videoId) || WebDavConfig.isWebDavId(song.videoId)
-        guard let thumbnail = song.thumbnailUrl, !thumbnail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        guard let thumbnail = song.thumbnailUrl, !thumbnail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else {
             // No sidecar picture: the one inside the file, read with a few ranged requests.
             guard isRemote else { return Fetched() }
-            let source = RemoteArtworkStore.Source(smbClient: access.smbClient, smbShare: access.smbShare,
-                                                   webdavCredentials: access.webdav)
+            let source = RemoteArtworkStore.Source(
+                smbClient: access.smbClient, smbShare: access.smbShare,
+                webdavCredentials: access.webdav)
             return Fetched(url: await embedded.resolveArt(song, source: source))
         }
         if SmbConfig.isSmbUrl(thumbnail) {
@@ -83,7 +86,8 @@ actor RemoteCoverLoader {
             }
         }
         if WebDavConfig.isWebDavId(song.videoId), let credentials = access.webdav,
-           let request = WebDavArtworkAuth.authorizedRequest(for: thumbnail, credentials: credentials) {
+            let request = WebDavArtworkAuth.authorizedRequest(for: thumbnail, credentials: credentials)
+        {
             return await cached(thumbnail) { [session] in
                 let (data, response) = try await session.data(for: request)
                 if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
@@ -108,7 +112,8 @@ actor RemoteCoverLoader {
         // own copy and downloads it again. Decoded at a small size, which reads a large JPEG at a
         // fraction of the work and fails on damage alike.
         guard let image = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetType(image) != nil,
-              ArtworkImageCache.decode(data, pixels: 128) != nil else { return Fetched(retryable: true) }
+            ArtworkImageCache.decode(data, pixels: 128) != nil
+        else { return Fetched(retryable: true) }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         guard (try? data.write(to: file, options: .atomic)) != nil else { return Fetched() }
         return Fetched(url: file)

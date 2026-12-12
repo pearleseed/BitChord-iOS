@@ -32,7 +32,8 @@ final class SearchAndPlayE2ETests: XCTestCase {
         let title = app.staticTexts["miniPlayer.title"]
         XCTAssertTrue(title.waitForExistence(timeout: 20), "the mini player never appeared")
         XCTAssertFalse(title.label.isEmpty)
-        XCTAssertTrue(rowLabel.hasPrefix(title.label), "mini player shows \"\(title.label)\", the row was \"\(rowLabel)\"")
+        XCTAssertTrue(
+            rowLabel.hasPrefix(title.label), "mini player shows \"\(title.label)\", the row was \"\(rowLabel)\"")
 
         let started = try waitForPosition(atLeast: 0.5, timeout: 45)
         Thread.sleep(forTimeInterval: 5)

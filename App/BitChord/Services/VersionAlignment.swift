@@ -33,9 +33,10 @@ struct VersionAlignmentStatus: Hashable {
     }
 
     init(_ status: VersionAudioAligner.AlignmentStatus) {
-        self.init(sourceId: status.sourceId, targetId: status.targetId,
-                  phase: Phase(rawValue: status.phase.rawValue) ?? .failed,
-                  offsetMs: status.offsetMs, fromCache: status.fromCache)
+        self.init(
+            sourceId: status.sourceId, targetId: status.targetId,
+            phase: Phase(rawValue: status.phase.rawValue) ?? .failed,
+            offsetMs: status.offsetMs, fromCache: status.fromCache)
     }
 
     /// Whether this status is about the switch away from, or onto, `videoId`.
@@ -89,9 +90,11 @@ final class VersionAlignmentService {
     /// The aligner the app uses: the cache's renditions, and StreamResolution's init-segment patch
     /// for a remote copy (AVFoundation reads YouTube's fragmented AAC at twice its length unpatched).
     static func makeAligner(renditions: AutomixRenditionProvider?, session: URLSession) -> VersionAudioAligner {
-        VersionAudioAligner(renditions: renditions, session: session, remoteHeadPatch: { data in
-            _ = YouTubeMP4InitSegment.patchDurations(in: &data)
-        })
+        VersionAudioAligner(
+            renditions: renditions, session: session,
+            remoteHeadPatch: { data in
+                _ = YouTubeMP4InitSegment.patchDurations(in: &data)
+            })
     }
 
     /// Mirrors the aligner's status onto `player.versionAlignment` for as long as the app runs.
@@ -139,8 +142,13 @@ final class VersionAlignmentService {
         if !sourceReady || !targetReady {
             // Measured anyway: the aligner reads the largest opening on disk, and a short one
             // still correlates better than not trying.
-            TrackLog.w("Automix", "version alignment head short on disk (source=\(sourceReady), target=\(targetReady)) for '\(source.title)'",
-                       about: source.videoId)
+            TrackLog.w(
+                "Automix",
+                """
+                version alignment head short on disk (source=\(sourceReady), target=\(targetReady)) for\
+                 '\(source.title)'
+                """,
+                about: source.videoId)
         }
         aligner.publishPhase(token, phase: .measuring)
         let sourceTrack = await track(for: source, cached: sourceReady)
@@ -157,7 +165,8 @@ final class VersionAlignmentService {
     private func head(of song: Song) async -> Bool {
         if PlaybackSourceFactory.localFileURL(of: song) != nil { return true }
         guard let cache, let source = headSource(song.videoId) else { return false }
-        let ready = await cache.awaitAnalysisHead(for: .youtube(videoId: song.videoId), source: source, timeout: Self.headTimeout)
+        let ready = await cache.awaitAnalysisHead(
+            for: .youtube(videoId: song.videoId), source: source, timeout: Self.headTimeout)
         if let renditions, let watch = URL(string: "bitchord://watch?v=\(song.videoId)") {
             _ = await renditions.refresh(trackID: AudioCacheRenditions.trackID(of: watch) ?? song.videoId)
         }
@@ -167,7 +176,8 @@ final class VersionAlignmentService {
     /// What the aligner reads `song` from: the device file, else (through the rendition links) the
     /// cache, else YouTube's stream when nothing usable is cached.
     private func track(for song: Song, cached: Bool) async -> VersionAlignmentTrack {
-        var track = VersionAlignmentTrack(videoId: song.videoId, title: song.title, localURL: PlaybackSourceFactory.localFileURL(of: song))
+        var track = VersionAlignmentTrack(
+            videoId: song.videoId, title: song.title, localURL: PlaybackSourceFactory.localFileURL(of: song))
         if track.localURL == nil, !cached || renditions == nil, let stream = await remoteStream(song.videoId) {
             track.remoteAudioURL = stream.url
             track.remoteAudioHeaders = stream.headers

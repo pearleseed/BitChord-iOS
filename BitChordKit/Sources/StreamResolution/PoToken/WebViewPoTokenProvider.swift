@@ -19,9 +19,9 @@ import WebKit
 @MainActor
 public final class WebViewPoTokenProvider: StreamPoTokenProvider {
     private let session: URLSession
-    private let timeout: TimeInterval
+    let timeout: TimeInterval
     private let attachWebView: (@MainActor @Sendable (WKWebView) -> Void)?
-    private var web: PoTokenWebSession?
+    var web: PoTokenWebSession?
     private var webSessionId: String?
     private var streamingToken: String?
     private var creating: Task<PoTokenWebSession, Error>?
@@ -185,7 +185,11 @@ final class PoTokenWebSession: NSObject, WKNavigationDelegate {
 
     /// Loads the page, runs BotGuard and creates the minter. The two BotGuard round trips are
     /// made from Swift, as Android made them from OkHttp: the page itself never needs network.
-    static func create(session: URLSession, attach: (@MainActor @Sendable (WKWebView) -> Void)?) async throws -> PoTokenWebSession {
+    static func create(
+        session: URLSession, attach: (@MainActor @Sendable (WKWebView) -> Void)?
+    ) async throws
+        -> PoTokenWebSession
+    {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         // BotGuard never needs media. Make it explicit rather than inheriting WebKit's defaults.
@@ -294,7 +298,7 @@ final class PoTokenWebSession: NSObject, WKNavigationDelegate {
     /// Runs `body` as an async function in the page. Errors thrown before the minter exists
     /// may mean the engine cannot run our page (`badWebView`); after, they are Google's
     /// remotely served code failing, which is transient.
-    private func call(_ body: String, arguments: [String: Any], initializing: Bool) async throws -> Any? {
+    func call(_ body: String, arguments: [String: Any], initializing: Bool) async throws -> Any? {
         do {
             return try await webView.callAsyncJavaScript(body, arguments: arguments, in: nil, contentWorld: .page)
         } catch {
@@ -348,69 +352,5 @@ final class PoTokenWebSession: NSObject, WKNavigationDelegate {
         streamLog.error("PoToken web content process terminated")
         isDead = true
         completeLoad(.failure(StreamPoTokenError.failed("web content process terminated")))
-    }
-}
-
-// MARK: - Timeout
-
-struct StreamTimeoutError: Error {}
-
-/// Runs `operation`, giving up after `seconds`. The operation is cancelled, but work that does
-/// not observe cancellation (a web view call) is only abandoned — callers clean up after it.
-///
-/// Not a task group racing a sleep: a group waits for every child at its closing brace, so the
-/// timeout only arrived once the web view call it was meant to cut short came back.
-func withStreamTimeout<T: Sendable>(
-    _ seconds: TimeInterval, _ operation: @escaping @Sendable () async throws -> T
-) async throws -> T {
-    let gate = StreamTimeoutGate<T>()
-    let work = Task {
-        do {
-            let value = try await operation()
-            gate.finish(.success(value))
-        } catch {
-            gate.finish(.failure(error))
-        }
-    }
-    let timer = Task {
-        try? await Task.sleep(nanoseconds: UInt64(max(0, seconds) * 1_000_000_000))
-        gate.finish(.failure(StreamTimeoutError()))
-    }
-    defer {
-        work.cancel()
-        timer.cancel()
-    }
-    return try await withTaskCancellationHandler {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<T, Error>) in
-            gate.wait(continuation)
-        }
-    } onCancel: {
-        gate.finish(.failure(CancellationError()))
-    }
-}
-
-/// Answers `withStreamTimeout`'s caller exactly once: with the first of the result, the timeout
-/// and a cancellation, even when that comes before the caller's continuation is stored.
-private final class StreamTimeoutGate<T: Sendable>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var continuation: CheckedContinuation<T, Error>?
-    private var outcome: Result<T, Error>?
-
-    func wait(_ continuation: CheckedContinuation<T, Error>) {
-        let known: Result<T, Error>? = lock.withLock {
-            if self.outcome == nil { self.continuation = continuation }
-            return self.outcome
-        }
-        if let known { continuation.resume(with: known) }
-    }
-
-    func finish(_ result: Result<T, Error>) {
-        let waiting: CheckedContinuation<T, Error>? = lock.withLock {
-            guard self.outcome == nil else { return nil }
-            self.outcome = result
-            defer { self.continuation = nil }
-            return self.continuation
-        }
-        waiting?.resume(with: result)
     }
 }

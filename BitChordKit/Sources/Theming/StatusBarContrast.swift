@@ -23,7 +23,8 @@ public enum StatusBarContrast {
     /// WCAG relative luminance averaged in linear light, never over gamma-encoded
     /// RGB — half black and half white is a mid grey (0.5) here, not the much
     /// darker sRGB midpoint. Zero for no pixels.
-    public static func averageRelativeLuminance<Pixels: Collection>(_ pixels: Pixels) -> Double where Pixels.Element == UInt32 {
+    public static func averageRelativeLuminance<Pixels: Collection>(_ pixels: Pixels) -> Double
+    where Pixels.Element == UInt32 {
         guard !pixels.isEmpty else { return 0 }
         var sum = 0.0
         for pixel in pixels {

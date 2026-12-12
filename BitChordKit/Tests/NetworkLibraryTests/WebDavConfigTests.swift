@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import NetworkLibrary
 
 /// Ports the WebDavTest.kt configuration cases against WebDavConfig and
@@ -44,7 +45,8 @@ final class WebDavConfigTests: XCTestCase {
     }
 
     func testMapsFileToSong() {
-        let song = WebDavConfig.songFor(fileUrl: "https://cloud.example.com/Music/Artist%20-%20Title.mp3", albumName: "Album")
+        let song = WebDavConfig.songFor(
+            fileUrl: "https://cloud.example.com/Music/Artist%20-%20Title.mp3", albumName: "Album")
         XCTAssertTrue(song.videoId.hasPrefix("webdav:"))
         XCTAssertEqual(song.localUri, "https://cloud.example.com/Music/Artist%20-%20Title.mp3")
         XCTAssertEqual(song.title, "Title")
@@ -91,7 +93,8 @@ final class WebDavConfigTests: XCTestCase {
             "Title.mp3"
         )
         XCTAssertEqual(
-            WebDavClient.resolveNumberedName(base: "Title", fileExtension: "mp3", taken: ["title.MP3", "Title (1).mp3"]),
+            WebDavClient.resolveNumberedName(
+                base: "Title", fileExtension: "mp3", taken: ["title.MP3", "Title (1).mp3"]),
             "Title (2).mp3"
         )
     }

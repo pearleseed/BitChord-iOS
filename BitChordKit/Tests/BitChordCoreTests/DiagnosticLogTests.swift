@@ -1,13 +1,14 @@
-import XCTest
 import BitChordTestSupport
+import XCTest
+
 @testable import BitChordCore
 
 final class DiagnosticLogTests: XCTestCase {
     /// 1970-01-01 00:16:40 UTC, so the expected lines don't depend on the machine's time zone.
-    private let at = Date(timeIntervalSince1970: 1_000)
+    private let timestamp = Date(timeIntervalSince1970: 1_000)
 
     private func makeLog(maxFileBytes: Int = 1_000_000) throws -> DiagnosticLog {
-        let fixed = at
+        let fixed = timestamp
         return DiagnosticLog(
             directory: try makeTemporaryDirectory().appending(path: "Logs"),
             maxFileBytes: maxFileBytes,
@@ -23,7 +24,9 @@ final class DiagnosticLogTests: XCTestCase {
         log.record(.warning, category: "Resolver", track: "abc123", message: "no stream")
         log.record(.info, category: "App", track: nil, message: "hello")
         log.waitUntilWritten()
-        XCTAssertEqual(text(log.fileURL), """
+        XCTAssertEqual(
+            text(log.fileURL),
+            """
             1970-01-01 00:16:40.000 W Resolver [abc123] no stream
             1970-01-01 00:16:40.000 I App [-] hello
 
@@ -34,7 +37,9 @@ final class DiagnosticLogTests: XCTestCase {
         let log = try makeLog()
         log.record(.error, category: "Net", track: nil, message: "failed\nURLError(-1001)\nsecond")
         log.waitUntilWritten()
-        XCTAssertEqual(text(log.fileURL), """
+        XCTAssertEqual(
+            text(log.fileURL),
+            """
             1970-01-01 00:16:40.000 E Net [-] failed
                 URLError(-1001)
                 second
@@ -85,7 +90,9 @@ final class DiagnosticLogTests: XCTestCase {
         for index in 0..<5 { log.record(.info, category: "Cat", track: nil, message: "line \(index)") }
         log.waitUntilWritten()
         for url in log.existingFileURLs {
-            XCTAssertEqual(try url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true, url.lastPathComponent)
+            XCTAssertEqual(
+                try url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true,
+                url.lastPathComponent)
         }
     }
 
@@ -114,10 +121,12 @@ final class DiagnosticLogTests: XCTestCase {
 
     func testSecretsAreScrubbedAtTheSink() throws {
         let log = try makeLog()
-        log.record(.warning, category: "Net", track: nil, message: """
-            GET https://rr1.googlevideo.com/videoplayback?id=1&sig=SECRET&lsig=SECRET2 failed
-            listenbrainz_token=SECRET3 cookie: SECRET4 Authorization: Bearer SECRET5
-            """)
+        log.record(
+            .warning, category: "Net", track: nil,
+            message: """
+                GET https://rr1.googlevideo.com/videoplayback?id=1&sig=SECRET&lsig=SECRET2 failed
+                listenbrainz_token=SECRET3 cookie: SECRET4 Authorization: Bearer SECRET5
+                """)
         log.waitUntilWritten()
         let written = text(log.fileURL)
         XCTAssertFalse(written.contains("SECRET"), written)
@@ -125,8 +134,9 @@ final class DiagnosticLogTests: XCTestCase {
     }
 
     func testOrdinaryTextSurvivesTheScrub() {
-        XCTAssertEqual(DiagnosticLog.scrub("no token in localStorage after 3 tries, 2 cookies, https://a.b/c"),
-                       "no token in localStorage after 3 tries, 2 cookies, https://a.b/c")
+        XCTAssertEqual(
+            DiagnosticLog.scrub("no token in localStorage after 3 tries, 2 cookies, https://a.b/c"),
+            "no token in localStorage after 3 tries, 2 cookies, https://a.b/c")
     }
 
     func testTheOpeningLineNamesTheBuildTheDeviceAndTheTimeZone() {

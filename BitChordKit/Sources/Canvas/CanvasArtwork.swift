@@ -1,3 +1,4 @@
+import BitChordCore
 import Foundation
 
 /// Which provider a clip came from — read by the player UI to decide whether the backdrop
@@ -60,17 +61,20 @@ public struct CanvasArtwork: Codable, Hashable, Sendable {
     /// queued from search may never get one, so requiring it outright would mean no canvas
     /// at all for most of a session.
     public func matches(title wantTitle: String, artist wantArtist: String, album wantAlbum: String?) -> Bool {
-        let titleOk = title == nil || wantTitle.isBlankForCanvas ||
-            title!.normalizedForCanvasMatch == wantTitle.normalizedForCanvasMatch
+        let titleOk =
+            title == nil || wantTitle.isBlankForCanvas
+            || title!.normalizedForCanvasMatch == wantTitle.normalizedForCanvasMatch
 
         let titleArtists = wantArtist.canvasArtists
         let ourArtists = (artist ?? "").canvasArtists
-        let artistOk = artist == nil || wantArtist.isBlankForCanvas ||
-            (!titleArtists.isEmpty && !ourArtists.isEmpty &&
-                titleArtists.allSatisfy { want in ourArtists.contains(want) })
+        let artistOk =
+            artist == nil || wantArtist.isBlankForCanvas
+            || (!titleArtists.isEmpty && !ourArtists.isEmpty
+                && titleArtists.allSatisfy { want in ourArtists.contains(want) })
 
-        let albumOk = album.isNullOrBlankForCanvas || wantAlbum.isNullOrBlankForCanvas ||
-            album!.normalizedForCanvasMatch == wantAlbum!.normalizedForCanvasMatch
+        let albumOk =
+            album.isNullOrBlankForCanvas || wantAlbum.isNullOrBlankForCanvas
+            || album!.normalizedForCanvasMatch == wantAlbum!.normalizedForCanvasMatch
 
         return titleOk && artistOk && albumOk
     }
@@ -96,8 +100,8 @@ extension String {
         folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .init(identifier: "en_US_POSIX"))
             .lowercased()
             .unicodeScalars.map { scalar in
-                (CharacterSet.letters.contains(scalar) || CharacterSet.decimalDigits.contains(scalar) ||
-                    CharacterSet.whitespaces.contains(scalar)) ? Character(scalar) : " "
+                (CharacterSet.letters.contains(scalar) || CharacterSet.decimalDigits.contains(scalar)
+                    || CharacterSet.whitespaces.contains(scalar)) ? Character(scalar) : " "
             }.reduce(into: "") { $0.append($1) }
             .split(separator: " ", omittingEmptySubsequences: true)
             .joined(separator: " ")
@@ -136,8 +140,9 @@ enum CanvasText {
     /// `(?:\s*,\s*|\s*&\s*|\s+×\s+|\s+x\s+|\bfeat\.?\b|\bft\.?\b|\bfeaturing\b|\bwith\b)`,
     /// case-insensitive — the same separator set as Android's `ARTIST_SEPARATORS`.
     static let artistSeparators: NSRegularExpression = {
-        try! NSRegularExpression(
-            pattern: "(?:\\s*,\\s*|\\s*&\\s*|\\s+×\\s+|\\s+x\\s+|\\bfeat\\.?\\b|\\bft\\.?\\b|\\bfeaturing\\b|\\bwith\\b)",
+        compiledPattern(
+            pattern:
+                "(?:\\s*,\\s*|\\s*&\\s*|\\s+×\\s+|\\s+x\\s+|\\bfeat\\.?\\b|\\bft\\.?\\b|\\bfeaturing\\b|\\bwith\\b)",
             options: .caseInsensitive
         )
     }()
@@ -156,16 +161,16 @@ enum CanvasText {
     }
 
     private static let noise: NSRegularExpression = {
-        try! NSRegularExpression(
-            pattern: "\\((?:from|official|lyrical|video|audio)[^)]*\\)|\\[[^\\]]*\\]|" +
-                "\\b(?:official (?:video|audio|music video)|lyrical|full song|4k video)\\b",
+        compiledPattern(
+            pattern: "\\((?:from|official|lyrical|video|audio)[^)]*\\)|\\[[^\\]]*\\]|"
+                + "\\b(?:official (?:video|audio|music video)|lyrical|full song|4k video)\\b",
             options: .caseInsensitive
         )
     }()
 }
 
-private extension NSRegularExpression {
-    func split(_ string: String) -> [String] {
+extension NSRegularExpression {
+    fileprivate func split(_ string: String) -> [String] {
         let range = NSRange(string.startIndex..., in: string)
         var parts: [String] = []
         var start = string.startIndex

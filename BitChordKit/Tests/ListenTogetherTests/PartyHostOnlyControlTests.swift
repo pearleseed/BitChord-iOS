@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import ListenTogether
 
 /// Ports `PartyHostOnlyControlTest`: what "only the host controls the music" means on this
@@ -51,14 +52,14 @@ final class PartyHostOnlyControlTests: XCTestCase {
         // exactly as it did before the feature existed.
         let snapshot = try JSONDecoder().decode(
             PartySnapshot.self,
-            from: #"{"code":"ABC123","maxMembers":5,"members":[]}"#.data(using: .utf8)!)
+            from: Data(#"{"code":"ABC123","maxMembers":5,"members":[]}"#.utf8))
         XCTAssertFalse(snapshot.hostOnlyControl)
     }
 
     func testSnapshotCarryingSettingKeepsIt() throws {
         let snapshot = try JSONDecoder().decode(
             PartySnapshot.self,
-            from: #"{"code":"ABC123","maxMembers":5,"hostOnlyControl":true,"members":[]}"#.data(using: .utf8)!)
+            from: Data(#"{"code":"ABC123","maxMembers":5,"hostOnlyControl":true,"members":[]}"#.utf8))
         XCTAssertTrue(snapshot.hostOnlyControl)
         XCTAssertEqual("ABC123", snapshot.code)
     }

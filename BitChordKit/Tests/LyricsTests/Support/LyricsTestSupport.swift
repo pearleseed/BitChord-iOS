@@ -1,6 +1,8 @@
+import BitChordCore
 import Foundation
-import os
 import XCTest
+import os
+
 @testable import Lyrics
 
 /// A recorded response from `Fixtures/`.
@@ -14,7 +16,7 @@ enum Fixture {
     }
 
     static func text(_ name: String) throws -> String {
-        String(decoding: try data(name), as: UTF8.self)
+        String(repairingUTF8: try data(name))
     }
 }
 
@@ -59,8 +61,8 @@ final class StubURLProtocol: URLProtocol {
         recorded.withLock { $0[id] ?? [] }
     }
 
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override static func canInit(with request: URLRequest) -> Bool { true }
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     private var cancelled = OSAllocatedUnfairLock(initialState: false)
 
@@ -76,7 +78,8 @@ final class StubURLProtocol: URLProtocol {
         let reply = route?(captured) ?? .status(404)
         let deliver = { [weak self] in
             guard let self, !self.cancelled.withLock({ $0 }) else { return }
-            let response = HTTPURLResponse(url: self.request.url!, statusCode: reply.status, httpVersion: "HTTP/1.1", headerFields: [:])!
+            let response = HTTPURLResponse(
+                url: self.request.url!, statusCode: reply.status, httpVersion: "HTTP/1.1", headerFields: [:])!
             self.client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
             self.client?.urlProtocol(self, didLoad: reply.body)
             self.client?.urlProtocolDidFinishLoading(self)
@@ -115,7 +118,7 @@ extension URLRequest {
 
     /// A form body field's decoded value.
     func formField(_ name: String) -> String? {
-        guard let body = httpBody.map({ String(decoding: $0, as: UTF8.self) }) else { return nil }
+        guard let body = httpBody.flatMap({ String(data: $0, encoding: .utf8) }) else { return nil }
         for pair in body.split(separator: "&") {
             let parts = pair.split(separator: "=", maxSplits: 1).map(String.init)
             guard parts.count == 2, parts[0] == name else { continue }

@@ -5,6 +5,7 @@ import InnerTube
 import Observation
 import SwiftUI
 import XCTest
+
 @testable import BitChord
 
 // What a tap on Download finally tells the listener: the Wi-Fi hold said once, where
@@ -31,7 +32,7 @@ final class FakeNetworkStatusProvider: NetworkStatusProviding, @unchecked Sendab
             current = status
             return Array(continuations.values)
         }
-        listeners.forEach { $0.yield(status) }
+        for listener in listeners { listener.yield(status) }
     }
 
     func statusUpdates() -> AsyncStream<NetworkStatus> {
@@ -89,8 +90,9 @@ final class DownloadNoticeTests: XCTestCase {
 
         // The notice is above the mini player (MainActivity's refusal toast); the download waits
         // rather than being refused.
-        XCTAssertEqual(model.player.notice?.message, L10n.wifiOnlyDownloadRefusal,
-                       "the hold is said where the tap was: \(model.player.notice?.message ?? "nothing said")")
+        XCTAssertEqual(
+            model.player.notice?.message, L10n.wifiOnlyDownloadRefusal,
+            "the hold is said where the tap was: \(model.player.notice?.message ?? "nothing said")")
         XCTAssertEqual(model.player.notice?.symbol, "wifi.slash")
         XCTAssertEqual(store.service.downloadState("hold"), .queued, "held, not refused")
         // The held row says why it isn't moving, instead of "Queued".
@@ -102,8 +104,9 @@ final class DownloadNoticeTests: XCTestCase {
         // notice is cleared first, so the assertion below can only be met by this tap.
         model.player.notice = nil
         store.download(CollectionsFixtures.song("hold", "Still Waiting"))
-        XCTAssertEqual(model.player.notice?.message, L10n.wifiOnlyDownloadRefusal,
-                       "a re-tap into a held queue repeats the hold: \(model.player.notice?.message ?? "nothing said")")
+        XCTAssertEqual(
+            model.player.notice?.message, L10n.wifiOnlyDownloadRefusal,
+            "a re-tap into a held queue repeats the hold: \(model.player.notice?.message ?? "nothing said")")
         XCTAssertEqual(model.player.notice?.symbol, "wifi.slash")
         XCTAssertEqual(model.downloads.active["hold"], .queued)
     }
@@ -116,12 +119,14 @@ final class DownloadNoticeTests: XCTestCase {
         let store = CollectionsStore.shared(for: model)
         XCTAssertNil(model.player.notice)
 
-        let album = BrowseItem(browseId: "MPREb_album", title: "Discovery", subtitle: "Daft Punk",
-                               thumbnailUrl: nil, type: .album)
+        let album = BrowseItem(
+            browseId: "MPREb_album", title: "Discovery", subtitle: "Daft Punk",
+            thumbnailUrl: nil, type: .album)
         store.downloadAll(CollectionsFixtures.albumSongs, item: album)
 
-        XCTAssertEqual(model.player.notice?.message, L10n.wifiOnlyDownloadRefusal,
-                       "one line for the batch: \(model.player.notice?.message ?? "nothing said")")
+        XCTAssertEqual(
+            model.player.notice?.message, L10n.wifiOnlyDownloadRefusal,
+            "one line for the batch: \(model.player.notice?.message ?? "nothing said")")
         XCTAssertEqual(store.service.releaseIsDownloading("MPREb_album"), true, "the batch is held")
         XCTAssertEqual(model.downloads.active.count, 4, "every track asked for is held")
         XCTAssertTrue(model.downloads.isWaitingForWiFi)
@@ -131,29 +136,37 @@ final class DownloadNoticeTests: XCTestCase {
     /// wiring calls, so the table and the wiring cannot drift apart.
     func testTheNoticeFollowsTheTapAndTheOutcome() {
         // A hold speaks first, whatever the count.
-        XCTAssertEqual(DownloadNotice.make(for: DownloadRequestOutcome(queued: 3, waitingForWiFi: true),
-                                           requested: 3),
-                       DownloadNotice.Line(message: L10n.wifiOnlyDownloadRefusal, symbol: "wifi.slash"))
+        XCTAssertEqual(
+            DownloadNotice.make(
+                for: DownloadRequestOutcome(queued: 3, waitingForWiFi: true),
+                requested: 3),
+            DownloadNotice.Line(message: L10n.wifiOnlyDownloadRefusal, symbol: "wifi.slash"))
         // "Download all" that starts work confirms it in one line.
-        XCTAssertEqual(DownloadNotice.make(for: DownloadRequestOutcome(queued: 2), requested: 2),
-                       DownloadNotice.Line(message: L10n.downloadingSongCount(2), symbol: "arrow.down.circle"))
+        XCTAssertEqual(
+            DownloadNotice.make(for: DownloadRequestOutcome(queued: 2), requested: 2),
+            DownloadNotice.Line(message: L10n.downloadingSongCount(2), symbol: "arrow.down.circle"))
         // A batch already on the device is said, not silently ignored.
-        XCTAssertEqual(DownloadNotice.make(for: DownloadRequestOutcome(alreadyDownloaded: 4), requested: 4),
-                       DownloadNotice.Line(message: L10n.alreadyDownloaded, symbol: nil))
+        XCTAssertEqual(
+            DownloadNotice.make(for: DownloadRequestOutcome(alreadyDownloaded: 4), requested: 4),
+            DownloadNotice.Line(message: L10n.alreadyDownloaded, symbol: nil))
         // Everything asked for was already queued: still said (Android counts the queue too).
-        XCTAssertEqual(DownloadNotice.make(for: DownloadRequestOutcome(alreadyQueued: 2), requested: 2),
-                       DownloadNotice.Line(message: L10n.downloadingSongCount(2), symbol: "arrow.down.circle"))
+        XCTAssertEqual(
+            DownloadNotice.make(for: DownloadRequestOutcome(alreadyQueued: 2), requested: 2),
+            DownloadNotice.Line(message: L10n.downloadingSongCount(2), symbol: "arrow.down.circle"))
         // One track, nothing to hold: its row turns into the progress; a toast would say nothing
         // a row can't.
         XCTAssertNil(DownloadNotice.make(for: DownloadRequestOutcome(queued: 1), requested: 1))
         XCTAssertNil(DownloadNotice.make(for: DownloadRequestOutcome(alreadyQueued: 1), requested: 1))
         // A repeat tap onto a queue already held: nothing new was queued, but the hold is still
         // what the tap means — not a phantom "Downloading N songs" over a queue that isn't moving.
-        XCTAssertEqual(DownloadNotice.make(for: DownloadRequestOutcome(alreadyQueued: 3), requested: 3,
-                                           queueHoldingForWiFi: true),
-                       DownloadNotice.Line(message: L10n.wifiOnlyDownloadRefusal, symbol: "wifi.slash"))
+        XCTAssertEqual(
+            DownloadNotice.make(
+                for: DownloadRequestOutcome(alreadyQueued: 3), requested: 3,
+                queueHoldingForWiFi: true),
+            DownloadNotice.Line(message: L10n.wifiOnlyDownloadRefusal, symbol: "wifi.slash"))
         // The same outcome on a queue that isn't held: the batch count stands.
-        XCTAssertEqual(DownloadNotice.make(for: DownloadRequestOutcome(alreadyQueued: 3), requested: 3),
-                       DownloadNotice.Line(message: L10n.downloadingSongCount(3), symbol: "arrow.down.circle"))
+        XCTAssertEqual(
+            DownloadNotice.make(for: DownloadRequestOutcome(alreadyQueued: 3), requested: 3),
+            DownloadNotice.Line(message: L10n.downloadingSongCount(3), symbol: "arrow.down.circle"))
     }
 }

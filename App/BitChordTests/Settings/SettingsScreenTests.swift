@@ -2,6 +2,7 @@ import AudioCache
 import BitChordCore
 import SwiftUI
 import XCTest
+
 @testable import BitChord
 
 /// PORTING §2.11 "Settings screen with search": the rows, their order, and the filter.
@@ -26,14 +27,19 @@ final class SettingsSearchTests: XCTestCase {
     }
 
     func testAQueryIsTrimmedAndCaseInsensitive() {
-        XCTAssertEqual(ids(SettingsCatalog.groups(visibility: .init(), search: SettingsSearch("  CROSSFADE "))),
-                       ids(SettingsCatalog.groups(visibility: .init(), search: SettingsSearch("crossfade"))))
+        XCTAssertEqual(
+            ids(SettingsCatalog.groups(visibility: .init(), search: SettingsSearch("  CROSSFADE "))),
+            ids(SettingsCatalog.groups(visibility: .init(), search: SettingsSearch("crossfade"))))
     }
 
     func testABlankQueryShowsEveryGroupInAndroidsOrder() {
         let groups = SettingsCatalog.groups(visibility: .init(), search: SettingsSearch(""))
-        XCTAssertEqual(groups.map(\.id), ["account", "audioQuality", "downloads", "playback", "appearance",
-                                          "storage", "yourData", "miscellaneous", "language", "advanced"])
+        XCTAssertEqual(
+            groups.map(\.id),
+            [
+                "account", "audioQuality", "downloads", "playback", "appearance",
+                "storage", "yourData", "miscellaneous", "language", "advanced"
+            ])
         XCTAssertEqual(groups.first?.rows.map(\.id), [.account, .listenTogether])
         XCTAssertEqual(groups[1].rows.map(\.id), [.source, .onWifi, .onMobileData, .dolbyAtmos, .directSourceStream])
         XCTAssertEqual(groups[3].rows.last?.id, .equalizer)
@@ -56,19 +62,23 @@ final class SettingsSearchTests: XCTestCase {
     /// With animated covers off the Spotify row is gone, but its keyword still finds the switch
     /// that brings it back.
     func testAHiddenRowsKeywordFindsTheSwitchThatShowsIt() {
-        let hidden = SettingsCatalog.groups(visibility: SettingsVisibility(animatedCanvas: false), search: SettingsSearch("spotify"))
+        let hidden = SettingsCatalog.groups(
+            visibility: SettingsVisibility(animatedCanvas: false), search: SettingsSearch("spotify"))
         XCTAssertEqual(ids(hidden), [.animatedCoverArt])
-        let shown = SettingsCatalog.groups(visibility: SettingsVisibility(animatedCanvas: true), search: SettingsSearch("spotify"))
+        let shown = SettingsCatalog.groups(
+            visibility: SettingsVisibility(animatedCanvas: true), search: SettingsSearch("spotify"))
         XCTAssertEqual(ids(shown), [.animatedCoverArt, .spotifyCanvas])
         XCTAssertTrue(shown[0].rows[1].isSubRow)
     }
 
     func testLyricsRowsFollowSyncedLyrics() {
-        let off = ids(SettingsCatalog.groups(visibility: SettingsVisibility(syncedLyrics: false), search: SettingsSearch("")))
+        let off = ids(
+            SettingsCatalog.groups(visibility: SettingsVisibility(syncedLyrics: false), search: SettingsSearch("")))
         XCTAssertFalse(off.contains(.lyricsSources))
         XCTAssertFalse(off.contains(.translationLanguage))
-        let on = ids(SettingsCatalog.groups(visibility: SettingsVisibility(syncedLyrics: true), search: SettingsSearch("")))
-        XCTAssertTrue(on.contains(.lyricsSources))
+        let enabled = ids(
+            SettingsCatalog.groups(visibility: SettingsVisibility(syncedLyrics: true), search: SettingsSearch("")))
+        XCTAssertTrue(enabled.contains(.lyricsSources))
     }
 
     func testNothingMatchingLeavesNoGroups() {
@@ -88,7 +98,8 @@ final class SettingsSearchTests: XCTestCase {
         settingsHostAndLayOut(NavigationStack { SettingsScreen() }.settingsTestEnvironment(app))
         settings.smartFadeEnabled = true
         settings.themeMode = .light
-        settingsHostAndLayOut(NavigationStack { SettingsScreen() }.settingsTestEnvironment(app), size: CGSize(width: 820, height: 1180))
+        settingsHostAndLayOut(
+            NavigationStack { SettingsScreen() }.settingsTestEnvironment(app), size: CGSize(width: 820, height: 1180))
     }
 }
 
@@ -114,9 +125,10 @@ final class SettingsThemeTests: XCTestCase {
             let settings = makeSettingsTestSettings()
             settings.themeMode = mode
             let app = makeSettingsTestApp(settings: settings)
-            settingsHostAndLayOut(NavigationStack { SettingsScreen() }
-                .settingsTestEnvironment(app)
-                .preferredColorScheme(mode.colorScheme))
+            settingsHostAndLayOut(
+                NavigationStack { SettingsScreen() }
+                    .settingsTestEnvironment(app)
+                    .preferredColorScheme(mode.colorScheme))
         }
     }
 }
@@ -137,8 +149,10 @@ final class SettingsQualityTests: XCTestCase {
     }
 
     func testTheQualitySheetsListBestFirstWithTheirCost() {
-        XCTAssertEqual(AudioQuality.allCases.reversed().map(\.settingsLabel), [L10n.lossless, L10n.high, L10n.medium, L10n.low])
-        XCTAssertEqual(DownloadQuality.allCases.reversed().map(\.settingsLabel), [L10n.lossless, L10n.high, L10n.standard])
+        XCTAssertEqual(
+            AudioQuality.allCases.reversed().map(\.settingsLabel), [L10n.lossless, L10n.high, L10n.medium, L10n.low])
+        XCTAssertEqual(
+            DownloadQuality.allCases.reversed().map(\.settingsLabel), [L10n.lossless, L10n.high, L10n.standard])
         XCTAssertTrue(L10n.qualityHourly(AudioQuality.low.detail, AudioQuality.low.hourly).contains("29 MB/hr"))
     }
 
@@ -153,10 +167,13 @@ final class SettingsQualityTests: XCTestCase {
     }
 
     func testThePickerSheetRenders() {
-        settingsHostAndLayOut(SettingsChoiceSheet(
-            symbol: "wifi", title: L10n.audioQuality, subtitle: L10n.audioQualityConnection(L10n.wifi),
-            options: AudioQuality.allCases.map { SettingsChoice(value: $0, label: $0.settingsLabel, detail: $0.detail) },
-            selected: .lossless, onSelect: { _ in }))
+        settingsHostAndLayOut(
+            SettingsChoiceSheet(
+                symbol: "wifi", title: L10n.audioQuality, subtitle: L10n.audioQualityConnection(L10n.wifi),
+                options: AudioQuality.allCases.map {
+                    SettingsChoice(value: $0, label: $0.settingsLabel, detail: $0.detail)
+                },
+                selected: .lossless, onSelect: { _ in }))
     }
 }
 
@@ -186,8 +203,10 @@ final class SongCacheLimitTests: XCTestCase {
     @MainActor
     func testTheLimitSettingIsWhatTheCacheFollows() async throws {
         let settings = makeSettingsTestSettings()
-        let cache = try AudioStreamCache(configuration: .init(directory: makeTemporaryDirectory(self).appending(path: "cache"),
-                                                              minimumFreeBytes: 0, availableCapacity: { _ in nil }))
+        let cache = try AudioStreamCache(
+            configuration: .init(
+                directory: makeTemporaryDirectory(self).appending(path: "cache"),
+                minimumFreeBytes: 0, availableCapacity: { _ in nil }))
         let follower = cache.followLimit(of: settings)
         defer { follower.cancel() }
 
@@ -236,7 +255,8 @@ final class SearchFieldRedrawTests: XCTestCase {
         window.makeKeyAndVisible()
         defer { window.isHidden = true }
         navigation.view.layoutIfNeeded()
-        XCTAssertTrue(hook.navigationController === navigation, "the hook reaches the stack that holds the search field")
+        XCTAssertTrue(
+            hook.navigationController === navigation, "the hook reaches the stack that holds the search field")
         let before = search.counting.layouts
 
         hook.beginAppearanceTransition(true, animated: false)
@@ -253,8 +273,9 @@ final class SearchFieldRedrawTests: XCTestCase {
         func controllers(_ root: UIViewController) -> [UIViewController] {
             [root] + root.children.flatMap(controllers)
         }
-        XCTAssertTrue(controllers(host).contains { $0 is SearchFieldRedraw.Controller },
-                      "Settings no longer installs the search-field redraw")
+        XCTAssertTrue(
+            controllers(host).contains { $0 is SearchFieldRedraw.Controller },
+            "Settings no longer installs the search-field redraw")
     }
 
     func testRedrawingWithoutASearchFieldIsHarmless() {

@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import Automix
 
 /// Beat This! post-processing, and the model itself through ONNX Runtime.
@@ -73,7 +74,8 @@ final class BeatTrackerTests: XCTestCase {
         var downbeatLogits = [Float](repeating: -3, count: 500)
         for frame in stride(from: 10, to: 500, by: 25) { beatLogits[frame] = 4 }
         for frame in stride(from: 11, to: 500, by: 100) { downbeatLogits[frame] = 3 }
-        let grid = try XCTUnwrap(BeatTracker.grid(beatLogits: beatLogits, downbeatLogits: downbeatLogits, offsetSeconds: 60))
+        let grid = try XCTUnwrap(
+            BeatTracker.grid(beatLogits: beatLogits, downbeatLogits: downbeatLogits, offsetSeconds: 60))
         XCTAssertEqual(grid.bpm, 120, accuracy: 1e-6)
         XCTAssertEqual(grid.beatInterval, 0.5, accuracy: 1e-9)
         XCTAssertEqual(grid.firstBeat, 60.2, accuracy: 1e-9, "stated on the full track's timeline")
@@ -109,7 +111,8 @@ final class BeatTrackerTests: XCTestCase {
     func testAMissingModelIsNoGridNotAnError() {
         let tracker = BeatTracker(modelURL: URL(fileURLWithPath: "/nonexistent/beat.onnx"), threads: { 1 })
         XCTAssertFalse(tracker.isAvailable)
-        XCTAssertNil(tracker.track(SyntheticAudio.drumTrack(bpm: 120, seconds: 12, sampleRate: MelSpectrogram.sampleRate)))
+        XCTAssertNil(
+            tracker.track(SyntheticAudio.drumTrack(bpm: 120, seconds: 12, sampleRate: MelSpectrogram.sampleRate)))
         // The tracker alone would say nil for an unconfigured model, so the front end is asked directly.
         XCTAssertNil(MelSpectrogram.compute([Float](repeating: 0, count: 100)), "shorter than one padded frame")
     }

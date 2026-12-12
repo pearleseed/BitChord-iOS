@@ -38,9 +38,11 @@ public struct LrcLibProvider: LyricsProvider {
     }
 
     private func exactMatch(_ title: String, _ artist: String, _ seconds: Int) async -> String? {
-        let url = LyricsURL.make(Self.base + "/get", [
-            ("track_name", title), ("artist_name", artist), ("duration", String(seconds)),
-        ])
+        let url = LyricsURL.make(
+            Self.base + "/get",
+            [
+                ("track_name", title), ("artist_name", artist), ("duration", String(seconds))
+            ])
         guard let body = await get(url) else { return nil }
         return Self.syncedLyrics(inExactAnswer: body)
     }

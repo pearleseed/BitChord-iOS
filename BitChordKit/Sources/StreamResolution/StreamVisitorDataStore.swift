@@ -32,7 +32,7 @@ func firstMatch(_ pattern: String, in text: String) -> String? {
     guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
     let range = NSRange(text.startIndex..., in: text)
     guard let match = regex.firstMatch(in: text, range: range), match.numberOfRanges > 1,
-          let captured = Range(match.range(at: 1), in: text)
+        let captured = Range(match.range(at: 1), in: text)
     else { return nil }
     return String(text[captured])
 }
@@ -81,10 +81,11 @@ public actor StreamVisitorDataStore {
         self.maxAge = maxAge
         self.now = now
         if let stored = defaults?.string(forKey: Self.defaultsValueKey),
-           let at = defaults?.object(forKey: Self.defaultsDateKey) as? Date,
-           now().timeIntervalSince(at) < maxAge, Self.looksLikeVisitorData(stored) {
+            let timestamp = defaults?.object(forKey: Self.defaultsDateKey) as? Date,
+            now().timeIntervalSince(timestamp) < maxAge, Self.looksLikeVisitorData(stored)
+        {
             visitorData = stored
-            fetchedAt = at
+            fetchedAt = timestamp
         }
     }
 
@@ -173,7 +174,7 @@ public actor StreamVisitorDataStore {
         request.timeoutInterval = 15
         let (data, response) = try await session.data(for: request)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-        let facts = MusicShellFacts.parse(String(decoding: data, as: UTF8.self))
+        let facts = MusicShellFacts.parse(String(repairingUTF8: data))
         shell = facts
         return facts
     }
@@ -186,7 +187,7 @@ public actor StreamVisitorDataStore {
         request.setValue(StreamPlayerClient.webUserAgent, forHTTPHeaderField: "User-Agent")
         request.timeoutInterval = 15
         let (data, _) = try await session.data(for: request)
-        return Self.visitorData(fromServiceWorkerData: String(decoding: data, as: UTF8.self))
+        return Self.visitorData(fromServiceWorkerData: String(repairingUTF8: data))
     }
 
     static func visitorData(fromServiceWorkerData body: String) -> String? {

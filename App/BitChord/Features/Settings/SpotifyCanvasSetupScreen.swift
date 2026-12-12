@@ -22,10 +22,12 @@ struct SpotifyCanvasSetupScreen: View {
                     .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 8, trailing: 4))
             }
             Section {
-                SettingsToggleRow(title: L10n.spotifyCanvasAutoHide, subtitle: L10n.spotifyCanvasAutoHideSubtitle,
-                                  isOn: $settings.spotifyCanvasAutoHide)
-                SettingsToggleRow(title: L10n.prioritizeSpotifyCanvas, subtitle: L10n.prioritizeSpotifyCanvasSubtitle,
-                                  isOn: $settings.prioritizeSpotifyCanvas)
+                SettingsToggleRow(
+                    title: L10n.spotifyCanvasAutoHide, subtitle: L10n.spotifyCanvasAutoHideSubtitle,
+                    isOn: $settings.spotifyCanvasAutoHide)
+                SettingsToggleRow(
+                    title: L10n.prioritizeSpotifyCanvas, subtitle: L10n.prioritizeSpotifyCanvasSubtitle,
+                    isOn: $settings.prioritizeSpotifyCanvas)
             } footer: {
                 Text(L10n.spotifyCanvasSetupSteps)
             }

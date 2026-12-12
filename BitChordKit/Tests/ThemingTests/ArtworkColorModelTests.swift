@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import Theming
 
 /// The UI-facing models that port `rememberArtworkPalette`,
@@ -8,8 +9,8 @@ final class ArtworkColorModelTests: XCTestCase {
     private let first = URL(string: "https://yt3.googleusercontent.com/first=w544-h544-l90-rj")!
     private let second = URL(string: "https://yt3.googleusercontent.com/second=w544-h544-l90-rj")!
 
-    private func sized(_ url: URL, _ px: Int = ArtworkPaletteCache.defaultArtPixels) -> URL {
-        ArtworkSizing.youTubeMusic(url, px)
+    private func sized(_ url: URL, _ pixels: Int = ArtworkPaletteCache.defaultArtPixels) -> URL {
+        ArtworkSizing.youTubeMusic(url, pixels)
     }
 
     // MARK: Tint
@@ -105,7 +106,8 @@ final class ArtworkColorModelTests: XCTestCase {
 
         let frame = solidPixels(width: 64, height: 36, argb(30, 180, 60))
         await model.receiveCanvasFrame(frame)
-        XCTAssertEqual(model.mesh, ArtworkMesh(pixels: frame, seed: ArtworkMesh.seed(forArtworkURL: first.absoluteString)))
+        XCTAssertEqual(
+            model.mesh, ArtworkMesh(pixels: frame, seed: ArtworkMesh.seed(forArtworkURL: first.absoluteString)))
     }
 
     // MARK: Blob mesh colours

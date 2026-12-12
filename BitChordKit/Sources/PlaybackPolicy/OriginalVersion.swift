@@ -1,6 +1,6 @@
+import BitChordCore
 import Foundation
 import Observation
-import BitChordCore
 
 // Ports playback/OriginalVersion.kt.
 
@@ -18,7 +18,8 @@ import BitChordCore
 /// a pinned track is built as the direct-YouTube item it was reverted to. That covers a relaunch,
 /// which an in-memory set would miss.
 ///
-/// "Upgrade quality" in the player's menu is the way back out (``QualityUpgrade/requestByHand(_:nowMs:upgradeRunning:originalVersion:)``).
+/// "Upgrade quality" in the player's menu is the way back out
+/// (``QualityUpgrade/requestByHand(_:nowMs:upgradeRunning:originalVersion:)``).
 /// Nothing else clears an entry: an upgrade the app decided on by itself must not overturn one the
 /// listener asked for.
 ///

@@ -1,5 +1,5 @@
-import Foundation
 import BitChordCore
+import Foundation
 
 // Ports data/sources/YouTubeSource.kt. The search and the stream resolver are injected
 // (InnerTube's repository and StreamResolution's resolver); this module depends on Core only.
@@ -29,10 +29,12 @@ public final class YouTubeSource: MusicSource, @unchecked Sendable {
 
     /// Always ok. No cheap probe is worth making: a failing YouTube shows up as a failed resolve with
     /// a real reason attached.
-    public func health() async -> SourceHealth { .ok() }
+    public func health() async -> SourceHealth { .available() }
 
     /// `waitForAll` and `tier` are moot: one endpoint, and the tier is decided per stream.
-    public func search(_ query: String, limit: Int, waitForAll: Bool, tier: StreamRequest.Tier?) async throws -> [Song] {
+    public func search(
+        _ query: String, limit: Int, waitForAll: Bool, tier: StreamRequest.Tier?
+    ) async throws -> [Song] {
         guard let searcher else { return [] }
         let songs = (try? await searcher.searchSongs(query)) ?? []
         try Task.checkCancellation()

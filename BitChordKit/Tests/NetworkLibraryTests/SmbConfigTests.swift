@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import NetworkLibrary
 
 /// Ports SmbTest.kt (config, ids, auth mapping) against SmbConfig and
@@ -21,9 +22,9 @@ final class SmbConfigTests: XCTestCase {
         let prefixed = SmbConfig.splitHostPort("smb://h:1445/x")
         XCTAssertEqual(prefixed.host, "h")
         XCTAssertEqual(prefixed.port, 1445)
-        let v6 = SmbConfig.splitHostPort("[::1]:1445")
-        XCTAssertEqual(v6.host, "::1")
-        XCTAssertEqual(v6.port, 1445)
+        let versionSix = SmbConfig.splitHostPort("[::1]:1445")
+        XCTAssertEqual(versionSix.host, "::1")
+        XCTAssertEqual(versionSix.port, 1445)
         XCTAssertEqual(SmbConfig.splitHostPort("[::1]").port, 445)
         // Out-of-range and non-numeric ports fall back to 445.
         XCTAssertEqual(SmbConfig.splitHostPort("nas:99999").port, 445)
@@ -47,7 +48,8 @@ final class SmbConfigTests: XCTestCase {
     }
 
     func testBuildsStableIdsAndUrls() {
-        let song = SmbConfig.songFor(host: "NAS.local", share: "Music", path: "Artist/Album/Artist - Title.flac", albumName: "Album")
+        let song = SmbConfig.songFor(
+            host: "NAS.local", share: "Music", path: "Artist/Album/Artist - Title.flac", albumName: "Album")
         XCTAssertEqual(song.videoId, "smb:nas.local/Music/Artist/Album/Artist - Title.flac")
         XCTAssertEqual(song.localUri, "smb://nas.local/Music/Artist/Album/Artist - Title.flac")
         XCTAssertEqual(song.title, "Title")
@@ -90,7 +92,8 @@ final class SmbConfigTests: XCTestCase {
     }
 
     func testCredentialsParseHostPortAndTrim() {
-        let credentials = SmbCredentials(host: "smb://NAS.local:4445/x", share: "/Music/", basePath: "\\Album\\", username: " user ")
+        let credentials = SmbCredentials(
+            host: "smb://NAS.local:4445/x", share: "/Music/", basePath: "\\Album\\", username: " user ")
         XCTAssertEqual(credentials.host, "nas.local")
         XCTAssertEqual(credentials.port, 4445)
         XCTAssertEqual(credentials.share, "Music")
@@ -103,7 +106,7 @@ final class SmbConfigTests: XCTestCase {
         XCTAssertEqual(
             RemoteArtwork.pick([
                 "smb://nas/Music/Album/IMG_1.jpg",
-                "smb://nas/Music/Album/folder.png",
+                "smb://nas/Music/Album/folder.png"
             ]),
             "smb://nas/Music/Album/folder.png"
         )

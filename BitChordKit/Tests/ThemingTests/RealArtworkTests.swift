@@ -1,5 +1,6 @@
 import ImageIO
 import XCTest
+
 @testable import Theming
 
 /// The whole pipeline on real sleeves, as YouTube Music serves them (captured
@@ -39,7 +40,8 @@ final class RealArtworkFixtureTests: XCTestCase {
         // The blob mesh reads the quantiser's view instead: the most populous
         // colours the default filter lets through — the silver helmet first, not
         // the black (filtered) and not the stock purple.
-        let blobs = MeshPalette(pixels: try ThemingFixtures.pixels(ThemingFixtures.randomAccessMemories, side: MeshPalette.decodePixels))
+        let blobs = MeshPalette(
+            pixels: try ThemingFixtures.pixels(ThemingFixtures.randomAccessMemories, side: MeshPalette.decodePixels))
         XCTAssertEqual(blobs.colors.count, 4)
         let silver = blobs.colors[0].hsl
         XCTAssertTrue((200...245).contains(silver.hue) && (0.45...0.7).contains(silver.lightness), "\(blobs.colors)")
@@ -70,15 +72,31 @@ final class RealArtworkFixtureTests: XCTestCase {
 /// Real artwork over the network. Skipped unless `BITCHORD_LIVE_TESTS=1`.
 final class LiveArtworkTests: XCTestCase {
     /// Daft Punk — Random Access Memories, as YouTube Music's search returns it.
-    private let randomAccessMemories = URL(string: "https://yt3.googleusercontent.com/N55arCGj69gtw6thXK8JUPisxoVYiwuIEQ7I6SGlkEyNcSJ7xIWPe76Vuu1SiUqRyx5w9qvR_zV8fV3CWQ=w544-h544-l90-rj")!
+    private let randomAccessMemories = URL(
+        string:
+            """
+            https://yt3.googleusercontent.com/\
+            N55arCGj69gtw6thXK8JUPisxoVYiwuIEQ7I6SGlkEyNcSJ7xIWPe76Vuu1SiUqRyx5w9qvR_zV8fV3CWQ=w544-\
+            h544-l90-rj
+            """
+    )!
     /// Tame Impala — Currents.
-    private let currents = URL(string: "https://yt3.googleusercontent.com/J67cuSWAzGMlj8d9orcAZjPHsl8RWcXIXkT1d8mGmx9jmXPvXkYpFzuLnucmaqJwVMqxPlSq1GbqPeQy=w544-h544-l90-rj")!
+    private let currents = URL(
+        string:
+            """
+            https://yt3.googleusercontent.com/\
+            J67cuSWAzGMlj8d9orcAZjPHsl8RWcXIXkT1d8mGmx9jmXPvXkYpFzuLnucmaqJwVMqxPlSq1GbqPeQy=w544-h5\
+            44-l90-rj
+            """
+    )!
 
     /// No shared URL cache, so every run really goes to the network.
     private let session = URLSession(configuration: .ephemeral)
 
     override func setUpWithError() throws {
-        try XCTSkipUnless(ProcessInfo.processInfo.environment["BITCHORD_LIVE_TESTS"] == "1", "set BITCHORD_LIVE_TESTS=1 to hit YouTube Music's image servers")
+        try XCTSkipUnless(
+            ProcessInfo.processInfo.environment["BITCHORD_LIVE_TESTS"] == "1",
+            "set BITCHORD_LIVE_TESTS=1 to hit YouTube Music's image servers")
     }
 
     func testSizedArtworkIsServedAtTheRequestedSize() async throws {

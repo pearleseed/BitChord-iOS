@@ -1,6 +1,8 @@
 import BitChordCore
 import BitChordTestSupport
 import XCTest
+import os
+
 @testable import Integrations
 
 /// Scrobble timing: a track must exceed 30 s, then scrobbles after half its
@@ -70,21 +72,21 @@ final class ScrobbleTimingTests: XCTestCase {
     }
 
     func testPrimaryArtistOnlyAppliesToScrobbleEvents() async {
-        var seen: [ScrobbleTracker.ScrobbleEvent] = []
+        let seen = OSAllocatedUnfairLock(initialState: [ScrobbleTracker.ScrobbleEvent]())
         let tracker = ScrobbleTracker(
             configuration: ScrobbleTracker.Configuration(
                 minDurationSeconds: 0, delayPercent: 0.0, maxDelaySeconds: 0,
                 useNowPlaying: false, usePrimaryArtistOnly: true
             ),
-            scrobble: { seen.append($0) }
+            scrobble: { event in seen.withLock { $0.append(event) } }
         )
         let song = Song(videoId: "v", title: "T", artist: "Anitta & Shakira", durationText: "4:00")
         await tracker.noteStarted(song: song)
         // Zero delay scrobbles on the next runloop turn; poll briefly.
-        for _ in 0 ..< 50 {
-            if !seen.isEmpty { break }
+        for _ in 0..<50 {
+            if seen.withLock({ !$0.isEmpty }) { break }
             try? await Task.sleep(nanoseconds: 10_000_000)
         }
-        XCTAssertEqual(seen.first?.artist, "Anitta")
+        XCTAssertEqual(seen.withLock { $0.first?.artist }, "Anitta")
     }
 }

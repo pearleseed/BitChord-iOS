@@ -2,6 +2,7 @@ import BitChordCore
 import Integrations
 import SwiftUI
 import XCTest
+
 @testable import BitChord
 
 /// PORTING §2.9 "Scrobbling": ListenBrainz by token, Last.fm by username and password, the
@@ -33,13 +34,17 @@ final class ScrobblingSettingsTests: XCTestCase {
         let skipped = Song(videoId: "lbSkipped", title: "Skipped", artist: "Artist", durationText: "3:00")
         let ended = Song(videoId: "lbEnded", title: "Ended", artist: "Artist", durationText: "3:00")
         let next = Song(videoId: "lbNext", title: "Next", artist: "Artist", durationText: "3:00")
-        let singles = { stub.requests.filter { String(decoding: $0.body, as: UTF8.self).contains("\"single\"") } }
+        let singles = { stub.requests.filter { String(repairingUTF8: $0.body).contains("\"single\"") } }
 
-        observer.playback(didStart: next, durationMs: 180_000, isPlaying: true, previous: skipped, previousListened: false, previousPositionMs: 10_000)
+        observer.playback(
+            didStart: next, durationMs: 180_000, isPlaying: true, previous: skipped, previousListened: false,
+            previousPositionMs: 10_000)
         try await Task.sleep(for: .milliseconds(500))
         XCTAssertTrue(singles().isEmpty, "a skip ten seconds in is not a listen")
 
-        observer.playback(didStart: next, durationMs: 180_000, isPlaying: true, previous: ended, previousListened: true, previousPositionMs: 180_000)
+        observer.playback(
+            didStart: next, durationMs: 180_000, isPlaying: true, previous: ended, previousListened: true,
+            previousPositionMs: 180_000)
         let deadline = Date().addingTimeInterval(5)
         while singles().isEmpty, Date() < deadline { try await Task.sleep(for: .milliseconds(50)) }
         XCTAssertEqual(singles().count, 1, "a track that played to its end is")
@@ -71,8 +76,9 @@ final class ScrobblingSettingsTests: XCTestCase {
     }
 
     func testAFailedLoginSaysWhatLastfmSaid() {
-        XCTAssertEqual(AccountScrobbling.loginErrorMessage(LastFMError(code: 4, message: "Invalid credentials")),
-                       "Invalid credentials")
+        XCTAssertEqual(
+            AccountScrobbling.loginErrorMessage(LastFMError(code: 4, message: "Invalid credentials")),
+            "Invalid credentials")
         XCTAssertEqual(AccountScrobbling.loginErrorMessage(LastFMError(code: 4, message: " ")).isEmpty, false)
     }
 
@@ -122,8 +128,12 @@ final class ScrobblingSettingsTests: XCTestCase {
     func testTheScrobblingAlertsRender() {
         let app = makeAccountTestApp()
         accountHostAndLayOut(ListenBrainzTokenAlert(onDismiss: {}).accountTestEnvironment(app))
-        accountHostAndLayOut(LastfmLoginAlert(onDismiss: {}, signIn: { _, _ in
-            throw LastFMError(code: 4, message: "nope")
-        }).accountTestEnvironment(app))
+        accountHostAndLayOut(
+            LastfmLoginAlert(
+                onDismiss: {},
+                signIn: { _, _ in
+                    throw LastFMError(code: 4, message: "nope")
+                }
+            ).accountTestEnvironment(app))
     }
 }

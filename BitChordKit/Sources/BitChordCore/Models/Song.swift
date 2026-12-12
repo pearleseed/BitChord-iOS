@@ -173,10 +173,10 @@ public struct Song: Codable, Hashable, Sendable, Identifiable {
     public var durationMillis: Int { DurationText.millis(from: durationText) }
 
     /// Artwork at `px` pixels square. See ``Artwork/resized(_:to:)``.
-    public func artworkAt(_ px: Int) -> String? { Artwork.resized(thumbnailUrl, to: px) }
+    public func artworkAt(_ pixels: Int) -> String? { Artwork.resized(thumbnailUrl, to: pixels) }
 
     /// ``artworkAt(_:)`` as a URL.
-    public func artworkURL(at px: Int) -> URL? { artworkAt(px).flatMap(URL.init(string:)) }
+    public func artworkURL(at pixels: Int) -> URL? { artworkAt(pixels).flatMap(URL.init(string:)) }
 
     /// The first credited artist. See ``ArtistCredit/primary(of:)``.
     public var primaryArtist: String { ArtistCredit.primary(of: artist) }
@@ -208,66 +208,67 @@ public struct Song: Codable, Hashable, Sendable, Identifiable {
     }
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        videoId = try c.decode(String.self, forKey: .videoId)
-        title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
-        artist = try c.decodeIfPresent(String.self, forKey: .artist) ?? ""
-        thumbnailUrl = try c.decodeIfPresent(String.self, forKey: .thumbnailUrl)
-        durationText = try c.decodeIfPresent(String.self, forKey: .durationText)
-        artistId = try c.decodeIfPresent(String.self, forKey: .artistId)
-        albumId = try c.decodeIfPresent(String.self, forKey: .albumId)
-        albumName = try c.decodeIfPresent(String.self, forKey: .albumName)
-        isVideo = try c.decodeIfPresent(Bool.self, forKey: .isVideo) ?? false
-        isVideoOrigin = try c.decodeIfPresent(Bool.self, forKey: .isVideoOrigin) ?? isVideo
-        setVideoId = try c.decodeIfPresent(String.self, forKey: .setVideoId)
+        let codingContainer = try decoder.container(keyedBy: CodingKeys.self)
+        videoId = try codingContainer.decode(String.self, forKey: .videoId)
+        title = try codingContainer.decodeIfPresent(String.self, forKey: .title) ?? ""
+        artist = try codingContainer.decodeIfPresent(String.self, forKey: .artist) ?? ""
+        thumbnailUrl = try codingContainer.decodeIfPresent(String.self, forKey: .thumbnailUrl)
+        durationText = try codingContainer.decodeIfPresent(String.self, forKey: .durationText)
+        artistId = try codingContainer.decodeIfPresent(String.self, forKey: .artistId)
+        albumId = try codingContainer.decodeIfPresent(String.self, forKey: .albumId)
+        albumName = try codingContainer.decodeIfPresent(String.self, forKey: .albumName)
+        isVideo = try codingContainer.decodeIfPresent(Bool.self, forKey: .isVideo) ?? false
+        isVideoOrigin = try codingContainer.decodeIfPresent(Bool.self, forKey: .isVideoOrigin) ?? isVideo
+        setVideoId = try codingContainer.decodeIfPresent(String.self, forKey: .setVideoId)
         // Unknown tier names (a newer build) fall back rather than failing the whole queue.
-        if let tier = try? c.decodeIfPresent(QueueTier.self, forKey: .queueTier) {
+        if let tier = try? codingContainer.decodeIfPresent(QueueTier.self, forKey: .queueTier) {
             queueTier = tier
-        } else if (try? c.decodeIfPresent(Bool.self, forKey: .fromAutoplay)) == true {
+        } else if (try? codingContainer.decodeIfPresent(Bool.self, forKey: .fromAutoplay)) == true {
             queueTier = .autoplay
         } else {
             queueTier = .context
         }
-        queueEntryId = try c.decodeIfPresent(String.self, forKey: .queueEntryId)
-        radioName = try c.decodeIfPresent(String.self, forKey: .radioName)
-        localUri = try c.decodeIfPresent(String.self, forKey: .localUri)
-        downloadFormat = try c.decodeIfPresent(String.self, forKey: .downloadFormat)
-        localPath = try c.decodeIfPresent(String.self, forKey: .localPath)
-        localDateAddedSeconds = try c.decodeIfPresent(Int64.self, forKey: .localDateAddedSeconds)
-        localDateModifiedSeconds = try c.decodeIfPresent(Int64.self, forKey: .localDateModifiedSeconds)
-        sourceQuality = (try? c.decodeIfPresent(SourceQuality.self, forKey: .sourceQuality)) ?? nil
-        isExplicit = try c.decodeIfPresent(Bool.self, forKey: .isExplicit)
-        playbackSource = try c.decodeIfPresent(String.self, forKey: .playbackSource)
-        playbackSourceType = (try? c.decodeIfPresent(PlaybackSourceType.self, forKey: .playbackSourceType)) ?? nil
-        playbackSourceId = try c.decodeIfPresent(String.self, forKey: .playbackSourceId)
+        queueEntryId = try codingContainer.decodeIfPresent(String.self, forKey: .queueEntryId)
+        radioName = try codingContainer.decodeIfPresent(String.self, forKey: .radioName)
+        localUri = try codingContainer.decodeIfPresent(String.self, forKey: .localUri)
+        downloadFormat = try codingContainer.decodeIfPresent(String.self, forKey: .downloadFormat)
+        localPath = try codingContainer.decodeIfPresent(String.self, forKey: .localPath)
+        localDateAddedSeconds = try codingContainer.decodeIfPresent(Int64.self, forKey: .localDateAddedSeconds)
+        localDateModifiedSeconds = try codingContainer.decodeIfPresent(Int64.self, forKey: .localDateModifiedSeconds)
+        sourceQuality = (try? codingContainer.decodeIfPresent(SourceQuality.self, forKey: .sourceQuality)) ?? nil
+        isExplicit = try codingContainer.decodeIfPresent(Bool.self, forKey: .isExplicit)
+        playbackSource = try codingContainer.decodeIfPresent(String.self, forKey: .playbackSource)
+        playbackSourceType =
+            (try? codingContainer.decodeIfPresent(PlaybackSourceType.self, forKey: .playbackSourceType)) ?? nil
+        playbackSourceId = try codingContainer.decodeIfPresent(String.self, forKey: .playbackSourceId)
     }
 
     public func encode(to encoder: Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(videoId, forKey: .videoId)
-        try c.encode(title, forKey: .title)
-        try c.encode(artist, forKey: .artist)
-        try c.encodeIfPresent(thumbnailUrl, forKey: .thumbnailUrl)
-        try c.encodeIfPresent(durationText, forKey: .durationText)
-        try c.encodeIfPresent(artistId, forKey: .artistId)
-        try c.encodeIfPresent(albumId, forKey: .albumId)
-        try c.encodeIfPresent(albumName, forKey: .albumName)
-        try c.encode(isVideo, forKey: .isVideo)
-        try c.encode(isVideoOrigin, forKey: .isVideoOrigin)
-        try c.encodeIfPresent(setVideoId, forKey: .setVideoId)
-        try c.encode(queueTier, forKey: .queueTier)
-        try c.encodeIfPresent(queueEntryId, forKey: .queueEntryId)
-        try c.encodeIfPresent(radioName, forKey: .radioName)
-        try c.encodeIfPresent(localUri, forKey: .localUri)
-        try c.encodeIfPresent(downloadFormat, forKey: .downloadFormat)
-        try c.encodeIfPresent(localPath, forKey: .localPath)
-        try c.encodeIfPresent(localDateAddedSeconds, forKey: .localDateAddedSeconds)
-        try c.encodeIfPresent(localDateModifiedSeconds, forKey: .localDateModifiedSeconds)
-        try c.encodeIfPresent(sourceQuality, forKey: .sourceQuality)
-        try c.encodeIfPresent(isExplicit, forKey: .isExplicit)
-        try c.encodeIfPresent(playbackSource, forKey: .playbackSource)
-        try c.encodeIfPresent(playbackSourceType, forKey: .playbackSourceType)
-        try c.encodeIfPresent(playbackSourceId, forKey: .playbackSourceId)
+        var codingContainer = encoder.container(keyedBy: CodingKeys.self)
+        try codingContainer.encode(videoId, forKey: .videoId)
+        try codingContainer.encode(title, forKey: .title)
+        try codingContainer.encode(artist, forKey: .artist)
+        try codingContainer.encodeIfPresent(thumbnailUrl, forKey: .thumbnailUrl)
+        try codingContainer.encodeIfPresent(durationText, forKey: .durationText)
+        try codingContainer.encodeIfPresent(artistId, forKey: .artistId)
+        try codingContainer.encodeIfPresent(albumId, forKey: .albumId)
+        try codingContainer.encodeIfPresent(albumName, forKey: .albumName)
+        try codingContainer.encode(isVideo, forKey: .isVideo)
+        try codingContainer.encode(isVideoOrigin, forKey: .isVideoOrigin)
+        try codingContainer.encodeIfPresent(setVideoId, forKey: .setVideoId)
+        try codingContainer.encode(queueTier, forKey: .queueTier)
+        try codingContainer.encodeIfPresent(queueEntryId, forKey: .queueEntryId)
+        try codingContainer.encodeIfPresent(radioName, forKey: .radioName)
+        try codingContainer.encodeIfPresent(localUri, forKey: .localUri)
+        try codingContainer.encodeIfPresent(downloadFormat, forKey: .downloadFormat)
+        try codingContainer.encodeIfPresent(localPath, forKey: .localPath)
+        try codingContainer.encodeIfPresent(localDateAddedSeconds, forKey: .localDateAddedSeconds)
+        try codingContainer.encodeIfPresent(localDateModifiedSeconds, forKey: .localDateModifiedSeconds)
+        try codingContainer.encodeIfPresent(sourceQuality, forKey: .sourceQuality)
+        try codingContainer.encodeIfPresent(isExplicit, forKey: .isExplicit)
+        try codingContainer.encodeIfPresent(playbackSource, forKey: .playbackSource)
+        try codingContainer.encodeIfPresent(playbackSourceType, forKey: .playbackSourceType)
+        try codingContainer.encodeIfPresent(playbackSourceId, forKey: .playbackSourceId)
     }
 }
 
@@ -284,9 +285,9 @@ public struct Song: Codable, Hashable, Sendable, Identifiable {
 /// Video thumbnails carry no hint and are returned unchanged.
 public enum Artwork {
     /// `url` with its size hint replaced by `w<px>-h<px>`, or unchanged when it has none.
-    public static func resized(_ url: String?, to px: Int) -> String? {
+    public static func resized(_ url: String?, to pixels: Int) -> String? {
         guard let url else { return nil }
-        return url.replacing(sizeHint, with: "w\(px)-h\(px)")
+        return url.replacing(sizeHint, with: "w\(pixels)-h\(pixels)")
     }
 
     /// Built once: every cover a list row draws comes through here on the main thread, and a regex

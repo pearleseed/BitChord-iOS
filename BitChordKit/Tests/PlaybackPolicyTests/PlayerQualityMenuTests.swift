@@ -1,5 +1,6 @@
-import XCTest
 import BitChordCore
+import XCTest
+
 @testable import PlaybackPolicy
 
 /// Which of the two quality rows the player menu leads with (ports PlayerQualityMenuTest, plus the
@@ -28,7 +29,9 @@ final class PlayerQualityMenuTests: XCTestCase {
 
     private var song: Song { Song(videoId: videoId, title: "Gehra Hua", artist: "Arijit Singh") }
 
-    private func row(uri: String? = nil, song: Song? = nil, fromPlayer: Bool = true, current: String? = nil) -> PlayerQualityMenu.Row? {
+    private func row(
+        uri: String? = nil, song: Song? = nil, fromPlayer: Bool = true, current: String? = nil
+    ) -> PlayerQualityMenu.Row? {
         let song = song ?? self.song
         let item = PlayerQualityMenu.CurrentItem(
             mediaId: current ?? song.videoId,
@@ -86,7 +89,8 @@ final class PlayerQualityMenuTests: XCTestCase {
     /// The way back from a revert, and for a pinned track the only one.
     func testAPinnedTrackIsOfferedAnUpgrade() {
         pins.pin(videoId)
-        XCTAssertEqual(row(uri: "bitchord://watch?v=\(videoId)&direct_youtube=1&q=original"), .upgradeQuality(enabled: true))
+        XCTAssertEqual(
+            row(uri: "bitchord://watch?v=\(videoId)&direct_youtube=1&q=original"), .upgradeQuality(enabled: true))
     }
 
     /// Kept visible but untappable while its lookup is running.
@@ -105,7 +109,8 @@ final class PlayerQualityMenuTests: XCTestCase {
 
     /// Nothing to revert *from*, and nothing to upgrade: the listener is hearing a file they saved.
     func testALocalFileGetsNeitherRow() {
-        let saved = Song(videoId: videoId, title: "Gehra Hua", artist: "Arijit Singh", localUri: "file:///Downloads/gehra.m4a")
+        let saved = Song(
+            videoId: videoId, title: "Gehra Hua", artist: "Arijit Singh", localUri: "file:///Downloads/gehra.m4a")
         XCTAssertNil(row(song: saved))
         pins.pin(videoId)
         XCTAssertNil(row(song: saved), "the pin is only waiting for the day it is streamed again")
@@ -116,7 +121,10 @@ final class PlayerQualityMenuTests: XCTestCase {
     func testOnlyThePlayersCopyOfThePlayingTrackGetsARow() {
         XCTAssertNil(row(fromPlayer: false))
         XCTAssertNil(row(current: "another-track"))
-        XCTAssertNil(PlayerQualityMenu.row(for: song, openedFromPlayer: true, currentItem: nil, originalVersion: pins, streamChoice: choice, nerdStats: stats))
+        XCTAssertNil(
+            PlayerQualityMenu.row(
+                for: song, openedFromPlayer: true, currentItem: nil, originalVersion: pins, streamChoice: choice,
+                nerdStats: stats))
     }
 
     /// A music video *is* the YouTube upload; a source track has none behind it.

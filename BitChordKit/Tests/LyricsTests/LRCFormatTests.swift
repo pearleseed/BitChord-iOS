@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import Lyrics
 
 /// Reading LRC (ported from Android's `LrcLibTest`) and writing it back (from `LrcWriterTest`).
@@ -61,7 +62,8 @@ final class LRCParsingTests: XCTestCase {
     }
 
     func testReadsTheRealLRCLIBAnswerForGetLucky() throws {
-        let synced = try XCTUnwrap(LrcLibProvider.syncedLyrics(inExactAnswer: Fixture.text("lrclib-get-get-lucky.json")))
+        let synced = try XCTUnwrap(
+            LrcLibProvider.syncedLyrics(inExactAnswer: Fixture.text("lrclib-get-get-lucky.json")))
         let lines = LRCFormat.parse(synced)
         XCTAssertGreaterThan(lines.sung.count, 40)
         XCTAssertTrue(lines.sung.allSatisfy { !$0.isWordSynced })
@@ -119,7 +121,10 @@ final class LRCWriterTests: XCTestCase {
     }
 
     func testAnInstrumentalGapIsWrittenAsABareStamp() {
-        let lines = [LyricLine(timeMs: 1_000, text: "first line"), LyricLine(timeMs: 8_000, text: ""), LyricLine(timeMs: 20_000, text: "second line")]
+        let lines = [
+            LyricLine(timeMs: 1_000, text: "first line"), LyricLine(timeMs: 8_000, text: ""),
+            LyricLine(timeMs: 20_000, text: "second line")
+        ]
         XCTAssertEqual(LRCFormat.lrc(from: lines), "[00:01.00]first line\n[00:08.00]\n[00:20.00]second line")
     }
 
@@ -129,9 +134,14 @@ final class LRCWriterTests: XCTestCase {
     }
 
     func testWordTimingsAreDroppedAndTheLinesOwnTextIsKeptWhole() {
-        let lines = [LyricLine(timeMs: 1_000, text: "two words", words: [
-            LyricWord(startMs: 1_000, endMs: 1_400, text: "two"), LyricWord(startMs: 1_400, endMs: 2_000, text: "words"),
-        ])]
+        let lines = [
+            LyricLine(
+                timeMs: 1_000, text: "two words",
+                words: [
+                    LyricWord(startMs: 1_000, endMs: 1_400, text: "two"),
+                    LyricWord(startMs: 1_400, endMs: 2_000, text: "words")
+                ])
+        ]
         let written = LRCFormat.lrc(from: lines)
         XCTAssertEqual(written, "[00:01.00]two words")
         XCTAssertFalse(written.contains("<"))
@@ -140,7 +150,9 @@ final class LRCWriterTests: XCTestCase {
     /// The backing-vocal split is a display decision; the file gets the line the way every
     /// provider that didn't mark it structurally published it.
     func testAnAnsweringVocalIsWrittenBackOntoTheEndOfItsLead() {
-        let lines = [LyricLine(timeMs: 1_000, text: "the lead line", background: LyricLine(timeMs: 1_600, text: "(the answer)"))]
+        let lines = [
+            LyricLine(timeMs: 1_000, text: "the lead line", background: LyricLine(timeMs: 1_600, text: "(the answer)"))
+        ]
         XCTAssertEqual(LRCFormat.lrc(from: lines), "[00:01.00]the lead line (the answer)")
     }
 
@@ -159,7 +171,7 @@ final class LRCWriterTests: XCTestCase {
             LyricLine(timeMs: 6_120, text: "first line"),
             LyricLine(timeMs: 12_340, text: "second line"),
             LyricLine(timeMs: 18_000, text: ""),
-            LyricLine(timeMs: 25_500, text: "third line"),
+            LyricLine(timeMs: 25_500, text: "third line")
         ]
         let reparsed = LRCFormat.parse(LRCFormat.lrc(from: lines))
         XCTAssertEqual(reparsed.map(\.timeMs), lines.map(\.timeMs))
@@ -169,9 +181,14 @@ final class LRCWriterTests: XCTestCase {
     // MARK: Enhanced (A2)
 
     func testEnhancedLRCKeepsWordTimingsAndTheLinesEnd() {
-        let lines = [LyricLine(timeMs: 1_000, text: "two words", words: [
-            LyricWord(startMs: 1_000, endMs: 1_400, text: "two"), LyricWord(startMs: 1_400, endMs: 2_000, text: "words"),
-        ])]
+        let lines = [
+            LyricLine(
+                timeMs: 1_000, text: "two words",
+                words: [
+                    LyricWord(startMs: 1_000, endMs: 1_400, text: "two"),
+                    LyricWord(startMs: 1_400, endMs: 2_000, text: "words")
+                ])
+        ]
         let written = LRCFormat.enhancedLRC(from: lines)
         XCTAssertEqual(written, "[00:01.00]<00:01.00>two <00:01.40>words<00:02.00>")
         let read = LRCFormat.parse(written)
@@ -188,7 +205,8 @@ final class LRCWriterTests: XCTestCase {
     func testEnhancedLRCCarriesTheDuetSideAndBackgroundAcross() {
         var line = wordSynced("call back")[0]
         line.alignment = .end
-        line.background = LyricLine(timeMs: 1_200, text: "(back)", words: [LyricWord(startMs: 1_200, endMs: 1_900, text: "(back)")])
+        line.background = LyricLine(
+            timeMs: 1_200, text: "(back)", words: [LyricWord(startMs: 1_200, endMs: 1_900, text: "(back)")])
         let read = LRCFormat.parse(LRCFormat.enhancedLRC(from: [line])).withBackgroundVocals()
         XCTAssertEqual(read.first?.alignment, .end)
         XCTAssertEqual(read.first?.text, "call back")

@@ -168,7 +168,8 @@ public enum AudioCacheError: Error, Equatable, Sendable, CustomStringConvertible
         case .contentChanged(let key, let expected, let actual):
             return "\(key?.rawValue ?? "stream") changed length: recorded \(expected), served \(actual)"
         case .unexpectedEndOfStream(let key, let position): return "\(key) ended early at \(position)"
-        case .httpStatus(let code, let url): return "HTTP \(code) from \(url.host() ?? String(url.absoluteString.prefix(120)))"
+        case .httpStatus(let code, let url):
+            return "HTTP \(code) from \(url.host() ?? String(url.absoluteString.prefix(120)))"
         case .badResponse(let reason): return "unusable response: \(reason)"
         case .notProgressive: return "HLS streams are not cached"
         }

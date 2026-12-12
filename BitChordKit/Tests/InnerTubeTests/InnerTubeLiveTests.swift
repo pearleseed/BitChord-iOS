@@ -1,5 +1,6 @@
-import XCTest
 import BitChordCore
+import XCTest
+
 @testable import InnerTube
 
 /// Against the real YouTube Music, signed out. Skipped unless BITCHORD_LIVE_TESTS=1.
@@ -28,7 +29,7 @@ final class InnerTubeLiveTests: XCTestCase {
         var request = URLRequest(url: YouTubeWebLogin.musicURL)
         request.setValue(BitChordHTTP.UserAgent.chromeDesktop, forHTTPHeaderField: "User-Agent")
         let (data, _) = try await BitChordHTTP.session.data(for: request)
-        let shell = try XCTUnwrap(InnerTubeClient.sessionScope(fromShell: String(decoding: data, as: UTF8.self)))
+        let shell = try XCTUnwrap(InnerTubeClient.sessionScope(fromShell: String(repairingUTF8: data)))
         XCTAssertFalse(shell.signedIn)
         let version = try XCTUnwrap(shell.scope.clientVersion)
         XCTAssertTrue(version.hasPrefix("1."), version)
@@ -146,7 +147,8 @@ final class InnerTubeLiveTests: XCTestCase {
         XCTAssertNotNil(page.description)
         XCTAssertNotNil(page.thumbnailUrl)
         XCTAssertTrue(page.sections.contains { $0.title == "Albums" && !$0.items.isEmpty })
-        XCTAssertTrue(page.sections.contains { $0.title.contains("Singles") && $0.items.count > 8 }, "the more link was followed")
+        XCTAssertTrue(
+            page.sections.contains { $0.title.contains("Singles") && $0.items.count > 8 }, "the more link was followed")
     }
 
     func testRadioQueueAndTrackLinks() async throws {

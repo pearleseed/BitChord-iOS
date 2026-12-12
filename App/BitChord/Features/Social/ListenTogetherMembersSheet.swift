@@ -21,7 +21,7 @@ struct ListenTogetherMembersSheet: View {
 
     private var sessionState: PartySessionState {
         #if DEBUG
-        if let demo = SocialDebugLaunch.partyService { return demo.state }
+            if let demo = SocialDebugLaunch.partyService { return demo.state }
         #endif
         return app.listenTogether.state
     }

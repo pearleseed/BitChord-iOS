@@ -1,5 +1,6 @@
 import CoreGraphics
 import XCTest
+
 @testable import Theming
 
 /// The player's mesh backdrop (`meshOf` and friends in ArtworkMeshBackdrop.kt).
@@ -10,7 +11,7 @@ final class ArtworkMeshTests: XCTestCase {
 
     func testSleeveIsFlippedSoItsBottomEdgeMeetsTheSeam() throws {
         // Red top half, blue bottom half, at the decode size.
-        let pixels = makePixels(width: 120, height: 120) { _, y in y < 60 ? argb(200, 30, 30) : argb(30, 30, 200) }
+        let pixels = makePixels(width: 120, height: 120) { _, row in row < 60 ? argb(200, 30, 30) : argb(30, 30, 200) }
         let mesh = try XCTUnwrap(ArtworkMesh(pixels: pixels, seed: 7))
         XCTAssertEqual([mesh.columns, mesh.rows], [6, 6])
         let blue = ArtworkMesh.lifted(argb(30, 30, 200))
@@ -26,7 +27,9 @@ final class ArtworkMeshTests: XCTestCase {
     func testProportionsSurviveMostlyBlackStaysMostlyBlack() throws {
         // Nine-tenths black with a red stripe — the case that made the old
         // quantised backdrop a red screen.
-        let pixels = makePixels(width: 120, height: 120) { _, y in (54..<66).contains(y) ? argb(220, 30, 40) : argb(0, 0, 0) }
+        let pixels = makePixels(width: 120, height: 120) { _, row in
+            (54..<66).contains(row) ? argb(220, 30, 40) : argb(0, 0, 0)
+        }
         let mesh = try XCTUnwrap(ArtworkMesh(pixels: pixels, seed: 1))
         let dark = mesh.controlColors.filter { $0.luminance < 0.02 }.count
         XCTAssertGreaterThanOrEqual(dark, 24, "at least two-thirds of the cells stay black")
@@ -48,10 +51,15 @@ final class ArtworkMeshTests: XCTestCase {
 
     func testRowsBelowTheSeamRotateTogetherKeepingNeighbours() throws {
         // Six vertical stripes; every row reads 0…5 in the source.
-        let stripes: [UInt32] = [argb(250, 0, 0), argb(0, 250, 0), argb(0, 0, 250), argb(250, 250, 0), argb(0, 250, 250), argb(250, 0, 250)]
-        let pixels = makePixels(width: 120, height: 120) { x, _ in stripes[x / 20] }
+        let stripes: [UInt32] = [
+            argb(250, 0, 0), argb(0, 250, 0), argb(0, 0, 250), argb(250, 250, 0), argb(0, 250, 250), argb(250, 0, 250)
+        ]
+        let pixels = makePixels(width: 120, height: 120) { column, _ in stripes[column / 20] }
         let lifted = stripes.map(ArtworkMesh.lifted)
-        for seed in [Int32(0), 1, 42, -99, ArtworkMesh.seed(forArtworkURL: "https://yt3.googleusercontent.com/abc=w544-h544-l90-rj")] {
+        for seed in [
+            Int32(0), 1, 42, -99,
+            ArtworkMesh.seed(forArtworkURL: "https://yt3.googleusercontent.com/abc=w544-h544-l90-rj")
+        ] {
             let mesh = try XCTUnwrap(ArtworkMesh(pixels: pixels, seed: seed))
             XCTAssertEqual(row(mesh, 0), lifted, "the seam row is kept literal")
             let moved = row(mesh, 1)
@@ -61,16 +69,18 @@ final class ArtworkMeshTests: XCTestCase {
             // A cyclic shift, possibly mirrored: each cell's neighbours are the same.
             var candidates = [[UInt32]]()
             for shift in 0..<6 {
-                candidates.append((0..<6).map { (x: Int) -> UInt32 in lifted[(x + shift) % 6] })
-                candidates.append((0..<6).map { (x: Int) -> UInt32 in lifted[(5 - x + shift) % 6] })
+                candidates.append((0..<6).map { (column: Int) -> UInt32 in lifted[(column + shift) % 6] })
+                candidates.append((0..<6).map { (column: Int) -> UInt32 in lifted[(5 - column + shift) % 6] })
             }
             XCTAssertTrue(candidates.contains(moved), "seed \(seed): \(moved) is not a rotation of the source row")
         }
     }
 
     func testArrangementIsSeededAndRepeatable() throws {
-        let stripes: [UInt32] = [argb(250, 0, 0), argb(0, 250, 0), argb(0, 0, 250), argb(250, 250, 0), argb(0, 250, 250), argb(250, 0, 250)]
-        let pixels = makePixels(width: 120, height: 120) { x, _ in stripes[x / 20] }
+        let stripes: [UInt32] = [
+            argb(250, 0, 0), argb(0, 250, 0), argb(0, 0, 250), argb(250, 250, 0), argb(0, 250, 250), argb(250, 0, 250)
+        ]
+        let pixels = makePixels(width: 120, height: 120) { column, _ in stripes[column / 20] }
         let first = try XCTUnwrap(ArtworkMesh(pixels: pixels, seed: 12345))
         XCTAssertEqual(first, try XCTUnwrap(ArtworkMesh(pixels: pixels, seed: 12345)))
 
@@ -80,17 +90,22 @@ final class ArtworkMeshTests: XCTestCase {
         let mirror = random.nextBoolean()
         let shift = Int(random.nextInt(until: 6))
         let lifted = stripes.map(ArtworkMesh.lifted)
-        let expected = (0..<6).map { x in lifted[((mirror ? 5 - x : x) + shift) % 6] }
+        let expected = (0..<6).map { column in lifted[((mirror ? 5 - column : column) + shift) % 6] }
         XCTAssertEqual(Array(first.controlPoints[6..<12]), expected)
     }
 
     func testTextureIsASmoothResampleOfTheGrid() throws {
-        let uniform = try XCTUnwrap(ArtworkMesh(pixels: solidPixels(width: 120, height: 120, argb(40, 90, 160)), seed: 3))
+        let uniform = try XCTUnwrap(
+            ArtworkMesh(pixels: solidPixels(width: 120, height: 120, argb(40, 90, 160)), seed: 3))
         XCTAssertEqual(uniform.texture.width, 32)
         XCTAssertEqual(uniform.texture.height, 32)
         XCTAssertEqual(Set(uniform.texture.argb), [ArtworkMesh.lifted(argb(40, 90, 160))])
 
-        let split = try XCTUnwrap(ArtworkMesh(pixels: makePixels(width: 120, height: 120) { _, y in y < 60 ? argb(250, 250, 250) : argb(0, 0, 0) }, seed: 3))
+        let split = try XCTUnwrap(
+            ArtworkMesh(
+                pixels: makePixels(width: 120, height: 120) { _, row in row < 60 ? argb(250, 250, 250) : argb(0, 0, 0)
+                },
+                seed: 3))
         let column = (0..<32).map { split.texture.argb[$0 * 32 + 5] }
         // Held flat at the ends, monotonic between.
         XCTAssertEqual(column.first, ArtworkMesh.lifted(argb(0, 0, 0)))
@@ -118,11 +133,17 @@ final class ArtworkMeshTests: XCTestCase {
         XCTAssertEqual([tiny.columns, tiny.rows], [3, 2])
         XCTAssertEqual(tiny.texture.argb.count, 32 * 32)
         // One row: nothing to rotate.
-        let strip = try XCTUnwrap(ArtworkMesh(pixels: makePixels(width: 6, height: 1) { x, _ in argb(x * 40, 0, 0) }, seed: 5))
+        let strip = try XCTUnwrap(
+            ArtworkMesh(pixels: makePixels(width: 6, height: 1) { column, _ in argb(column * 40, 0, 0) }, seed: 5))
         XCTAssertEqual(strip.rows, 1)
         XCTAssertEqual(strip.controlPoints, (0..<6).map { ArtworkMesh.lifted(argb($0 * 40, 0, 0)) })
         // A large clip frame is sampled on a stride, and still covers every cell.
-        let frame = try XCTUnwrap(ArtworkMesh(pixels: makePixels(width: 1280, height: 720) { x, _ in x < 640 ? argb(0, 200, 0) : argb(0, 0, 200) }, seed: 9))
+        let frame = try XCTUnwrap(
+            ArtworkMesh(
+                pixels: makePixels(width: 1280, height: 720) { column, _ in
+                    column < 640 ? argb(0, 200, 0) : argb(0, 0, 200)
+                },
+                seed: 9))
         XCTAssertEqual(Set(frame.controlPoints).count, 2)
         XCTAssertNil(ArtworkMesh(pixels: ArtworkPixels(width: 0, height: 0, argb: []), seed: 0))
     }
@@ -160,7 +181,10 @@ final class ArtworkMeshTests: XCTestCase {
 final class ArtworkMeshGridTests: XCTestCase {
     private func mesh() throws -> ArtworkMesh {
         // Distinct rows so the layout's row mapping is visible.
-        try XCTUnwrap(ArtworkMesh(pixels: makePixels(width: 120, height: 120) { _, y in argb(0, 0, 40 + (119 - y) / 20 * 40) }, seed: 0))
+        try XCTUnwrap(
+            ArtworkMesh(
+                pixels: makePixels(width: 120, height: 120) { _, row in argb(0, 0, 40 + (119 - row) / 20 * 40) },
+                seed: 0))
     }
 
     func testWithoutASeamTheWholeMeshIsOnScreen() throws {
@@ -298,15 +322,15 @@ final class KotlinDeterminismTests: XCTestCase {
     }
 
     func testPowerOfTwoBoundsTakeUpperBits() {
-        var a = KotlinXorWowRandom(seed: 7)
-        var b = KotlinXorWowRandom(seed: 7)
-        let raw = b.nextInt()
-        XCTAssertEqual(a.nextInt(until: 8), Int32(bitPattern: UInt32(bitPattern: raw) >> 29))
+        var first = KotlinXorWowRandom(seed: 7)
+        var second = KotlinXorWowRandom(seed: 7)
+        let raw = second.nextInt()
+        XCTAssertEqual(first.nextInt(until: 8), Int32(bitPattern: UInt32(bitPattern: raw) >> 29))
         XCTAssertEqual(KotlinXorWowRandom.takeUpperBits(-1, 0), 0)
         XCTAssertEqual(KotlinXorWowRandom.takeUpperBits(-1, 1), 1)
         XCTAssertEqual(KotlinXorWowRandom.takeUpperBits(Int32.min, 1), 1)
-        var c = KotlinXorWowRandom(seed: 3)
-        XCTAssertEqual(c.nextInt(until: 1), 0)
+        var component = KotlinXorWowRandom(seed: 3)
+        XCTAssertEqual(component.nextInt(until: 1), 0)
     }
 
     func testJavaStringHashCode() {

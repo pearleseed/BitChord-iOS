@@ -1,5 +1,6 @@
 import BitChordCore
 import XCTest
+
 @testable import Lyrics
 
 /// Lyrics uses Core's `LyricsSource` rather than a copy, so settings pass straight through.

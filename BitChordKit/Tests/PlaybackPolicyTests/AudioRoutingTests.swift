@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import PlaybackPolicy
 
 /// Output route descriptors (ports AudioRouting's classification, dedupe and naming).
@@ -33,7 +34,7 @@ final class AudioRoutingTests: XCTestCase {
         let ports = [
             AudioRouting.Port(type: .bluetoothHFP, name: "AirPods Pro", uid: "hfp"),
             AudioRouting.Port(type: .bluetoothLE, name: "AirPods Pro", uid: "le"),
-            AudioRouting.Port(type: .bluetoothA2DP, name: "AirPods Pro", uid: "a2dp"),
+            AudioRouting.Port(type: .bluetoothA2DP, name: "AirPods Pro", uid: "a2dp")
         ]
         let devices = AudioRouting.devices(from: ports)
         XCTAssertEqual(devices.map(\.id), ["a2dp"])
@@ -45,7 +46,7 @@ final class AudioRoutingTests: XCTestCase {
             AudioRouting.Port(type: .airPlay, name: "Living Room", uid: "air"),
             AudioRouting.Port(type: .usbAudio, name: " Qudelix-5K ", uid: "usb"),
             AudioRouting.Port(type: .builtInSpeaker, name: "Speaker", uid: "spk"),
-            AudioRouting.Port(type: .hdmi, name: "LG TV", uid: "hdmi"),
+            AudioRouting.Port(type: .hdmi, name: "LG TV", uid: "hdmi")
         ]
         let devices = AudioRouting.devices(from: ports)
         XCTAssertEqual(devices.map(\.kind), [.phone, .usb, .hdmi, .airPlay])
@@ -57,7 +58,7 @@ final class AudioRoutingTests: XCTestCase {
     func testOutputsWithoutTheirOwnNameGetALabel() {
         let devices = AudioRouting.devices(from: [
             AudioRouting.Port(type: .builtInSpeaker, name: "Speaker", uid: "spk"),
-            AudioRouting.Port(type: .headphones, name: "Headphones", uid: "wired"),
+            AudioRouting.Port(type: .headphones, name: "Headphones", uid: "wired")
         ])
         XCTAssertEqual(devices.map(\.name), ["", ""])
         XCTAssertEqual(AudioRouting.label(for: devices[0], accountName: "Kushagra Singh"), "Kushagra’s Phone")
@@ -73,25 +74,32 @@ final class AudioRoutingTests: XCTestCase {
 
     /// The caption under the transport reads off the same list the output sheet shows.
     func testTheOutputNameIsTheActiveDevicesLabel() {
-        let airPods = AudioRouting.devices(from: [AudioRouting.Port(type: .bluetoothA2DP, name: "AirPods Max", uid: "bt")])
+        let airPods = AudioRouting.devices(from: [
+            AudioRouting.Port(type: .bluetoothA2DP, name: "AirPods Max", uid: "bt")
+        ])
         XCTAssertEqual(AudioRouting.outputName(of: airPods, accountName: "Alex"), "AirPods Max")
         XCTAssertEqual(AudioRouting.outputName(of: [], accountName: "Alex Doe"), "Alex’s Phone")
     }
 
     func testRouteNamesMatchTheAndroidDialog() {
-        XCTAssertEqual(AudioRouting.Kind.allCases.map(\.routeName), ["PHONE", "WIRED", "USB", "BLUETOOTH", "HDMI", "AIRPLAY", "CAR", "OTHER"])
+        XCTAssertEqual(
+            AudioRouting.Kind.allCases.map(\.routeName),
+            ["PHONE", "WIRED", "USB", "BLUETOOTH", "HDMI", "AIRPLAY", "CAR", "OTHER"])
     }
 
     /// Spatial Audio and channel counts ride along from the port.
     func testPortDetailsCarryOver() {
         let devices = AudioRouting.devices(from: [
-            AudioRouting.Port(type: .bluetoothA2DP, name: "AirPods Pro", uid: "bt", channelCount: 2, isSpatialAudioEnabled: true),
+            AudioRouting.Port(
+                type: .bluetoothA2DP, name: "AirPods Pro", uid: "bt", channelCount: 2, isSpatialAudioEnabled: true)
         ])
         XCTAssertEqual(devices.first?.channelCount, 2)
         XCTAssertEqual(devices.first?.isSpatialAudioEnabled, true)
         let status = AudioOutputStatus()
         status.publishRoute(
-            ports: [AudioRouting.Port(type: .bluetoothA2DP, name: "AirPods Pro", uid: "bt", isSpatialAudioEnabled: true)],
+            ports: [
+                AudioRouting.Port(type: .bluetoothA2DP, name: "AirPods Pro", uid: "bt", isSpatialAudioEnabled: true)
+            ],
             hardwareSampleRateHz: 48_000,
             outputChannels: 2,
             maximumOutputChannels: 2,
@@ -105,10 +113,14 @@ final class AudioRoutingTests: XCTestCase {
 
     func testWiredAndUSBRoutesCarryHiRes() {
         let status = AudioOutputStatus()
-        status.publishRoute(ports: [AudioRouting.Port(type: .headphones, name: "Headphones", uid: "w")], hardwareSampleRateHz: 48_000, outputChannels: 2)
+        status.publishRoute(
+            ports: [AudioRouting.Port(type: .headphones, name: "Headphones", uid: "w")], hardwareSampleRateHz: 48_000,
+            outputChannels: 2)
         XCTAssertTrue(status.current.routeCarriesHiRes)
         XCTAssertEqual(status.current.deviceName, "Wired headphones", "an unnamed wired route is labelled by kind")
-        status.publishRoute(ports: [AudioRouting.Port(type: .builtInSpeaker, name: "Speaker", uid: "s")], hardwareSampleRateHz: 48_000, outputChannels: 2)
+        status.publishRoute(
+            ports: [AudioRouting.Port(type: .builtInSpeaker, name: "Speaker", uid: "s")], hardwareSampleRateHz: 48_000,
+            outputChannels: 2)
         XCTAssertFalse(status.current.routeCarriesHiRes)
     }
 }

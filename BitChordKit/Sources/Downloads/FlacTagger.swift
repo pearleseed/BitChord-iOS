@@ -46,8 +46,11 @@ public enum FlacTagger {
         coverMime: String,
         wordLyrics: String? = nil
     ) -> Data? {
-        guard let done = header(data, title: title, artist: artist, album: album, lyrics: lyrics,
-                                cover: cover, coverMime: coverMime, wordLyrics: wordLyrics) else { return nil }
+        guard
+            let done = header(
+                data, title: title, artist: artist, album: album, lyrics: lyrics,
+                cover: cover, coverMime: coverMime, wordLyrics: wordLyrics)
+        else { return nil }
         var out = done.metadata
         // The frames, verbatim.
         out.append(data.subdata(in: (data.startIndex + done.audioStart)..<data.endIndex))
@@ -91,7 +94,9 @@ public enum FlacTagger {
         guard blocks.first?.type == typeStreamInfo else { return nil }
 
         var additions: [(Int, [UInt8])] = []
-        if let comment = vorbisComment(title: title, artist: artist, album: album, lyrics: lyrics, wordLyrics: wordLyrics) {
+        if let comment = vorbisComment(
+            title: title, artist: artist, album: album, lyrics: lyrics, wordLyrics: wordLyrics)
+        {
             additions.append((typeVorbisComment, comment))
         }
         if let cover, !cover.isEmpty {
@@ -103,7 +108,8 @@ public enum FlacTagger {
         additions = additions.filter { $0.1.count <= maxBlockBytes }
         guard !additions.isEmpty else { return nil }
 
-        let chain: [(Int, [UInt8])] = blocks
+        let chain: [(Int, [UInt8])] =
+            blocks
             .filter { !replaced.contains($0.type) }
             .map { ($0.type, Array(bytes[$0.start..<($0.start + $0.length)])) } + additions
 
@@ -130,7 +136,9 @@ public enum FlacTagger {
     ///
     /// `lyrics` goes in as `LYRICS`, where every reader that shows lyrics for a FLAC looks. A field
     /// is a length-prefixed run of UTF-8, so length and newlines don't matter.
-    private static func vorbisComment(title: String, artist: String, album: String?, lyrics: String?, wordLyrics: String?) -> [UInt8]? {
+    private static func vorbisComment(
+        title: String, artist: String, album: String?, lyrics: String?, wordLyrics: String?
+    ) -> [UInt8]? {
         var fields: [String] = []
         if !title.isBlank { fields.append("TITLE=\(title)") }
         if !artist.isBlank { fields.append("ARTIST=\(artist)") }

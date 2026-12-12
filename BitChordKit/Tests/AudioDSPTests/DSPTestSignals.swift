@@ -1,15 +1,16 @@
 import Darwin
 import XCTest
+
 @testable import AudioDSP
 
 /// Signal generation and measurement shared by the DSP tests.
 enum DSPTestSignals {
 
     /// Interleaved stereo sine, the same value on both channels.
-    static func stereoSine(hz: Double, amplitude: Float, frames: Int, sampleRate: Double) -> [Float] {
+    static func stereoSine(hz frequencyHz: Double, amplitude: Float, frames: Int, sampleRate: Double) -> [Float] {
         var samples = [Float](repeating: 0, count: frames * 2)
         for frame in 0..<frames {
-            let value = amplitude * Float(sin(2 * Double.pi * hz * Double(frame) / sampleRate))
+            let value = amplitude * Float(sin(2 * Double.pi * frequencyHz * Double(frame) / sampleRate))
             samples[frame * 2] = value
             samples[frame * 2 + 1] = value
         }
@@ -18,10 +19,10 @@ enum DSPTestSignals {
 
     /// Interleaved stereo tone built the way the Android tests build theirs:
     /// 16-bit integers (truncated toward zero), normalised by 1/32768.
-    static func stereoTone16(hz: Double, amplitude: Double, frames: Int, sampleRate: Double) -> [Float] {
+    static func stereoTone16(hz frequencyHz: Double, amplitude: Double, frames: Int, sampleRate: Double) -> [Float] {
         var samples = [Float](repeating: 0, count: frames * 2)
         for frame in 0..<frames {
-            let value = Int16(amplitude * sin(2 * Double.pi * hz * Double(frame) / sampleRate))
+            let value = Int16(amplitude * sin(2 * Double.pi * frequencyHz * Double(frame) / sampleRate))
             samples[frame * 2] = Float(value) / 32768
             samples[frame * 2 + 1] = Float(value) / 32768
         }
@@ -30,14 +31,16 @@ enum DSPTestSignals {
 
     /// Amplitude of the [hz] component of one channel, by correlation over the
     /// frames from [settleFrames] on. Rejects noise and harmonics an RMS would count.
-    static func amplitude(of samples: [Float], channel: Int, channelCount: Int, hz: Double,
-                          sampleRate: Double, settleFrames: Int) -> Double {
+    static func amplitude(
+        of samples: [Float], channel: Int, channelCount: Int, hz frequencyHz: Double,
+        sampleRate: Double, settleFrames: Int
+    ) -> Double {
         var real = 0.0
         var imaginary = 0.0
         var count = 0
         let frames = samples.count / channelCount
         for frame in settleFrames..<frames {
-            let angle = 2 * Double.pi * hz * Double(frame) / sampleRate
+            let angle = 2 * Double.pi * frequencyHz * Double(frame) / sampleRate
             let value = Double(samples[frame * channelCount + channel])
             real += value * cos(angle)
             imaginary += value * sin(angle)
@@ -47,7 +50,9 @@ enum DSPTestSignals {
     }
 
     /// RMS of one channel over a frame range.
-    static func rms(of samples: [Float], channel: Int, channelCount: Int, from start: Int = 0, to end: Int? = nil) -> Double {
+    static func rms(
+        of samples: [Float], channel: Int, channelCount: Int, from start: Int = 0, to end: Int? = nil
+    ) -> Double {
         let frames = samples.count / channelCount
         let last = end ?? frames
         var sum = 0.0
@@ -63,8 +68,10 @@ enum DSPTestSignals {
     }
 
     /// Configures, flushes, and pushes [input] through [processor] in chunks, the way a render loop would.
-    static func run(_ processor: FloatAudioProcessor, _ input: [Float], channelCount: Int = 2,
-                    sampleRate: Double, chunkFrames: Int = 4_096, configure: Bool = true) -> [Float] {
+    static func run(
+        _ processor: FloatAudioProcessor, _ input: [Float], channelCount: Int = 2,
+        sampleRate: Double, chunkFrames: Int = 4_096, configure: Bool = true
+    ) -> [Float] {
         if configure {
             processor.configure(sampleRate: sampleRate, channelCount: channelCount)
             processor.flush()
@@ -75,8 +82,10 @@ enum DSPTestSignals {
             var frame = 0
             while frame < frames {
                 let count = min(chunkFrames, frames - frame)
-                processor.process(DSPChannels(interleaved: buffer.baseAddress! + frame * channelCount,
-                                              channelCount: channelCount, frameCount: count))
+                processor.process(
+                    DSPChannels(
+                        interleaved: buffer.baseAddress! + frame * channelCount,
+                        channelCount: channelCount, frameCount: count))
                 frame += count
             }
         }
@@ -118,7 +127,8 @@ enum AllocationCounter {
         // Bit 1 marks an allocation (MALLOC_LOG_TYPE_ALLOCATE); frees are not counted.
         let state = AllocationCounter.state
         guard type & 2 != 0, state[2] == 0, state[1] != 0,
-              UInt(bitPattern: pthread_self()) == state[1] else { return }
+            UInt(bitPattern: pthread_self()) == state[1]
+        else { return }
         state[2] = 1
         state[0] += 1
         state[2] = 0

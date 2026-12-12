@@ -1,5 +1,5 @@
-import Foundation
 import BitChordCore
+import Foundation
 
 // Ports the list logic of ui/screens/LocalMusicScreen.kt (sortedForLibrary, matchesSearch, the
 // Artists grouping and albumEntries), which is pure and belongs beside the library rather than in a
@@ -35,28 +35,32 @@ public enum LocalLibraryListing {
     /// breaking ties; a track with no date sorts last.
     public static func sorted(_ songs: [Song], by order: LocalMusicSort) -> [Song] {
         let indexed = Array(songs.enumerated())
-        func titleAscending(_ a: Song, _ b: Song) -> Bool? {
-            let result = a.title.compare(b.title, options: .caseInsensitive)
+        func titleAscending(_ first: Song, _ second: Song) -> Bool? {
+            let result = first.title.compare(second.title, options: .caseInsensitive)
             return result == .orderedSame ? nil : result == .orderedAscending
         }
         let ordered: [(offset: Int, element: Song)]
         switch order {
         case .titleAsc:
-            ordered = indexed.sorted { lhs, rhs in titleAscending(lhs.element, rhs.element) ?? (lhs.offset < rhs.offset) }
+            ordered = indexed.sorted { lhs, rhs in titleAscending(lhs.element, rhs.element) ?? (lhs.offset < rhs.offset)
+            }
         case .titleDesc:
             // Lowercased once per song rather than twice per comparison.
             let keys = songs.map { $0.title.lowercased() }
             ordered = indexed.sorted { lhs, rhs in
-                let a = keys[lhs.offset], b = keys[rhs.offset]
-                return a == b ? lhs.offset < rhs.offset : a > b
+                let first = keys[lhs.offset]
+                let second = keys[rhs.offset]
+                return first == second ? lhs.offset < rhs.offset : first > second
             }
         case .dateAdded, .dateModified:
             ordered = indexed.sorted { lhs, rhs in
-                let key: (Song) -> Int64 = order == .dateAdded
+                let key: (Song) -> Int64 =
+                    order == .dateAdded
                     ? { $0.localDateAddedSeconds ?? .min }
                     : { $0.localDateModifiedSeconds ?? .min }
-                let a = key(lhs.element), b = key(rhs.element)
-                if a != b { return a > b }
+                let first = key(lhs.element)
+                let second = key(rhs.element)
+                if first != second { return first > second }
                 return titleAscending(lhs.element, rhs.element) ?? (lhs.offset < rhs.offset)
             }
         }
@@ -85,7 +89,8 @@ public enum LocalLibraryListing {
             if groups[song.artist] == nil { order.append(song.artist) }
             groups[song.artist, default: []].append(song)
         }
-        return order
+        return
+            order
             .filter { query.isBlank || $0.range(of: query, options: .caseInsensitive) != nil }
             .map { (key: $0.lowercased(), name: $0) }
             .sorted { $0.key < $1.key }
@@ -99,7 +104,9 @@ public enum LocalLibraryListing {
     /// whoever is looking. What matters is that the *named* ones win a collision: an album
     /// downloaded whole also stamps its name onto each track, so without this every one would
     /// appear twice. Releases lead, because a tag grouping is a guess and a recorded release is not.
-    public static func albums(in songs: [Song], collections: [DownloadedCollection], matching query: String = "") -> [LocalAlbumGroup] {
+    public static func albums(
+        in songs: [Song], collections: [DownloadedCollection], matching query: String = ""
+    ) -> [LocalAlbumGroup] {
         let asked = collections.map { collection in
             LocalAlbumGroup(
                 title: collection.title,

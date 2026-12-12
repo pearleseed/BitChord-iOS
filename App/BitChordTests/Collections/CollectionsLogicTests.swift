@@ -1,6 +1,7 @@
 import BitChordCore
 import InnerTube
 import XCTest
+
 @testable import BitChord
 
 /// The pure rules of DetailScreen.kt and LibraryScreen.kt: sorting, filtering, the header's two
@@ -43,11 +44,15 @@ final class SortOptionsTests: XCTestCase {
 
     /// A Library grid sorts on the card title; pinned cards lead unless an explicit sort is chosen.
     func testALibraryGridSortsByTitleAndAnExplicitSortOutranksPins() {
-        let shelf = HomeShelf(title: "Playlists", items: [
-            CollectionsFixtures.card("VLb", "beta"), CollectionsFixtures.card("VLa", "Alpha"), CollectionsFixtures.card("VLc", "Gamma"),
-        ])
+        let shelf = HomeShelf(
+            title: "Playlists",
+            items: [
+                CollectionsFixtures.card("VLb", "beta"), CollectionsFixtures.card("VLa", "Alpha"),
+                CollectionsFixtures.card("VLc", "Gamma")
+            ])
         XCTAssertEqual(shelf.pinnedFirst(["VLc"]).items.map(\.title), ["Gamma", "beta", "Alpha"])
-        XCTAssertEqual(shelf.pinnedFirst(["VLc"]).sortedForLibrary(.titleAsc).items.map(\.title), ["Alpha", "beta", "Gamma"])
+        XCTAssertEqual(
+            shelf.pinnedFirst(["VLc"]).sortedForLibrary(.titleAsc).items.map(\.title), ["Alpha", "beta", "Gamma"])
         XCTAssertEqual(shelf.sortedForLibrary(.titleDesc).items.map(\.title), ["Gamma", "beta", "Alpha"])
         XCTAssertEqual(shelf.sortedForLibrary(.default).items.map(\.title), ["beta", "Alpha", "Gamma"])
     }
@@ -77,7 +82,8 @@ final class DetailPageLogicTests: XCTestCase {
                 return DetailTrackList(input)
             }
         }
-        let input = DetailTrackList.Input(songs: CollectionsFixtures.playlistSongs, suggested: [], sort: .titleAsc, query: "")
+        let input = DetailTrackList.Input(
+            songs: CollectionsFixtures.playlistSongs, suggested: [], sort: .titleAsc, query: "")
         XCTAssertEqual(list(input).rows.map(\.title), ["apple", "Mango", "Zebra"])
         XCTAssertEqual(list(input).rows.map(\.title), ["apple", "Mango", "Zebra"])
         XCTAssertEqual(builds, 1, "the same songs, sort and filter reuse the list")
@@ -98,8 +104,9 @@ final class DetailPageLogicTests: XCTestCase {
         XCTAssertTrue(lines.meta.hasPrefix("ALBUM • 2001 • "), lines.meta)
         XCTAssertTrue(lines.meta.contains("4"), lines.meta)
 
-        let timed = DetailText.headerLines(subtitle: "Album • Daft Punk • 2001", type: .album, trackCount: 2,
-                                           playtime: "41 min")
+        let timed = DetailText.headerLines(
+            subtitle: "Album • Daft Punk • 2001", type: .album, trackCount: 2,
+            playtime: "41 min")
         XCTAssertEqual(timed.meta, "ALBUM • 2001 • 2 TRACKS • 41 MIN")
 
         let bare = DetailText.headerLines(subtitle: "Travis Scott", type: .playlist, trackCount: 0)
@@ -117,13 +124,13 @@ final class DetailPageLogicTests: XCTestCase {
 
         let underAnHour = [
             CollectionsFixtures.song("a", "A", duration: "20:30"),
-            CollectionsFixtures.song("b", "B", duration: "20:30"),
+            CollectionsFixtures.song("b", "B", duration: "20:30")
         ]
         XCTAssertEqual(underAnHour.playtime, "41 min")
 
         let overAnHour = [
             CollectionsFixtures.song("a", "A", duration: "42:30"),
-            CollectionsFixtures.song("b", "B", duration: "42:30"),
+            CollectionsFixtures.song("b", "B", duration: "42:30")
         ]
         XCTAssertEqual(overAnHour.playtime, "1h 25m")
 
@@ -131,8 +138,12 @@ final class DetailPageLogicTests: XCTestCase {
     }
 
     func testShareLinksAreYouTubeMusicsOwn() {
-        XCTAssertEqual(DetailText.shareURL(browseId: "VLPLabc", type: .playlist)?.absoluteString, "https://music.youtube.com/playlist?list=PLabc")
-        XCTAssertEqual(DetailText.shareURL(browseId: "MPREb_x", type: .album)?.absoluteString, "https://music.youtube.com/browse/MPREb_x")
+        XCTAssertEqual(
+            DetailText.shareURL(browseId: "VLPLabc", type: .playlist)?.absoluteString,
+            "https://music.youtube.com/playlist?list=PLabc")
+        XCTAssertEqual(
+            DetailText.shareURL(browseId: "MPREb_x", type: .album)?.absoluteString,
+            "https://music.youtube.com/browse/MPREb_x")
         XCTAssertEqual(DetailText.shareURL(videoId: "abc")?.absoluteString, "https://music.youtube.com/watch?v=abc")
         XCTAssertEqual(DetailText.leadingNumber("9.8M subscribers"), "9.8M")
     }
@@ -152,10 +163,12 @@ final class LibraryShelfLogicTests: XCTestCase {
 
     /// Pinned playlists lead the shelf in pin order; the rest keep YouTube's order behind them.
     func testPinnedPlaylistsComeFirstInPinOrder() {
-        let shelf = HomeShelf(title: "Playlists", items: [
-            CollectionsFixtures.card("VLLM", "Liked Music"), CollectionsFixtures.card("VL1", "One"),
-            CollectionsFixtures.card("VL2", "Two"), CollectionsFixtures.card("VL3", "Three"),
-        ])
+        let shelf = HomeShelf(
+            title: "Playlists",
+            items: [
+                CollectionsFixtures.card("VLLM", "Liked Music"), CollectionsFixtures.card("VL1", "One"),
+                CollectionsFixtures.card("VL2", "Two"), CollectionsFixtures.card("VL3", "Three")
+            ])
         XCTAssertEqual(shelf.pinnedFirst(["VL3", "VL1"]).items.map(\.browseId), ["VL3", "VL1", "VLLM", "VL2"])
         XCTAssertEqual(shelf.pinnedFirst(["VLgone"]).items.map(\.browseId), ["VLLM", "VL1", "VL2", "VL3"])
     }
@@ -164,11 +177,17 @@ final class LibraryShelfLogicTests: XCTestCase {
     /// up), then each playlist downloaded whole.
     func testTheOnDeviceShelfListsTheFoldersSharesAndDownloadedPlaylists() {
         let settings = makeTestSettings()
-        let shelf = LibraryShelves.onDevice(settings: settings, downloadedPlaylists: [
-            .init(id: "VLPLx", title: "Road trip", subtitle: "", playlist: true, videoIds: ["a"]),
-        ])
-        XCTAssertEqual(shelf.items.map(\.browseId), [LocalBrowseID.downloads, LocalBrowseID.all, LocalBrowseID.offlineBackup,
-                                                     LocalBrowseID.webDAV, LocalBrowseID.smb, LocalBrowseID.playlistPrefix + "VLPLx"])
+        let shelf = LibraryShelves.onDevice(
+            settings: settings,
+            downloadedPlaylists: [
+                .init(id: "VLPLx", title: "Road trip", subtitle: "", playlist: true, videoIds: ["a"])
+            ])
+        XCTAssertEqual(
+            shelf.items.map(\.browseId),
+            [
+                LocalBrowseID.downloads, LocalBrowseID.all, LocalBrowseID.offlineBackup,
+                LocalBrowseID.webDAV, LocalBrowseID.smb, LocalBrowseID.playlistPrefix + "VLPLx"
+            ])
         XCTAssertEqual(shelf.items[3].subtitle, L10n.webdavNotConfigured)
         XCTAssertEqual(shelf.items[5].subtitle, L10n.downloadedPlaylist)
         // Card → destination: each On device card opens its own page, and the Local music card
@@ -178,7 +197,7 @@ final class LibraryShelfLogicTests: XCTestCase {
             (shelf.items[1].browseId!, .localMusic),
             (shelf.items[2].browseId!, .offlineBackup),
             (shelf.items[3].browseId!, .networkLibrary(.webDAV)),
-            (shelf.items[4].browseId!, .networkLibrary(.smb)),
+            (shelf.items[4].browseId!, .networkLibrary(.smb))
         ]
         for (browseId, route) in destinations {
             XCTAssertEqual(AppRoute.browse(browseId), route, "\(browseId) opens \(route)")

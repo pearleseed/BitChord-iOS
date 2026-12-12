@@ -37,7 +37,9 @@ final class QueueHistoryVerifyTests: XCTestCase {
 
         // Down the queue once, so the tapped song sits above Now playing.
         app.descendants(matching: .any).matching(identifier: "miniPlayer").firstMatch.tap()
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "screen.nowPlaying").firstMatch.waitForExistence(timeout: 15), "Now Playing did not open")
+        XCTAssertTrue(
+            app.descendants(matching: .any).matching(identifier: "screen.nowPlaying").firstMatch.waitForExistence(
+                timeout: 15), "Now Playing did not open")
         app.buttons["nowPlaying.next"].tap()
         capture(app, "4-now-playing-after-next")
         XCTAssertTrue(app.buttons["nowPlaying.queue"].waitForExistence(timeout: 10), "no queue button on Now Playing")
@@ -48,7 +50,9 @@ final class QueueHistoryVerifyTests: XCTestCase {
         // The list starts on Now playing, so earlier rows can be outside the accessibility tree.
         let history = app.staticTexts["Previously played"]
         if !history.isHittable { panel.swipeDown() }
-        XCTAssertTrue(history.waitForExistence(timeout: 10), "no Previously played heading with the setting on (see 8-queue-history-on)")
+        XCTAssertTrue(
+            history.waitForExistence(timeout: 10),
+            "no Previously played heading with the setting on (see 8-queue-history-on)")
         let nowPlayingRow = app.descendants(matching: .any).matching(identifier: "queue.nowPlaying").firstMatch
         XCTAssertTrue(nowPlayingRow.exists, "Now playing is missing beside the history")
         XCTAssertLessThan(history.frame.minY, nowPlayingRow.frame.minY, "the history is not above Now playing")
@@ -59,7 +63,9 @@ final class QueueHistoryVerifyTests: XCTestCase {
             .firstMatch
         XCTAssertTrue(previous.exists, "the skipped song is missing from history")
         XCTAssertLessThan(previous.frame.minY, nowPlayingRow.frame.minY)
-        XCTAssertTrue(history.isHittable, "the Previously played heading is not reachable by scrolling up (see 9-history-reached)")
+        XCTAssertTrue(
+            history.isHittable, "the Previously played heading is not reachable by scrolling up (see 9-history-reached)"
+        )
         capture(app, "9-history-reached")
 
         let clear = app.buttons["queue.clearHistory"]

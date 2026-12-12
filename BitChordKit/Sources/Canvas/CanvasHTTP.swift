@@ -10,8 +10,8 @@ import Foundation
 struct CanvasHTTP: Sendable {
     /// The browser UA these catalog endpoints expect; they 403 an unknown one.
     static let userAgent =
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
-        "Chrome/122.0.0.0 Safari/537.36"
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+        + "Chrome/122.0.0.0 Safari/537.36"
 
     static let deadline: TimeInterval = 15
 
@@ -46,7 +46,7 @@ struct CanvasHTTP: Sendable {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.timeoutInterval = Self.deadline
-        headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         request.httpBody = body
         let sent = request
         do {
@@ -67,7 +67,7 @@ struct CanvasHTTP: Sendable {
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.timeoutInterval = Self.deadline
-        headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         request.httpBody = body
         let sent = request
         do {
@@ -86,7 +86,7 @@ struct CanvasHTTP: Sendable {
     static func decode(_ data: Data) -> String {
         var bytes = data[...]
         if bytes.starts(with: [0xEF, 0xBB, 0xBF]) { bytes = bytes.dropFirst(3) }
-        return String(decoding: bytes, as: UTF8.self)
+        return String(repairingUTF8: bytes)
     }
 }
 

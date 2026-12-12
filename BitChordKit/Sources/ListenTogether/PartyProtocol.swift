@@ -78,7 +78,7 @@ public enum PartyControlPolicy {
     public static let hostOnlyRestricted: Set<PartyControlAction> = [
         .play, .pause, .seek, .setTrack, .setQueue,
         .queueAdd, .queueRemove, .queueClear, .queueMove,
-        .next, .previous, .setAutoplay,
+        .next, .previous, .setAutoplay
     ]
 
     /// Whether the server would refuse this action from a non-host while the party is locked.
@@ -123,59 +123,77 @@ public struct PartyControlMessage: Encodable, Hashable, Sendable {
     }
 
     public func encode(to encoder: Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(type, forKey: .type)
-        try c.encode(action, forKey: .action)
-        try c.encodeIfPresent(positionMs, forKey: .positionMs)
-        try c.encodeIfPresent(track, forKey: .track)
-        try c.encodeIfPresent(queue, forKey: .queue)
-        try c.encodeIfPresent(queueIndex, forKey: .queueIndex)
-        try c.encodeIfPresent(tracks, forKey: .tracks)
-        try c.encodeIfPresent(playNext, forKey: .playNext)
-        try c.encodeIfPresent(videoId, forKey: .videoId)
-        try c.encodeIfPresent(memberId, forKey: .memberId)
-        try c.encodeIfPresent(maxMembers, forKey: .maxMembers)
-        try c.encodeIfPresent(enabled, forKey: .enabled)
-        try c.encodeIfPresent(isPlaying, forKey: .isPlaying)
-        try c.encodeIfPresent(fromIndex, forKey: .fromIndex)
-        try c.encodeIfPresent(toIndex, forKey: .toIndex)
+        var codingContainer = encoder.container(keyedBy: CodingKeys.self)
+        try codingContainer.encode(type, forKey: .type)
+        try codingContainer.encode(action, forKey: .action)
+        try codingContainer.encodeIfPresent(positionMs, forKey: .positionMs)
+        try codingContainer.encodeIfPresent(track, forKey: .track)
+        try codingContainer.encodeIfPresent(queue, forKey: .queue)
+        try codingContainer.encodeIfPresent(queueIndex, forKey: .queueIndex)
+        try codingContainer.encodeIfPresent(tracks, forKey: .tracks)
+        try codingContainer.encodeIfPresent(playNext, forKey: .playNext)
+        try codingContainer.encodeIfPresent(videoId, forKey: .videoId)
+        try codingContainer.encodeIfPresent(memberId, forKey: .memberId)
+        try codingContainer.encodeIfPresent(maxMembers, forKey: .maxMembers)
+        try codingContainer.encodeIfPresent(enabled, forKey: .enabled)
+        try codingContainer.encodeIfPresent(isPlaying, forKey: .isPlaying)
+        try codingContainer.encodeIfPresent(fromIndex, forKey: .fromIndex)
+        try codingContainer.encodeIfPresent(toIndex, forKey: .toIndex)
     }
 
     private enum CodingKeys: String, CodingKey {
         case type, action, positionMs, track, queue, queueIndex, tracks, playNext,
-             videoId, memberId, maxMembers, enabled, isPlaying, fromIndex, toIndex
+            videoId, memberId, maxMembers, enabled, isPlaying, fromIndex, toIndex
     }
 
     // MARK: Builders (one per server-understood shape)
 
     public static func play(at positionMs: Int64? = nil) -> PartyControlMessage {
-        var m = PartyControlMessage(action: .play); m.positionMs = positionMs; return m
+        var messageValue = PartyControlMessage(action: .play)
+        messageValue.positionMs = positionMs
+        return messageValue
     }
 
     public static func pause(at positionMs: Int64? = nil) -> PartyControlMessage {
-        var m = PartyControlMessage(action: .pause); m.positionMs = positionMs; return m
+        var messageValue = PartyControlMessage(action: .pause)
+        messageValue.positionMs = positionMs
+        return messageValue
     }
 
     public static func seek(to positionMs: Int64) -> PartyControlMessage {
-        var m = PartyControlMessage(action: .seek); m.positionMs = positionMs; return m
+        var messageValue = PartyControlMessage(action: .seek)
+        messageValue.positionMs = positionMs
+        return messageValue
     }
 
-    public static func setTrack(_ track: PartyTrack, positionMs: Int64 = 0, isPlaying: Bool = true) -> PartyControlMessage {
-        var m = PartyControlMessage(action: .setTrack)
-        m.track = track; m.positionMs = positionMs; m.isPlaying = isPlaying
-        return m
+    public static func setTrack(
+        _ track: PartyTrack, positionMs: Int64 = 0, isPlaying: Bool = true
+    ) -> PartyControlMessage {
+        var messageValue = PartyControlMessage(action: .setTrack)
+        messageValue.track = track
+        messageValue.positionMs = positionMs
+        messageValue.isPlaying = isPlaying
+        return messageValue
     }
 
     public static func setQueue(_ queue: [PartyTrack], index: Int) -> PartyControlMessage {
-        var m = PartyControlMessage(action: .setQueue); m.queue = queue; m.queueIndex = index; return m
+        var messageValue = PartyControlMessage(action: .setQueue)
+        messageValue.queue = queue
+        messageValue.queueIndex = index
+        return messageValue
     }
 
     public static func queueAdd(_ tracks: [PartyTrack], playNext: Bool = false) -> PartyControlMessage {
-        var m = PartyControlMessage(action: .queueAdd); m.tracks = tracks; m.playNext = playNext; return m
+        var messageValue = PartyControlMessage(action: .queueAdd)
+        messageValue.tracks = tracks
+        messageValue.playNext = playNext
+        return messageValue
     }
 
     public static func queueRemove(videoId: String) -> PartyControlMessage {
-        var m = PartyControlMessage(action: .queueRemove); m.videoId = videoId; return m
+        var messageValue = PartyControlMessage(action: .queueRemove)
+        messageValue.videoId = videoId
+        return messageValue
     }
 
     public static func queueClear() -> PartyControlMessage {
@@ -186,28 +204,38 @@ public struct PartyControlMessage: Encodable, Hashable, Sendable {
     /// indices between the tap and the server's lock, the server resolves `fromIndex`
     /// from the track instead of dropping the row in the wrong place.
     public static func queueMove(from fromIndex: Int, to toIndex: Int, videoId: String? = nil) -> PartyControlMessage {
-        var m = PartyControlMessage(action: .queueMove)
-        m.fromIndex = fromIndex; m.toIndex = toIndex; m.videoId = videoId
-        return m
+        var messageValue = PartyControlMessage(action: .queueMove)
+        messageValue.fromIndex = fromIndex
+        messageValue.toIndex = toIndex
+        messageValue.videoId = videoId
+        return messageValue
     }
 
     public static func next() -> PartyControlMessage { PartyControlMessage(action: .next) }
     public static func previous() -> PartyControlMessage { PartyControlMessage(action: .previous) }
 
     public static func kick(memberId: String) -> PartyControlMessage {
-        var m = PartyControlMessage(action: .kick); m.memberId = memberId; return m
+        var messageValue = PartyControlMessage(action: .kick)
+        messageValue.memberId = memberId
+        return messageValue
     }
 
     public static func setMaxMembers(_ value: Int) -> PartyControlMessage {
-        var m = PartyControlMessage(action: .setMaxMembers); m.maxMembers = value; return m
+        var messageValue = PartyControlMessage(action: .setMaxMembers)
+        messageValue.maxMembers = value
+        return messageValue
     }
 
     public static func setAutoplay(_ enabled: Bool) -> PartyControlMessage {
-        var m = PartyControlMessage(action: .setAutoplay); m.enabled = enabled; return m
+        var messageValue = PartyControlMessage(action: .setAutoplay)
+        messageValue.enabled = enabled
+        return messageValue
     }
 
     public static func setHostOnlyControl(_ enabled: Bool) -> PartyControlMessage {
-        var m = PartyControlMessage(action: .setHostOnlyControl); m.enabled = enabled; return m
+        var messageValue = PartyControlMessage(action: .setHostOnlyControl)
+        messageValue.enabled = enabled
+        return messageValue
     }
 }
 
@@ -220,11 +248,22 @@ struct PartyFlexibleInt64: Decodable {
     var value: Int64
     init(from decoder: Decoder) throws {
         let single = try decoder.singleValueContainer()
-        if let v = try? single.decode(Int64.self) { value = partyClamped(v); return }
-        if let d = try? single.decode(Double.self) { value = partyClamped(d); return }
-        if let s = try? single.decode(String.self), let v = Int64(s) { value = partyClamped(v); return }
-        throw DecodingError.typeMismatch(Int64.self, DecodingError.Context(
-            codingPath: decoder.codingPath, debugDescription: "expected int64-ish value"))
+        if let parsedValue = try? single.decode(Int64.self) {
+            value = partyClamped(parsedValue)
+            return
+        }
+        if let decimal = try? single.decode(Double.self) {
+            value = partyClamped(decimal)
+            return
+        }
+        if let text = try? single.decode(String.self), let parsedValue = Int64(text) {
+            value = partyClamped(parsedValue)
+            return
+        }
+        throw DecodingError.typeMismatch(
+            Int64.self,
+            DecodingError.Context(
+                codingPath: decoder.codingPath, debugDescription: "expected int64-ish value"))
     }
 }
 
@@ -243,7 +282,7 @@ public struct PartyServerMessage: Decodable, Sendable {
     public var maxMembers: Int?
     public var hostOnlyControl: Bool?
     public var action: String?
-    public var by: String?
+    public var actorName: String?
     public var atMs: Int64?
     public var detail: String?
     public var error: String?
@@ -251,29 +290,30 @@ public struct PartyServerMessage: Decodable, Sendable {
     public var reason: String?
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        rawType = (try? c.decodeIfPresent(String.self, forKey: .type)) ?? ""
+        let codingContainer = try decoder.container(keyedBy: CodingKeys.self)
+        rawType = (try? codingContainer.decodeIfPresent(String.self, forKey: .type)) ?? ""
         type = PartyServerFrameType(rawValue: rawType)
-        clientMs = (try? c.decodeIfPresent(PartyFlexibleInt64.self, forKey: .clientMs))?.value
-        serverMs = (try? c.decodeIfPresent(PartyFlexibleInt64.self, forKey: .serverMs))?.value
-        party = try? c.decodeIfPresent(PartySnapshot.self, forKey: .party)
-        you = try? c.decodeIfPresent(PartyMember.self, forKey: .you)
-        playback = try? c.decodeIfPresent(PartyPlayback.self, forKey: .playback)
-        queue = try? c.decodeIfPresent(PartyQueue.self, forKey: .queue)
-        members = try? c.decodeIfPresent([PartyMember].self, forKey: .members)
-        maxMembers = try? c.decodeIfPresent(Int.self, forKey: .maxMembers)
-        hostOnlyControl = try? c.decodeIfPresent(Bool.self, forKey: .hostOnlyControl)
-        action = try? c.decodeIfPresent(String.self, forKey: .action)
-        by = try? c.decodeIfPresent(String.self, forKey: .by)
-        atMs = (try? c.decodeIfPresent(PartyFlexibleInt64.self, forKey: .atMs))?.value
-        detail = try? c.decodeIfPresent(String.self, forKey: .detail)
-        error = try? c.decodeIfPresent(String.self, forKey: .error)
-        message = try? c.decodeIfPresent(String.self, forKey: .message)
-        reason = try? c.decodeIfPresent(String.self, forKey: .reason)
+        clientMs = (try? codingContainer.decodeIfPresent(PartyFlexibleInt64.self, forKey: .clientMs))?.value
+        serverMs = (try? codingContainer.decodeIfPresent(PartyFlexibleInt64.self, forKey: .serverMs))?.value
+        party = try? codingContainer.decodeIfPresent(PartySnapshot.self, forKey: .party)
+        you = try? codingContainer.decodeIfPresent(PartyMember.self, forKey: .you)
+        playback = try? codingContainer.decodeIfPresent(PartyPlayback.self, forKey: .playback)
+        queue = try? codingContainer.decodeIfPresent(PartyQueue.self, forKey: .queue)
+        members = try? codingContainer.decodeIfPresent([PartyMember].self, forKey: .members)
+        maxMembers = try? codingContainer.decodeIfPresent(Int.self, forKey: .maxMembers)
+        hostOnlyControl = try? codingContainer.decodeIfPresent(Bool.self, forKey: .hostOnlyControl)
+        action = try? codingContainer.decodeIfPresent(String.self, forKey: .action)
+        actorName = try? codingContainer.decodeIfPresent(String.self, forKey: .actorName)
+        atMs = (try? codingContainer.decodeIfPresent(PartyFlexibleInt64.self, forKey: .atMs))?.value
+        detail = try? codingContainer.decodeIfPresent(String.self, forKey: .detail)
+        error = try? codingContainer.decodeIfPresent(String.self, forKey: .error)
+        message = try? codingContainer.decodeIfPresent(String.self, forKey: .message)
+        reason = try? codingContainer.decodeIfPresent(String.self, forKey: .reason)
     }
 
     private enum CodingKeys: String, CodingKey {
         case type, clientMs, serverMs, party, you, playback, queue, members, maxMembers,
-             hostOnlyControl, action, by, atMs, detail, error, message, reason
+            hostOnlyControl, action, atMs, detail, error, message, reason
+        case actorName = "by"
     }
 }

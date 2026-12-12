@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+
 @testable import StreamResolution
 
 /// An offline YouTube for the walk and resolver tests: recorded player answers per client, the
@@ -85,7 +86,9 @@ final class FakeYouTube: @unchecked Sendable {
         case ("raw.githubusercontent.com", _): return .json(StreamFixture.data("zemer_player_configs.json"))
         default:
             if url.path.hasSuffix("player_ias.vflset/en_US/base.js") {
-                return StreamStubResponse(status: 200, headers: ["Content-Type": "text/javascript"], body: Data(StreamFixture.playerSource.utf8))
+                return StreamStubResponse(
+                    status: 200, headers: ["Content-Type": "text/javascript"],
+                    body: Data(StreamFixture.playerSource.utf8))
             }
             return StreamStubResponse(status: 404)
         }
@@ -93,10 +96,12 @@ final class FakeYouTube: @unchecked Sendable {
 
     func extractor(
         catalog: [StreamClientProfile] = StreamClientProfile.defaultCatalog, cipher: Bool = false,
-        poTokens: StreamPoTokenProvider? = nil, auth: StreamAuthProvider? = nil, clock: StreamTestClock = StreamTestClock()
+        poTokens: StreamPoTokenProvider? = nil, auth: StreamAuthProvider? = nil,
+        clock: StreamTestClock = StreamTestClock()
     ) -> InnerTubeStreamExtractor {
         InnerTubeStreamExtractor(
-            session: session, catalog: catalog, visitorData: StreamVisitorDataStore(session: session, now: clock.function),
+            session: session, catalog: catalog,
+            visitorData: StreamVisitorDataStore(session: session, now: clock.function),
             cipher: cipher ? StreamCipherSolver(session: session, cacheDirectory: nil, now: clock.function) : nil,
             poTokens: poTokens, auth: auth, language: { "en" }, now: clock.function
         )
@@ -126,7 +131,11 @@ final class FakePoTokenProvider: StreamPoTokenProvider, @unchecked Sendable {
     let token: StreamPoToken?
     let error: Error?
 
-    init(token: StreamPoToken? = StreamPoToken(playerRequestToken: "PLAYER_TOKEN", streamingDataToken: "STREAMING_TOKEN"), error: Error? = nil) {
+    init(
+        token: StreamPoToken? = StreamPoToken(
+            playerRequestToken: "PLAYER_TOKEN", streamingDataToken: "STREAMING_TOKEN"),
+        error: Error? = nil
+    ) {
         self.token = token
         self.error = error
     }

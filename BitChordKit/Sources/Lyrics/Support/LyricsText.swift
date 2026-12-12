@@ -1,8 +1,9 @@
+import BitChordCore
 import Foundation
 import os
 
 /// Logging for the whole module: subsystem `com.music.bitchord`, category `Lyrics`.
-let lyricsLog = Logger(subsystem: "com.music.bitchord", category: "Lyrics")
+let lyricsLog = BitChordLogging.logger("Lyrics")
 
 // The Android code this module ports is Kotlin, and a good deal of its behaviour
 // rests on what Kotlin's string functions do rather than on what Swift's
@@ -57,11 +58,12 @@ extension String {
     /// Kotlin's `indexOf(other, startIndex)` in UTF-16 offsets, or nil for -1. An empty
     /// needle is found at `startIndex` clamped to the length, as Java's `indexOf` answers.
     func kIndexOf(_ other: String, from start: Int) -> Int? {
-        let ns = self as NSString
+        let nsString = self as NSString
         let from = Swift.max(0, start)
-        if other.isEmpty { return Swift.min(from, ns.length) }
-        guard from < ns.length else { return nil }
-        let found = ns.range(of: other, options: .literal, range: NSRange(location: from, length: ns.length - from))
+        if other.isEmpty { return Swift.min(from, nsString.length) }
+        guard from < nsString.length else { return nil }
+        let found = nsString.range(
+            of: other, options: .literal, range: NSRange(location: from, length: nsString.length - from))
         return found.location == NSNotFound ? nil : found.location
     }
 

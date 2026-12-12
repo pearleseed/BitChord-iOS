@@ -2,6 +2,7 @@ import BitChordCore
 import Canvas
 import Playback
 import XCTest
+
 @testable import BitChord
 
 /// Records every request the service's session sends and answers none: these tests only need to
@@ -13,8 +14,8 @@ private final class RecordingURLProtocol: URLProtocol {
     nonisolated(unsafe) private static var recorded: [URL] = []
     static var requests: [URL] { lock.withLock { recorded } }
 
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override static func canInit(with request: URLRequest) -> Bool { true }
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
         if let url = request.url { Self.lock.withLock { Self.recorded.append(url) } }
         client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
@@ -67,18 +68,19 @@ final class CurrentTrackCanvasTests: XCTestCase {
     }
 
     private var song: Song {
-        Song(videoId: "canvas-a", title: "Blinding Lights", artist: "The Weeknd",
-             thumbnailUrl: "https://img.test/cover", albumName: "After Hours")
+        Song(
+            videoId: "canvas-a", title: "Blinding Lights", artist: "The Weeknd",
+            thumbnailUrl: "https://img.test/cover", albumName: "After Hours")
     }
 
     /// The resolution runs for iOS 26+ only: below that nothing is asked for (no lookup, no
     /// download), so a test expecting a publish can only run where the system takes the clips.
     private var carriesAnAnimatedCover: Bool {
         #if os(iOS)
-        guard #available(iOS 26.0, *) else { return false }
-        return true
+            guard #available(iOS 26.0, *) else { return false }
+            return true
         #else
-        return false
+            return false
         #endif
     }
 
@@ -97,8 +99,7 @@ final class CurrentTrackCanvasTests: XCTestCase {
             cache: cache,
             session: RecordingURLProtocol.session(),
             videoSize: { [sizes] url in sizes.byFile[url] ?? videoSize },
-            tallSkip: { tallSkip }
-        ) { [sink] in sink.seen.append($0) }
+            tallSkip: { tallSkip }, publish: { [sink] in sink.seen.append($0) })
         return (service, sink, cache)
     }
 
@@ -147,8 +148,12 @@ final class CurrentTrackCanvasTests: XCTestCase {
         let first = CurrentTrackCanvas.artworkID(for: URL(fileURLWithPath: "/c/1111.mp4"), still: "cover")
         let second = CurrentTrackCanvas.artworkID(for: URL(fileURLWithPath: "/c/2222.mp4"), still: "cover")
         XCTAssertNotEqual(first, second, "a changed clip is a changed id")
-        XCTAssertEqual(first, CurrentTrackCanvas.artworkID(for: URL(fileURLWithPath: "/c/1111.mp4"), still: "cover"), "the same clip keeps its id")
-        XCTAssertNotEqual(first, CurrentTrackCanvas.artworkID(for: URL(fileURLWithPath: "/c/1111.mp4"), still: "other"), "the preview counts in the id too")
+        XCTAssertEqual(
+            first, CurrentTrackCanvas.artworkID(for: URL(fileURLWithPath: "/c/1111.mp4"), still: "cover"),
+            "the same clip keeps its id")
+        XCTAssertNotEqual(
+            first, CurrentTrackCanvas.artworkID(for: URL(fileURLWithPath: "/c/1111.mp4"), still: "other"),
+            "the preview counts in the id too")
     }
 
     /// Apple's motion artwork is HLS, which the video handler can't return: the playlist is
@@ -160,7 +165,9 @@ final class CurrentTrackCanvasTests: XCTestCase {
         let (service, sink, cache) = makeService(lookup: FakeLookup(clip: clip))
         await service.update(song: song, allowed: true, spotifyFirst: false)
         XCTAssertTrue(sink.clips.isEmpty, "a stream is not publishable artwork")
-        XCTAssertEqual(RecordingURLProtocol.requests, [try XCTUnwrap(URL(string: clip.url))], "the playlist was asked for; nothing after it failed")
+        XCTAssertEqual(
+            RecordingURLProtocol.requests, [try XCTUnwrap(URL(string: clip.url))],
+            "the playlist was asked for; nothing after it failed")
         XCTAssertEqual(cache.currentBytes, 0)
     }
 
@@ -226,9 +233,13 @@ final class CurrentTrackCanvasTests: XCTestCase {
             let label = "skip: \(skip ?? "none")"
             let files = sink.clips.map { $0.map(\.fileURL) }
             XCTAssertEqual(files, skip == nil ? [[square], [square, tall]] : [[square]], label)
-            XCTAssertEqual(sink.clips.last?.last?.pixels, skip == nil ? CGSize(width: 1080, height: 1440) : CGSize(width: 1280, height: 1280),
-                           "each clip carries its own size; \(label)")
-            XCTAssertTrue(service.diagnostic.decision.contains("3x4: \(skip ?? "1080x1440")"), "\(label): \(service.diagnostic.decision)")
+            XCTAssertEqual(
+                sink.clips.last?.last?.pixels,
+                skip == nil ? CGSize(width: 1080, height: 1440) : CGSize(width: 1280, height: 1280),
+                "each clip carries its own size; \(label)")
+            XCTAssertTrue(
+                service.diagnostic.decision.contains("3x4: \(skip ?? "1080x1440")"),
+                "\(label): \(service.diagnostic.decision)")
         }
     }
 

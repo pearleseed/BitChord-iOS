@@ -1,6 +1,7 @@
 import Downloads
 import UIKit
 import XCTest
+
 @testable import BitChord
 
 /// A finished background download can launch the app with no window and so no `AppModel.current`;

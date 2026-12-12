@@ -59,8 +59,9 @@ extension ShelfItem {
             return .play(Song(videoId: videoId, title: title, artist: subtitle, thumbnailUrl: thumbnailUrl))
         }
         if let browseId, !browseId.isEmpty {
-            let item = BrowseItem(browseId: browseId, title: title, subtitle: subtitle, thumbnailUrl: thumbnailUrl,
-                                  type: BrowseType.of(browseId: browseId))
+            let item = BrowseItem(
+                browseId: browseId, title: title, subtitle: subtitle, thumbnailUrl: thumbnailUrl,
+                type: BrowseType.of(browseId: browseId))
             return .open(AppRoute.item(item))
         }
         return nil
@@ -68,7 +69,9 @@ extension ShelfItem {
 
     var browseItem: BrowseItem? {
         guard let browseId, !browseId.isEmpty else { return nil }
-        return BrowseItem(browseId: browseId, title: title, subtitle: subtitle, thumbnailUrl: thumbnailUrl, type: BrowseType.of(browseId: browseId))
+        return BrowseItem(
+            browseId: browseId, title: title, subtitle: subtitle, thumbnailUrl: thumbnailUrl,
+            type: BrowseType.of(browseId: browseId))
     }
 }
 
@@ -150,7 +153,7 @@ struct ShelfCarousel: View {
         case .play(let song):
             // Songs from a shelf play with the rest of the shelf's songs as context.
             let songs = shelf.items.compactMap { entry -> Song? in
-                if case .play(let s) = entry.cardAction { return s }
+                if case .play(let track) = entry.cardAction { return track }
                 return nil
             }
             let index = songs.firstIndex { $0.videoId == song.videoId } ?? 0

@@ -1,8 +1,9 @@
-import XCTest
 import AVFoundation
 import AudioToolbox
 import BitChordCore
 import BitChordTestSupport
+import XCTest
+
 @testable import PlaybackPolicy
 
 /// Filling "stats for nerds" from AVFoundation: real encoded files (Fixtures/audio, made with
@@ -34,7 +35,9 @@ final class AudioFormatMeasurementTests: XCTestCase {
 
         let stats = snapshot(measured)
         XCTAssertEqual(stats.statsLine, "FLAC · 24-bit · 96.0 kHz · 4608 kbps · Stereo")
-        XCTAssertEqual(PlaybackQualityBadge.resolve(isLoading: false, stillRacing: false, effectiveQuality: .lossless, stats: stats), .hiResLossless)
+        XCTAssertEqual(
+            PlaybackQualityBadge.resolve(
+                isLoading: false, stillRacing: false, effectiveQuality: .lossless, stats: stats), .hiResLossless)
     }
 
     /// Tidal serves FLAC inside MP4, where the sample entry may carry a zero rate and the real
@@ -54,7 +57,10 @@ final class AudioFormatMeasurementTests: XCTestCase {
         XCTAssertEqual(measured.bitDepth, 16)
         XCTAssertEqual(measured.sampleRateHz, 44_100)
         XCTAssertEqual(snapshot(measured).bitrateKbps, 1411)
-        XCTAssertEqual(PlaybackQualityBadge.resolve(isLoading: false, stillRacing: false, effectiveQuality: .lossless, stats: snapshot(measured)), .lossless)
+        XCTAssertEqual(
+            PlaybackQualityBadge.resolve(
+                isLoading: false, stillRacing: false, effectiveQuality: .lossless, stats: snapshot(measured)), .lossless
+        )
     }
 
     func testPCMIsLosslessPCM() async throws {
@@ -77,7 +83,9 @@ final class AudioFormatMeasurementTests: XCTestCase {
         XCTAssertLessThanOrEqual(kbps, 290)
         let stats = snapshot(measured)
         XCTAssertTrue(stats.isHiQuality)
-        XCTAssertEqual(PlaybackQualityBadge.resolve(isLoading: false, stillRacing: false, effectiveQuality: .high, stats: stats), .highQuality)
+        XCTAssertEqual(
+            PlaybackQualityBadge.resolve(isLoading: false, stillRacing: false, effectiveQuality: .high, stats: stats),
+            .highQuality)
     }
 
     /// A VBR container that states no data rate leaves the bitrate to the resolver's figure: the
@@ -117,7 +125,9 @@ final class AudioFormatMeasurementTests: XCTestCase {
         XCTAssertEqual(AudioFormatMeasurement.mimeType(forFormatID: kAudioFormatOpus), "audio/opus")
         XCTAssertEqual(AudioFormatMeasurement.mimeType(forFormatID: kAudioFormatEnhancedAC3), "audio/eac3")
         XCTAssertEqual(AudioFormatMeasurement.mimeType(forFormatID: kAudioFormatAC3), "audio/ac3")
-        XCTAssertEqual(AudioFormatMeasurement.mimeType(forFormatID: 0x77787A21), "audio/wxz!", "unknown IDs keep their four-char code")
+        XCTAssertEqual(
+            AudioFormatMeasurement.mimeType(forFormatID: 0x7778_7A21), "audio/wxz!",
+            "unknown IDs keep their four-char code")
         XCTAssertTrue(NerdStats.isDolbyAtmosMime(AudioFormatMeasurement.mimeType(forFormatID: kAudioFormatEnhancedAC3)))
     }
 
@@ -153,13 +163,14 @@ final class AudioFormatMeasurementTests: XCTestCase {
     // MARK: STREAMINFO shapes
 
     /// 16-bit, 44.1 kHz, stereo.
-    private static let streamInfoBody: [UInt8] = [
-        0x10, 0x00, 0x10, 0x00, // min/max block size 4096
-        0x00, 0x00, 0x0E, 0x00, 0x30, 0x00, // min/max frame size
-        0x0A, 0xC4, 0x42, // 44100 << 4 | (channels-1) << 1 | (bps-1) >> 4
-        0xF0, // (bps-1) & 0xF << 4 | total samples high bits
-        0x00, 0x00, 0x00, 0x00, // total samples
-    ] + [UInt8](repeating: 0xAB, count: 16) // MD5
+    private static let streamInfoBody: [UInt8] =
+        [
+            0x10, 0x00, 0x10, 0x00, // min/max block size 4096
+            0x00, 0x00, 0x0E, 0x00, 0x30, 0x00, // min/max frame size
+            0x0A, 0xC4, 0x42, // 44100 << 4 | (channels-1) << 1 | (bps-1) >> 4
+            0xF0, // (bps-1) & 0xF << 4 | total samples high bits
+            0x00, 0x00, 0x00, 0x00 // total samples
+        ] + [UInt8](repeating: 0xAB, count: 16) // MD5
 
     private static let streamInfoHeader: [UInt8] = [0x80, 0x00, 0x00, 0x22]
 
@@ -173,7 +184,7 @@ final class AudioFormatMeasurementTests: XCTestCase {
             "bare header": streamInfoHeader + streamInfoBody,
             "dfLa payload": [0, 0, 0, 0] + streamInfoHeader + streamInfoBody,
             "dfLa box": [0, 0, 0, 50] + Array("dfLa".utf8) + [0, 0, 0, 0] + streamInfoHeader + streamInfoBody,
-            "bare body": streamInfoBody,
+            "bare body": streamInfoBody
         ]
         for (shape, bytes) in shapes {
             let info = AudioFormatMeasurement.flacStreamInfo(Data(bytes))
@@ -200,20 +211,25 @@ final class AudioFormatMeasurementTests: XCTestCase {
     /// HLS states a rendition bandwidth, and sometimes the audio track's own average; network
     /// throughput is never an audio bitrate.
     func testTheAccessLogsAudioBitrateIgnoresThroughput() {
-        let hls = AudioFormatMeasurement.AccessLogFigures(indicatedBitrate: 66_400, averageAudioBitrate: 0, observedBitrate: 12_000_000)
+        let hls = AudioFormatMeasurement.AccessLogFigures(
+            indicatedBitrate: 66_400, averageAudioBitrate: 0, observedBitrate: 12_000_000)
         XCTAssertEqual(hls.audioBitrateKbps, 66)
         XCTAssertEqual(hls.throughputKbps, 12_000)
 
-        let withAverage = AudioFormatMeasurement.AccessLogFigures(indicatedBitrate: 140_000, averageAudioBitrate: 128_300)
+        let withAverage = AudioFormatMeasurement.AccessLogFigures(
+            indicatedBitrate: 140_000, averageAudioBitrate: 128_300)
         XCTAssertEqual(withAverage.audioBitrateKbps, 128)
 
-        let nothing = AudioFormatMeasurement.AccessLogFigures(indicatedBitrate: -1, averageAudioBitrate: .nan, observedBitrate: -1)
+        let nothing = AudioFormatMeasurement.AccessLogFigures(
+            indicatedBitrate: -1, averageAudioBitrate: .nan, observedBitrate: -1)
         XCTAssertNil(nothing.audioBitrateKbps)
         XCTAssertNil(nothing.throughputKbps)
     }
 
     func testPCMRateNeedsAllThreeFigures() {
-        XCTAssertNil(MeasuredAudioFormat(sampleRateHz: 44_100, channels: 2).pcmBitrateKbps, "two thirds of this product is not a bitrate")
+        XCTAssertNil(
+            MeasuredAudioFormat(sampleRateHz: 44_100, channels: 2).pcmBitrateKbps,
+            "two thirds of this product is not a bitrate")
         XCTAssertEqual(MeasuredAudioFormat(sampleRateHz: 44_100, channels: 2, bitDepth: 16).pcmBitrateKbps, 1411)
     }
 

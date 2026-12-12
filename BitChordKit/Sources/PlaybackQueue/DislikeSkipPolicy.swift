@@ -1,5 +1,5 @@
-import Foundation
 import BitChordCore
+import Foundation
 
 // Ports `shouldSkipAfterDislike` from MainActivity.kt.
 

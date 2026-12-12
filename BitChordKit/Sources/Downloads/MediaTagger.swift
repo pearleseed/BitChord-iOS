@@ -1,8 +1,8 @@
+import BitChordCore
 import CryptoKit
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
-import BitChordCore
 
 // Ports download/MediaTagger.kt.
 
@@ -104,11 +104,14 @@ actor MediaTagger {
     nonisolated func cacheArtwork(sourceUrl: String?, allowsMeteredNetwork: Bool = true) async -> String? {
         guard let sourceUrl, !sourceUrl.isBlank else { return nil }
         let name = Self.artworkFileName(sourceUrl)
-        if FileManager.default.fileExists(atPath: store.artworkDirectory.appending(path: name).path(percentEncoded: false)) {
+        if FileManager.default.fileExists(
+            atPath: store.artworkDirectory.appending(path: name).path(percentEncoded: false))
+        {
             return "\(DownloadStore.artworkFolder)/\(name)"
         }
         guard let url = URL(string: Artwork.resized(sourceUrl, to: 1200) ?? sourceUrl),
-              let artwork = await fetchCover(url, allowsMeteredNetwork: allowsMeteredNetwork, logId: "collection") else { return nil }
+            let artwork = await fetchCover(url, allowsMeteredNetwork: allowsMeteredNetwork, logId: "collection")
+        else { return nil }
         return persistArtwork(sourceUrl: sourceUrl, artwork: artwork)
     }
 
@@ -122,14 +125,17 @@ actor MediaTagger {
         return DownloadArtwork(data: data, mime: "image/jpeg")
     }
 
-    private nonisolated func fetchCover(_ url: URL, allowsMeteredNetwork: Bool, logId: String) async -> DownloadArtwork? {
+    private nonisolated func fetchCover(
+        _ url: URL, allowsMeteredNetwork: Bool, logId: String
+    ) async -> DownloadArtwork? {
         var request = URLRequest(url: url)
         request.allowsExpensiveNetworkAccess = allowsMeteredNetwork
         request.allowsConstrainedNetworkAccess = allowsMeteredNetwork
         do {
             let (data, response) = try await http.data(for: request)
             guard let status = (response as? HTTPURLResponse)?.statusCode, (200..<300).contains(status),
-                  let jpeg = Self.normalizedCover(data) else { return nil }
+                let jpeg = Self.normalizedCover(data)
+            else { return nil }
             return DownloadArtwork(data: jpeg, mime: "image/jpeg")
         } catch {
             DebugLog.d("Downloads", "no cover saved for \(logId): \(error.localizedDescription)")
@@ -140,17 +146,22 @@ actor MediaTagger {
     /// `raw` decoded, scaled so its long side is at most `maxSide` (never up), and re-encoded as a
     /// quality-92 JPEG. Nil when the bytes aren't an image.
     nonisolated static func normalizedCover(_ raw: Data, maxSide: Int = coverMaxSide) -> Data? {
-        guard let source = CGImageSourceCreateWithData(raw as CFData, nil), CGImageSourceGetCount(source) > 0 else { return nil }
+        guard let source = CGImageSourceCreateWithData(raw as CFData, nil), CGImageSourceGetCount(source) > 0 else {
+            return nil
+        }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceThumbnailMaxPixelSize: maxSide,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceShouldCacheImmediately: true
         ]
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
         let out = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(out, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.92] as CFDictionary)
+        guard let destination = CGImageDestinationCreateWithData(out, UTType.jpeg.identifier as CFString, 1, nil) else {
+            return nil
+        }
+        CGImageDestinationAddImage(
+            destination, image, [kCGImageDestinationLossyCompressionQuality: 0.92] as CFDictionary)
         guard CGImageDestinationFinalize(destination) else { return nil }
         return out as Data
     }
@@ -160,7 +171,9 @@ actor MediaTagger {
     /// Writes the tags into `file` (the part file, before it is published — so concurrent album
     /// workers never expose an untagged track). Returns whether the file was rewritten.
     @discardableResult
-    func embed(file: URL, track: Song, extension ext: String, lyrics: DownloadLyrics?, artwork: DownloadArtwork?) -> Bool {
+    func embed(
+        file: URL, track: Song, extension ext: String, lyrics: DownloadLyrics?, artwork: DownloadArtwork?
+    ) -> Bool {
         guard Self.carriesTags(ext) else { return false }
         // The portable field and this app's own, split here so both taggers agree on which string
         // goes where.
@@ -168,7 +181,9 @@ actor MediaTagger {
         let words = lyrics?.enhanced
         let isPng = artwork.map { ImageKind.sniff($0.data) == .png || $0.mime.contains("png") } ?? false
 
-        if ext.lowercased() == "flac", let done = tagFlacStreaming(file: file, track: track, lyrics: plain, words: words, artwork: artwork) {
+        if ext.lowercased() == "flac",
+            let done = tagFlacStreaming(file: file, track: track, lyrics: plain, words: words, artwork: artwork)
+        {
             return done
         }
         guard let original = try? Data(contentsOf: file, options: .alwaysMapped) else {
@@ -178,11 +193,13 @@ actor MediaTagger {
         let tagged: Data?
         switch ext.lowercased() {
         case "m4a":
-            tagged = Mp4Tagger.tag(original, title: track.title, artist: track.artist, album: track.albumName,
-                                   lyrics: plain, cover: artwork?.data, coverIsPng: isPng, wordLyrics: words)
+            tagged = Mp4Tagger.tag(
+                original, title: track.title, artist: track.artist, album: track.albumName,
+                lyrics: plain, cover: artwork?.data, coverIsPng: isPng, wordLyrics: words)
         default:
-            tagged = FlacTagger.tag(original, title: track.title, artist: track.artist, album: track.albumName,
-                                    lyrics: plain, cover: artwork?.data, coverMime: artwork?.mime ?? "image/jpeg", wordLyrics: words)
+            tagged = FlacTagger.tag(
+                original, title: track.title, artist: track.artist, album: track.albumName,
+                lyrics: plain, cover: artwork?.data, coverMime: artwork?.mime ?? "image/jpeg", wordLyrics: words)
         }
         guard let tagged else { return false }
         do {
@@ -203,15 +220,20 @@ actor MediaTagger {
     ///   to write); nil asks the caller to fall back to the in-memory path, which happens only for a
     ///   metadata region larger than ``flacHeadBytes`` or an I/O failure. The original is untouched
     ///   until the finished copy replaces it in one move.
-    private func tagFlacStreaming(file: URL, track: Song, lyrics: String?, words: String?, artwork: DownloadArtwork?) -> Bool? {
+    private func tagFlacStreaming(
+        file: URL, track: Song, lyrics: String?, words: String?, artwork: DownloadArtwork?
+    ) -> Bool? {
         guard let reader = try? FileHandle(forReadingFrom: file) else { return nil }
         defer { try? reader.close() }
         guard let head = try? reader.read(upToCount: Self.flacHeadBytes) else { return nil }
         // Short of the cap means the read hit the end of the file, so a refusal below is final.
         let wholeFile = head.count < Self.flacHeadBytes
-        guard let rewrite = FlacTagger.header(head, title: track.title, artist: track.artist, album: track.albumName,
-                                              lyrics: lyrics, cover: artwork?.data, coverMime: artwork?.mime ?? "image/jpeg",
-                                              wordLyrics: words) else {
+        guard
+            let rewrite = FlacTagger.header(
+                head, title: track.title, artist: track.artist, album: track.albumName,
+                lyrics: lyrics, cover: artwork?.data, coverMime: artwork?.mime ?? "image/jpeg",
+                wordLyrics: words)
+        else {
             return wholeFile ? false : nil
         }
         let temp = file.deletingLastPathComponent().appending(path: ".\(file.lastPathComponent).tagging")

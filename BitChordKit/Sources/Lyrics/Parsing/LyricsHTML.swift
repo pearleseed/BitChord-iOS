@@ -10,18 +10,35 @@ import Foundation
 /// values. It does not implement the full HTML5 tree-construction algorithm, which a
 /// server-rendered page like Genius's does not need.
 final class LyricsHTMLNode {
-    enum Kind {
-        case element(name: String, attributes: [(name: String, value: String)])
-        case text(String)
-        /// `script`/`style` bodies — not text, so never part of `wholeText`.
-        case data(String)
-    }
 
     private(set) var kind: Kind
     fileprivate(set) var children: [LyricsHTMLNode] = []
     fileprivate(set) weak var parent: LyricsHTMLNode?
 
     init(_ kind: Kind) { self.kind = kind }
+
+    private static let voidElements: Set<String> = [
+        "area", "base", "br", "col", "embed", "hr", "img", "input", "keygen", "link", "meta", "param",
+        "source", "track", "wbr"
+    ]
+    private static let rawTextElements: Set<String> = ["script", "style"]
+    private static let escapableRawTextElements: Set<String> = ["textarea", "title"]
+    /// Starting one of these closes an open `<p>`.
+    private static let closesParagraph: Set<String> = [
+        "address", "article", "aside", "blockquote", "div", "dl", "fieldset", "figure", "footer", "form",
+        "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "main", "nav", "ol", "p", "pre", "section",
+        "table", "ul"
+    ]
+
+}
+
+extension LyricsHTMLNode {
+    enum Kind {
+        case element(name: String, attributes: [(name: String, value: String)])
+        case text(String)
+        /// `script`/`style` bodies — not text, so never part of `wholeText`.
+        case data(String)
+    }
 
     var tagName: String? {
         if case .element(let name, _) = kind { return name }
@@ -95,6 +112,9 @@ final class LyricsHTMLNode {
         walk(self)
         return out
     }
+}
+
+extension LyricsHTMLNode {
 
     // MARK: Parsing
 
@@ -102,19 +122,6 @@ final class LyricsHTMLNode {
         var parser = Parser(scalars: Array(html.unicodeScalars))
         return parser.run()
     }
-
-    private static let voidElements: Set<String> = [
-        "area", "base", "br", "col", "embed", "hr", "img", "input", "keygen", "link", "meta", "param",
-        "source", "track", "wbr",
-    ]
-    private static let rawTextElements: Set<String> = ["script", "style"]
-    private static let escapableRawTextElements: Set<String> = ["textarea", "title"]
-    /// Starting one of these closes an open `<p>`.
-    private static let closesParagraph: Set<String> = [
-        "address", "article", "aside", "blockquote", "div", "dl", "fieldset", "figure", "footer", "form",
-        "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "main", "nav", "ol", "p", "pre", "section",
-        "table", "ul",
-    ]
 
     private struct Parser {
         let scalars: [Unicode.Scalar]
@@ -132,7 +139,8 @@ final class LyricsHTMLNode {
             while index < scalars.count {
                 let scalar = scalars[index]
                 if scalar == "<", let next = scalars.kGet(index + 1),
-                   next == "/" || next == "!" || next == "?" || next.properties.isAlphabetic {
+                    next == "/" || next == "!" || next == "?" || next.properties.isAlphabetic
+                {
                     flushText(&text)
                     tag()
                 } else {
@@ -201,14 +209,24 @@ final class LyricsHTMLNode {
             while index < scalars.count {
                 skipSpace()
                 guard index < scalars.count else { break }
-                if scalars[index] == ">" { index += 1; break }
+                if scalars[index] == ">" {
+                    index += 1
+                    break
+                }
                 if scalars[index] == "/" {
                     index += 1
-                    if index < scalars.count, scalars[index] == ">" { selfClosing = true; index += 1; break }
+                    if index < scalars.count, scalars[index] == ">" {
+                        selfClosing = true
+                        index += 1
+                        break
+                    }
                     continue
                 }
                 let attributeName = readAttributeName()
-                if attributeName.isEmpty { index += 1; continue }
+                if attributeName.isEmpty {
+                    index += 1
+                    continue
+                }
                 skipSpace()
                 var value = ""
                 if index < scalars.count, scalars[index] == "=" {
@@ -223,7 +241,8 @@ final class LyricsHTMLNode {
 
             if name == "p" || LyricsHTMLNode.closesParagraph.contains(name) {
                 if let open = stack.lastIndex(where: { $0.tagName == "p" }),
-                   !stack[open...].contains(where: { ["button", "table", "td", "th"].contains($0.tagName ?? "") }) {
+                    !stack[open...].contains(where: { ["button", "table", "td", "th"].contains($0.tagName ?? "") })
+                {
                     stack.removeSubrange(open...)
                 }
             }
@@ -239,7 +258,8 @@ final class LyricsHTMLNode {
                 body.unicodeScalars.append(contentsOf: scalars[start..<index])
                 if !body.isEmpty {
                     let child = LyricsHTMLNode(
-                        LyricsHTMLNode.rawTextElements.contains(name) ? .data(body) : .text(LyricsHTMLEntities.decode(body))
+                        LyricsHTMLNode.rawTextElements.contains(name)
+                            ? .data(body) : .text(LyricsHTMLEntities.decode(body))
                     )
                     child.parent = element
                     element.children.append(child)
@@ -301,43 +321,6 @@ final class LyricsHTMLNode {
                 index += 1
             }
             return value
-        }
-    }
-}
-
-/// HTML character references: numeric, and the named ones that turn up in lyric pages.
-enum LyricsHTMLEntities {
-    private static let named: [String: String] = [
-        "amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": "\u{00A0}",
-        "ndash": "–", "mdash": "—", "hellip": "…", "lsquo": "‘", "rsquo": "’", "sbquo": "‚",
-        "ldquo": "“", "rdquo": "”", "bdquo": "„", "laquo": "«", "raquo": "»", "copy": "©", "reg": "®",
-        "trade": "™", "deg": "°", "middot": "·", "bull": "•", "prime": "′", "times": "×", "divide": "÷",
-        "iexcl": "¡", "iquest": "¿", "shy": "\u{00AD}", "zwj": "\u{200D}", "zwnj": "\u{200C}",
-        "aacute": "á", "eacute": "é", "iacute": "í", "oacute": "ó", "uacute": "ú", "ntilde": "ñ",
-        "Aacute": "Á", "Eacute": "É", "Iacute": "Í", "Oacute": "Ó", "Uacute": "Ú", "Ntilde": "Ñ",
-        "agrave": "à", "egrave": "è", "igrave": "ì", "ograve": "ò", "ugrave": "ù",
-        "acirc": "â", "ecirc": "ê", "icirc": "î", "ocirc": "ô", "ucirc": "û",
-        "auml": "ä", "euml": "ë", "iuml": "ï", "ouml": "ö", "uuml": "ü", "yuml": "ÿ",
-        "Auml": "Ä", "Ouml": "Ö", "Uuml": "Ü", "szlig": "ß", "ccedil": "ç", "Ccedil": "Ç",
-        "aring": "å", "Aring": "Å", "aelig": "æ", "AElig": "Æ", "oslash": "ø", "Oslash": "Ø",
-        "atilde": "ã", "otilde": "õ",
-    ]
-
-    private static let reference = LyricsRegex("&(#[xX][0-9a-fA-F]{1,6}|#[0-9]{1,7}|[A-Za-z][A-Za-z0-9]{1,31});?")
-
-    static func decode(_ text: String) -> String {
-        guard text.contains("&") else { return text }
-        return reference.replacing(in: text) { match in
-            let body = match.groupValues[1]
-            if body.hasPrefix("#x") || body.hasPrefix("#X") {
-                return UInt32(body.dropFirst(2), radix: 16).flatMap(Unicode.Scalar.init).map { String($0) } ?? match.value
-            }
-            if body.hasPrefix("#") {
-                return UInt32(body.dropFirst()).flatMap(Unicode.Scalar.init).map { String($0) } ?? match.value
-            }
-            // A named reference must be terminated to count, except the legacy few.
-            guard match.value.hasSuffix(";") || ["amp", "lt", "gt", "quot", "nbsp"].contains(body) else { return match.value }
-            return named[body] ?? match.value
         }
     }
 }

@@ -138,8 +138,10 @@ final class GoogleSignInModel {
 
     /// Takes the session from the page and hands it to `accept`. A page with nothing to take, or a
     /// session the account manager refuses sets a hint and leaves the screen open.
-    func confirm(capture: (() async -> Result<CapturedSession, WebSessionCaptureFailure>)? = nil,
-                 accept: (CapturedSession) async -> Bool) async -> Bool {
+    func confirm(
+        capture: (() async -> Result<CapturedSession, WebSessionCaptureFailure>)? = nil,
+        accept: (CapturedSession) async -> Bool
+    ) async -> Bool {
         guard !confirming else { return false }
         confirmationFailure = nil
         confirming = true

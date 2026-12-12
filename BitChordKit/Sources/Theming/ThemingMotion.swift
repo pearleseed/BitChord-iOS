@@ -19,47 +19,51 @@ public enum ThemingMotion {
     /// Evaluates a CSS-style cubic Bézier easing (endpoints (0,0) and (1,1)) at
     /// `fraction`, solving x(t) = fraction by Newton's method with a bisection
     /// fallback. Outside `0<…<1` the fraction is returned as is, as Compose does.
-    static func cubicBezier(x1: Double, y1: Double, x2: Double, y2: Double, at fraction: Double) -> Double {
+    static func cubicBezier(
+        x1 controlX1: Double, y1 controlY1: Double, x2 controlX2: Double, y2 controlY2: Double, at fraction: Double
+    ) -> Double {
         guard fraction > 0, fraction < 1 else { return fraction }
-        func sample(_ a1: Double, _ a2: Double, _ t: Double) -> Double {
+        func sample(_ coefficient1: Double, _ coefficient2: Double, _ progress: Double) -> Double {
             // Bernstein form with P0 = 0, P3 = 1.
-            let u = 1 - t
-            return 3 * u * u * t * a1 + 3 * u * t * t * a2 + t * t * t
+            let inverseProgress = 1 - progress
+            return 3 * inverseProgress * inverseProgress * progress * coefficient1 + 3 * inverseProgress * progress
+                * progress * coefficient2 + progress * progress * progress
         }
-        func slope(_ a1: Double, _ a2: Double, _ t: Double) -> Double {
-            let u = 1 - t
-            return 3 * u * u * a1 + 6 * u * t * (a2 - a1) + 3 * t * t * (1 - a2)
+        func slope(_ coefficient1: Double, _ coefficient2: Double, _ progress: Double) -> Double {
+            let inverseProgress = 1 - progress
+            return 3 * inverseProgress * inverseProgress * coefficient1 + 6 * inverseProgress * progress
+                * (coefficient2 - coefficient1) + 3 * progress * progress * (1 - coefficient2)
         }
-        var t = fraction
+        var progress = fraction
         for _ in 0..<8 {
-            let error = sample(x1, x2, t) - fraction
-            if abs(error) < 1e-7 { return sample(y1, y2, t) }
-            let d = slope(x1, x2, t)
-            if abs(d) < 1e-6 { break }
-            t -= error / d
+            let error = sample(controlX1, controlX2, progress) - fraction
+            if abs(error) < 1e-7 { return sample(controlY1, controlY2, progress) }
+            let decimal = slope(controlX1, controlX2, progress)
+            if abs(decimal) < 1e-6 { break }
+            progress -= error / decimal
         }
         var low = 0.0
         var high = 1.0
-        t = fraction
+        progress = fraction
         for _ in 0..<60 {
-            let x = sample(x1, x2, t)
-            if abs(x - fraction) < 1e-9 { break }
-            if x < fraction { low = t } else { high = t }
-            t = (low + high) / 2
+            let horizontal = sample(controlX1, controlX2, progress)
+            if abs(horizontal - fraction) < 1e-9 { break }
+            if horizontal < fraction { low = progress } else { high = progress }
+            progress = (low + high) / 2
         }
-        return sample(y1, y2, t)
+        return sample(controlY1, controlY2, progress)
     }
 }
 
 /// A value that can be crossfaded the way the Android code animates it.
 public protocol ThemingInterpolatable: Equatable, Sendable {
-    static func interpolate(from: Self, to: Self, fraction: Double) -> Self
+    static func interpolate(from: Self, to destination: Self, fraction: Double) -> Self
 }
 
 extension ThemeColor: ThemingInterpolatable {
     /// Oklab, as Compose's `animateColorAsState`.
-    public static func interpolate(from: ThemeColor, to: ThemeColor, fraction: Double) -> ThemeColor {
-        interpolateOklab(from: from, to: to, fraction: fraction)
+    public static func interpolate(from: ThemeColor, to destination: ThemeColor, fraction: Double) -> ThemeColor {
+        interpolateOklab(from: from, to: destination, fraction: fraction)
     }
 }
 

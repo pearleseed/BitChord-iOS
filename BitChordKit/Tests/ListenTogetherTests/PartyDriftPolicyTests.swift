@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import ListenTogether
 
 /// The drift rule: within the limit is tolerated, one over-limit reading cannot trigger,
@@ -6,9 +7,9 @@ import XCTest
 final class PartyDriftPolicyTests: XCTestCase {
     func testWithinLimitNeverSeeks() {
         var policy = PartyDriftPolicy()
-        for t in [0, 100, 500, 1_199, 1_200] {
-            XCTAssertFalse(policy.evaluate(driftMs: Int64(t), nowMs: 10_000))
-            XCTAssertFalse(policy.evaluate(driftMs: Int64(-t), nowMs: 10_000))
+        for progress in [0, 100, 500, 1_199, 1_200] {
+            XCTAssertFalse(policy.evaluate(driftMs: Int64(progress), nowMs: 10_000))
+            XCTAssertFalse(policy.evaluate(driftMs: Int64(-progress), nowMs: 10_000))
         }
         XCTAssertEqual(0, policy.strikes)
     }

@@ -1,11 +1,12 @@
-import AudioCache
 import AVFoundation
+import AudioCache
 import BitChordCore
 import Foundation
 import Playback
 import PlaybackPolicy
 import PlaybackQueue
 import XCTest
+
 @testable import BitChord
 
 // Fakes and fixtures for the app-shell tests. The package's BitChordTestSupport isn't linked into
@@ -28,7 +29,8 @@ func makeTestSettings() -> AppSettings {
 
 /// A fresh directory under the temporary directory, removed when the test ends.
 func makeTemporaryDirectory(_ test: XCTestCase) -> URL {
-    let url = FileManager.default.temporaryDirectory.appending(path: "shell-tests-\(UUID().uuidString)", directoryHint: .isDirectory)
+    let url = FileManager.default.temporaryDirectory.appending(
+        path: "shell-tests-\(UUID().uuidString)", directoryHint: .isDirectory)
     try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     test.addTeardownBlock { try? FileManager.default.removeItem(at: url) }
     return url
@@ -42,7 +44,11 @@ enum TestAudio {
         case m4a
     }
 
-    static func tone(seconds: Double, format: Format = .m4a, in directory: URL, name: String = UUID().uuidString) throws -> URL {
+    static func tone(
+        seconds: Double, format: Format = .m4a, in directory: URL, name: String = UUID().uuidString
+    ) throws
+        -> URL
+    {
         let sampleRate = 44_100.0
         let url = directory.appending(path: "\(name).\(format == .wav ? "wav" : "m4a")")
         let settings: [String: Any]
@@ -50,12 +56,16 @@ enum TestAudio {
         case .wav:
             settings = [
                 AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 2,
-                AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false,
+                AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false
             ]
         case .m4a:
-            settings = [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 2, AVEncoderBitRateKey: 128_000]
+            settings = [
+                AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 2,
+                AVEncoderBitRateKey: 128_000
+            ]
         }
-        let file = try AVAudioFile(forWriting: url, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+        let file = try AVAudioFile(
+            forWriting: url, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
         let frames = AVAudioFrameCount(seconds * sampleRate)
         let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: frames)!
         buffer.frameLength = frames
@@ -79,9 +89,10 @@ extension TestAudio {
         let url = directory.appending(path: "\(name).wav")
         let settings: [String: Any] = [
             AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 1,
-            AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false,
+            AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false
         ]
-        let file = try AVAudioFile(forWriting: url, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+        let file = try AVAudioFile(
+            forWriting: url, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
         let lead = Int(leadingSilence * sampleRate)
         let body = Int(seconds * sampleRate)
         let frames = AVAudioFrameCount(lead + body)
@@ -92,7 +103,10 @@ extension TestAudio {
         var level: Float = 0
         var segmentLeft = 0
         for frame in 0..<Int(frames) {
-            guard frame >= lead else { samples[frame] = 0; continue }
+            guard frame >= lead else {
+                samples[frame] = 0
+                continue
+            }
             if segmentLeft == 0 {
                 seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
                 level = Float((seed >> 33) % 100) / 100 * 0.5
@@ -116,8 +130,10 @@ final class FakeStreamResolver: StreamResolving, @unchecked Sendable {
     private var delays: [String: Duration] = [:]
     private var log: [(videoId: String, request: StreamRequest)] = []
 
-    func serve(_ videoId: String, from url: URL, format: StreamFormat = StreamFormat(codec: "aac", kbps: 128),
-               origin: StreamOrigin = .addon) {
+    func serve(
+        _ videoId: String, from url: URL, format: StreamFormat = StreamFormat(codec: "aac", kbps: 128),
+        origin: StreamOrigin = .addon
+    ) {
         lock.withLock {
             files[videoId] = url
             formats[videoId] = format
@@ -152,15 +168,21 @@ final class FakeStreamResolver: StreamResolving, @unchecked Sendable {
     var requestedIds: [String] { requests.map(\.videoId) }
 
     func resolveStream(for song: Song, request: StreamRequest) async throws -> ResolvedStream {
-        let (url, format, origin, below, wait, gate): (URL?, StreamFormat?, StreamOrigin, Bool, Duration, ResolveGate?) = lock.withLock {
-            log.append((song.videoId, request))
-            return (files[song.videoId], formats[song.videoId], origins[song.videoId] ?? .addon, belowRequest.contains(song.videoId), delays[song.videoId] ?? .zero, gates[song.videoId])
-        }
+        let (url, format, origin, below, wait, gate):
+            (URL?, StreamFormat?, StreamOrigin, Bool, Duration, ResolveGate?) = lock.withLock {
+                log.append((song.videoId, request))
+                return (
+                    files[song.videoId], formats[song.videoId], origins[song.videoId] ?? .addon,
+                    belowRequest.contains(song.videoId), delays[song.videoId] ?? .zero, gates[song.videoId]
+                )
+            }
         await gate?.awaitOpen()
         if wait > .zero { try await Task.sleep(for: wait) }
         guard let url else { throw URLError(.fileDoesNotExist) }
-        return ResolvedStream(url: url, origin: below ? .youtube : origin, mimeType: url.pathExtension == "wav" ? "audio/wav" : "audio/mp4",
-                              format: format ?? StreamFormat(), loudnessDb: nil, belowRequest: below)
+        return ResolvedStream(
+            url: url, origin: below ? .youtube : origin,
+            mimeType: url.pathExtension == "wav" ? "audio/wav" : "audio/mp4",
+            format: format ?? StreamFormat(), loudnessDb: nil, belowRequest: below)
     }
 }
 
@@ -177,7 +199,7 @@ final class ResolveGate: @unchecked Sendable {
             defer { openWaiters = [] }
             return openWaiters
         }
-        waiters.forEach { $0.resume() }
+        for waiter in waiters { waiter.resume() }
     }
 
     fileprivate func awaitOpen() async {
@@ -262,24 +284,31 @@ struct PlayerHarness {
         let settings = settings ?? makeTestSettings()
         let processors = [AudioDSPProcessor(facts: facts), AudioDSPProcessor(facts: facts)]
         let remote = FakeRemoteCommandCenter()
-        let engine = AudioPlayerEngine(configuration: AudioPlayerEngine.Configuration(
-            audioProcessorFactory: { deck in processors[deck == .a ? 0 : 1] },
-            integratesWithSystem: false,
-            remoteCommandCenter: remote,
-            scansAheadForSilence: false,
-            positionUpdateInterval: 0.05,
-            sampleInterval: 0.5
-        ))
-        let queue = PlaybackQueueController(settings: settings, lastPlayed: lastPlayed, partyStash: partyStash, radioSource: radio, sleepTimer: SleepTimer())
+        let engine = AudioPlayerEngine(
+            configuration: AudioPlayerEngine.Configuration(
+                audioProcessorFactory: { deck in processors[deck == .deckA ? 0 : 1] },
+                integratesWithSystem: false,
+                remoteCommandCenter: remote,
+                scansAheadForSilence: false,
+                positionUpdateInterval: 0.05,
+                sampleInterval: 0.5
+            ))
+        let queue = PlaybackQueueController(
+            settings: settings, lastPlayed: lastPlayed, partyStash: partyStash, radioSource: radio,
+            sleepTimer: SleepTimer())
         let resolver = FakeStreamResolver()
         // `streams` stands in for the app's SourceResolver; the fake resolver otherwise.
-        let factory = PlaybackSourceFactory(resolver: streams ?? resolver, youTube: youTube, cache: cache, facts: facts, session: session, request: request,
-                                            atmosAllowed: { true })
+        let factory = PlaybackSourceFactory(
+            resolver: streams ?? resolver, youTube: youTube, cache: cache, facts: facts, session: session,
+            request: request,
+            atmosAllowed: { true })
         factory.isPinnedToOriginal = { _ in false }
         // Refusals of this test's own, never another's.
         factory.streamChoice = StreamChoice()
         factory.canSubstitute = canSubstitute
-        self.player = PlayerController(engine: engine, queue: queue, settings: settings, sources: factory, likeState: LikeState(), processors: processors)
+        self.player = PlayerController(
+            engine: engine, queue: queue, settings: settings, sources: factory, likeState: LikeState(),
+            processors: processors)
         self.engine = engine
         self.queue = queue
         self.resolver = resolver
@@ -294,19 +323,28 @@ struct PlayerHarness {
     }
 
     /// A song whose stream is a `seconds`-long local tone.
-    func song(_ id: String, seconds: Double = 8, format: TestAudio.Format = .m4a, streamFormat: StreamFormat? = nil,
-              origin: StreamOrigin = .addon) throws -> Song {
+    func song(
+        _ id: String, seconds: Double = 8, format: TestAudio.Format = .m4a, streamFormat: StreamFormat? = nil,
+        origin: StreamOrigin = .addon
+    ) throws -> Song {
         let url = try TestAudio.tone(seconds: seconds, format: format, in: directory, name: id)
-        resolver.serve(id, from: url, format: streamFormat ?? (format == .wav ? StreamFormat(codec: "wav") : StreamFormat(codec: "aac", kbps: 128)),
-                       origin: origin)
-        return Song(videoId: id, title: "Title \(id)", artist: "Artist \(id)", durationText: DurationText.format(seconds: Int(seconds)))
+        resolver.serve(
+            id, from: url,
+            format: streamFormat
+                ?? (format == .wav ? StreamFormat(codec: "wav") : StreamFormat(codec: "aac", kbps: 128)),
+            origin: origin)
+        return Song(
+            videoId: id, title: "Title \(id)", artist: "Artist \(id)",
+            durationText: DurationText.format(seconds: Int(seconds)))
     }
 }
 
 extension XCTestCase {
     /// Waits on the main actor until `condition` holds.
     @MainActor
-    func waitUntil(_ description: String, timeout: TimeInterval = 10, _ condition: @escaping @MainActor () -> Bool) async {
+    func waitUntil(
+        _ description: String, timeout: TimeInterval = 10, _ condition: @escaping @MainActor () -> Bool
+    ) async {
         let deadline = Date().addingTimeInterval(timeout)
         while !condition() {
             if Date() > deadline {
@@ -322,12 +360,13 @@ extension XCTestCase {
 /// the machine's disk. The production read-ahead delay is kept by default; read-ahead tests pass
 /// `.zero` so the next track's bytes land as soon as the queue wires them.
 func makeTestCache(in directory: URL, prefetchDelay: Duration = .seconds(8)) throws -> AudioStreamCache {
-    try AudioStreamCache(configuration: .init(
-        directory: directory.appending(path: "cache", directoryHint: .isDirectory),
-        minimumFreeBytes: 0,
-        prefetchDelay: prefetchDelay,
-        availableCapacity: { _ in nil }
-    ))
+    try AudioStreamCache(
+        configuration: .init(
+            directory: directory.appending(path: "cache", directoryHint: .isDirectory),
+            minimumFreeBytes: 0,
+            prefetchDelay: prefetchDelay,
+            availableCapacity: { _ in nil }
+        ))
 }
 
 extension AudioStreamCache {
@@ -335,7 +374,8 @@ extension AudioStreamCache {
     /// without resolving — the path the cached-track quality upgrade exists for.
     @discardableResult
     func fillFullyCachedYouTube(_ videoId: String, from file: URL, mimeType: String = "audio/mp4") async -> Bool {
-        await cacheCompletely(.youtube(videoId: videoId),
-                              source: InMemoryAudioSource(data: (try? Data(contentsOf: file)) ?? Data(), mimeType: mimeType))
+        await cacheCompletely(
+            .youtube(videoId: videoId),
+            source: InMemoryAudioSource(data: (try? Data(contentsOf: file)) ?? Data(), mimeType: mimeType))
     }
 }

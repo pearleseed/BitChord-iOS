@@ -25,8 +25,8 @@ public enum PartyTrackMapping {
             title: track.title,
             artist: track.artist,
             thumbnailUrl: track.thumbnailUrl,
-            durationText: track.durationMs.map { ms in
-                let total = ms / 1_000
+            durationText: track.durationMs.map { milliseconds in
+                let total = milliseconds / 1_000
                 return "\(total / 60):\(String(format: "%02d", total % 60))"
             },
             queueTier: track.fromAutoplay ? .autoplay : .userQueue)
@@ -34,7 +34,7 @@ public enum PartyTrackMapping {
 
     static func durationMillis(of song: Song) -> Int64? {
         // `Song.durationMillis` is 0 when unknown; only a positive reading is a duration.
-        let ms = song.durationMillis
-        return ms > 0 ? Int64(ms) : nil
+        let milliseconds = song.durationMillis
+        return milliseconds > 0 ? Int64(milliseconds) : nil
     }
 }

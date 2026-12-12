@@ -1,16 +1,23 @@
-import XCTest
 import BitChordCore
+import XCTest
+
 @testable import InnerTube
 
 /// The Google account registry: selector order (Android's AccountSessionsTest), ids, the persisted
 /// JSON shape, and the Keychain-backed store.
 final class ProfileRegistryTests: XCTestCase {
-    private let a = GoogleAccountSession(accountId: "a", cookie: "cookie-a", profiles: [
-        YouTubeProfile(profileId: "a-personal", name: "Personal"), YouTubeProfile(profileId: "a-brand", name: "Brand"),
-    ])
-    private let b = GoogleAccountSession(accountId: "b", cookie: "cookie-b", profiles: [
-        YouTubeProfile(profileId: "b-personal", name: "Personal"), YouTubeProfile(profileId: "b-brand", name: "Brand"),
-    ])
+    private let firstAccount = GoogleAccountSession(
+        accountId: "a", cookie: "cookie-a",
+        profiles: [
+            YouTubeProfile(profileId: "a-personal", name: "Personal"),
+            YouTubeProfile(profileId: "a-brand", name: "Brand")
+        ])
+    private let secondAccount = GoogleAccountSession(
+        accountId: "b", cookie: "cookie-b",
+        profiles: [
+            YouTubeProfile(profileId: "b-personal", name: "Personal"),
+            YouTubeProfile(profileId: "b-brand", name: "Brand")
+        ])
 
     private func ref(_ account: String, _ profile: String) -> YouTubeProfileRef {
         YouTubeProfileRef(accountId: account, profileId: profile)
@@ -20,30 +27,49 @@ final class ProfileRegistryTests: XCTestCase {
 
     func testProfilesRetainAccountThenProfileOrdering() {
         XCTAssertEqual(
-            YouTubeAccounts.flattenedProfiles([a, b]),
+            YouTubeAccounts.flattenedProfiles([firstAccount, secondAccount]),
             [ref("a", "a-personal"), ref("a", "a-brand"), ref("b", "b-personal"), ref("b", "b-brand")]
         )
     }
 
     func testNextPreviousAndBoundariesDoNotWrap() {
-        XCTAssertEqual(YouTubeAccounts.adjacentProfile([a, b], accountId: "a", profileId: "a-personal", forward: true), ref("a", "a-brand"))
-        XCTAssertEqual(YouTubeAccounts.adjacentProfile([a, b], accountId: "b", profileId: "b-brand", forward: false), ref("b", "b-personal"))
+        XCTAssertEqual(
+            YouTubeAccounts.adjacentProfile(
+                [firstAccount, secondAccount], accountId: "a", profileId: "a-personal", forward: true),
+            ref("a", "a-brand"))
+        XCTAssertEqual(
+            YouTubeAccounts.adjacentProfile(
+                [firstAccount, secondAccount], accountId: "b", profileId: "b-brand", forward: false),
+            ref("b", "b-personal"))
         // Crossing from one account into the next is a step like any other.
-        XCTAssertEqual(YouTubeAccounts.adjacentProfile([a, b], accountId: "a", profileId: "a-brand", forward: true), ref("b", "b-personal"))
-        XCTAssertNil(YouTubeAccounts.adjacentProfile([a, b], accountId: "a", profileId: "a-personal", forward: false))
-        XCTAssertNil(YouTubeAccounts.adjacentProfile([a, b], accountId: "b", profileId: "b-brand", forward: true))
+        XCTAssertEqual(
+            YouTubeAccounts.adjacentProfile(
+                [firstAccount, secondAccount], accountId: "a", profileId: "a-brand", forward: true),
+            ref("b", "b-personal"))
+        XCTAssertNil(
+            YouTubeAccounts.adjacentProfile(
+                [firstAccount, secondAccount], accountId: "a", profileId: "a-personal", forward: false))
+        XCTAssertNil(
+            YouTubeAccounts.adjacentProfile(
+                [firstAccount, secondAccount], accountId: "b", profileId: "b-brand", forward: true))
     }
 
     func testOneProfileHasNoAdjacentProfile() {
-        let only = GoogleAccountSession(accountId: "a", cookie: "cookie", profiles: [YouTubeProfile(profileId: "p", name: "Personal")])
+        let only = GoogleAccountSession(
+            accountId: "a", cookie: "cookie", profiles: [YouTubeProfile(profileId: "p", name: "Personal")])
         XCTAssertNil(YouTubeAccounts.adjacentProfile([only], accountId: "a", profileId: "p", forward: true))
         XCTAssertNil(YouTubeAccounts.adjacentProfile([only], accountId: "a", profileId: "p", forward: false))
     }
 
     func testAnUnknownCurrentProfileStepsForwardToTheFirst() {
         // Kotlin's indexOf is -1 for a missing pair, so "next" lands on the first profile.
-        XCTAssertEqual(YouTubeAccounts.adjacentProfile([a, b], accountId: nil, profileId: nil, forward: true), ref("a", "a-personal"))
-        XCTAssertNil(YouTubeAccounts.adjacentProfile([a, b], accountId: nil, profileId: nil, forward: false))
+        XCTAssertEqual(
+            YouTubeAccounts.adjacentProfile(
+                [firstAccount, secondAccount], accountId: nil, profileId: nil, forward: true),
+            ref("a", "a-personal"))
+        XCTAssertNil(
+            YouTubeAccounts.adjacentProfile(
+                [firstAccount, secondAccount], accountId: nil, profileId: nil, forward: false))
     }
 
     // MARK: - Ids
@@ -77,19 +103,26 @@ final class ProfileRegistryTests: XCTestCase {
             name: "Ada",
             email: "ada@example.com",
             profiles: [
-                YouTubeProfile(profileId: "SESSION_A", name: "Ada", handle: "@ada", avatar: "https://a", dataSyncId: "SESSION_A", authUser: "1"),
-                YouTubeProfile(profileId: "113355", name: "Radio", pageId: "113355", dataSyncId: "113355", isBrandAccount: true),
+                YouTubeProfile(
+                    profileId: "SESSION_A", name: "Ada", handle: "@ada", avatar: "https://a", dataSyncId: "SESSION_A",
+                    authUser: "1"),
+                YouTubeProfile(
+                    profileId: "113355", name: "Radio", pageId: "113355", dataSyncId: "113355", isBrandAccount: true)
             ],
             activeProfileId: "113355"
         )
-        let decoded = YouTubeAccounts.decode(YouTubeAccounts.encode([session, b]))
-        XCTAssertEqual(decoded, [session, b])
+        let decoded = YouTubeAccounts.decode(YouTubeAccounts.encode([session, secondAccount]))
+        XCTAssertEqual(decoded, [session, secondAccount])
     }
 
     func testRegistryUsesAndroidsKeyNames() throws {
-        let encoded = YouTubeAccounts.encode([GoogleAccountSession(
-            accountId: "acct", cookie: "c", profiles: [YouTubeProfile(profileId: "p", name: "n", pageId: "pg", isBrandAccount: true)], activeProfileId: "p"
-        )])
+        let encoded = YouTubeAccounts.encode([
+            GoogleAccountSession(
+                accountId: "acct", cookie: "c",
+                profiles: [YouTubeProfile(profileId: "p", name: "n", pageId: "pg", isBrandAccount: true)],
+                activeProfileId: "p"
+            )
+        ])
         let object = try XCTUnwrap(try InnerTubeJSON.parse(encoded).arrayValue?.first)
         XCTAssertEqual(object.s("id"), "acct")
         XCTAssertEqual(object.s("cookie"), "c")
@@ -104,14 +137,16 @@ final class ProfileRegistryTests: XCTestCase {
         // Android's `optString` shapes: missing fields default, a missing profile id is the name
         // hash, blanks read as absent, and an entry with no cookie is dropped.
         let raw = #"""
-        [{"cookie":"SAPISID=x","profiles":[{"name":"Personal","avatar":"","pageId":"","brand":false}]},
-         {"id":"nocookie","cookie":""},
-         {"id":"b","cookie":"k","activeProfileId":""}]
-        """#
+            [{"cookie":"SAPISID=x","profiles":[{"name":"Personal","avatar":"","pageId":"","brand":false}]},
+             {"id":"nocookie","cookie":""},
+             {"id":"b","cookie":"k","activeProfileId":""}]
+            """#
         let decoded = YouTubeAccounts.decode(raw)
         XCTAssertEqual(decoded.count, 2)
         XCTAssertEqual(decoded[0].accountId, YouTubeAccounts.sessionId(cookie: "SAPISID=x", dataSyncId: nil))
-        XCTAssertEqual(decoded[0].profiles.first?.profileId, YouTubeAccounts.profileId(pageId: nil, dataSyncId: nil, name: "Personal"))
+        XCTAssertEqual(
+            decoded[0].profiles.first?.profileId,
+            YouTubeAccounts.profileId(pageId: nil, dataSyncId: nil, name: "Personal"))
         XCTAssertNil(decoded[0].profiles.first?.avatar)
         XCTAssertNil(decoded[0].profiles.first?.pageId)
         XCTAssertNil(decoded[1].activeProfileId)
@@ -128,7 +163,9 @@ final class ProfileRegistryTests: XCTestCase {
         XCTAssertTrue(store.sessions.isEmpty)
         XCTAssertFalse(store.isSignedIn)
 
-        let signed = GoogleAccountSession(accountId: "a", cookie: "SID=1; __Secure-3PAPISID=s", profiles: [YouTubeProfile(profileId: "p", name: "P")], activeProfileId: "p")
+        let signed = GoogleAccountSession(
+            accountId: "a", cookie: "SID=1; __Secure-3PAPISID=s", profiles: [YouTubeProfile(profileId: "p", name: "P")],
+            activeProfileId: "p")
         store.upsertSession(signed)
         XCTAssertEqual(store.activeAccountId, "a")
         XCTAssertEqual(store.activeProfileId, "p")
@@ -136,7 +173,7 @@ final class ProfileRegistryTests: XCTestCase {
         XCTAssertNotNil(try credentials.string(forKey: "google_account_sessions_v2"))
 
         // Adding without activating leaves the selection alone; the order is insertion order.
-        store.upsertSession(b, activate: false)
+        store.upsertSession(secondAccount, activate: false)
         XCTAssertEqual(store.sessions.map(\.accountId), ["a", "b"])
         XCTAssertEqual(store.activeSession?.accountId, "a")
 
@@ -153,8 +190,10 @@ final class ProfileRegistryTests: XCTestCase {
 
     func testRemovingTheActiveAccountFallsBackToTheFirstRemaining() {
         let store = YouTubeAuthStore(credentials: InMemoryCredentialStore())
-        store.upsertSession(a)
-        store.upsertSession(GoogleAccountSession(accountId: "b", cookie: "cookie-b", profiles: b.profiles, activeProfileId: "b-brand"))
+        store.upsertSession(firstAccount)
+        store.upsertSession(
+            GoogleAccountSession(
+                accountId: "b", cookie: "cookie-b", profiles: secondAccount.profiles, activeProfileId: "b-brand"))
         XCTAssertEqual(store.activeAccountId, "b")
         let fallback = store.removeAccount("b")
         XCTAssertEqual(fallback?.accountId, "a")
@@ -166,7 +205,7 @@ final class ProfileRegistryTests: XCTestCase {
 
     func testActiveSessionFallsBackToTheFirstWhenNothingIsSelected() {
         let store = YouTubeAuthStore(credentials: InMemoryCredentialStore())
-        store.replaceSessions([a, b])
+        store.replaceSessions([firstAccount, secondAccount])
         XCTAssertNil(store.activeAccountId)
         XCTAssertEqual(store.activeSession?.accountId, "a")
         // "cookie-a" carries no signing secret, so the app is not signed in on it.
@@ -175,7 +214,7 @@ final class ProfileRegistryTests: XCTestCase {
 
     func testSignOutForgetsEverything() {
         let store = YouTubeAuthStore(credentials: InMemoryCredentialStore())
-        store.upsertSession(a)
+        store.upsertSession(firstAccount)
         store.signOut()
         XCTAssertTrue(store.sessions.isEmpty)
         XCTAssertNil(store.activeAccountId)

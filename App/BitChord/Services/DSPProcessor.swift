@@ -1,8 +1,8 @@
-import AudioDSP
 import AVFoundation
+import AudioDSP
 import BitChordCore
-import os
 import Playback
+import os
 
 // Plugs the AudioDSP chain into the engine's processing tap (Playback report: "DSP"), one chain
 // per deck, and maps the listener's settings onto it.
@@ -43,19 +43,22 @@ final class StreamFactsBook: @unchecked Sendable {
 
     init(defaults: UserDefaults? = nil) {
         self.defaults = defaults
-        tracks = OSAllocatedUnfairLock(initialState: defaults?.dictionary(forKey: Self.tracksKey) as? [String: Double] ?? [:])
+        tracks = OSAllocatedUnfairLock(
+            initialState: defaults?.dictionary(forKey: Self.tracksKey) as? [String: Double] ?? [:])
     }
 
     /// Records YouTube's figure for `videoId`. True when it's news, so a deck already playing the
     /// track without one can take it up.
     @discardableResult
-    func noteLoudness(_ db: Double, forTrack videoId: String) -> Bool {
+    func noteLoudness(_ decibels: Double, forTrack videoId: String) -> Bool {
         let snapshot: [String: Double]? = tracks.withLock { book in
-            guard book[videoId] != db else { return nil }
+            guard book[videoId] != decibels else { return nil }
             // ponytail: past the bound one arbitrary figure goes, not the oldest; an LRU if the
             // wrong one being forgotten ever matters.
-            if book.count >= Self.trackLimit, book[videoId] == nil, let victim = book.keys.first { book.removeValue(forKey: victim) }
-            book[videoId] = db
+            if book.count >= Self.trackLimit, book[videoId] == nil, let victim = book.keys.first {
+                book.removeValue(forKey: victim)
+            }
+            book[videoId] = decibels
             return book
         }
         guard let snapshot else { return false }
@@ -171,8 +174,12 @@ final class AudioDSPProcessor: PlaybackAudioProcessor, @unchecked Sendable {
         chain.loudness.setTrackLoudness(figure)
     }
 
-    func process(_ buffers: UnsafeMutableAudioBufferListPointer, frameCount: Int, format: AudioTapFormat, timing: AudioTapTiming) {
-        chain.process(bufferList: buffers.unsafeMutablePointer, frameCount: frameCount, sourceFramePosition: timing.sourceFramePosition)
+    func process(
+        _ buffers: UnsafeMutableAudioBufferListPointer, frameCount: Int, format: AudioTapFormat, timing: AudioTapTiming
+    ) {
+        chain.process(
+            bufferList: buffers.unsafeMutablePointer, frameCount: frameCount,
+            sourceFramePosition: timing.sourceFramePosition)
         if timing.isEndOfStream { chain.finish() }
     }
 

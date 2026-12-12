@@ -24,7 +24,11 @@ public enum RemoteArtReader {
     /// Range answer 200 with the whole file; the read is sliced down rather
     /// than failing, because a cover at the front is still reachable that
     /// way.
-    public static func http(url: URL, session: URLSession, credentials: WebDavCredentials? = nil) -> any EmbeddedArt.Reader {
+    public static func http(
+        url: URL, session: URLSession, credentials: WebDavCredentials? = nil
+    ) -> any EmbeddedArt
+        .Reader
+    {
         HTTPRangeReader(url: url, session: session, credentials: credentials)
     }
 
@@ -85,7 +89,7 @@ final class HTTPRangeReader: EmbeddedArt.Reader, @unchecked Sendable {
         var request = URLRequest(url: url)
         request.setValue("bytes=\(offset)-\(offset + Int64(length) - 1)", forHTTPHeaderField: "Range")
         if let credentials, let host = url.host, credentials.shouldAuthorize(requestHost: host),
-           let auth = credentials.authHeader
+            let auth = credentials.authHeader
         {
             request.setValue(auth, forHTTPHeaderField: "Authorization")
         }

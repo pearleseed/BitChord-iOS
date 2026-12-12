@@ -1,3 +1,4 @@
+import BitChordCore
 import Foundation
 import StreamResolution
 
@@ -104,7 +105,7 @@ enum FragmentedMP4Durations {
         func byte(at offset: Int) -> UInt8 { data[data.startIndex + offset] }
         func uint32(at offset: Int) -> UInt32 { (0..<4).reduce(UInt32(0)) { $0 << 8 | UInt32(byte(at: offset + $1)) } }
         func uint64(at offset: Int) -> UInt64 { (0..<8).reduce(UInt64(0)) { $0 << 8 | UInt64(byte(at: offset + $1)) } }
-        func type(at offset: Int) -> String { String(decoding: (0..<4).map { byte(at: offset + $0) }, as: UTF8.self) }
+        func type(at offset: Int) -> String { String(repairingUTF8: (0..<4).map { byte(at: offset + $0) }) }
     }
 
     private static func header(in bytes: BoxBytes, at offset: Int) -> Box? {

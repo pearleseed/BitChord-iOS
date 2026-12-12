@@ -32,14 +32,19 @@ public actor LyricsWebRemixClient: LyricsInnerTubeClient {
     private let language: String
     private var visitorData: String?
 
-    public init(session: URLSession = BitChordHTTP.session, clientVersion: String = defaultClientVersion, language: String = "en") {
+    public init(
+        session: URLSession = BitChordHTTP.session, clientVersion: String = defaultClientVersion,
+        language: String = "en"
+    ) {
         http = LyricsHTTP(session: session)
         self.clientVersion = clientVersion
         self.language = language
     }
 
     public func next(videoId: String) async throws -> Data {
-        try await post("next", ["videoId": .string(videoId), "playlistId": .string("RDAMVM" + videoId), "isAudioOnly": .bool(true)])
+        try await post(
+            "next", ["videoId": .string(videoId), "playlistId": .string("RDAMVM" + videoId), "isAudioOnly": .bool(true)]
+        )
     }
 
     public func browse(browseId: String, params: String?) async throws -> Data {
@@ -83,11 +88,13 @@ public actor LyricsWebRemixClient: LyricsInnerTubeClient {
             "Referer": Self.origin + "/",
             "X-YouTube-Client-Name": "67",
             "X-YouTube-Client-Version": clientVersion,
-            "Accept-Language": language == "en" ? "en-US,en;q=0.9" : "\(language),en-US;q=0.8,en;q=0.7",
+            "Accept-Language": language == "en" ? "en-US,en;q=0.9" : "\(language),en-US;q=0.8,en;q=0.7"
         ]
         if let visitorData { headers["X-Goog-Visitor-Id"] = visitorData }
-        let url = URL(string: Self.base + "/" + endpoint + "?prettyPrint=false&hl=" + LyricsURL.encodeQueryComponent(language))!
-        let text = try await http.postJSON(url, body: Data(LyricsJSON.object(body).serialized.utf8), headers: headers, deadline: 15)
+        let url = URL(
+            string: Self.base + "/" + endpoint + "?prettyPrint=false&hl=" + LyricsURL.encodeQueryComponent(language))!
+        let text = try await http.postJSON(
+            url, body: Data(LyricsJSON.object(body).serialized.utf8), headers: headers, deadline: 15)
         if visitorData == nil, let minted = LyricsJSON.parse(text)?["responseContext"]?["visitorData"]?.content {
             visitorData = minted
         }
@@ -111,9 +118,9 @@ public struct YouTubeMusicLyricsProvider: LyricsProvider {
 
     public func lyrics(videoId: String) async -> [LyricLine]? {
         guard youTubeID.matches(videoId),
-              let next = try? await client.next(videoId: videoId),
-              let endpoint = Self.lyricsBrowseEndpoint(inNext: LyricsYouTubeJSON.decode(next)),
-              let page = try? await client.browse(browseId: endpoint.browseId, params: endpoint.params)
+            let next = try? await client.next(videoId: videoId),
+            let endpoint = Self.lyricsBrowseEndpoint(inNext: LyricsYouTubeJSON.decode(next)),
+            let page = try? await client.browse(browseId: endpoint.browseId, params: endpoint.params)
         else { return nil }
         return Self.lines(inBrowse: LyricsYouTubeJSON.decode(page))
     }
@@ -123,7 +130,8 @@ public struct YouTubeMusicLyricsProvider: LyricsProvider {
     static func lyricsBrowseEndpoint(inNext next: LyricsJSON?) -> (browseId: String, params: String?)? {
         guard let next else { return nil }
         let tabs = next.objects(named: "tabRenderer")
-        let endpoint = tabs.first(where: { $0.youtubeStrings.contains { $0.kEqualsIgnoreCase("Lyrics") } })?
+        let endpoint =
+            tabs.first(where: { $0.youtubeStrings.contains { $0.kEqualsIgnoreCase("Lyrics") } })?
             .objects(named: "browseEndpoint").first
             ?? tabs.dropFirst().lazy.compactMap { $0.objects(named: "browseEndpoint").first }.first
         guard let endpoint, let browseId = endpoint["browseId"]?.primitiveContent else { return nil }
@@ -157,7 +165,9 @@ public struct YouTubeTranscriptLyricsProvider: LyricsProvider {
     }
 
     public func lyrics(videoId: String) async -> [LyricLine]? {
-        guard youTubeID.matches(videoId), let response = try? await client.transcript(videoId: videoId) else { return nil }
+        guard youTubeID.matches(videoId), let response = try? await client.transcript(videoId: videoId) else {
+            return nil
+        }
         return Self.lines(inTranscript: LyricsYouTubeJSON.decode(response))
     }
 
@@ -165,7 +175,8 @@ public struct YouTubeTranscriptLyricsProvider: LyricsProvider {
         guard let response else { return nil }
         let lines = response.objects(named: "transcriptCueRenderer").compactMap { cue -> LyricLine? in
             guard let start = cue["startOffsetMs"]?.primitiveLong else { return nil }
-            let text = (cue["cue"]?.youtubeStrings.joined() ?? "").trimmingCharacters(in: CharacterSet(charactersIn: " \n♪"))
+            let text = (cue["cue"]?.youtubeStrings.joined() ?? "").trimmingCharacters(
+                in: CharacterSet(charactersIn: " \n♪"))
             return text.isEmpty ? nil : LyricLine(timeMs: start, text: text)
         }
         return lines.kSortedBy(\.timeMs).nonEmpty
@@ -176,7 +187,7 @@ private let youTubeID = LyricsRegex("[A-Za-z0-9_-]{11}")
 
 enum LyricsYouTubeJSON {
     static func decode(_ data: Data) -> LyricsJSON? {
-        LyricsJSON.parse(String(decoding: data, as: UTF8.self))
+        LyricsJSON.parse(String(repairingUTF8: data))
     }
 }
 
@@ -208,7 +219,9 @@ extension LyricsJSON {
         case .array(let values):
             return values.flatMap(\.youtubeStrings)
         case .object(let object):
-            if let direct = object["text"]?.primitiveContent ?? object["simpleText"]?.primitiveContent { return [direct] }
+            if let direct = object["text"]?.primitiveContent ?? object["simpleText"]?.primitiveContent {
+                return [direct]
+            }
             return object.values.flatMap(\.youtubeStrings)
         default:
             return content.map { [$0] } ?? []

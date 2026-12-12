@@ -1,24 +1,23 @@
-/*
- * Ported from Orchard (https://github.com/SFG5453/Orchard).
- *
- * Copyright (C) 2026 SFG545 (original Orchard implementation)
- * Copyright (C) 2026 Kushagra Singh (BitChord adaptation)
- *
- * Orchard's original source is licensed under the GNU Affero General Public
- * License, version 3 or later. Per AGPLv3 section 13, this file is combined
- * here into BitChord -- a work licensed under the GNU General Public
- * License, version 3 or later -- and remains itself governed by the AGPLv3
- * as part of that combination.
- *
- * This program is distributed in the hope that it will be useful, but
- * WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero
- * General Public License for more details.
- *
- * You should have received a copy of the GNU Affero General Public License
- * along with this program. If not, see <https://www.gnu.org/licenses/>.
- */
+// Ported from Orchard (https://github.com/SFG5453/Orchard).
+//
+// Copyright (C) 2026 SFG545 (original Orchard implementation)
+// Copyright (C) 2026 Kushagra Singh (BitChord adaptation)
+//
+// Orchard's original source is licensed under the GNU Affero General Public
+// License, version 3 or later. Per AGPLv3 section 13, this file is combined
+// here into BitChord -- a work licensed under the GNU General Public
+// License, version 3 or later -- and remains itself governed by the AGPLv3
+// as part of that combination.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero
+// General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+import BitChordCore
 import Foundation
 import os
 
@@ -32,7 +31,7 @@ import os
 /// vocals target is used: BitChord needs to know how much vocal content is present at an instant,
 /// not to reconstruct four stems.
 final class VocalTracker: @unchecked Sendable {
-    private static let logger = Logger(subsystem: "com.music.bitchord", category: "Automix")
+    private static let logger = BitChordLogging.logger("Automix")
 
     /// The model's fixed input width, ~22.3 s, chosen upstream to cover a transition overlap.
     static let fixedFrames = 960
@@ -56,7 +55,7 @@ final class VocalTracker: @unchecked Sendable {
         // to hand them to.
         guard model.isConfigured else { return nil }
         guard let resampledLeft = AutomixResampler.resample(left, from: sampleRate, to: VocalSpectrogram.sampleRate),
-              let resampledRight = AutomixResampler.resample(right, from: sampleRate, to: VocalSpectrogram.sampleRate)
+            let resampledRight = AutomixResampler.resample(right, from: sampleRate, to: VocalSpectrogram.sampleRate)
         else { return nil }
 
         let started = Date()
@@ -68,14 +67,17 @@ final class VocalTracker: @unchecked Sendable {
         let bins = spectrogram.bins
         let curve: [Float]? = model.run(
             shape: [1, VocalSpectrogram.channels, bins, Self.fixedFrames],
-            fill: { input in Self.fillFixedFrames(input, values: spectrogram.values, bins: bins, frames: spectrogram.frames) },
+            fill: { input in
+                Self.fillFixedFrames(input, values: spectrogram.values, bins: bins, frames: spectrogram.frames)
+            },
             read: { outputs, mix in
                 guard let target = outputs.first, target.count == mix.count else { return nil }
                 return Self.reduceToBandCurve(mix: mix, target: target, bins: bins, usableFrames: spectrogram.frames)
             }
         )
         if curve != nil {
-            Self.logger.debug("vocal mask \(spectrogram.frames) frames in \(Int(Date().timeIntervalSince(started) * 1000))ms")
+            Self.logger.debug(
+                "vocal mask \(spectrogram.frames) frames in \(Int(Date().timeIntervalSince(started) * 1000))ms")
         }
         return curve
     }
@@ -103,8 +105,8 @@ final class VocalTracker: @unchecked Sendable {
                 for bin in 0..<bins {
                     let row = channel * bins + bin
                     let from = row * frames
-                    let to = row * fixedFrames
-                    for frame in 0..<frames { into[to + frame] = source[from + frame] }
+                    let destination = row * fixedFrames
+                    for frame in 0..<frames { into[destination + frame] = source[from + frame] }
                 }
             }
         }
@@ -122,8 +124,10 @@ final class VocalTracker: @unchecked Sendable {
         bins: Int,
         usableFrames: Int
     ) -> [Float] {
-        let lowBin = max(0, Int((lowHz * Double(VocalSpectrogram.fftSize) / VocalSpectrogram.sampleRate).rounded(.down)))
-        let highBin = min(bins - 1, Int((highHz * Double(VocalSpectrogram.fftSize) / VocalSpectrogram.sampleRate).rounded(.up)))
+        let lowBin = max(
+            0, Int((lowHz * Double(VocalSpectrogram.fftSize) / VocalSpectrogram.sampleRate).rounded(.down)))
+        let highBin = min(
+            bins - 1, Int((highHz * Double(VocalSpectrogram.fftSize) / VocalSpectrogram.sampleRate).rounded(.up)))
         if highBin <= lowBin || usableFrames <= 0 { return [] }
 
         var curve = [Float](repeating: 0, count: usableFrames)

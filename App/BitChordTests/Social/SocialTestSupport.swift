@@ -5,6 +5,7 @@ import Observation
 import Replay
 import SwiftUI
 import XCTest
+
 @testable import BitChord
 
 // Fakes and hosts for the Social tests: a party layer that records what it was asked, fixed
@@ -24,7 +25,8 @@ final class FakePartyService: ListenTogetherService {
     var idle = "https://default.example"
     var connection: PartyServerConnectionState = .defaultOnline(latencyMs: 20)
 
-    var previewResult: Result<PartyPreview, PartyClientError> = .success(PartyPreview(code: "ABC123", hostName: "Host", memberCount: 2, maxMembers: 5))
+    var previewResult: Result<PartyPreview, PartyClientError> = .success(
+        PartyPreview(code: "ABC123", hostName: "Host", memberCount: 2, maxMembers: 5))
     var joinResult: Result<String, PartyClientError> = .success("ABC123")
     var createResult: Result<String, PartyClientError> = .success("NEW123")
     var switchResult: PartySwitchResult = .success(partyCode: "ABC123")
@@ -97,9 +99,12 @@ final class FakePartyService: ListenTogetherService {
     func probe(_ normalizedUrl: String) async -> PartyProbeResult { probeResult }
 
     static func party(code: String, host: Bool, members: Int = 2) -> PartySessionState {
-        let all = (0..<members).map { PartyMember(memberId: "m\($0)", displayName: "Member \($0)", isHost: $0 == 0, connected: true) }
-        return PartySessionState(code: code, you: host ? all[0] : all[min(1, members - 1)], members: all, maxMembers: 5,
-                                 connection: .live, clockSynced: true, roundTripMs: 12)
+        let all = (0..<members).map {
+            PartyMember(memberId: "m\($0)", displayName: "Member \($0)", isHost: $0 == 0, connected: true)
+        }
+        return PartySessionState(
+            code: code, you: host ? all[0] : all[min(1, members - 1)], members: all, maxMembers: 5,
+            connection: .live, clockSynced: true, roundTripMs: 12)
     }
 }
 
@@ -124,9 +129,10 @@ func makeSocialApp() -> AppModel {
     let suite = "bitchord.social.tests.\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: suite)!
     let settings = AppSettings(defaults: defaults, credentials: InMemoryCredentialStore())
-    return AppModel(settings: settings, likeState: LikeState(),
-                    searchHistory: SearchHistory(defaults: UserDefaults(suiteName: suite + ".h")!),
-                    network: NetworkMonitor(), innerTube: InnerTubeClient(), audioCache: nil, launch: launch)
+    return AppModel(
+        settings: settings, likeState: LikeState(),
+        searchHistory: SearchHistory(defaults: UserDefaults(suiteName: suite + ".h")!),
+        network: NetworkMonitor(), innerTube: InnerTubeClient(), audioCache: nil, launch: launch)
 }
 
 extension View {
@@ -144,7 +150,9 @@ extension View {
 /// Hosts `view` in a window, forces layout, and lets SwiftUI settle.
 @MainActor
 @discardableResult
-func hostSocial<V: View>(_ view: V, size: CGSize = CGSize(width: 393, height: 852), settle: TimeInterval = 0.4) -> UIHostingController<V> {
+func hostSocial<V: View>(
+    _ view: V, size: CGSize = CGSize(width: 393, height: 852), settle: TimeInterval = 0.4
+) -> UIHostingController<V> {
     let host = UIHostingController(rootView: view)
     let window = UIWindow(frame: CGRect(origin: .zero, size: size))
     window.rootViewController = host

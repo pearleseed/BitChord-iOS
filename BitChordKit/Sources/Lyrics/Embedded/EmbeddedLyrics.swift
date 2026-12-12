@@ -1,3 +1,4 @@
+import BitChordCore
 import Foundation
 
 /// The lyrics already sitting inside a local audio file (Android: `EmbeddedLyrics.kt`).
@@ -48,7 +49,9 @@ public enum EmbeddedLyrics {
         if let found = fromBytes(head) { return found }
         // A file longer than the window can keep its tags past it: an m4a written without the
         // faststart pass has `moov` after `mdat`, and Matroska appends tags after the audio.
-        guard head.count == maxTagBytes, let found = fromBeyondHead(handle, head: head), !found.kIsBlank else { return nil }
+        guard head.count == maxTagBytes, let found = fromBeyondHead(handle, head: head), !found.kIsBlank else {
+            return nil
+        }
         return found
     }
 
@@ -114,11 +117,11 @@ public enum EmbeddedLyrics {
         // Bounded for the same reason `maxTagBytes` is: the size on disk is the only thing
         // that says how big a string this becomes.
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: file.path),
-              (attributes[.type] as? FileAttributeType) == .typeRegular,
-              let size = (attributes[.size] as? NSNumber)?.intValue, (1...maxTagBytes).contains(size),
-              let data = try? Data(contentsOf: file)
+            (attributes[.type] as? FileAttributeType) == .typeRegular,
+            let size = (attributes[.size] as? NSNumber)?.intValue, (1...maxTagBytes).contains(size),
+            let data = try? Data(contentsOf: file)
         else { return nil }
-        let text = String(decoding: data, as: UTF8.self)
+        let text = String(repairingUTF8: data)
         return text.kIsBlank ? nil : text
     }
 
@@ -170,7 +173,7 @@ public enum EmbeddedLyrics {
             }
             if size < UInt64(headerLength) || size > UInt64(Int32.max) { return nil }
             let end = min(position + Int(size), bytes.count)
-            if String(decoding: bytes[(position + 4)..<(position + 8)], as: UTF8.self) == type { return position..<end }
+            if String(repairingUTF8: bytes[(position + 4)..<(position + 8)]) == type { return position..<end }
             position += Int(size)
         }
         return nil
@@ -180,13 +183,13 @@ public enum EmbeddedLyrics {
     /// `name` box beside the value) or the standard `©lyr`, whose four-byte type *is* the name.
     private static func ilstText(_ bytes: [UInt8], from: Int, endExclusive: Int, freeform: Bool) -> String? {
         let marker = freeform ? Array(LRCFormat.wordLyricsField.utf8) : lyrAtom
-        var at = from
+        var byteIndex = from
         while true {
-            guard let found = indexOf(bytes, marker, from: at, until: endExclusive) else { return nil }
+            guard let found = indexOf(bytes, marker, from: byteIndex, until: endExclusive) else { return nil }
             // The value is the first `data` box after the name, in both layouts.
             guard let data = indexOf(bytes, dataAtom, from: found, until: endExclusive) else { return nil }
             if let text = dataText(bytes, dataAt: data, endExclusive: endExclusive) { return text }
-            at = found + marker.count
+            byteIndex = found + marker.count
         }
     }
 
@@ -200,7 +203,7 @@ public enum EmbeddedLyrics {
         // Type indicator 1 is UTF-8 text; a cover's 13/14 is the other thing a `data` box
         // holds, and decoding a JPEG as a string is not a lyric.
         if readU32(bytes, dataAt + 4) != 1 { return nil }
-        return String(decoding: bytes[(dataAt + 12)..<(start + size)], as: UTF8.self)
+        return String(repairingUTF8: bytes[(dataAt + 12)..<(start + size)])
     }
 
     // MARK: FLAC
@@ -226,8 +229,9 @@ public enum EmbeddedLyrics {
         var position = start
         func u32() -> Int? {
             if position + 4 > end { return nil }
-            let value = Int32(bitPattern: UInt32(bytes[position]) | UInt32(bytes[position + 1]) << 8
-                | UInt32(bytes[position + 2]) << 16 | UInt32(bytes[position + 3]) << 24)
+            let value = Int32(
+                bitPattern: UInt32(bytes[position]) | UInt32(bytes[position + 1]) << 8
+                    | UInt32(bytes[position + 2]) << 16 | UInt32(bytes[position + 3]) << 24)
             position += 4
             return Int(value)
         }
@@ -237,7 +241,7 @@ public enum EmbeddedLyrics {
         var plain: String?
         for _ in 0..<max(0, min(count, 4_096)) {
             guard let length = u32(), length >= 0, position + length <= end else { return plain }
-            let entry = String(decoding: bytes[position..<(position + length)], as: UTF8.self)
+            let entry = String(repairingUTF8: bytes[position..<(position + length)])
             position += length
             let name = entry.kSubstringBefore("=").uppercased()
             let value = entry.kSubstringAfter("=", missing: "")
@@ -261,18 +265,20 @@ public enum EmbeddedLyrics {
         for name in [LRCFormat.wordLyricsField, "LYRICS"] {
             let needle = Array(name.utf8)
             var from = 0
-            while let at = indexOf(bytes, needle, from: from, until: bytes.count) {
-                from = at + needle.count
+            while let byteIndex = indexOf(bytes, needle, from: from, until: bytes.count) {
+                from = byteIndex + needle.count
                 // The name element's own header sits immediately in front of it: id(2) + a
                 // one-byte length for a name this short.
-                if at < 3 || bytes[at - 3] != idTagName[0] || bytes[at - 2] != idTagName[1] { continue }
-                if Int(bytes[at - 1] & 0x7F) != needle.count { continue }
+                if byteIndex < 3 || bytes[byteIndex - 3] != idTagName[0] || bytes[byteIndex - 2] != idTagName[1] {
+                    continue
+                }
+                if Int(bytes[byteIndex - 1] & 0x7F) != needle.count { continue }
                 guard let string = indexOf(bytes, idTagString, from: from, until: bytes.count),
-                      let size = readVint(bytes, string + 2)
+                    let size = readVint(bytes, string + 2)
                 else { continue }
                 let valueAt = string + 2 + size.width
                 if size.value <= 0 || valueAt + size.value > bytes.count { continue }
-                let value = String(decoding: bytes[valueAt..<(valueAt + size.value)], as: UTF8.self)
+                let value = String(repairingUTF8: bytes[valueAt..<(valueAt + size.value)])
                 if value.kIsBlank { continue }
                 if name == LRCFormat.wordLyricsField { return value }
                 if plain == nil { plain = value }
@@ -295,7 +301,7 @@ public enum EmbeddedLyrics {
         }
         if offset + width > bytes.count { return nil }
         var value = first & ~mask & 0xFF
-        for i in 1..<width { value = (value << 8) | Int(bytes[offset + i]) }
+        for index in 1..<width { value = (value << 8) | Int(bytes[offset + index]) }
         return (value, width)
     }
 
@@ -308,23 +314,24 @@ public enum EmbeddedLyrics {
     private static func indexOf(_ bytes: [UInt8], _ needle: [UInt8], from: Int, until: Int) -> Int? {
         if needle.isEmpty { return nil }
         let last = min(until, bytes.count) - needle.count
-        var i = max(from, 0)
-        while i <= last {
-            if bytes[i] == needle[0] {
+        var index = max(from, 0)
+        while index <= last {
+            if bytes[index] == needle[0] {
                 var matched = true
-                for j in 1..<needle.count where bytes[i + j] != needle[j] {
+                for innerIndex in 1..<needle.count where bytes[index + innerIndex] != needle[innerIndex] {
                     matched = false
                     break
                 }
-                if matched { return i }
+                if matched { return index }
             }
-            i += 1
+            index += 1
         }
         return nil
     }
 
     private static func readU32(_ bytes: [UInt8], _ offset: Int) -> UInt64 {
-        UInt64(bytes[offset]) << 24 | UInt64(bytes[offset + 1]) << 16 | UInt64(bytes[offset + 2]) << 8 | UInt64(bytes[offset + 3])
+        UInt64(bytes[offset]) << 24 | UInt64(bytes[offset + 1]) << 16 | UInt64(bytes[offset + 2]) << 8
+            | UInt64(bytes[offset + 3])
     }
 
     private static func readU64(_ bytes: [UInt8], _ offset: Int) -> UInt64 {

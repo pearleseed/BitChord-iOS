@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import Theming
 
 /// Port of `ArtworkPaletteTest.kt` (`adaptedArtworkSaturation`), plus the page
@@ -96,14 +97,18 @@ final class ArtworkPageTintTests: XCTestCase {
 
     func testWashFollowsTheEdgeWithinItsBand() {
         func seed(edge: UInt32) -> ArtworkSeed {
-            ArtworkSeed(dominant: chromatic.dominant, vibrant: chromatic.vibrant, edge: ThemeColor(argb: edge), topBandLuminance: 0)
+            ArtworkSeed(
+                dominant: chromatic.dominant, vibrant: chromatic.vibrant, edge: ThemeColor(argb: edge),
+                topBandLuminance: 0)
         }
         // A sleeve that ends near-black hands over at the band's floor…
         XCTAssertEqual(seed(edge: 0xFF08_0808).palette(dark: true).wash.hsl.lightness, 0.14, accuracy: 0.005)
         // …one that ends bright is capped at its ceiling.
         XCTAssertEqual(seed(edge: 0xFFF0_E0D0).palette(dark: true).wash.hsl.lightness, 0.24, accuracy: 0.005)
         // In between it keeps its own brightness.
-        XCTAssertEqual(seed(edge: 0xFF33_2E29).palette(dark: true).wash.hsl.lightness, seed(edge: 0xFF33_2E29).edge.hsl.lightness, accuracy: 0.005)
+        XCTAssertEqual(
+            seed(edge: 0xFF33_2E29).palette(dark: true).wash.hsl.lightness, seed(edge: 0xFF33_2E29).edge.hsl.lightness,
+            accuracy: 0.005)
     }
 
     func testUntintedIsTheSchemesOwnColours() {
@@ -126,12 +131,12 @@ final class ArtworkPageTintTests: XCTestCase {
 
     func testPaletteCrossfadeInterpolatesEveryRole() {
         let from = ArtworkPalette.untinted(.dark)
-        let to = chromatic.palette(dark: true)
-        XCTAssertEqual(ArtworkPalette.interpolate(from: from, to: to, fraction: 0), from)
-        XCTAssertEqual(ArtworkPalette.interpolate(from: from, to: to, fraction: 1), to)
-        let middle = ArtworkPalette.interpolate(from: from, to: to, fraction: 0.5)
+        let destination = chromatic.palette(dark: true)
+        XCTAssertEqual(ArtworkPalette.interpolate(from: from, to: destination, fraction: 0), from)
+        XCTAssertEqual(ArtworkPalette.interpolate(from: from, to: destination, fraction: 1), destination)
+        let middle = ArtworkPalette.interpolate(from: from, to: destination, fraction: 0.5)
         XCTAssertNotEqual(middle.background, from.background)
-        XCTAssertNotEqual(middle.background, to.background)
+        XCTAssertNotEqual(middle.background, destination.background)
         XCTAssertNotEqual(middle.accent, from.accent)
         // Alpha interpolates straight: 0.8 white towards opaque grey.
         XCTAssertEqual(middle.onBackgroundVariant.alpha, (from.onBackgroundVariant.alpha + 0.8) / 2, accuracy: 1e-9)

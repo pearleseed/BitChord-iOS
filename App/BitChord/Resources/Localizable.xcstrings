@@ -1,7 +1,102 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "" : {
+
+    },
+    "%@ · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "%@ / %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ / %2$@"
+          }
+        }
+      }
+    },
+    "%@ %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$@"
+          }
+        }
+      }
+    },
+    "%@ %@, %@ %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$@, %3$@ %4$@"
+          }
+        }
+      }
+    },
+    "%@ +" : {
+
+    },
+    "%@ −" : {
+
+    },
+    "%@ Hz" : {
+
+    },
+    "%@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, %2$@"
+          }
+        }
+      }
+    },
     "%lld" : {
+
+    },
+    "%lld / %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld / %2$lld"
+          }
+        }
+      }
+    },
+    "%lld %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld %2$@"
+          }
+        }
+      }
+    },
+    "%lld. %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld. %2$@"
+          }
+        }
+      }
+    },
+    "+%lld" : {
 
     },
     "about_album" : {
@@ -29876,83 +29971,6 @@
         }
       }
     },
-    "keep_diagnostic_log" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Keep a diagnostic log"
-          }
-        }
-      }
-    },
-    "keep_diagnostic_log_subtitle" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Writes what BitChord does to a file on this device, to help find bugs. Turning it off deletes the file."
-          }
-        }
-      }
-    },
-    "previously_played" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Previously played"
-          }
-        }
-      }
-    },
-    "share_diagnostic_log" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Share diagnostic log"
-          }
-        }
-      }
-    },
-    "share_diagnostic_log_subtitle" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Send the log file when no Mac is around"
-          }
-        }
-      }
-    },
-    "show_queue_history" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show queue history"
-          }
-        }
-      }
-    },
-    "show_queue_history_subtitle" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show up to 25 previously played songs above Now playing in the queue"
-          }
-        }
-      }
-    },
     "hide_volume_bar_subtitle" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -31951,6 +31969,12 @@
         }
       }
     },
+    "https://my-addon.example.com" : {
+
+    },
+    "https://party.example.com" : {
+
+    },
     "image_cache_cleared" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -33567,6 +33591,28 @@
         }
       }
     },
+    "keep_diagnostic_log" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep a diagnostic log"
+          }
+        }
+      }
+    },
+    "keep_diagnostic_log_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Writes what BitChord does to a file on this device, to help find bugs. Turning it off deletes the file."
+          }
+        }
+      }
+    },
     "language" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -34580,15 +34626,35 @@
     "letter_by_letter_lyrics" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Letter-by-letter lyrics" } },
-        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Lời bài hát theo từng ký tự" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letter-by-letter lyrics"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lời bài hát theo từng ký tự"
+          }
+        }
       }
     },
     "letter_by_letter_lyrics_subtitle" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Highlight each character as it’s sung. Turn off to highlight whole words." } },
-        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Tô sáng từng ký tự theo lời hát. Tắt để tô sáng cả từ." } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Highlight each character as it’s sung. Turn off to highlight whole words."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tô sáng từng ký tự theo lời hát. Tắt để tô sáng cả từ."
+          }
+        }
       }
     },
     "library" : {
@@ -48384,34 +48450,6 @@
         }
       }
     },
-    "loudness_normalization_mode_detail" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Loud uses Normal gain when tracks overlap." } },
-        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Chế độ Lớn dùng mức khuếch đại Bình thường khi hai bài phát chồng lên nhau." } }
-      }
-    },
-    "loudness_preset_loud" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Loud" } },
-        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Lớn" } }
-      }
-    },
-    "loudness_preset_normal" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Normal" } },
-        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Bình thường" } }
-      }
-    },
-    "loudness_preset_quiet" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Quiet" } },
-        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Nhỏ" } }
-      }
-    },
     "loudness_normalization" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -48513,6 +48551,23 @@
         }
       }
     },
+    "loudness_normalization_mode_detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loud uses Normal gain when tracks overlap."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chế độ Lớn dùng mức khuếch đại Bình thường khi hai bài phát chồng lên nhau."
+          }
+        }
+      }
+    },
     "loudness_normalization_subtitle" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -48610,6 +48665,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "将每首曲目调整到相同响度"
+          }
+        }
+      }
+    },
+    "loudness_preset_loud" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loud"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lớn"
+          }
+        }
+      }
+    },
+    "loudness_preset_normal" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Normal"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bình thường"
+          }
+        }
+      }
+    },
+    "loudness_preset_quiet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quiet"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nhỏ"
           }
         }
       }
@@ -50685,94 +50791,6 @@
         }
       }
     },
-    "lyrics_share_description" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The lines you picked, laid out on a card with the cover."
-          }
-        }
-      }
-    },
-    "lyrics_share_pick_limit" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Card is full"
-          }
-        }
-      }
-    },
-    "lyrics_share_story" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Make it a story"
-          }
-        }
-      }
-    },
-    "lyrics_share_story_revert" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Back to the card"
-          }
-        }
-      }
-    },
-    "lyrics_share_title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Share lyrics"
-          }
-        }
-      }
-    },
-    "saved_bang" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Saved!"
-          }
-        }
-      }
-    },
-    "share_your_lyrics" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Send your lyrics card"
-          }
-        }
-      }
-    },
-    "your_lyrics_card" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your lyrics card"
-          }
-        }
-      }
-    },
     "lyrics_saved_with_download" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -50870,6 +50888,61 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "歌词已随此次下载保存"
+          }
+        }
+      }
+    },
+    "lyrics_share_description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The lines you picked, laid out on a card with the cover."
+          }
+        }
+      }
+    },
+    "lyrics_share_pick_limit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Card is full"
+          }
+        }
+      }
+    },
+    "lyrics_share_story" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Make it a story"
+          }
+        }
+      }
+    },
+    "lyrics_share_story_revert" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back to the card"
+          }
+        }
+      }
+    },
+    "lyrics_share_title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share lyrics"
           }
         }
       }
@@ -64420,6 +64493,17 @@
         }
       }
     },
+    "previously_played" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previously played"
+          }
+        }
+      }
+    },
     "prioritize_spotify_canvas" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -73556,6 +73640,17 @@
         }
       }
     },
+    "saved_bang" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved!"
+          }
+        }
+      }
+    },
     "saved_to_bitchord_folder" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -76485,6 +76580,28 @@
         }
       }
     },
+    "share_diagnostic_log" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share diagnostic log"
+          }
+        }
+      }
+    },
+    "share_diagnostic_log_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send the log file when no Mac is around"
+          }
+        }
+      }
+    },
     "share_my_replay" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -76582,6 +76699,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "分享我的 Replay"
+          }
+        }
+      }
+    },
+    "share_your_lyrics" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send your lyrics card"
           }
         }
       }
@@ -81228,6 +81356,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "显示原歌词"
+          }
+        }
+      }
+    },
+    "show_queue_history" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show queue history"
+          }
+        }
+      }
+    },
+    "show_queue_history_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show up to 25 previously played songs above Now playing in the queue"
           }
         }
       }
@@ -104704,6 +104854,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你的收听体验"
+          }
+        }
+      }
+    },
+    "your_lyrics_card" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your lyrics card"
           }
         }
       }

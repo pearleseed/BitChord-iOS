@@ -9,11 +9,13 @@ import SwiftUI
 /// their own heading. Tap a row to jump to it, drag it by its handle to reorder it within its own
 /// section — a drag never leaves its section, and the playing row doesn't move — tap its ✕ to
 /// remove it. (Android drew the lifted row itself over a LazyColumn; a List's own reordering is
-/// the native equivalent, and it is started from the same handle.) While a Listen Together host holds the controls the queue
+/// the native equivalent, and it is started from the same handle.) While a Listen Together host holds the controls
+/// the queue
 /// is there to be looked at, not worked.
 ///
 /// Drawn in white over the player's backdrop, and scrolls back to the top on a track change.
 struct QueuePanel: View {
+    @Environment(\.prefersReducedMotion) private var reduceMotion
     @Environment(PlayerController.self) private var player
     @State private var hasScrolledOnce = false
 
@@ -46,7 +48,9 @@ struct QueuePanel: View {
                                     identifier: "queue.clearHistory"
                                 ) {
                                     Haptics.shared.play(.toggleOff)
-                                    withAnimation(.easeOut(duration: 0.2)) { _ = player.clearPlayedHistory() }
+                                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+                                        _ = player.clearPlayedHistory()
+                                    }
                                 }
                                 .accessibilityLabel(Text("\(L10n.clear) \(L10n.previouslyPlayed)"))
                             }
@@ -54,9 +58,11 @@ struct QueuePanel: View {
                             .padding(.bottom, 6)
                             .queueHeadingRow()
                             ForEach(sections.history) { row in
-                                QueueRowView(row: row, isCurrent: false, locked: locked, draggable: false,
-                                             onJump: { jump(row) }, onRemove: { remove(row) })
-                                    .moveDisabled(true)
+                                QueueRowView(
+                                    row: row, isCurrent: false, locked: locked, draggable: false,
+                                    onJump: { jump(row) }, onRemove: { remove(row) }
+                                )
+                                .moveDisabled(true)
                             }
                         }
                     }
@@ -67,8 +73,11 @@ struct QueuePanel: View {
                                 .padding(.bottom, 6)
                                 .queueHeadingRow()
                                 .id(QueueListAnchor.top)
-                            QueueRowView(row: now, isCurrent: true, locked: locked, onJump: { jump(now) }, onRemove: { remove(now) })
-                                .moveDisabled(true)
+                            QueueRowView(
+                                row: now, isCurrent: true, locked: locked, onJump: { jump(now) },
+                                onRemove: { remove(now) }
+                            )
+                            .moveDisabled(true)
                         }
                     }
                     if !sections.user.isEmpty {
@@ -112,26 +121,20 @@ struct QueuePanel: View {
                         hasScrolledOnce = true
                     }
                 }
-                .onChange(of: player.currentIndex) { _, _ in
-                    if hasScrolledOnce {
-                        withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(QueueListAnchor.top, anchor: .top) }
-                    } else {
-                        proxy.scrollTo(QueueListAnchor.top, anchor: .top)
-                        hasScrolledOnce = true
-                    }
-                }
-                .onChange(of: showHistory) { _, _ in
-                    if hasScrolledOnce {
-                        withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(QueueListAnchor.top, anchor: .top) }
-                    } else {
-                        proxy.scrollTo(QueueListAnchor.top, anchor: .top)
-                        hasScrolledOnce = true
-                    }
-                }
+                .onChange(of: player.currentIndex) { scrollToTop(proxy) }
+                .onChange(of: showHistory) { scrollToTop(proxy) }
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("nowPlaying.queuePanel")
+    }
+
+    private func scrollToTop(_ proxy: ScrollViewProxy) {
+        let animate = hasScrolledOnce && !reduceMotion
+        withAnimation(animate ? .easeOut(duration: 0.25) : nil) {
+            proxy.scrollTo(QueueListAnchor.top, anchor: .top)
+        }
+        hasScrolledOnce = true
     }
 
     @ViewBuilder
@@ -155,18 +158,21 @@ struct QueuePanel: View {
 
     private func remove(_ row: QueueRow) {
         Haptics.shared.play(.tap)
-        withAnimation(.easeOut(duration: 0.2)) { _ = player.remove(at: row.timelineIndex) }
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { _ = player.remove(at: row.timelineIndex) }
     }
 
     private func clear() {
         Haptics.shared.play(.toggleOff)
-        withAnimation(.easeOut(duration: 0.2)) { _ = player.clearQueue() }
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { _ = player.clearQueue() }
     }
 
     private func move(in rows: [QueueRow], offsets: IndexSet, destination: Int) {
-        guard let (from, to) = QueuePanelMove.timelineMove(rows: rows.map(\.timelineIndex), offsets: offsets, destination: destination) else { return }
+        guard
+            let (from, targetValue) = QueuePanelMove.timelineMove(
+                rows: rows.map(\.timelineIndex), offsets: offsets, destination: destination)
+        else { return }
         Haptics.shared.play(.select)
-        player.move(from: from, to: to)
+        player.move(from: from, to: targetValue)
     }
 }
 
@@ -217,7 +223,8 @@ private struct QueueRowView: View {
                 .frame(width: 44, height: 44)
                 .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
-                ExplicitSongTitle(song: row.song, font: .body.weight(.semibold), color: .white.opacity(isCurrent ? 1 : 0.92))
+                ExplicitSongTitle(
+                    song: row.song, font: .body.weight(.semibold), color: .white.opacity(isCurrent ? 1 : 0.92))
                 Text(row.song.artist)
                     .font(.subheadline)
                     .foregroundStyle(.white.opacity(0.55))
@@ -329,10 +336,10 @@ private struct ClearQueueButton: View {
     }
 }
 
-private extension View {
+extension View {
     /// A section heading as an ordinary list row: full width, no background, no separator,
     /// and not a place a dragged row can be dropped on.
-    func queueHeadingRow() -> some View {
+    fileprivate func queueHeadingRow() -> some View {
         listRowInsets(EdgeInsets())
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)

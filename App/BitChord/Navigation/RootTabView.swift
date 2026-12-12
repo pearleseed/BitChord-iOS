@@ -36,9 +36,12 @@ struct RootTabView: View {
                 // The tabs stay drawn under the player, so pulling it down shows them.
                 .presentationBackground(.clear)
         }
-        .onGeometryChange(for: CGFloat.self, of: { $0.size.height + $0.safeAreaInsets.top + $0.safeAreaInsets.bottom }) {
-            router.nowPlaying.travel = $0
-        }
+        .onGeometryChange(
+            for: CGFloat.self, of: { $0.size.height + $0.safeAreaInsets.top + $0.safeAreaInsets.bottom },
+            action: {
+                router.nowPlaying.travel = $0
+            }
+        )
         .onChange(of: player.currentSong == nil) { _, nothingLoaded in
             // The queue was cleared under an open player.
             if nothingLoaded { router.nowPlaying.close() }
@@ -57,8 +60,8 @@ struct RootTabView: View {
             downloadsReady = true
         }
         #if DEBUG
-        .task { openAccountDebugTarget() }
-        .dockProbe()
+            .task { openAccountDebugTarget() }
+            .dockProbe()
         #endif
     }
 
@@ -81,23 +84,23 @@ struct RootTabView: View {
     }
 
     #if DEBUG
-    /// `-accountOpen …` (AccountDebugLaunch): the account pages open on the Home tab, stacked the
-    /// way they are reached (Settings → Account & integrations → Discord).
-    private func openAccountDebugTarget() {
-        switch AccountDebugLaunch.target {
-        case .account, .listenBrainzToken, .lastfmLogin:
-            router.open(.settings)
-            router.open(.account)
-        case .discord, .discordToken, .discordStatus, .discordLogin:
-            router.open(.settings)
-            router.open(.account)
-            router.open(.discord)
-        case .profiles: router.present(.profileSwitcher)
-        case .signIn: router.present(.googleSignIn)
-        case .library: router.selectedTab = .library
-        case nil: break
+        /// `-accountOpen …` (AccountDebugLaunch): the account pages open on the Home tab, stacked the
+        /// way they are reached (Settings → Account & integrations → Discord).
+        private func openAccountDebugTarget() {
+            switch AccountDebugLaunch.target {
+            case .account, .listenBrainzToken, .lastfmLogin:
+                router.open(.settings)
+                router.open(.account)
+            case .discord, .discordToken, .discordStatus, .discordLogin:
+                router.open(.settings)
+                router.open(.account)
+                router.open(.discord)
+            case .profiles: router.present(.profileSwitcher)
+            case .signIn: router.present(.googleSignIn)
+            case .library: router.selectedTab = .library
+            case nil: break
+            }
         }
-    }
     #endif
 
     /// Goes through the router so re-selecting a tab pops it to its root and the Search tab
@@ -150,6 +153,7 @@ struct TabStack: View {
 
 /// The queue notice and the mini player, stacked above the tab bar.
 private struct BottomAccessory: View {
+    @Environment(\.prefersReducedMotion) private var reduceMotion
     let tab: AppTab
     @Environment(PlayerController.self) private var player
 
@@ -157,21 +161,21 @@ private struct BottomAccessory: View {
         VStack(spacing: 8) {
             if let notice = player.notice {
                 QueueNoticeView(notice: notice)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                     .task(id: notice.id) {
                         try? await Task.sleep(for: .seconds(2.5))
                         guard !Task.isCancelled, player.notice?.id == notice.id else { return }
-                        withAnimation(.easeOut(duration: 0.25)) { player.notice = nil }
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { player.notice = nil }
                     }
             }
             if player.currentSong != nil {
                 MiniPlayer(tab: tab)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
         }
         .padding(.bottom, player.currentSong == nil && player.notice == nil ? 0 : 8)
-        .animation(.spring(duration: 0.3), value: player.notice?.id)
-        .animation(.spring(duration: 0.3), value: player.currentSong == nil)
+        .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.3), value: player.notice?.id)
+        .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.3), value: player.currentSong == nil)
     }
 }
 

@@ -80,9 +80,9 @@ extension SettingValue: Codable {
     }
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        let type = try c.decode(String.self, forKey: .type)
-        let value = try c.decodeIfPresent(String.self, forKey: .value)
+        let codingContainer = try decoder.container(keyedBy: CodingKeys.self)
+        let type = try codingContainer.decode(String.self, forKey: .type)
+        let value = try codingContainer.decodeIfPresent(String.self, forKey: .value)
         switch type {
         case "bool":
             // Kotlin's toBooleanStrictOrNull: exactly "true" or "false".
@@ -100,23 +100,23 @@ extension SettingValue: Codable {
         case "string":
             self = value.map(SettingValue.string) ?? .unsupported(type: type)
         case "stringSet":
-            self = .stringSet(Set(try c.decodeIfPresent([String].self, forKey: .values) ?? []))
+            self = .stringSet(Set(try codingContainer.decodeIfPresent([String].self, forKey: .values) ?? []))
         default:
             self = .unsupported(type: type)
         }
     }
 
     public func encode(to encoder: Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(typeTag, forKey: .type)
+        var codingContainer = encoder.container(keyedBy: CodingKeys.self)
+        try codingContainer.encode(typeTag, forKey: .type)
         switch self {
-        case .bool(let value): try c.encode(value ? "true" : "false", forKey: .value)
-        case .int(let value): try c.encode(String(value), forKey: .value)
-        case .long(let value): try c.encode(String(value), forKey: .value)
+        case .bool(let value): try codingContainer.encode(value ? "true" : "false", forKey: .value)
+        case .int(let value): try codingContainer.encode(String(value), forKey: .value)
+        case .long(let value): try codingContainer.encode(String(value), forKey: .value)
         // Swift's description matches Kotlin's Float.toString() for ordinary values ("1.0", "0.5").
-        case .float(let value): try c.encode(value.description, forKey: .value)
-        case .string(let value): try c.encode(value, forKey: .value)
-        case .stringSet(let values): try c.encode(values.sorted(), forKey: .values)
+        case .float(let value): try codingContainer.encode(value.description, forKey: .value)
+        case .string(let value): try codingContainer.encode(value, forKey: .value)
+        case .stringSet(let values): try codingContainer.encode(values.sorted(), forKey: .values)
         case .unsupported: break
         }
     }

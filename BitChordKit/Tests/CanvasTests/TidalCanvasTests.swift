@@ -1,5 +1,6 @@
 import BitChordTestSupport
 import XCTest
+
 @testable import Canvas
 
 /// Tidal video covers against recorded search answers (ported from
@@ -43,11 +44,14 @@ final class TidalCanvasTests: XCTestCase {
     }
 
     func testMatchNeedsTheNameAndEveryWantedArtist() {
-        XCTAssertTrue(TidalCanvas.isMatch(
-            gotName: "SOS", gotArtists: ["SZA"], wantName: "sos", wantArtist: "SZA"))
-        XCTAssertFalse(TidalCanvas.isMatch(
-            gotName: "Ctrl", gotArtists: ["SZA"], wantName: "SOS", wantArtist: "SZA"))
-        XCTAssertFalse(TidalCanvas.isMatch(
-            gotName: "SOS", gotArtists: ["SZA"], wantName: "SOS", wantArtist: "SZA, Kendrick Lamar"))
+        XCTAssertTrue(
+            TidalCanvas.isMatch(
+                gotName: "SOS", gotArtists: ["SZA"], wantName: "sos", wantArtist: "SZA"))
+        XCTAssertFalse(
+            TidalCanvas.isMatch(
+                gotName: "Ctrl", gotArtists: ["SZA"], wantName: "SOS", wantArtist: "SZA"))
+        XCTAssertFalse(
+            TidalCanvas.isMatch(
+                gotName: "SOS", gotArtists: ["SZA"], wantName: "SOS", wantArtist: "SZA, Kendrick Lamar"))
     }
 }

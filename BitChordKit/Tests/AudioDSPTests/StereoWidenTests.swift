@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import AudioDSP
 
 /// The spatial-audio toggle: mid/side widening plus a delayed, dulled cross-feed.
@@ -19,7 +20,8 @@ final class StereoWidenTests: XCTestCase {
         }
         let output = DSPTestSignals.run(spatial, input, sampleRate: sampleRate, configure: false)
         for frame in 0..<frames {
-            let left = input[frame * 2], right = input[frame * 2 + 1]
+            let left = input[frame * 2]
+            let right = input[frame * 2 + 1]
             let mid = (left + right) * 0.5
             let side = (left - right) * 0.5 * 2.5
             XCTAssertEqual(output[frame * 2], (mid + side) * 0.82, accuracy: 1e-6)
@@ -35,19 +37,20 @@ final class StereoWidenTests: XCTestCase {
         var input = [Float](repeating: 0, count: frames * 2)
         for frame in 0..<frames {
             // Left and right partly correlated, at 10 kHz where the cross-feed low-pass has let go.
-            let a = Float(sin(2 * .pi * 10_000 * Double(frame) / sampleRate))
-            input[frame * 2] = 0.4 * a
-            input[frame * 2 + 1] = 0.2 * a
+            let first = Float(sin(2 * .pi * 10_000 * Double(frame) / sampleRate))
+            input[frame * 2] = 0.4 * first
+            input[frame * 2 + 1] = 0.2 * first
         }
         let output = DSPTestSignals.run(spatial, input, sampleRate: sampleRate, configure: false)
 
         func midSide(_ samples: [Float]) -> (mid: Double, side: Double) {
-            var mid = 0.0, side = 0.0
+            var mid = 0.0
+            var side = 0.0
             for frame in 4_410..<frames {
-                let m = Double(samples[frame * 2] + samples[frame * 2 + 1]) / 2
-                let s = Double(samples[frame * 2] - samples[frame * 2 + 1]) / 2
-                mid += m * m
-                side += s * s
+                let minutes = Double(samples[frame * 2] + samples[frame * 2 + 1]) / 2
+                let text = Double(samples[frame * 2] - samples[frame * 2 + 1]) / 2
+                mid += minutes * minutes
+                side += text * text
             }
             return (mid.squareRoot(), side.squareRoot())
         }
@@ -70,9 +73,11 @@ final class StereoWidenTests: XCTestCase {
 
         XCTAssertEqual(output[1], (0.5 - 1.25) * 0.82, accuracy: 1e-6, "the widened impulse itself")
         for frame in 1..<662 {
-            XCTAssertEqual(output[frame * 2 + 1], 0, "nothing reaches the right channel before the delay, frame \(frame)")
+            XCTAssertEqual(
+                output[frame * 2 + 1], 0, "nothing reaches the right channel before the delay, frame \(frame)")
         }
-        XCTAssertEqual(output[662 * 2 + 1], 0.3 * 0.2 * 0.82, accuracy: 1e-6, "low-passed cross-feed lands at frame 662")
+        XCTAssertEqual(
+            output[662 * 2 + 1], 0.3 * 0.2 * 0.82, accuracy: 1e-6, "low-passed cross-feed lands at frame 662")
     }
 
     func testMonoAndMultichannelPassThroughEvenWhenEnabled() {
@@ -82,8 +87,9 @@ final class StereoWidenTests: XCTestCase {
             spatial.configure(sampleRate: sampleRate, channelCount: channels)
             XCTAssertFalse(spatial.appliesToConfiguredFormat)
             let input = (0..<(256 * channels)).map { Float($0 % 17) * 0.01 }
-            XCTAssertEqual(DSPTestSignals.run(spatial, input, channelCount: channels, sampleRate: sampleRate, configure: false),
-                           input, "\(channels) channels")
+            XCTAssertEqual(
+                DSPTestSignals.run(spatial, input, channelCount: channels, sampleRate: sampleRate, configure: false),
+                input, "\(channels) channels")
         }
     }
 

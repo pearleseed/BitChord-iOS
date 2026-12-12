@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import StreamResolution
 
 /// Port of `PlayerClientRangeTest`, plus the header mapping `forStreamURL` owes every client.
@@ -50,13 +51,16 @@ final class PlayerClientRangeTests: XCTestCase {
         XCTAssertEqual(StreamPlayerClient.forStreamURL(gv("WEB_REMIX")), StreamPlayerClient.webRemix)
         XCTAssertEqual(StreamPlayerClient.forStreamURL(gv("WEB")), StreamPlayerClient.web)
         XCTAssertEqual(StreamPlayerClient.forStreamURL(gv("MWEB")), StreamPlayerClient.web)
-        XCTAssertEqual(StreamPlayerClient.forStreamURL(gv("web_remix")), StreamPlayerClient.webRemix, "case-insensitive")
+        XCTAssertEqual(
+            StreamPlayerClient.forStreamURL(gv("web_remix")), StreamPlayerClient.webRemix, "case-insensitive")
     }
 
     /// Approximately right beats a smart TV's headers for a URL an iPhone asked for.
     func testUnknownOrMissingClientFallsBackToIOS() {
         XCTAssertEqual(StreamPlayerClient.forStreamURL(gv("SOMETHING_NEW")), StreamPlayerClient.ios)
-        XCTAssertEqual(StreamPlayerClient.forStreamURL("https://rr1---sn-abc.googlevideo.com/videoplayback?itag=140"), StreamPlayerClient.ios)
+        XCTAssertEqual(
+            StreamPlayerClient.forStreamURL("https://rr1---sn-abc.googlevideo.com/videoplayback?itag=140"),
+            StreamPlayerClient.ios)
         XCTAssertEqual(StreamPlayerClient.forStreamURL("not a url"), StreamPlayerClient.ios)
     }
 
@@ -76,7 +80,9 @@ final class PlayerClientRangeTests: XCTestCase {
         XCTAssertEqual(StreamClientProfile.visionOS.mediaHeaders["User-Agent"], StreamPlayerClient.visionOSUserAgent)
         XCTAssertEqual(StreamClientProfile.androidVR.mediaHeaders, StreamPlayerClient.androidVR.mediaHeaders)
         XCTAssertEqual(StreamClientProfile.webRemix.mediaHeaders["Origin"], "https://music.youtube.com")
-        XCTAssertEqual(StreamClientProfile.defaultCatalog.map(\.id), ["visionos", "web_embedded", "android_vr", "web_remix", "tv_simply", "mweb"])
+        XCTAssertEqual(
+            StreamClientProfile.defaultCatalog.map(\.id),
+            ["visionos", "web_embedded", "android_vr", "web_remix", "tv_simply", "mweb"])
         XCTAssertEqual(StreamClientProfile.webEmbedded.mediaHeaders["Origin"], "https://www.youtube.com")
     }
 }

@@ -35,7 +35,8 @@ struct LyricTypeface: Hashable {
         let capped: UIContentSizeCategory = category > .accessibilityMedium ? .accessibilityMedium : category
         let traits = UITraitCollection(preferredContentSizeCategory: capped)
         let factor = UIFontMetrics(forTextStyle: .title1).scaledValue(for: 1, compatibleWith: traits)
-        return LyricTypeface(size: (size * factor).rounded(), lineHeight: (lineHeight * factor).rounded(), weight: weight)
+        return LyricTypeface(
+            size: (size * factor).rounded(), lineHeight: (lineHeight * factor).rounded(), weight: weight)
     }
 
     var font: UIFont { UIFont.systemFont(ofSize: size, weight: weight) }
@@ -49,7 +50,7 @@ final class LyricTextLayout {
         /// `getLineEnd(visibleEnd = true)`).
         var characters: Range<Int>
         /// Where the row was cut short for the ellipsis: the characters from here on aren't drawn.
-        var truncatedFrom: Int? = nil
+        var truncatedFrom: Int?
         /// The glyphs drawn for those characters.
         var glyphs: NSRange
         /// The row's inked extent and its band, in layout coordinates.
@@ -80,7 +81,10 @@ final class LyricTextLayout {
     let layoutManager: NSLayoutManager
     let container: NSTextContainer
 
-    init(text: String, typeface: LyricTypeface, width: CGFloat, alignEnd: Bool = false, rightToLeftLayout: Bool = false, maxLines: Int = 0) {
+    init(
+        text: String, typeface: LyricTypeface, width: CGFloat, alignEnd: Bool = false, rightToLeftLayout: Bool = false,
+        maxLines: Int = 0
+    ) {
         self.text = text
         self.maxLines = maxLines
         self.typeface = typeface
@@ -111,12 +115,14 @@ final class LyricTextLayout {
         let font = typeface.font
         // Centre the glyphs in the fixed line height, the way Compose does.
         let baselineShift = max(typeface.lineHeight - font.lineHeight, 0) / 2
-        storage = NSTextStorage(string: text, attributes: [
-            .font: font,
-            .foregroundColor: UIColor.white,
-            .paragraphStyle: paragraph,
-            .baselineOffset: baselineShift,
-        ])
+        storage = NSTextStorage(
+            string: text,
+            attributes: [
+                .font: font,
+                .foregroundColor: UIColor.white,
+                .paragraphStyle: paragraph,
+                .baselineOffset: baselineShift
+            ])
         layoutManager = NSLayoutManager()
         layoutManager.usesFontLeading = false
         container = NSTextContainer(size: CGSize(width: max(width, 1), height: .greatestFiniteMagnitude))
@@ -132,16 +138,20 @@ final class LyricTextLayout {
     private func measure() {
         var rows: [Row] = []
         let whitespace = CharacterSet.whitespacesAndNewlines
-        let ns = text as NSString
-        layoutManager.enumerateLineFragments(forGlyphRange: NSRange(location: 0, length: layoutManager.numberOfGlyphs)) { rect, used, _, glyphRange, _ in
+        let nsString = text as NSString
+        layoutManager.enumerateLineFragments(forGlyphRange: NSRange(location: 0, length: layoutManager.numberOfGlyphs))
+        { rect, used, _, glyphRange, _ in
             let chars = self.layoutManager.characterRange(forGlyphRange: glyphRange, actualGlyphRange: nil)
             var end = chars.location + chars.length
-            while end > chars.location, let scalar = UnicodeScalar(ns.character(at: end - 1)), whitespace.contains(scalar) {
+            while end > chars.location, let scalar = UnicodeScalar(nsString.character(at: end - 1)),
+                whitespace.contains(scalar)
+            {
                 end -= 1
             }
             let visible = NSRange(location: chars.location, length: end - chars.location)
             let glyphs = self.layoutManager.glyphRange(forCharacterRange: visible, actualCharacterRange: nil)
-            var ink = glyphs.length > 0
+            var ink =
+                glyphs.length > 0
                 ? self.layoutManager.boundingRect(forGlyphRange: glyphs, in: self.container)
                 : CGRect(x: used.minX, y: rect.minY, width: 0, height: rect.height)
             var truncatedFrom: Int?
@@ -151,18 +161,24 @@ final class LyricTextLayout {
                     truncatedFrom = self.layoutManager.characterIndexForGlyph(at: cut.location)
                     // The hidden glyphs keep their untruncated places; the row ends where the
                     // ellipsis does.
-                    ink = ink.intersection(used).isNull ? used : CGRect(x: max(ink.minX, used.minX), y: ink.minY, width: min(ink.maxX, used.maxX) - max(ink.minX, used.minX), height: ink.height)
+                    ink =
+                        ink.intersection(used).isNull
+                        ? used
+                        : CGRect(
+                            x: max(ink.minX, used.minX), y: ink.minY,
+                            width: min(ink.maxX, used.maxX) - max(ink.minX, used.minX), height: ink.height)
                 }
             }
-            rows.append(Row(
-                characters: chars.location..<end,
-                truncatedFrom: truncatedFrom,
-                glyphs: glyphs,
-                left: ink.minX,
-                right: ink.maxX,
-                top: rect.minY,
-                bottom: rect.maxY
-            ))
+            rows.append(
+                Row(
+                    characters: chars.location..<end,
+                    truncatedFrom: truncatedFrom,
+                    glyphs: glyphs,
+                    left: ink.minX,
+                    right: ink.maxX,
+                    top: rect.minY,
+                    bottom: rect.maxY
+                ))
         }
         self.rows = rows
         let used = layoutManager.usedRect(for: container)
@@ -195,9 +211,9 @@ final class LyricTextLayout {
 
     /// The horizontal extent of `characters` on `row`, left to right on screen.
     func span(_ characters: Range<Int>, row index: Int) -> (from: CGFloat, to: CGFloat) {
-        let a = x(ofBoundary: characters.lowerBound, row: index)
-        let b = x(ofBoundary: characters.upperBound, row: index)
-        return (min(a, b), max(a, b))
+        let leadingEdge = x(ofBoundary: characters.lowerBound, row: index)
+        let trailingEdge = x(ofBoundary: characters.upperBound, row: index)
+        return (min(leadingEdge, trailingEdge), max(leadingEdge, trailingEdge))
     }
 
     /// Where the sweep's edge is on `row` for a fractional character count (Android's
@@ -214,7 +230,9 @@ final class LyricTextLayout {
 
     /// The glyphs that draw `characters`.
     func glyphs(for characters: Range<Int>) -> NSRange {
-        layoutManager.glyphRange(forCharacterRange: NSRange(location: characters.lowerBound, length: characters.count), actualCharacterRange: nil)
+        layoutManager.glyphRange(
+            forCharacterRange: NSRange(location: characters.lowerBound, length: characters.count),
+            actualCharacterRange: nil)
     }
 
     func canMoveCharactersIndependently(_ span: Range<Int>) -> Bool {

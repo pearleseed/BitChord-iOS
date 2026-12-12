@@ -1,5 +1,6 @@
-import XCTest
 import BitChordCore
+import XCTest
+
 @testable import PlaybackQueue
 
 /// AutoPlay and radio loading (Autoplay.kt's loadAutoplayTracks) on its own.
@@ -9,11 +10,13 @@ final class AutoplayLoaderTests: XCTestCase {
         let radio = FakeRadioSource()
         var video = Song(videoId: "v-dup", title: "Kesariya (Official Video)", artist: "Arijit Singh")
         video.isVideo = true
-        radio.setStation("seed", [
-            Song(videoId: "seed", title: "Kesariya", artist: "Arijit Singh"),
-            Song(videoId: "dup", title: "Kesariya | Lyric Video", artist: "Arijit Singh, Pritam"),
-            video,
-        ] + station("r", count: 15))
+        radio.setStation(
+            "seed",
+            [
+                Song(videoId: "seed", title: "Kesariya", artist: "Arijit Singh"),
+                Song(videoId: "dup", title: "Kesariya | Lyric Video", artist: "Arijit Singh, Pritam"),
+                video
+            ] + station("r", count: 15))
         var seed = Song(videoId: "seed", title: "Kesariya", artist: "Arijit Singh")
         seed.radioName = "Kesariya"
         seed.playbackSource = "Kesariya"
@@ -22,10 +25,11 @@ final class AutoplayLoaderTests: XCTestCase {
 
         let tracks = try await AutoplayLoader(source: radio).loadTracks(existing: [seed], seedSong: seed)
         XCTAssertEqual(tracks.map(\.videoId), (1...10).map { "r\($0)" })
-        XCTAssertTrue(tracks.allSatisfy {
-            $0.queueTier == .autoplay && $0.radioName == "Kesariya" && $0.playbackSource == "Kesariya"
-                && $0.playbackSourceType == .sharedLink && $0.playbackSourceId == "seed" && $0.queueEntryId != nil
-        })
+        XCTAssertTrue(
+            tracks.allSatisfy {
+                $0.queueTier == .autoplay && $0.radioName == "Kesariya" && $0.playbackSource == "Kesariya"
+                    && $0.playbackSourceType == .sharedLink && $0.playbackSourceId == "seed" && $0.queueEntryId != nil
+            })
         XCTAssertEqual(radio.requests, ["seed"])
     }
 
@@ -60,7 +64,9 @@ final class AutoplayLoaderTests: XCTestCase {
         let radio = CountingRadio()
         let seed = await radio.youtubeSeed(for: testSong("dQw4w9WgXcQ"))
         XCTAssertEqual(seed, "dQw4w9WgXcQ")
-        for local in ["file:///var/mobile/a.m4a", "ipod-library://item/item.m4a?id=42", "content://media/external/audio/7"] {
+        for local in [
+            "file:///var/mobile/a.m4a", "ipod-library://item/item.m4a?id=42", "content://media/external/audio/7"
+        ] {
             let seed = await radio.youtubeSeed(for: testSong(local))
             XCTAssertNil(seed, local)
             let tracks = try await AutoplayLoader(source: radio).loadTracks(existing: [], seedSong: testSong(local))
@@ -84,7 +90,9 @@ final class AutoplayLoaderTests: XCTestCase {
 @MainActor
 final class AutoplayQueueTests: XCTestCase {
 
-    private func makeController(autoplay: Bool = true, radio: FakeRadioSource) -> (PlaybackQueueController, AppSettings) {
+    private func makeController(
+        autoplay: Bool = true, radio: FakeRadioSource
+    ) -> (PlaybackQueueController, AppSettings) {
         let settings = makeSettings(autoplay: autoplay)
         let controller = PlaybackQueueController(settings: settings, radioSource: radio)
         controller.autoplayEmptyRefreshDelay = .milliseconds(10)
@@ -97,7 +105,9 @@ final class AutoplayQueueTests: XCTestCase {
         let (controller, _) = makeController(radio: radio)
         let recorder = ItemChangeRecorder()
         recorder.attach(to: controller)
-        controller.playFrom([testSong("t1"), testSong("t2"), testSong("t3")], index: 2, source: QueueSource(title: "Playlist", type: .browse))
+        controller.playFrom(
+            [testSong("t1"), testSong("t2"), testSong("t3")], index: 2,
+            source: QueueSource(title: "Playlist", type: .browse))
         await controller.waitForAutoplay()
 
         XCTAssertEqual(controller.state.upcomingIds, (1...10).map { "r\($0)" }, "ten suggestions queued ahead")

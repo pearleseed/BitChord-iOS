@@ -1,5 +1,6 @@
-import XCTest
 import BitChordCore
+import XCTest
+
 @testable import PlaybackQueue
 
 /// Ports QueueSectionsTest (where the AutoPlay section begins) and adds the queue panel's model:
@@ -46,7 +47,7 @@ final class QueueSectionsTests: XCTestCase {
             testSong("c1", entryId: "e-c1", source: "Abbey Road"),
             testSong("u2", tier: .userQueue, entryId: "e-u2"),
             testSong("a1", tier: .autoplay, entryId: "e-a1"),
-            testSong("c2", entryId: "e-c2"),
+            testSong("c2", entryId: "e-c2")
         ]
     }
 
@@ -100,8 +101,10 @@ final class QueueSectionsTests: XCTestCase {
     // MARK: Queue history (port of QueueHistoryDisplayTest / QueueKeyUniquenessTest)
 
     func testHistoryHiddenByDefaultWithoutChangingUpcomingSections() {
-        let queue = [testSong("old"), testSong("current"), testSong("manual", tier: .userQueue),
-                     testSong("album"), testSong("radio", tier: .autoplay)]
+        let queue = [
+            testSong("old"), testSong("current"), testSong("manual", tier: .userQueue),
+            testSong("album"), testSong("radio", tier: .autoplay)
+        ]
         let hidden = QueueSections(queue: queue, currentIndex: 1)
         let visible = QueueSections(queue: queue, currentIndex: 1, showHistory: true)
         XCTAssertTrue(hidden.history.isEmpty)
@@ -114,7 +117,8 @@ final class QueueSectionsTests: XCTestCase {
 
     func testWalkingHistory() {
         let queue = [testSong("a"), testSong("b"), testSong("c")]
-        XCTAssertEqual(QueueSections(queue: queue, currentIndex: 2, showHistory: true).history.map(\.song.videoId), ["a", "b"])
+        XCTAssertEqual(
+            QueueSections(queue: queue, currentIndex: 2, showHistory: true).history.map(\.song.videoId), ["a", "b"])
         let back = QueueSections(queue: queue, currentIndex: 1, showHistory: true)
         XCTAssertEqual(back.history.map(\.song.videoId), ["a"])
         XCTAssertEqual(back.nowPlaying?.song.videoId, "b")
@@ -146,36 +150,46 @@ final class QueueSectionsTests: XCTestCase {
     }
 
     func testRowsSharingEntryIdStillGetDistinctKeys() {
-        let queue = [testSong("now", tier: .context, entryId: "np", source: nil),
-                     testSong("a", tier: .autoplay, entryId: "dup"),
-                     testSong("b", tier: .autoplay, entryId: "dup"),
-                     testSong("c", tier: .autoplay, entryId: "dup")]
+        let queue = [
+            testSong("now", tier: .context, entryId: "np", source: nil),
+            testSong("a", tier: .autoplay, entryId: "dup"),
+            testSong("b", tier: .autoplay, entryId: "dup"),
+            testSong("c", tier: .autoplay, entryId: "dup")
+        ]
         let keys = QueueSections(queue: queue, currentIndex: 0).autoplay.map(\.key)
         XCTAssertEqual(keys.count, Set(keys).count)
         XCTAssertEqual(keys.first, "autoplay_dup")
     }
 
     func testUniqueEntryIdsKeepPlainKeys() {
-        let queue = [testSong("now", tier: .context, entryId: "np"),
-                     testSong("a", tier: .autoplay, entryId: "x"),
-                     testSong("b", tier: .autoplay, entryId: "y")]
+        let queue = [
+            testSong("now", tier: .context, entryId: "np"),
+            testSong("a", tier: .autoplay, entryId: "x"),
+            testSong("b", tier: .autoplay, entryId: "y")
+        ]
         XCTAssertEqual(QueueSections(queue: queue, currentIndex: 0).autoplay.map(\.key), ["autoplay_x", "autoplay_y"])
     }
 
     func testKeysUniqueAcrossWholeSplit() {
-        let queue = [testSong("now", tier: .context, entryId: "e"),
-                     testSong("a", tier: .autoplay, entryId: "e"),
-                     testSong("b", tier: .autoplay, entryId: "e")]
+        let queue = [
+            testSong("now", tier: .context, entryId: "e"),
+            testSong("a", tier: .autoplay, entryId: "e"),
+            testSong("b", tier: .autoplay, entryId: "e")
+        ]
         let sections = QueueSections(queue: queue, currentIndex: 0, showHistory: true)
-        let all = [sections.nowPlaying].compactMap { $0 } + sections.history + sections.user + sections.context + sections.autoplay
+        let all =
+            [sections.nowPlaying].compactMap { $0 } + sections.history + sections.user + sections.context
+            + sections.autoplay
         XCTAssertEqual(all.count, Set(all.map(\QueueRow.key)).count)
     }
 
     func testAutoplayKeysWithSuffix() {
-        let queue = [testSong("now", tier: .context, entryId: "np"),
-                     testSong("a", tier: .autoplay, entryId: "dup"),
-                     testSong("b", tier: .autoplay, entryId: "dup"),
-                     testSong("c", tier: .autoplay, entryId: "dup")]
+        let queue = [
+            testSong("now", tier: .context, entryId: "np"),
+            testSong("a", tier: .autoplay, entryId: "dup"),
+            testSong("b", tier: .autoplay, entryId: "dup"),
+            testSong("c", tier: .autoplay, entryId: "dup")
+        ]
         let keys = QueueSections(queue: queue, currentIndex: 0).autoplay.map(\.key)
         XCTAssertEqual(keys, ["autoplay_dup", "autoplay_dup~1", "autoplay_dup~2"])
     }

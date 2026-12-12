@@ -100,39 +100,42 @@ public struct EmbeddedTags: Hashable, Sendable {
         if ImageKind.sniff(data) != nil { return data }
         let bytes = [UInt8](data)
         guard bytes.count > 32 else { return data }
-        var p = 4
-        let mimeLength = Int(readU32(bytes, p)); p += 4 + mimeLength
-        guard p + 4 <= bytes.count else { return data }
-        let descriptionLength = Int(readU32(bytes, p)); p += 4 + descriptionLength + 16
-        guard p + 4 <= bytes.count else { return data }
-        let length = Int(readU32(bytes, p)); p += 4
-        guard length > 0, p + length <= bytes.count else { return data }
-        return Data(bytes[p..<(p + length)])
+        var point = 4
+        let mimeLength = Int(readU32(bytes, point))
+        point += 4 + mimeLength
+        guard point + 4 <= bytes.count else { return data }
+        let descriptionLength = Int(readU32(bytes, point))
+        point += 4 + descriptionLength + 16
+        guard point + 4 <= bytes.count else { return data }
+        let length = Int(readU32(bytes, point))
+        point += 4
+        guard length > 0, point + length <= bytes.count else { return data }
+        return Data(bytes[point..<(point + length)])
     }
 
     private static let titleIDs: Set<AVMetadataIdentifier?> = [
         .iTunesMetadataSongName, .id3MetadataTitleDescription, .quickTimeMetadataTitle,
-        AVMetadataIdentifier(rawValue: "vorb/TITLE"),
+        AVMetadataIdentifier(rawValue: "vorb/TITLE")
     ]
     private static let artistIDs: Set<AVMetadataIdentifier?> = [
         .iTunesMetadataArtist, .id3MetadataLeadPerformer, .quickTimeMetadataArtist,
-        AVMetadataIdentifier(rawValue: "vorb/ARTIST"),
+        AVMetadataIdentifier(rawValue: "vorb/ARTIST")
     ]
     private static let albumIDs: Set<AVMetadataIdentifier?> = [
         .iTunesMetadataAlbum, .id3MetadataAlbumTitle, .quickTimeMetadataAlbum,
-        AVMetadataIdentifier(rawValue: "vorb/ALBUM"),
+        AVMetadataIdentifier(rawValue: "vorb/ALBUM")
     ]
     private static let lyricsIDs: Set<AVMetadataIdentifier?> = [
         .iTunesMetadataLyrics, .id3MetadataUnsynchronizedLyric,
-        AVMetadataIdentifier(rawValue: "vorb/LYRICS"),
+        AVMetadataIdentifier(rawValue: "vorb/LYRICS")
     ]
     private static let wordLyricsIDs: Set<AVMetadataIdentifier?> = [
         AVMetadataIdentifier(rawValue: "itlk/\(Mp4Tagger.freeformMean).\(wordLyricsField)"),
-        AVMetadataIdentifier(rawValue: "vorb/\(wordLyricsField)"),
+        AVMetadataIdentifier(rawValue: "vorb/\(wordLyricsField)")
     ]
     private static let artworkIDs: Set<AVMetadataIdentifier?> = [
         .iTunesMetadataCoverArt, .id3MetadataAttachedPicture, .quickTimeMetadataArtwork,
-        AVMetadataIdentifier(rawValue: "vorb/METADATA_BLOCK_PICTURE"),
+        AVMetadataIdentifier(rawValue: "vorb/METADATA_BLOCK_PICTURE")
     ]
 }
 

@@ -38,7 +38,8 @@ struct DownloadsScreen: View {
             emptyMessage: folder.emptyMessage,
             isLoading: !loaded,
             onDelete: isDownloads ? { chosen in service.delete(chosen.map(\.videoId)) } : nil,
-            onUpload: isDownloads && service.canUploadToWebDAV ? { chosen in Task { await context.upload(chosen) } } : nil,
+            onUpload: isDownloads && service.canUploadToWebDAV
+                ? { chosen in Task { await context.upload(chosen) } } : nil,
             isDownloaded: { service.isDownloaded($0) }
         )
         .navigationTitle(folder.title)
@@ -60,7 +61,7 @@ struct DownloadsScreen: View {
                 importing = true
             }
             #if DEBUG
-            openDebugTargets()
+                openDebugTargets()
             #endif
         }
         .localMusicFileImporter(isPresented: $importing)
@@ -71,15 +72,15 @@ struct DownloadsScreen: View {
     }
 
     #if DEBUG
-    /// `-downloadsOpen` targets that act on the page (see ``DownloadsDemoService``).
-    private func openDebugTargets() {
-        guard folder == .downloads else { return }
-        let router = model.router
-        if DownloadsDemoService.take("manager") { router.present(.downloadManager) }
-        if DownloadsDemoService.take("smb") { router.open(.networkLibrary(.smb)) }
-        if DownloadsDemoService.take("webdav") { router.open(.networkLibrary(.webDAV)) }
-        if DownloadsDemoService.take("local") { router.open(AppRoute.browse(LocalBrowseID.all)) }
-    }
+        /// `-downloadsOpen` targets that act on the page (see ``DownloadsDemoService``).
+        private func openDebugTargets() {
+            guard folder == .downloads else { return }
+            let router = model.router
+            if DownloadsDemoService.take("manager") { router.present(.downloadManager) }
+            if DownloadsDemoService.take("smb") { router.open(.networkLibrary(.smb)) }
+            if DownloadsDemoService.take("webdav") { router.open(.networkLibrary(.webDAV)) }
+            if DownloadsDemoService.take("local") { router.open(AppRoute.browse(LocalBrowseID.all)) }
+        }
     #endif
 }
 
@@ -101,7 +102,9 @@ private struct LocalMusicFileImporter: ViewModifier {
     @Environment(AppModel.self) private var model
 
     func body(content: Content) -> some View {
-        content.fileImporter(isPresented: $isPresented, allowedContentTypes: [.audio, .folder], allowsMultipleSelection: true) { result in
+        content.fileImporter(
+            isPresented: $isPresented, allowedContentTypes: [.audio, .folder], allowsMultipleSelection: true
+        ) { result in
             guard case .success(let urls) = result, !urls.isEmpty else { return }
             let context = DownloadsContext.shared(for: model)
             Task {
@@ -119,18 +122,22 @@ private struct WebDavConflictPromptModifier: ViewModifier {
     @Bindable var context: DownloadsContext
 
     func body(content: Content) -> some View {
-        content.sheet(isPresented: Binding(
-            get: { context.conflict != nil },
-            // Dismissing without an answer is a skip, as the Android dialog's dismiss was.
-            set: { if !$0, context.conflict != nil { context.resolveConflict(.skip) } }
-        )) {
+        content.sheet(
+            isPresented: Binding(
+                get: { context.conflict != nil },
+                // Dismissing without an answer is a skip, as the Android dialog's dismiss was.
+                set: { if !$0, context.conflict != nil { context.resolveConflict(.skip) } }
+            )
+        ) {
             if let conflict = context.conflict {
-                WebDavConflictPrompt(fileName: conflict.fileName,
-                                     showApplyToAll: conflict.remaining > 0,
-                                     applyToAll: $context.applyToAll,
-                                     onChoose: { context.resolveConflict($0) })
-                    .presentationDetents([.height(conflict.remaining > 0 ? 330 : 280)])
-                    .presentationDragIndicator(.visible)
+                WebDavConflictPrompt(
+                    fileName: conflict.fileName,
+                    showApplyToAll: conflict.remaining > 0,
+                    applyToAll: $context.applyToAll,
+                    onChoose: { context.resolveConflict($0) }
+                )
+                .presentationDetents([.height(conflict.remaining > 0 ? 330 : 280)])
+                .presentationDragIndicator(.visible)
             }
         }
     }
@@ -177,7 +184,9 @@ struct WebDavConflictPrompt: View {
         .environment(\.layoutDirection, LanguageBundle.layoutDirection)
     }
 
-    private func choice(_ label: String, emphasised: Bool = false, identifier: String, action: @escaping () -> Void) -> some View {
+    private func choice(
+        _ label: String, emphasised: Bool = false, identifier: String, action: @escaping () -> Void
+    ) -> some View {
         Button(action: action) {
             Text(label)
                 .font(emphasised ? .body.weight(.semibold) : .body)

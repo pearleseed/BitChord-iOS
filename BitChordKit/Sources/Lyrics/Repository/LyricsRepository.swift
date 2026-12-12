@@ -90,14 +90,16 @@ public final class LyricsRepository: Sendable {
             .kuGou: KuGouProvider(session: session),
             .lrcLib: LrcLibProvider(session: session),
             .musixmatch: MusixmatchProvider(session: session),
-            .genius: GeniusProvider(session: session),
+            .genius: GeniusProvider(session: session)
         ]
         if let spicyLyricsEndpoint {
             providers[.spicyLyrics] = SpicyLyricsProvider(endpoint: spicyLyricsEndpoint, session: session)
         }
         for (source, provider) in overrides { providers[source] = provider }
         self.providers = providers
-        self.identifier = identifier ?? (overrides[.biniLyrics] == nil ? bini : overrides[.biniLyrics] as? any LyricsRecordingIdentifier)
+        self.identifier =
+            identifier
+            ?? (overrides[.biniLyrics] == nil ? bini : overrides[.biniLyrics] as? any LyricsRecordingIdentifier)
         self.paxSenix = paxSenix
     }
 
@@ -130,7 +132,9 @@ public final class LyricsRepository: Sendable {
         // Nothing came back (no connection, usually): what was found last time, if lyrics are on.
         // Only from a source that is still switched on, and reported the way a live answer is, so
         // the provider picker shows the row the panel credits.
-        guard !Task.isCancelled, let saved = store?.load(track.videoId), preferences.activeSources.contains(saved.source) else { return nil }
+        guard !Task.isCancelled, let saved = store?.load(track.videoId),
+            preferences.activeSources.contains(saved.source)
+        else { return nil }
         await onEvent?(.finished(saved.source, saved))
         return saved
     }
@@ -165,7 +169,9 @@ public final class LyricsRepository: Sendable {
         onEvent: (@Sendable (LyricsProviderEvent) async -> Void)? = nil
     ) async -> LyricsResult? {
         let sources = sources.intersection(availableSources)
-        let sequence = order.filter { sources.contains($0) } + LyricsSource.allCases.filter { sources.contains($0) && !order.contains($0) }
+        let sequence =
+            order.filter { sources.contains($0) }
+            + LyricsSource.allCases.filter { sources.contains($0) && !order.contains($0) }
         if sequence.isEmpty { return nil }
 
         // Every source but SimpMusic is asked for a name, and YouTube's is not the name
@@ -262,14 +268,20 @@ public final class LyricsRepository: Sendable {
             }
             if let isrc = answer?.isrc { recordings[request.videoId] = isrc }
             let found = answer.map { Self.result(source, $0.lines, attribution: $0.attribution) }
-            lyricsLog.debug("\(source.rawValue, privacy: .public): \(found.map { "\($0.lines.count) lines, word-synced \($0.isWordSynced)" } ?? "miss", privacy: .public)")
+            lyricsLog.debug(
+                """
+                \(source.rawValue, privacy: .public):\
+                 \(found.map { "\($0.lines.count) lines, word-synced \($0.isWordSynced)" } ?? "miss", privacy: .public)
+                """
+            )
             await onEvent?(.finished(source, found))
             return found
         } catch {
             if Task.isCancelled || error is CancellationError {
                 await onEvent?(.cancelled(source))
             } else {
-                lyricsLog.debug("\(source.rawValue, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+                lyricsLog.debug(
+                    "\(source.rawValue, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
                 await onEvent?(.finished(source, nil))
             }
             return nil
@@ -348,12 +360,12 @@ private final class LyricsTaskBag: Sendable {
     }
 
     func cancelAll() {
-        tasks.withLock { list in list.forEach { $0.1.cancel() } }
+        tasks.withLock { list in for task in list { task.1.cancel() } }
     }
 
     func cancelAndDrain() async {
         let all = tasks.withLock { list in list.map(\.1) }
-        all.forEach { $0.cancel() }
+        for task in all { task.cancel() }
         for task in all { _ = await task.value }
     }
 }

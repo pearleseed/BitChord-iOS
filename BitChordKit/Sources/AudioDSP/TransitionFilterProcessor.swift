@@ -108,42 +108,44 @@ public final class TransitionFilterProcessor: FloatAudioProcessor, @unchecked Se
     public var isFiltering: Bool {
         let (targetLow, targetHigh) = FloatPair.unpack(target.load())
         let (currentLow, currentHigh) = FloatPair.unpack(current.load())
-        return targetLow < Self.openHz || targetHigh > Self.offHz ||
-            currentLow < Self.openHz - Self.settledHz || currentHigh > Self.offHz + Self.settledHz
+        return targetLow < Self.openHz || targetHigh > Self.offHz || currentLow < Self.openHz - Self.settledHz
+            || currentHigh > Self.offHz + Self.settledHz
     }
 
     // ---- Audio side --------------------------------------------------------
 
     public func configure(sampleRate: Double, channelCount: Int) {
-        let rs = render
-        rs.pointee.sampleRate = Float(sampleRate)
-        rs.pointee.channelCount = max(channelCount, 0)
-        let required = rs.pointee.channelCount * Self.stages * 2
-        if rs.pointee.stateCount != required {
-            rs.pointee.lowState?.deallocate()
-            rs.pointee.highState?.deallocate()
-            rs.pointee.lowState = required > 0 ? .allocate(capacity: required) : nil
-            rs.pointee.highState = required > 0 ? .allocate(capacity: required) : nil
-            rs.pointee.stateCount = required
+        let renderState = render
+        renderState.pointee.sampleRate = Float(sampleRate)
+        renderState.pointee.channelCount = max(channelCount, 0)
+        let required = renderState.pointee.channelCount * Self.stages * 2
+        if renderState.pointee.stateCount != required {
+            renderState.pointee.lowState?.deallocate()
+            renderState.pointee.highState?.deallocate()
+            renderState.pointee.lowState = required > 0 ? .allocate(capacity: required) : nil
+            renderState.pointee.highState = required > 0 ? .allocate(capacity: required) : nil
+            renderState.pointee.stateCount = required
         }
-        rs.pointee.lowState?.initialize(repeating: 0, count: required)
-        rs.pointee.highState?.initialize(repeating: 0, count: required)
+        renderState.pointee.lowState?.initialize(repeating: 0, count: required)
+        renderState.pointee.highState?.initialize(repeating: 0, count: required)
         snapToTarget()
     }
 
     /// Filters [channels] in place. Headroom is preserved: nothing is clamped to ±1.
     public func process(_ channels: DSPChannels) {
-        let rs = render
-        let channelCount = rs.pointee.channelCount
+        let renderState = render
+        let channelCount = renderState.pointee.channelCount
         let frameCount = channels.frameCount
-        guard frameCount > 0, channelCount >= 1, rs.pointee.sampleRate > 0,
-              channels.channelCount == channelCount,
-              let lowState = rs.pointee.lowState, let highState = rs.pointee.highState else { return }
+        guard frameCount > 0, channelCount >= 1, renderState.pointee.sampleRate > 0,
+            channels.channelCount == channelCount,
+            let lowState = renderState.pointee.lowState, let highState = renderState.pointee.highState
+        else { return }
 
         let (targetLow, targetHigh) = FloatPair.unpack(target.load())
-        let parked = targetLow >= Self.openHz && targetHigh <= Self.offHz &&
-            rs.pointee.currentLowPassHz >= Self.openHz - Self.settledHz &&
-            rs.pointee.currentHighPassHz <= Self.offHz + Self.settledHz
+        let parked =
+            targetLow >= Self.openHz && targetHigh <= Self.offHz
+            && renderState.pointee.currentLowPassHz >= Self.openHz - Self.settledHz
+            && renderState.pointee.currentHighPassHz <= Self.offHz + Self.settledHz
         if parked { return }
 
         let stride = channels.stride
@@ -152,10 +154,10 @@ public final class TransitionFilterProcessor: FloatAudioProcessor, @unchecked Se
         var frameOffset = 0
         while remaining > 0 {
             let subBlock = min(remaining, Self.glideFrames)
-            rs.pointee.currentLowPassHz = Self.glide(rs.pointee.currentLowPassHz, targetLow)
-            rs.pointee.currentHighPassHz = Self.glide(rs.pointee.currentHighPassHz, targetHigh)
-            let lowOn = rs.pointee.currentLowPassHz < Self.openHz - Self.settledHz
-            let highOn = rs.pointee.currentHighPassHz > Self.offHz + Self.settledHz
+            renderState.pointee.currentLowPassHz = Self.glide(renderState.pointee.currentLowPassHz, targetLow)
+            renderState.pointee.currentHighPassHz = Self.glide(renderState.pointee.currentHighPassHz, targetHigh)
+            let lowOn = renderState.pointee.currentLowPassHz < Self.openHz - Self.settledHz
+            let highOn = renderState.pointee.currentHighPassHz > Self.offHz + Self.settledHz
             if lowOn { updateLowCoefficients() }
             if highOn { updateHighCoefficients() }
 
@@ -174,12 +176,12 @@ public final class TransitionFilterProcessor: FloatAudioProcessor, @unchecked Se
                             let integrators = low + stage * 2
                             let ic1 = integrators[0]
                             let ic2 = integrators[1]
-                            let v3 = sample - ic2
-                            let v1 = lowA1[stage] * ic1 + lowA2[stage] * v3
-                            let v2 = ic2 + lowA2[stage] * ic1 + lowA3[stage] * v3
-                            integrators[0] = 2 * v1 - ic1
-                            integrators[1] = 2 * v2 - ic2
-                            sample = v2
+                            let residual = sample - ic2
+                            let bandpass = lowA1[stage] * ic1 + lowA2[stage] * residual
+                            let lowpass = ic2 + lowA2[stage] * ic1 + lowA3[stage] * residual
+                            integrators[0] = 2 * bandpass - ic1
+                            integrators[1] = 2 * lowpass - ic2
+                            sample = lowpass
                             stage += 1
                         }
                     }
@@ -189,12 +191,12 @@ public final class TransitionFilterProcessor: FloatAudioProcessor, @unchecked Se
                             let integrators = high + stage * 2
                             let ic1 = integrators[0]
                             let ic2 = integrators[1]
-                            let v3 = sample - ic2
-                            let v1 = highA1[stage] * ic1 + highA2[stage] * v3
-                            let v2 = ic2 + highA2[stage] * ic1 + highA3[stage] * v3
-                            integrators[0] = 2 * v1 - ic1
-                            integrators[1] = 2 * v2 - ic2
-                            sample -= highK[stage] * v1 + v2
+                            let residual = sample - ic2
+                            let bandpass = highA1[stage] * ic1 + highA2[stage] * residual
+                            let lowpass = ic2 + highA2[stage] * ic1 + highA3[stage] * residual
+                            integrators[0] = 2 * bandpass - ic1
+                            integrators[1] = 2 * lowpass - ic2
+                            sample -= highK[stage] * bandpass + lowpass
                             stage += 1
                         }
                     }
@@ -210,22 +212,22 @@ public final class TransitionFilterProcessor: FloatAudioProcessor, @unchecked Se
     }
 
     public func flush() {
-        let rs = render
-        rs.pointee.lowState?.update(repeating: 0, count: rs.pointee.stateCount)
-        rs.pointee.highState?.update(repeating: 0, count: rs.pointee.stateCount)
+        let renderState = render
+        renderState.pointee.lowState?.update(repeating: 0, count: renderState.pointee.stateCount)
+        renderState.pointee.highState?.update(repeating: 0, count: renderState.pointee.stateCount)
         snapToTarget()
     }
 
     public func reset() {
         target.store(FloatPair.pack(Self.openHz, Self.offHz))
-        let rs = render
-        rs.pointee.lowState?.deallocate()
-        rs.pointee.highState?.deallocate()
-        rs.pointee.lowState = nil
-        rs.pointee.highState = nil
-        rs.pointee.stateCount = 0
-        rs.pointee.channelCount = 0
-        rs.pointee.sampleRate = 0
+        let renderState = render
+        renderState.pointee.lowState?.deallocate()
+        renderState.pointee.highState?.deallocate()
+        renderState.pointee.lowState = nil
+        renderState.pointee.highState = nil
+        renderState.pointee.stateCount = 0
+        renderState.pointee.channelCount = 0
+        renderState.pointee.sampleRate = 0
         snapToTarget()
     }
 
@@ -249,25 +251,25 @@ public final class TransitionFilterProcessor: FloatAudioProcessor, @unchecked Se
     @inline(__always)
     private static func glide(_ current: Float, _ target: Float) -> Float {
         let from = log(max(current, minHz))
-        let to = log(max(target, minHz))
-        return exp(from + (to - from) * glideRate)
+        let destination = log(max(target, minHz))
+        return exp(from + (destination - from) * glideRate)
     }
 
-    private func usableCutoff(_ hz: Float) -> Float {
-        min(max(hz, Self.minHz), render.pointee.sampleRate * Self.maxCutoffFraction)
+    private func usableCutoff(_ frequencyHz: Float) -> Float {
+        min(max(frequencyHz, Self.minHz), render.pointee.sampleRate * Self.maxCutoffFraction)
     }
 
     private func updateLowCoefficients() {
         let sampleRate = render.pointee.sampleRate
         guard sampleRate > 0 else { return }
-        let g = Float(tan(Double.pi * Double(usableCutoff(render.pointee.currentLowPassHz)) / Double(sampleRate)))
+        let gain = Float(tan(Double.pi * Double(usableCutoff(render.pointee.currentLowPassHz)) / Double(sampleRate)))
         var stage = 0
         while stage < Self.stages {
-            let k = 1 / Self.butterworthQ(stage)
-            let a1 = 1 / (1 + g * (g + k))
-            lowA1[stage] = a1
-            lowA2[stage] = g * a1
-            lowA3[stage] = g * (g * a1)
+            let key = 1 / Self.butterworthQ(stage)
+            let coefficient1 = 1 / (1 + gain * (gain + key))
+            lowA1[stage] = coefficient1
+            lowA2[stage] = gain * coefficient1
+            lowA3[stage] = gain * (gain * coefficient1)
             stage += 1
         }
     }
@@ -275,15 +277,15 @@ public final class TransitionFilterProcessor: FloatAudioProcessor, @unchecked Se
     private func updateHighCoefficients() {
         let sampleRate = render.pointee.sampleRate
         guard sampleRate > 0 else { return }
-        let g = Float(tan(Double.pi * Double(usableCutoff(render.pointee.currentHighPassHz)) / Double(sampleRate)))
+        let gain = Float(tan(Double.pi * Double(usableCutoff(render.pointee.currentHighPassHz)) / Double(sampleRate)))
         var stage = 0
         while stage < Self.stages {
-            let k = 1 / Self.butterworthQ(stage)
-            let a1 = 1 / (1 + g * (g + k))
-            highA1[stage] = a1
-            highA2[stage] = g * a1
-            highA3[stage] = g * (g * a1)
-            highK[stage] = k
+            let key = 1 / Self.butterworthQ(stage)
+            let coefficient1 = 1 / (1 + gain * (gain + key))
+            highA1[stage] = coefficient1
+            highA2[stage] = gain * coefficient1
+            highA3[stage] = gain * (gain * coefficient1)
+            highK[stage] = key
             stage += 1
         }
     }

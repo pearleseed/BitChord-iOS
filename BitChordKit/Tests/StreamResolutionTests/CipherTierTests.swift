@@ -1,31 +1,37 @@
 import XCTest
+
 @testable import StreamResolution
 
 /// The remote player-config table and its security locks (zemer's `PlayerConfigParser`).
 final class PlayerConfigTableTests: XCTestCase {
     func testRecordedTableParsesAndKnowsTheRecordedPlayer() throws {
-        guard case .success(let configs, _) = PlayerConfigTable.parse(StreamFixture.data("zemer_player_configs.json")) else {
+        guard case .success(let configs, _) = PlayerConfigTable.parse(StreamFixture.data("zemer_player_configs.json"))
+        else {
             return XCTFail("recorded table rejected")
         }
         XCTAssertGreaterThan(configs.count, 400)
-        XCTAssertEqual(configs["7460dd14"], PlayerScriptConfig(sigExpression: "hQ(40,3024,INPUT)", nClass: "ZO", signatureTimestamp: 20717))
+        XCTAssertEqual(
+            configs["7460dd14"],
+            PlayerScriptConfig(sigExpression: "hQ(40,3024,INPUT)", nClass: "ZO", signatureTimestamp: 20717))
         XCTAssertEqual(configs["57523767"], configs["7460dd14"], "aliases resolve to their entry")
     }
 
     /// Every value becomes JavaScript, so anything but the locked shapes is dropped.
     func testEntriesThatCouldCarryCodeAreSkipped() throws {
         let json = """
-        {"schemaVersion":1,"players":{
-          "aaaaaaaa":{"sig":"hQ(40,3024,INPUT)","nClass":"ZO","sts":1},
-          "bbbbbbbb":{"sig":"alert(1)//(1,2,INPUT)","nClass":"ZO","sts":1},
-          "cccccccc":{"sig":"hQ(40,3024,INPUT)","nClass":"ZO;fetch('x')","sts":1},
-          "dddddddd":{"sig":"hQ(40,3024,INPUT)","nClass":"ZO","sts":"1"},
-          "NOTAHASH":{"sig":"hQ(40,3024,INPUT)","nClass":"ZO","sts":1},
-          "eeeeeeee":{"sig":"hQ(40,3024,INPUT)","nClass":"ZO","sts":0},
-          "ffffffff":{"sig":"hQ(40,3024,INPUT)","nClass":"ZO","sts":1,"aliases":["BAD"]}
-        }}
-        """
-        guard case .success(let configs, let skipped) = PlayerConfigTable.parse(Data(json.utf8)) else { return XCTFail() }
+            {"schemaVersion":1,"players":{
+              "aaaaaaaa":{"sig":"hQ(40,3024,INPUT)","nClass":"ZO","sts":1},
+              "bbbbbbbb":{"sig":"alert(1)//(1,2,INPUT)","nClass":"ZO","sts":1},
+              "cccccccc":{"sig":"hQ(40,3024,INPUT)","nClass":"ZO;fetch('x')","sts":1},
+              "dddddddd":{"sig":"hQ(40,3024,INPUT)","nClass":"ZO","sts":"1"},
+              "NOTAHASH":{"sig":"hQ(40,3024,INPUT)","nClass":"ZO","sts":1},
+              "eeeeeeee":{"sig":"hQ(40,3024,INPUT)","nClass":"ZO","sts":0},
+              "ffffffff":{"sig":"hQ(40,3024,INPUT)","nClass":"ZO","sts":1,"aliases":["BAD"]}
+            }}
+            """
+        guard case .success(let configs, let skipped) = PlayerConfigTable.parse(Data(json.utf8)) else {
+            return XCTFail("Expected unsafe entries to be skipped")
+        }
         XCTAssertEqual(Array(configs.keys), ["aaaaaaaa"])
         XCTAssertEqual(Set(skipped), ["bbbbbbbb", "cccccccc", "dddddddd", "NOTAHASH", "eeeeeeee", "ffffffff"])
     }
@@ -39,12 +45,16 @@ final class PlayerConfigTableTests: XCTestCase {
             #"{"schemaVersion":0,"players":{}}"#,
             #"{"schemaVersion":2,"players":{}}"#,
             #"{"schemaVersion":1}"#,
-            #"{"schemaVersion":1,"players":{"aaaaaaaa":{"sig":"a(1,2,INPUT)","nClass":"b","sts":1,"aliases":["bbbbbbbb"]},"bbbbbbbb":{"sig":"a(1,2,INPUT)","nClass":"b","sts":1}}}"#,
+            #"""
+            {"schemaVersion":1,"players":{"aaaaaaaa":{"sig":"a(1,2,INPUT)","nClass":"b","sts":1,\#
+            "aliases":["bbbbbbbb"]},"bbbbbbbb":{"sig":"a(1,2,INPUT)","nClass":"b","sts":1}}}
+            """#
         ]
         for json in cases {
             guard case .failure = PlayerConfigTable.parse(Data(json.utf8)) else { return XCTFail("accepted \(json)") }
         }
-        guard case .success(let empty, _) = PlayerConfigTable.parse(Data(#"{"schemaVersion":1,"players":{}}"#.utf8)) else { return XCTFail() }
+        guard case .success(let empty, _) = PlayerConfigTable.parse(Data(#"{"schemaVersion":1,"players":{}}"#.utf8))
+        else { return XCTFail("Expected an empty player table") }
         XCTAssertTrue(empty.isEmpty)
     }
 
@@ -52,7 +62,10 @@ final class PlayerConfigTableTests: XCTestCase {
     func testNExpressionTemplateMatchesTheGolden() {
         XCTAssertEqual(
             PlayerScriptConfig.nExpression(nClass: "Yx"),
-            "(function(n){try{var u=new g.Yx('https://x.googlevideo.com/videoplayback?n='+n,true);var t=u.get('n');return(t&&t!==n)?t:n;}catch(e){return n;}})(INPUT)"
+            """
+            (function(n){try{var u=new g.Yx('https://x.googlevideo.com/videoplayback?n='+n,true);var\
+             t=u.get('n');return(t&&t!==n)?t:n;}catch(e){return n;}})(INPUT)
+            """
         )
     }
 
@@ -67,16 +80,19 @@ final class PlayerConfigTableTests: XCTestCase {
 
     func testPlayerHashIsReadFromBothPlaces() {
         XCTAssertEqual(PlayerScriptLocator.hash(inIframeAPI: StreamFixture.string("iframe_api.js")), "7460dd14")
-        XCTAssertEqual(PlayerScriptLocator.hash(inPath: "/s/player/7460dd14/player_es6.vflset/en_US/base.js"), "7460dd14")
-        XCTAssertEqual(PlayerScriptLocator.scriptURL(hash: "7460dd14").absoluteString,
-                       "https://www.youtube.com/s/player/7460dd14/player_ias.vflset/en_US/base.js")
+        XCTAssertEqual(
+            PlayerScriptLocator.hash(inPath: "/s/player/7460dd14/player_es6.vflset/en_US/base.js"), "7460dd14")
+        XCTAssertEqual(
+            PlayerScriptLocator.scriptURL(hash: "7460dd14").absoluteString,
+            "https://www.youtube.com/s/player/7460dd14/player_ias.vflset/en_US/base.js")
     }
 }
 
 /// The recorded player running in JavaScriptCore. Golden values were produced by running the
 /// same player in `jsc` and confirmed against googlevideo (HTTP 206 on the file's last 100 KB).
 final class PlayerScriptRuntimeTests: XCTestCase {
-    private static let config = PlayerScriptConfig(sigExpression: "hQ(40,3024,INPUT)", nClass: "ZO", signatureTimestamp: 20717)
+    private static let config = PlayerScriptConfig(
+        sigExpression: "hQ(40,3024,INPUT)", nClass: "ZO", signatureTimestamp: 20717)
     private static let runtime: PlayerScriptRuntime? = try? PlayerScriptRuntime(
         hash: StreamFixture.playerHash, playerSource: StreamFixture.playerSource, config: config
     )
@@ -84,7 +100,12 @@ final class PlayerScriptRuntimeTests: XCTestCase {
     func testRecordedPlayerDeciphersTheRecordedSignature() throws {
         let runtime = try XCTUnwrap(Self.runtime)
         XCTAssertEqual(
-            try runtime.decipherSignature("DgDgiigigx8x4PmkBEvB21LdwGhCX2x-bqGiwnrI-19Z74SvGGIC8ne2paHhinHBFMPnlFIV_wDEn49IRucDr2c3smIzh5TgIARwYJ2s0EAEA"),
+            try runtime.decipherSignature(
+                """
+                DgDgiigigx8x4PmkBEvB21LdwGhCX2x-bqGiwnrI-19Z74SvGGIC8ne2paHhinHBFMPnlFIV_wDEn49IRucDr2c3\
+                smIzh5TgIARwYJ2s0EAEA
+                """
+            ),
             "AE0s2JYwRAIgT5hzIms3c2rDcuRI94nEDw_VIFlnPMFBHnXhHap2en8CIGGvS47Z91-IrnwiGqb-x2DChGwdL12BvEBkmP4x8xgi"
         )
     }
@@ -98,13 +119,16 @@ final class PlayerScriptRuntimeTests: XCTestCase {
     /// A wrong config must fail loudly at build time, not produce plausible garbage later.
     func testWrongConfigFailsTheSelfTest() {
         let wrongClass = PlayerScriptConfig(sigExpression: "hQ(40,3024,INPUT)", nClass: "Zz", signatureTimestamp: 20717)
-        XCTAssertThrowsError(try PlayerScriptRuntime(hash: "7460dd14", playerSource: StreamFixture.playerSource, config: wrongClass))
+        XCTAssertThrowsError(
+            try PlayerScriptRuntime(hash: "7460dd14", playerSource: StreamFixture.playerSource, config: wrongClass))
         let wrongSig = PlayerScriptConfig(sigExpression: "noSuchFn(1,2,INPUT)", nClass: "ZO", signatureTimestamp: 20717)
-        XCTAssertThrowsError(try PlayerScriptRuntime(hash: "7460dd14", playerSource: StreamFixture.playerSource, config: wrongSig))
+        XCTAssertThrowsError(
+            try PlayerScriptRuntime(hash: "7460dd14", playerSource: StreamFixture.playerSource, config: wrongSig))
     }
 
     func testExportsAreInjectedInsideTheClosure() {
-        let injected = PlayerScriptRuntime.inject(exportsFor: Self.config, into: "var _yt_player={};(function(g){var a=1;})(_yt_player);")
+        let injected = PlayerScriptRuntime.inject(
+            exportsFor: Self.config, into: "var _yt_player={};(function(g){var a=1;})(_yt_player);")
         XCTAssertTrue(injected.contains("__bitchord_sig = function(s){ return hQ(40,3024,s); };"))
         XCTAssertTrue(injected.hasSuffix(" })(_yt_player);"))
     }
@@ -116,7 +140,8 @@ final class StreamCipherSolverTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        cacheDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("CipherTests-\(UUID().uuidString)")
+        cacheDirectory = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "CipherTests-\(UUID().uuidString)")
     }
 
     override func tearDown() {
@@ -128,9 +153,14 @@ final class StreamCipherSolverTests: XCTestCase {
         StreamStubServer { request in
             if request.url.path == "/iframe_api" { return .text(StreamFixture.string("iframe_api.js")) }
             if request.url.path.hasSuffix("player_ias.vflset/en_US/base.js") {
-                return player ?? StreamStubResponse(status: 200, headers: ["Content-Type": "text/javascript"], body: Data(StreamFixture.playerSource.utf8))
+                return player
+                    ?? StreamStubResponse(
+                        status: 200, headers: ["Content-Type": "text/javascript"],
+                        body: Data(StreamFixture.playerSource.utf8))
             }
-            if request.url.host == "raw.githubusercontent.com" { return table ?? .json(StreamFixture.data("zemer_player_configs.json")) }
+            if request.url.host == "raw.githubusercontent.com" {
+                return table ?? .json(StreamFixture.data("zemer_player_configs.json"))
+            }
             return StreamStubResponse(status: 404)
         }
     }
@@ -173,13 +203,16 @@ final class StreamCipherSolverTests: XCTestCase {
     /// already on disk is thrown away and fetched again.
     func testANonPlayerScriptIsNotKeptOnDisk() async throws {
         let file = cacheDirectory.appendingPathComponent("7460dd14.js")
-        let consent = StreamStubResponse(status: 200, headers: ["Content-Type": "text/html"], body: Data("<html>consent</html>".utf8))
-        _ = await StreamCipherSolver(session: server(player: consent).session, cacheDirectory: cacheDirectory).signatureTimestamp()
+        let consent = StreamStubResponse(
+            status: 200, headers: ["Content-Type": "text/html"], body: Data("<html>consent</html>".utf8))
+        _ = await StreamCipherSolver(session: server(player: consent).session, cacheDirectory: cacheDirectory)
+            .signatureTimestamp()
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
 
         try FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
         try Data("<html>consent</html>".utf8).write(to: file)
-        let sts = await StreamCipherSolver(session: server().session, cacheDirectory: cacheDirectory).signatureTimestamp()
+        let sts = await StreamCipherSolver(session: server().session, cacheDirectory: cacheDirectory)
+            .signatureTimestamp()
         XCTAssertEqual(sts, 20717)
     }
 
@@ -203,8 +236,9 @@ final class StreamCipherSolverTests: XCTestCase {
         await fresh.refreshAfterStreamRejection()
         clock.advance(61)
         await fresh.refreshAfterStreamRejection()
-        XCTAssertEqual(working.requests.filter { $0.url.host == "raw.githubusercontent.com" }.count, 1,
-                       "a refresh that landed waits out the whole cooldown")
+        XCTAssertEqual(
+            working.requests.filter { $0.url.host == "raw.githubusercontent.com" }.count, 1,
+            "a refresh that landed waits out the whole cooldown")
     }
 
     /// An unreachable table is not fatal: the config is derived from the script.
@@ -233,7 +267,8 @@ final class StreamCipherSolverTests: XCTestCase {
         let sts = await solver.signatureTimestamp()
         XCTAssertNil(sts)
         do {
-            _ = try await solver.decipher(signatureCipher: "s=abc&sp=sig&url=https%3A%2F%2Fx.googlevideo.com%2Fvideoplayback")
+            _ = try await solver.decipher(
+                signatureCipher: "s=abc&sp=sig&url=https%3A%2F%2Fx.googlevideo.com%2Fvideoplayback")
             XCTFail("expected an error")
         } catch {}
     }

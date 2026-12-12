@@ -16,7 +16,7 @@ import Foundation
 struct StreamURLProbe: Sendable {
     enum Verdict: Equatable, Sendable {
         /// Served media bytes; safe to play and to cache.
-        case ok
+        case reachable
         /// Answered, but refused this request — the client is the problem.
         case refused
         /// Never got an answer worth interpreting; blame nothing in particular.
@@ -87,7 +87,7 @@ struct StreamURLProbe: Sendable {
             var received: Int64 = 0
             for try await _ in bytes {
                 received += 1
-                if received >= readBytes { return .ok }
+                if received >= readBytes { return .reachable }
             }
             return .unreachable
         } catch {

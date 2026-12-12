@@ -1,7 +1,8 @@
 import AVFoundation
-import XCTest
 import BitChordCore
 import BitChordTestSupport
+import XCTest
+
 @testable import AudioCache
 
 /// YouTube's fragmented AAC declares its whole duration in the `moov` as well as in the fragments,
@@ -43,7 +44,8 @@ final class YouTubeDurationFixTests: XCTestCase {
         XCTAssertFalse(FragmentedMP4Durations.isFragmented(original), "no mvex: not fragmented")
 
         var copy = original
-        XCTAssertEqual(FragmentedMP4Durations.patchYouTubeInitSegment(&copy), 0, "no mvex: its moov's duration is the real one")
+        XCTAssertEqual(
+            FragmentedMP4Durations.patchYouTubeInitSegment(&copy), 0, "no mvex: its moov's duration is the real one")
         XCTAssertEqual(copy, original)
     }
 
@@ -81,7 +83,8 @@ final class YouTubeDurationFixTests: XCTestCase {
         var flac = InitSegmentGate()
         XCTAssertEqual(flac.feed(Data("fLaC\0\0\0\"".utf8)), Data("fLaC\0\0\0\"".utf8))
         var moovAtTheEnd = InitSegmentGate()
-        let head = Data([0, 0, 0, 16]) + Data("ftypM4A ".utf8) + Data([0, 0, 0, 0]) + Data([0, 0, 0, 8]) + Data("mdat".utf8)
+        let head =
+            Data([0, 0, 0, 16]) + Data("ftypM4A ".utf8) + Data([0, 0, 0, 0]) + Data([0, 0, 0, 8]) + Data("mdat".utf8)
         XCTAssertEqual(moovAtTheEnd.feed(head), head)
         var short = InitSegmentGate()
         XCTAssertNil(short.feed(Data([0, 0, 0])))
@@ -108,12 +111,14 @@ final class YouTubeDurationFixTests: XCTestCase {
         let probe = try await readThroughCache(cache, key: key, source: source, range: 0..<2)
         let played = try await readThroughCache(cache, key: key, source: source, range: 0..<Int64(body.count))
         await cache.flush()
-        let replayed = try await readThroughCache(try makeCache(directory: directory), key: key, source: nil, range: 0..<Int64(body.count))
+        let replayed = try await readThroughCache(
+            try makeCache(directory: directory), key: key, source: nil, range: 0..<Int64(body.count))
 
         XCTAssertEqual(probe, body.prefix(2))
         XCTAssertEqual(played, expected)
         XCTAssertEqual(replayed, expected, "the patch is what's on disk")
-        XCTAssertEqual(server.requestedBytes(total: Int64(body.count)), Int64(body.count), "held-back bytes aren't fetched twice")
+        XCTAssertEqual(
+            server.requestedBytes(total: Int64(body.count)), Int64(body.count), "held-back bytes aren't fetched twice")
     }
 
     func testAVFoundationReadsTheRealLengthThroughTheCache() async throws {
@@ -122,14 +127,17 @@ final class YouTubeDurationFixTests: XCTestCase {
         let file = try makeTemporaryDirectory().appending(path: "youtube.mp4")
         try body.write(to: file)
         let unpatched = try await AVURLAsset(url: file).load(.duration).seconds
-        XCTAssertEqual(unpatched, 2 * seconds, accuracy: 0.2, "the bug this fixes: the declared length plus the fragments")
+        XCTAssertEqual(
+            unpatched, 2 * seconds, accuracy: 0.2, "the bug this fixes: the declared length plus the fragments")
 
         let server = RangeServer()
         let url = googlevideoURL(client: "VISIONOS", length: body.count)
         server.host(body, at: url)
         let cache = try makeCache()
         let key = AudioCacheKey.youtube(videoId: "fragmented")
-        let source = HTTPAudioSource(stream: stream(url, length: body.count, mimeType: "audio/mp4; codecs=\"mp4a.40.2\""), session: server.session)
+        let source = HTTPAudioSource(
+            stream: stream(url, length: body.count, mimeType: "audio/mp4; codecs=\"mp4a.40.2\""),
+            session: server.session)
 
         let online = try await cache.makeAsset(for: key, source: source).load(.duration).seconds
         XCTAssertEqual(online, seconds, accuracy: 0.2)
@@ -148,7 +156,10 @@ final class YouTubeDurationFixTests: XCTestCase {
         try body.write(to: file)
         let cache = try makeCache()
 
-        let duration = try await cache.makeAsset(for: .youtube(videoId: "saved"), source: FileAudioSource(url: file, mimeType: "audio/mp4", requiresYouTubeDurationFix: true)).load(.duration).seconds
+        let duration = try await cache.makeAsset(
+            for: .youtube(videoId: "saved"),
+            source: FileAudioSource(url: file, mimeType: "audio/mp4", requiresYouTubeDurationFix: true)
+        ).load(.duration).seconds
 
         XCTAssertEqual(duration, seconds, accuracy: 0.2)
         XCTAssertEqual(try Data(contentsOf: file), body, "the file itself is not modified")
@@ -163,9 +174,12 @@ final class YouTubeDurationFixTests: XCTestCase {
         let source = FileAudioSource(url: file, mimeType: "audio/mp4")
         XCTAssertFalse(source.requiresYouTubeDurationFix)
 
-        let duration = try await cache.makeAsset(for: .youtube(videoId: "plain"), source: source).load(.duration).seconds
+        let duration = try await cache.makeAsset(for: .youtube(videoId: "plain"), source: source).load(.duration)
+            .seconds
 
-        XCTAssertEqual(duration, 2 * seconds, accuracy: 0.2, "unpatched: AVFoundation still sees the declared length plus the fragments")
+        XCTAssertEqual(
+            duration, 2 * seconds, accuracy: 0.2,
+            "unpatched: AVFoundation still sees the declared length plus the fragments")
     }
 
     func testNonYouTubeStreamIsStoredByteIdentical() async throws {
@@ -208,7 +222,9 @@ func makeYouTubeShapedAAC(seconds: Double) async throws -> Data {
     let reader = try AVAssetReader(asset: asset)
     let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
     reader.add(output)
-    guard writer.startWriting(), reader.startReading() else { throw writer.error ?? reader.error ?? URLError(.cannotCreateFile) }
+    guard writer.startWriting(), reader.startReading() else {
+        throw writer.error ?? reader.error ?? URLError(.cannotCreateFile)
+    }
     writer.startSession(atSourceTime: .zero)
     while let sample = output.copyNextSampleBuffer() {
         while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(1)) }
@@ -228,7 +244,8 @@ func makeYouTubeShapedAAC(seconds: Double) async throws -> Data {
         for index in 0..<4 { data[offset + index] = UInt8(truncatingIfNeeded: value >> (24 - 8 * UInt32(index))) }
     }
     guard let mvhd = box("mvhd"), let tkhd = box("tkhd"), let mdhd = box("mdhd"),
-          data[mvhd + 8] == 0, data[mdhd + 8] == 0 else { throw URLError(.cannotParseResponse) }
+        data[mvhd + 8] == 0, data[mdhd + 8] == 0
+    else { throw URLError(.cannotParseResponse) }
     // Version-0 layouts: mvhd/mdhd timescale at +12 and duration at +16 of the body; tkhd duration at +20.
     let movieTimescale = uint32(at: mvhd + 8 + 12)
     let mediaTimescale = uint32(at: mdhd + 8 + 12)

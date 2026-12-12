@@ -13,8 +13,8 @@ public enum PartyCode {
         let chars = Array(alphabet)
         var result = ""
         result.reserveCapacity(PartyLimits.codeLength)
-        for _ in 0 ..< PartyLimits.codeLength {
-            result.append(chars[Int.random(in: 0 ..< chars.count)])
+        for _ in 0..<PartyLimits.codeLength {
+            result.append(chars[Int.random(in: 0..<chars.count)])
         }
         return result
     }
@@ -27,12 +27,12 @@ public enum PartyCode {
         var out = ""
         out.reserveCapacity(code.count)
         for scalar in code.uppercased().unicodeScalars {
-            let c = Character(scalar)
-            guard c.isLetter || c.isNumber else { continue }
-            switch c {
+            let character = Character(scalar)
+            guard character.isLetter || character.isNumber else { continue }
+            switch character {
             case "I", "L": out.append("1")
             case "O": out.append("0")
-            default: out.append(c)
+            default: out.append(character)
             }
         }
         return out

@@ -107,7 +107,8 @@ final class AppRouter {
             // The id is a video id, not a browse id: Android sends it to the track's own page on
             // YouTube Music.
             guard let id = source.id, !id.isEmpty,
-                  let url = URL(string: "https://music.youtube.com/watch?v=\(id)") else { return }
+                let url = URL(string: "https://music.youtube.com/watch?v=\(id)")
+            else { return }
             openExternalURL(url)
         case .browse, .queue:
             guard let id = source.id, !id.isEmpty else { return }

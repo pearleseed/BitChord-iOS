@@ -1,6 +1,6 @@
 import AudioToolbox
-import Foundation
 import BitChordCore
+import Foundation
 
 // Ports data/sources/DeviceCodecs.kt. Android asks Media3/MediaCodecList for an E-AC-3 (JOC)
 // decoder because that decoder ships with the vendor image; on Apple platforms the equivalent
@@ -79,7 +79,8 @@ public final class DeviceCodecs: @unchecked Sendable {
         // "fmt?" means the format is unknown to the system: no decoder at all.
         if infoStatus == kAudioFormatUnsupportedDataFormatError { return logged(false, "none") }
         guard infoStatus == noErr else {
-            TrackLog.w(SourcesLog.category, "could not read the decoder list (\(infoStatus)); assuming Dolby Atmos plays")
+            TrackLog.w(
+                SourcesLog.category, "could not read the decoder list (\(infoStatus)); assuming Dolby Atmos plays")
             return true
         }
         let count = Int(size) / MemoryLayout<AudioClassDescription>.size

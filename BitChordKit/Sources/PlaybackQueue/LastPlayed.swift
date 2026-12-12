@@ -1,5 +1,5 @@
-import Foundation
 import BitChordCore
+import Foundation
 
 // Ports playback/LastPlayed.kt onto Core's JSONFileStore.
 
@@ -88,7 +88,8 @@ public final class LastPlayedStore: @unchecked Sendable {
         setHasQueue(true)
         writer.async { [store] in
             self.write(queue, name: Self.queueFile, store: store)
-            self.write(StoredState(index: windowIndex, positionMs: nil), name: Self.stateFile, store: store, merge: true)
+            self.write(
+                StoredState(index: windowIndex, positionMs: nil), name: Self.stateFile, store: store, merge: true)
         }
     }
 
@@ -122,7 +123,8 @@ public final class LastPlayedStore: @unchecked Sendable {
     public func load() -> LastPlayedSnapshot? {
         writer.sync {
             guard let stored = try? store.load(StoredQueue.self, from: Self.queueFile),
-                  !stored.tracks.isEmpty else { return nil }
+                !stored.tracks.isEmpty
+            else { return nil }
             let state = try? store.load(StoredState.self, from: Self.stateFile)
             let index = state?.index ?? stored.index ?? 0
             let position = state?.positionMs ?? stored.positionMs ?? 0

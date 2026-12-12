@@ -1,5 +1,5 @@
-import Foundation
 import BitChordCore
+import Foundation
 
 // Ports the quality rows of the player's song menu: MainActivity.kt's `onRollbackToOriginal` /
 // `onUpgradeQuality` / `upgradeQualityInProgress` wiring and `playingYouTubesOwn`,
@@ -74,10 +74,8 @@ public enum PlayerQualityMenu {
         let pinned = originalVersion.isPinned(song.videoId)
         let playingYouTubesOwn = playingYouTubesOwn(song.videoId, currentItem: currentItem, streamChoice: streamChoice)
 
-        let offersRevert = PlaybackFallback.hasYouTubeOriginal(song) &&
-            song.localUri == nil &&
-            !pinned &&
-            !playingYouTubesOwn
+        let offersRevert =
+            PlaybackFallback.hasYouTubeOriginal(song) && song.localUri == nil && !pinned && !playingYouTubesOwn
         if offersRevert { return .revertToOriginal }
 
         let offersUpgrade = (pinned || playingYouTubesOwn) && song.localUri == nil
@@ -108,8 +106,7 @@ public enum PlayerQualityMenu {
     /// the car has room for one button and no "Upgrade quality".
     public static func carPlayOffersRevert(_ song: Song?, originalVersion: OriginalVersion = .shared) -> Bool {
         guard let song else { return false }
-        return PlaybackFallback.hasYouTubeOriginal(song) &&
-            song.localUri == nil &&
-            !originalVersion.isPinned(song.videoId)
+        return PlaybackFallback.hasYouTubeOriginal(song) && song.localUri == nil
+            && !originalVersion.isPinned(song.videoId)
     }
 }

@@ -1,5 +1,5 @@
-import Foundation
 import BitChordCore
+import Foundation
 
 // Ports AudioCache.requestAnalysisHead / awaitAnalysisHead / alignmentHeadComplete /
 // alignmentPrefixBytes / analysisHeadSize / clearPartialHead.
@@ -71,7 +71,10 @@ actor AudioCacheAnalysisHeads {
 
     func isInFlight(_ key: AudioCacheKey) -> Bool { inFlight.contains(key) }
 
-    func request(_ key: AudioCacheKey, source: any AudioRangeDataSource, fallback: (key: AudioCacheKey, source: any AudioRangeDataSource)?) {
+    func request(
+        _ key: AudioCacheKey, source: any AudioRangeDataSource,
+        fallback: (key: AudioCacheKey, source: any AudioRangeDataSource)?
+    ) {
         // One round per key per session, sized correctly up front.
         guard claimed.insert(key).inserted else { return }
         guard inFlight.insert(key).inserted else { return }
@@ -83,7 +86,10 @@ actor AudioCacheAnalysisHeads {
         }
     }
 
-    private func round(_ key: AudioCacheKey, source: any AudioRangeDataSource, fallback: (key: AudioCacheKey, source: any AudioRangeDataSource)?) async {
+    private func round(
+        _ key: AudioCacheKey, source: any AudioRangeDataSource,
+        fallback: (key: AudioCacheKey, source: any AudioRangeDataSource)?
+    ) async {
         let info: AudioContentInfo?
         do {
             info = try await store.contentInfo(for: key, source: source)
@@ -94,12 +100,19 @@ actor AudioCacheAnalysisHeads {
         let total = info?.contentLength ?? 0
         let want = Self.headSize(total: total)
         wanted[key] = want
-        TrackLog.w(AudioCacheStore.category, "analysis head round for \(key): total=\(total) want=\(want) held=\(await alignmentPrefixBytes(key.trackID))")
+        TrackLog.w(
+            AudioCacheStore.category,
+            """
+            analysis head round for \(key): total=\(total) want=\(want)\
+             held=\(await alignmentPrefixBytes(key.trackID))
+            """
+        )
         // No length means the pinned copy can't be had at all (its resolve failed); the fallback
         // below is still worth a try, as it was on Android.
         if let info {
             guard await clearPartialHead(key, want: want) else {
-                TrackLog.w(AudioCacheStore.category, "analysis head round for \(key) skipped: partial is held elsewhere")
+                TrackLog.w(
+                    AudioCacheStore.category, "analysis head round for \(key) skipped: partial is held elsewhere")
                 return
             }
             do {
@@ -117,7 +130,8 @@ actor AudioCacheAnalysisHeads {
                 let fallbackInfo = try await store.contentInfo(for: fallback.key, source: fallback.source)
                 let fallbackWant = min(want, fallbackInfo.contentLength)
                 if await clearPartialHead(fallback.key, want: fallbackWant) {
-                    try await store.fill(fallback.key, range: 0..<fallbackWant, source: fallback.source, info: fallbackInfo)
+                    try await store.fill(
+                        fallback.key, range: 0..<fallbackWant, source: fallback.source, info: fallbackInfo)
                 }
             } catch {
                 TrackLog.d(AudioCacheStore.category, "fallback head for \(fallback.key) stopped: \(error)")
@@ -126,7 +140,9 @@ actor AudioCacheAnalysisHeads {
         if total > 0 { await store.recordContentLength(key, total) }
         let held = await alignmentPrefixBytes(key.trackID)
         if held < AudioStreamCache.minAlignmentPrefixBytes {
-            TrackLog.w(AudioCacheStore.category, "analysis head for \(key) came up short: held=\(held) want=\(want) total=\(total)")
+            TrackLog.w(
+                AudioCacheStore.category,
+                "analysis head for \(key) came up short: held=\(held) want=\(want) total=\(total)")
         }
     }
 
@@ -144,7 +160,9 @@ actor AudioCacheAnalysisHeads {
             return false
         }
         await store.remove(key)
-        TrackLog.d(AudioCacheStore.category, "cleared partial analysis head for \(key) (\(held) of \(want))", about: key.trackID)
+        TrackLog.d(
+            AudioCacheStore.category, "cleared partial analysis head for \(key) (\(held) of \(want))",
+            about: key.trackID)
         return true
     }
 
@@ -171,7 +189,10 @@ actor AudioCacheAnalysisHeads {
     /// handful of seconds caps how far two cuts may be slid against each other, and handing that
     /// over as a measurement is how a swap lands near the wrong second while looking like it
     /// worked. So the wait pulls again instead, up to ``maxRounds``.
-    func waitForHead(_ key: AudioCacheKey, source: any AudioRangeDataSource, fallback: (key: AudioCacheKey, source: any AudioRangeDataSource)?, timeout: Duration) async -> Bool {
+    func waitForHead(
+        _ key: AudioCacheKey, source: any AudioRangeDataSource,
+        fallback: (key: AudioCacheKey, source: any AudioRangeDataSource)?, timeout: Duration
+    ) async -> Bool {
         if await headComplete(key) { return true }
         // A previous round that wrote nothing would otherwise block retries for the session.
         if !inFlight.contains(key) { claimed.remove(key) }

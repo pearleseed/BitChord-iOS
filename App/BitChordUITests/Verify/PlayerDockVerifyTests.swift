@@ -7,6 +7,10 @@ import XCTest
 /// -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:BitChordUITests/PlayerDockVerifyTests`.
 /// A song comes from the live YouTube Music; the mini player appears whether or not it streams.
 final class PlayerDockVerifyTests: XCTestCase {
+
+}
+
+extension PlayerDockVerifyTests {
     func testTappingPullingAndClosingMovesThePlayerBetweenTheMiniPlayerAndOpen() throws {
         continueAfterFailure = false
         let app = launchForVerify()
@@ -42,7 +46,8 @@ final class PlayerDockVerifyTests: XCTestCase {
         let holds = try XCTUnwrap(number("holds", in: afterHold), "no holds in \(afterHold)")
         let low = try XCTUnwrap(number("low", in: afterHold))
         let high = try XCTUnwrap(number("high", in: afterHold))
-        XCTAssertGreaterThan(holds, 5, "the pull stopped reaching the dock once the cover was up (risk 1): \(afterHold)")
+        XCTAssertGreaterThan(
+            holds, 5, "the pull stopped reaching the dock once the cover was up (risk 1): \(afterHold)")
         XCTAssertGreaterThan(high - low, 0.1, "t did not change after the cover appeared: \(afterHold)")
         XCTAssertTrue((0.30..<0.5).contains(high), "expected a pull just below the opening threshold: \(afterHold)")
         XCTAssertTrue(waitForProbe(app, "presented=0"), "a pull below half should dock again: \(probe(app))")
@@ -78,11 +83,12 @@ final class PlayerDockVerifyTests: XCTestCase {
         var seen: [Double] = []
         for step in 0..<8 {
             Thread.sleep(forTimeInterval: 0.7)
-            if let t = number("t", in: probe(app)) { seen.append(t) }
+            if let progress = number("t", in: probe(app)) { seen.append(progress) }
             capture(app, "slow-open-\(step)")
         }
         XCTAssertEqual(seen, seen.sorted(), "an open went backwards: \(seen)")
-        XCTAssertTrue(seen.contains { $0 > 0.02 && $0 < 0.98 }, "no frame between the mini player and open was seen: \(seen)")
+        XCTAssertTrue(
+            seen.contains { $0 > 0.02 && $0 < 0.98 }, "no frame between the mini player and open was seen: \(seen)")
     }
 
     func testTheArtworkFliesFromTheMiniCoverToItsCardAndBackWhileTheCoverStandsAside() throws {
@@ -97,20 +103,24 @@ final class PlayerDockVerifyTests: XCTestCase {
         let app = launchForVerify(["-dockTimeScale", "8", "-nowPlayingFullBleed", "NO"])
         try playASong(app)
         mini(app).coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5)).tap()
-        XCTAssertTrue(waitForProbe(app, "presented=1 t=1.000", timeout: 20), "the player never came to rest open: \(probe(app))")
+        XCTAssertTrue(
+            waitForProbe(app, "presented=1 t=1.000", timeout: 20), "the player never came to rest open: \(probe(app))")
         app.buttons["nowPlaying.lyrics"].firstMatch.tap()
         Thread.sleep(forTimeInterval: 2)
         capture(app, "lyrics-up")
         app.buttons["nowPlaying.close"].firstMatch.tap()
-        XCTAssertTrue(waitForProbe(app, "presented=0", timeout: 20), "the handle did not close the player: \(probe(app))")
+        XCTAssertTrue(
+            waitForProbe(app, "presented=0", timeout: 20), "the handle did not close the player: \(probe(app))")
 
         let landing = try assertFlightsOnOpenAndClose(app, label: "thumb")
         mini(app).coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5)).tap()
-        XCTAssertTrue(waitForProbe(app, "presented=1 t=1.000", timeout: 20), "the player never came to rest open: \(probe(app))")
+        XCTAssertTrue(
+            waitForProbe(app, "presented=1 t=1.000", timeout: 20), "the player never came to rest open: \(probe(app))")
         app.buttons["nowPlaying.thumbnail"].firstMatch.tap()
         Thread.sleep(forTimeInterval: 3)
         app.buttons["nowPlaying.close"].firstMatch.tap()
-        XCTAssertTrue(waitForProbe(app, "presented=0", timeout: 30), "the handle did not close the player: \(probe(app))")
+        XCTAssertTrue(
+            waitForProbe(app, "presented=0", timeout: 30), "the handle did not close the player: \(probe(app))")
         XCTAssertEqual(landing[2], 54, accuracy: 3, "the artwork did not land on the 54 pt thumb: \(landing)")
     }
 
@@ -119,7 +129,8 @@ final class PlayerDockVerifyTests: XCTestCase {
         let app = launchForVerify(["-dockTimeScale", "8", "-nowPlayingFullBleed", "YES"])
         try playASong(app)
         mini(app).coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5)).tap()
-        XCTAssertTrue(waitForProbe(app, "presented=1 t=1.000", timeout: 20), "the player never came to rest open: \(probe(app))")
+        XCTAssertTrue(
+            waitForProbe(app, "presented=1 t=1.000", timeout: 20), "the player never came to rest open: \(probe(app))")
         Thread.sleep(forTimeInterval: 3)
         if app.buttons["nowPlaying.thumbnail"].exists {
             app.buttons["nowPlaying.thumbnail"].firstMatch.tap()
@@ -155,24 +166,38 @@ final class PlayerDockVerifyTests: XCTestCase {
         try playASong(app)
         mini(app).coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5)).tap()
         let opening = sampleFlight(app, label: "reduced-open", until: "presented=1 fraction=1.000")
-        XCTAssertTrue(opening.contains { $0.fraction > 0.02 && $0.fraction < 0.98 }, "the player did not slide: \(opening.map(\.raw))")
+        XCTAssertTrue(
+            opening.contains { $0.fraction > 0.02 && $0.fraction < 0.98 },
+            "the player did not slide: \(opening.map(\.raw))")
         XCTAssertNotNil(opening.last?.art, "no art at rest: \(probe(app))")
         for sample in opening {
             XCTAssertFalse(sample.covered, "the mini cover stood aside under Reduce animation: \(sample.raw)")
-            XCTAssertEqual(sample.t, 1, accuracy: 0.001, "the artwork was docking under Reduce animation: \(sample.raw)")
+            XCTAssertEqual(
+                sample.artworkProgress, 1, accuracy: 0.001,
+                "the artwork was docking under Reduce animation: \(sample.raw)")
             if let art = sample.art, let place = sample.open {
-                XCTAssertEqual(art[2], place[2], accuracy: 2, "the artwork was resized under Reduce animation: \(sample.raw)")
+                XCTAssertEqual(
+                    art[2], place[2], accuracy: 2, "the artwork was resized under Reduce animation: \(sample.raw)")
             }
         }
         app.buttons["nowPlaying.close"].firstMatch.tap()
         let closing = sampleFlight(app, label: "reduced-close", until: "presented=0")
-        XCTAssertTrue(closing.last?.raw.contains("presented=0") == true, "the handle did not close the player: \(closing.last?.raw ?? "")")
-        XCTAssertTrue(closing.contains { $0.fraction > 0.02 && $0.fraction < 0.98 }, "the player did not slide shut: \(closing.map(\.raw))")
+        XCTAssertTrue(
+            closing.last?.raw.contains("presented=0") == true,
+            "the handle did not close the player: \(closing.last?.raw ?? "")")
+        XCTAssertTrue(
+            closing.contains { $0.fraction > 0.02 && $0.fraction < 0.98 },
+            "the player did not slide shut: \(closing.map(\.raw))")
         for sample in closing {
             XCTAssertFalse(sample.covered, "the mini cover stood aside under Reduce animation: \(sample.raw)")
-            XCTAssertEqual(sample.t, 1, accuracy: 0.001, "the artwork was docking under Reduce animation: \(sample.raw)")
+            XCTAssertEqual(
+                sample.artworkProgress, 1, accuracy: 0.001,
+                "the artwork was docking under Reduce animation: \(sample.raw)")
         }
     }
+}
+
+extension PlayerDockVerifyTests {
 
     // MARK: Flights
 
@@ -185,20 +210,24 @@ final class PlayerDockVerifyTests: XCTestCase {
         mini(app).coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5)).tap()
         let opening = sampleFlight(app, label: "\(label)-open", until: "presented=1 t=1.000")
         let landing = try XCTUnwrap(opening.last?.art, "no art at rest: \(probe(app))")
-        XCTAssertTrue(opening.last?.covered == true, "the mini cover was visible under the open player: \(opening.last?.raw ?? "")")
+        XCTAssertTrue(
+            opening.last?.covered == true,
+            "the mini cover was visible under the open player: \(opening.last?.raw ?? "")")
         try assertSamplesLieBetweenTheCoverAndTheLanding(opening, height: Double(app.frame.height))
 
         app.buttons["nowPlaying.close"].firstMatch.tap()
         let closing = sampleFlight(app, label: "\(label)-close", until: "presented=0")
         try assertSamplesLieBetweenTheCoverAndTheLanding(closing, height: Double(app.frame.height))
-        XCTAssertFalse(DockSample(probe(app)).covered, "the mini cover stayed hidden after the player docked: \(probe(app))")
+        XCTAssertFalse(
+            DockSample(probe(app)).covered, "the mini cover stayed hidden after the player docked: \(probe(app))")
         return landing
     }
 
     private func assertSamplesLieBetweenTheCoverAndTheLanding(_ samples: [DockSample], height: Double) throws {
-        let flying = samples.filter { $0.t > 0.04 && $0.t < 0.96 }
+        let flying = samples.filter { $0.artworkProgress > 0.04 && $0.artworkProgress < 0.96 }
         print("DOCKSAMPLES", samples.map(\.raw).joined(separator: "\n"))
-        XCTAssertGreaterThanOrEqual(flying.count, 1, "no frame between the cover and open was sampled: \(samples.map(\.raw))")
+        XCTAssertGreaterThanOrEqual(
+            flying.count, 1, "no frame between the cover and open was sampled: \(samples.map(\.raw))")
         for sample in flying {
             XCTAssertTrue(sample.covered, "the mini cover was visible mid-flight: \(sample.raw)")
             let mini = try XCTUnwrap(sample.mini, "no mini rect: \(sample.raw)")
@@ -206,7 +235,7 @@ final class PlayerDockVerifyTests: XCTestCase {
             let landing = try XCTUnwrap(sample.open, "no open rect mid-flight: \(sample.raw)")
             // The place it was given moves while the cover's safe area arrives; the curve is to that place.
             // Size and x ease out. The y curve starts at rest and reaches the speed of the sheet at landing.
-            let progress = sample.t
+            let progress = sample.artworkProgress
             let growth = progress * (2 - progress)
             let expectedX = mini[0] + growth * (landing[0] - mini[0])
             let width = mini[2] + growth * (landing[2] - mini[2])
@@ -217,8 +246,12 @@ final class PlayerDockVerifyTests: XCTestCase {
                 ? mini[1] - distance * squared * (3 - 2 * progress) + height * squared * (1 - progress)
                 : mini[1] - distance * squared
             let shown = try XCTUnwrap(sample.shown, "no drawn frame: \(sample.raw)")
-            XCTAssertEqual(shown[1] + shown[3] / 2, art[1] + art[3] / 2, accuracy: 6, "the artwork is drawn \(shown) where the dock placed it \(art): \(sample.raw)")
-            XCTAssertEqual(art[2], width, accuracy: 12, "the artwork's size left the way from the cover \(mini) to its place \(landing): \(sample.raw)")
+            XCTAssertEqual(
+                shown[1] + shown[3] / 2, art[1] + art[3] / 2, accuracy: 6,
+                "the artwork is drawn \(shown) where the dock placed it \(art): \(sample.raw)")
+            XCTAssertEqual(
+                art[2], width, accuracy: 12,
+                "the artwork's size left the way from the cover \(mini) to its place \(landing): \(sample.raw)")
             XCTAssertEqual(
                 art[0], expectedX, accuracy: 8,
                 "the artwork left its x on the way from the cover \(mini) to its place \(landing): \(sample.raw)")
@@ -278,7 +311,7 @@ final class PlayerDockVerifyTests: XCTestCase {
     private struct DockSample {
         let raw: String
         init(_ raw: String) { self.raw = raw }
-        var t: Double { token("t").flatMap(Double.init) ?? -1 }
+        var artworkProgress: Double { token("t").flatMap(Double.init) ?? -1 }
         var fraction: Double { token("fraction").flatMap(Double.init) ?? -1 }
         var covered: Bool { token("covered") == "1" }
         var mini: [Double]? { rect("mini") }
@@ -319,32 +352,4 @@ final class PlayerDockVerifyTests: XCTestCase {
         wait(for: [XCTNSPredicateExpectation(predicate: reported, object: nil)], timeout: 10)
         XCTAssertFalse(probe(app).contains("mini=none"), "the mini cover was never reported: \(probe(app))")
     }
-}
-
-/// Screenshots taken from a second thread while the finger is held, since a held press blocks the
-/// test's own.
-private final class ShotBox: @unchecked Sendable {
-    private let lock = NSLock()
-    private var shots: [XCUIScreenshot] = []
-    private var stopped = false
-
-    func sample(everyMilliseconds interval: Int, after delay: Int, upTo count: Int) {
-        DispatchQueue.global().async { [self] in
-            Thread.sleep(forTimeInterval: Double(delay) / 1000)
-            while !isStopped, taken < count {
-                let shot = XCUIScreen.main.screenshot()
-                lock.lock(); shots.append(shot); lock.unlock()
-                Thread.sleep(forTimeInterval: Double(interval) / 1000)
-            }
-        }
-    }
-
-    func stop() -> [XCUIScreenshot] {
-        lock.lock(); defer { lock.unlock() }
-        stopped = true
-        return shots
-    }
-
-    private var isStopped: Bool { lock.lock(); defer { lock.unlock() }; return stopped }
-    private var taken: Int { lock.lock(); defer { lock.unlock() }; return shots.count }
 }

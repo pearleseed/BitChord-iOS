@@ -2,6 +2,8 @@ import BitChordCore
 import BitChordTestSupport
 import Foundation
 import XCTest
+import os
+
 @testable import Integrations
 
 /// Gateway frame vectors: hello / identify / heartbeat / presence payloads.
@@ -9,22 +11,23 @@ import XCTest
 final class DiscordGatewayPayloadTests: XCTestCase {
     func testHelloDecodesHeartbeatInterval() throws {
         let payload = try DiscordGatewayPayload.decode(#"{"op":10,"d":{"heartbeat_interval":41250}}"#)
-        XCTAssertEqual(payload.op, .hello)
+        XCTAssertEqual(payload.operation, .hello)
         XCTAssertEqual(DiscordHello.interval(from: payload), 41_250)
     }
 
     func testUnknownOpcodeDecodesInsteadOfThrowing() throws {
         let payload = try DiscordGatewayPayload.decode(#"{"op":99,"d":{}}"#)
-        XCTAssertEqual(payload.op, .unknown(99))
+        XCTAssertEqual(payload.operation, .unknown(99))
         // And it re-encodes without loss.
         XCTAssertTrue(try payload.encode().contains("\"op\":99"))
     }
 
     func testIdentifyPayloadShape() throws {
-        let text = try DiscordGatewayFrames.identify(token: "TOKEN", os: "iOS", browser: "Discord iOS", device: "iPhone")
+        let text = try DiscordGatewayFrames.identify(
+            token: "TOKEN", os: "iOS", browser: "Discord iOS", device: "iPhone")
         let payload = try DiscordGatewayPayload.decode(text)
-        XCTAssertEqual(payload.op, .identify)
-        let object = try XCTUnwrap(payload.d?.objectValue)
+        XCTAssertEqual(payload.operation, .identify)
+        let object = try XCTUnwrap(payload.payloadData?.objectValue)
         XCTAssertEqual(object["token"], .string("TOKEN"))
         XCTAssertEqual(object["capabilities"], .int(16_381))
         XCTAssertEqual(object["compress"], .bool(false))
@@ -38,12 +41,12 @@ final class DiscordGatewayPayloadTests: XCTestCase {
 
     func testHeartbeatEncodesNullSequence() throws {
         let first = try DiscordGatewayPayload.decode(DiscordGatewayFrames.heartbeat(sequence: 0))
-        XCTAssertEqual(first.op, .heartbeat)
+        XCTAssertEqual(first.operation, .heartbeat)
         // JSON null decodes to nil for the Optional `d`, as it should.
-        XCTAssertNil(first.d)
+        XCTAssertNil(first.payloadData)
         XCTAssertTrue(DiscordGatewayFrames.heartbeat(sequence: 0).contains("\"d\":null"))
         let later = try DiscordGatewayPayload.decode(DiscordGatewayFrames.heartbeat(sequence: 42))
-        XCTAssertEqual(later.d, .int(42))
+        XCTAssertEqual(later.payloadData, .int(42))
     }
 
     func testPresenceUpdateRoundTrip() throws {
@@ -60,7 +63,7 @@ final class DiscordGatewayPayloadTests: XCTestCase {
                     buttons: ["Listen on YouTube Music"],
                     metadata: DiscordActivityMetadata(buttonUrls: ["https://music.youtube.com/watch?v=v"]),
                     applicationId: "123"
-                ),
+                )
             ],
             afk: true,
             since: 1,
@@ -68,8 +71,8 @@ final class DiscordGatewayPayloadTests: XCTestCase {
         )
         let text = try DiscordGatewayFrames.presenceUpdate(presence)
         let payload = try DiscordGatewayPayload.decode(text)
-        XCTAssertEqual(payload.op, .presenceUpdate)
-        let data = try JSONSerialization.data(withJSONObject: payload.d?.jsonObject as Any)
+        XCTAssertEqual(payload.operation, .presenceUpdate)
+        let data = try JSONSerialization.data(withJSONObject: payload.payloadData?.jsonObject as Any)
         let decoded = try JSONDecoder().decode(DiscordPresence.self, from: data)
         XCTAssertEqual(decoded, presence)
     }
@@ -80,13 +83,13 @@ final class DiscordGatewayPayloadTests: XCTestCase {
     }
 }
 
-private extension DiscordJSON {
-    var objectValue: [String: DiscordJSON]? {
+extension DiscordJSON {
+    fileprivate var objectValue: [String: DiscordJSON]? {
         if case .object(let value) = self { return value }
         return nil
     }
 
-    var jsonObject: Any {
+    fileprivate var jsonObject: Any {
         switch self {
         case .null: return NSNull()
         case .bool(let value): return value
@@ -193,9 +196,11 @@ final class DiscordPresenceBuildingTests: XCTestCase {
 final class DiscordAccountTests: XCTestCase {
     func testFetchUserInfo() async throws {
         let stub = URLProtocolStub()
-        stub.register(host: "discord.com", path: "/api/v9/users/@me", response: .json(
-            #"{"id":"123","username":"user","global_name":"User Name","avatar":"abc"}"#
-        ))
+        stub.register(
+            host: "discord.com", path: "/api/v9/users/@me",
+            response: .json(
+                #"{"id":"123","username":"user","global_name":"User Name","avatar":"abc"}"#
+            ))
         let fetched = await DiscordAccountService.fetchUserInfo(session: stub.makeSession(), token: "TOKEN")
         let info = try XCTUnwrap(fetched)
         XCTAssertEqual(info.id, "123")
@@ -219,9 +224,11 @@ final class DiscordAccountTests: XCTestCase {
 
     func testExternalAssetUpload() async throws {
         let stub = URLProtocolStub()
-        stub.register(host: "discord.com", path: "/api/v9/applications/123/external-assets", response: .json(
-            #"[{"url":"https://x","external_asset_path":"123/abc"}]"#
-        ))
+        stub.register(
+            host: "discord.com", path: "/api/v9/applications/123/external-assets",
+            response: .json(
+                #"[{"url":"https://x","external_asset_path":"123/abc"}]"#
+            ))
         let uploaded = await fetchDiscordExternalAsset(
             session: stub.makeSession(), applicationId: "123", token: "T",
             imageUrl: "https://artwork/x.jpg",
@@ -246,9 +253,9 @@ final class DiscordAccountTests: XCTestCase {
 
     func testRpcImageResolutionAndCache() async {
         let cache = DiscordArtworkCache()
-        var fetches = 0
+        let fetches = OSAllocatedUnfairLock(initialState: 0)
         let resolve: @Sendable (String) async -> String? = { _ in
-            fetches += 1
+            fetches.withLock { $0 += 1 }
             return "mp:up/1"
         }
         let image = DiscordRpcImage.external("https://artwork/x.jpg")
@@ -256,7 +263,7 @@ final class DiscordAccountTests: XCTestCase {
         XCTAssertEqual(first, "mp:up/1")
         let second = await image.resolve(cache: cache, resolveExternal: resolve)
         XCTAssertEqual(second, "mp:up/1")
-        XCTAssertEqual(fetches, 1, "second resolve must hit the cache, not the network")
+        XCTAssertEqual(fetches.withLock { $0 }, 1, "second resolve must hit the cache, not the network")
         let discord = await DiscordRpcImage.discord("up/2").resolve(cache: cache, resolveExternal: resolve)
         XCTAssertEqual(discord, "mp:up/2")
     }
@@ -286,8 +293,9 @@ final class DiscordHTTPStackTests: XCTestCase {
             XCTAssertNil(configuration.httpCookieStorage)
             XCTAssertNil(configuration.urlCache)
         }
-        XCTAssertGreaterThan(gateway.timeoutIntervalForRequest, 41.25,
-                             "the socket waits out a whole heartbeat interval for its next frame")
+        XCTAssertGreaterThan(
+            gateway.timeoutIntervalForRequest, 41.25,
+            "the socket waits out a whole heartbeat interval for its next frame")
     }
 }
 
@@ -310,12 +318,12 @@ final class DiscordGatewayBackoffTests: XCTestCase {
         )
         await socket.connect()
         try await waitFor(timers.started == 1, "the failed connect starts backoff wait #1")
-        await socket.retryNow()  // a track change ends wait #1 early
+        await socket.retryNow() // a track change ends wait #1 early
         try await waitFor(timers.started == 2, "the retry fails too and starts wait #2")
         XCTAssertEqual(attempts.value, 2)
 
-        timers.fire(0)  // wait #1's timer goes off during wait #2: this crashed
-        try await Task.sleep(nanoseconds: 200_000_000)  // room for a wrong resume to show
+        timers.fire(0) // wait #1's timer goes off during wait #2: this crashed
+        try await Task.sleep(nanoseconds: 200_000_000) // room for a wrong resume to show
         XCTAssertEqual(attempts.value, 2, "an old wait's timer must not end the newer wait")
 
         await socket.retryNow()

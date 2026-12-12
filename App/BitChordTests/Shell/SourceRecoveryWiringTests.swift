@@ -3,6 +3,7 @@ import BitChordCore
 import Foundation
 import Playback
 import XCTest
+
 @testable import BitChord
 
 /// The engine's `sourceRecovery` hook is wired to the app's sources: a download whose file has
@@ -40,7 +41,8 @@ final class SourceRecoveryWiringTests: XCTestCase {
         let song = Song(videoId: path, title: "Device", artist: "A")
         let item = harness.factory.item(for: song)
 
-        let replacement = await harness.factory.recoveredSource(for: item, reason: .missingLocalFile(URL(fileURLWithPath: path)))
+        let replacement = await harness.factory.recoveredSource(
+            for: item, reason: .missingLocalFile(URL(fileURLWithPath: path)))
 
         XCTAssertNil(replacement, "reopening the same dead path would fail the same way")
     }
@@ -49,7 +51,8 @@ final class SourceRecoveryWiringTests: XCTestCase {
         let cache = try makeTestCache(in: makeTemporaryDirectory(self))
         let harness = PlayerHarness(test: self, cache: cache)
         let song = try harness.song("dyingStream", seconds: 6)
-        let filled = await cache.fillFullyCachedYouTube(song.videoId, from: harness.directory.appending(path: "dyingStream.m4a"))
+        let filled = await cache.fillFullyCachedYouTube(
+            song.videoId, from: harness.directory.appending(path: "dyingStream.m4a"))
         XCTAssertTrue(filled)
         let item = harness.factory.item(for: song)
 
@@ -57,7 +60,9 @@ final class SourceRecoveryWiringTests: XCTestCase {
 
         XCTAssertNotNil(replacement)
         let left = await cache.renditions(ofTrack: song.videoId)
-        XCTAssertTrue(left.isEmpty, "an entry filled from two files reads fine until the seam: it goes, not just the choice of source")
+        XCTAssertTrue(
+            left.isEmpty,
+            "an entry filled from two files reads fine until the seam: it goes, not just the choice of source")
     }
 
     /// A complete copy says nothing wrong when the network fails: a retry after a network fault
@@ -70,14 +75,18 @@ final class SourceRecoveryWiringTests: XCTestCase {
         let filled = await cache.fillFullyCachedYouTube(song.videoId, from: file)
         XCTAssertTrue(filled)
         let partial = AudioCacheKey.substitute(videoId: song.videoId, atmosAllowed: true)
-        await cache.warmRange(partial, source: InMemoryAudioSource(data: try Data(contentsOf: file), mimeType: "audio/mp4"), range: 0..<1_024)
+        await cache.warmRange(
+            partial, source: InMemoryAudioSource(data: try Data(contentsOf: file), mimeType: "audio/mp4"),
+            range: 0..<1_024)
         let before = await cache.renditions(ofTrack: song.videoId).map(\.key)
         XCTAssertEqual(Set(before), [.youtube(videoId: song.videoId), partial])
 
-        _ = await harness.factory.recoveredSource(for: harness.factory.item(for: song), reason: .retry(attempt: 1, networkFault: true))
+        _ = await harness.factory.recoveredSource(
+            for: harness.factory.item(for: song), reason: .retry(attempt: 1, networkFault: true))
 
         let left = await cache.renditions(ofTrack: song.videoId).map(\.key)
-        XCTAssertEqual(left, [.youtube(videoId: song.videoId)], "the whole copy stays for offline play; the half-filled one goes")
+        XCTAssertEqual(
+            left, [.youtube(videoId: song.videoId)], "the whole copy stays for offline play; the half-filled one goes")
     }
 
     /// An add-on's stream that dies is not retried against the same dead copy: the track carries on
@@ -89,12 +98,15 @@ final class SourceRecoveryWiringTests: XCTestCase {
         let dead = harness.directory.appending(path: "\(id).m4a")
         try Data(repeating: 0x5A, count: 4_096).write(to: dead)
         harness.resolver.serve(id, from: dead, origin: .addon)
-        youTube.serve(id, from: try TestAudio.tone(seconds: 8, in: harness.directory, name: "\(id)-youtube"), origin: .youtube)
+        youTube.serve(
+            id, from: try TestAudio.tone(seconds: 8, in: harness.directory, name: "\(id)-youtube"), origin: .youtube)
 
         harness.player.play([Song(videoId: id, title: "Dead", artist: "A", durationText: "0:08")], startAt: 0)
 
         await waitUntil("YouTube's copy plays") { harness.engine.isPlaying }
-        XCTAssertEqual(harness.engine.currentItem?.id.hasSuffix("#original"), true, "a new item: the fallback spends none of YouTube's retries")
+        XCTAssertEqual(
+            harness.engine.currentItem?.id.hasSuffix("#original"), true,
+            "a new item: the fallback spends none of YouTube's retries")
         XCTAssertEqual(harness.resolver.requestedIds, [id], "the add-on's dead copy is not asked for again")
         XCTAssertEqual(youTube.requestedIds, [id])
         XCTAssertEqual(harness.player.currentStream?.origin, .youtube)
@@ -114,13 +126,17 @@ final class SourceRecoveryWiringTests: XCTestCase {
         await waitUntil("playing") { harness.engine.isPlaying && harness.engine.position >= 1 }
         let reached = harness.engine.position
 
-        harness.player.reopenCurrent(onRendition: "hifi", stream: ResolvedStream(url: dead, origin: .addon, mimeType: "audio/mp4",
-                                                                                 format: StreamFormat(codec: "flac")))
+        harness.player.reopenCurrent(
+            onRendition: "hifi",
+            stream: ResolvedStream(
+                url: dead, origin: .addon, mimeType: "audio/mp4",
+                format: StreamFormat(codec: "flac")))
 
         await waitUntil("YouTube's copy plays again") {
             harness.engine.currentItem?.id.hasSuffix("#original") == true && harness.engine.isPlaying
         }
-        XCTAssertGreaterThanOrEqual(harness.engine.position, reached - 0.5, "it carries on where it was, not from the top")
+        XCTAssertGreaterThanOrEqual(
+            harness.engine.position, reached - 0.5, "it carries on where it was, not from the top")
         XCTAssertEqual(youTube.requestedIds, [song.videoId])
         XCTAssertNil(harness.engine.lastError)
     }
@@ -132,12 +148,15 @@ final class SourceRecoveryWiringTests: XCTestCase {
         let cache = try makeTestCache(in: makeTemporaryDirectory(self))
         let streams = ResetOnceResolver()
         let youTube = FakeStreamResolver()
-        let harness = PlayerHarness(test: self, cache: cache, request: { StreamRequest(tier: .best) }, streams: streams, youTube: youTube)
+        let harness = PlayerHarness(
+            test: self, cache: cache, request: { StreamRequest(tier: .best) }, streams: streams, youTube: youTube)
         let song = try harness.song("resetWhole", seconds: 6)
         let file = harness.directory.appending(path: "resetWhole.m4a")
-        streams.answer = ResolvedStream(url: file, origin: .addon, mimeType: "audio/mp4", format: StreamFormat(codec: "flac"))
+        streams.answer = ResolvedStream(
+            url: file, origin: .addon, mimeType: "audio/mp4", format: StreamFormat(codec: "flac"))
         let whole = AudioCacheKey.substitute(videoId: song.videoId, atmosAllowed: true)
-        let filled = await cache.cacheCompletely(whole, source: InMemoryAudioSource(data: try Data(contentsOf: file), mimeType: "audio/mp4"))
+        let filled = await cache.cacheCompletely(
+            whole, source: InMemoryAudioSource(data: try Data(contentsOf: file), mimeType: "audio/mp4"))
         XCTAssertTrue(filled)
 
         harness.player.play([song], startAt: 0)
@@ -146,8 +165,11 @@ final class SourceRecoveryWiringTests: XCTestCase {
 
         await waitUntil("opened again after the reset") { streams.asked >= 2 }
         let left = await cache.renditions(ofTrack: song.videoId)
-        XCTAssertEqual(left.first { $0.key == whole }?.isComplete, true, "one system hiccup is no reason to fetch a whole copy again")
-        XCTAssertFalse(harness.factory.streamChoice.substitutesRefused(for: song.videoId), "the add-on's copy stays allowed")
+        XCTAssertEqual(
+            left.first { $0.key == whole }?.isComplete, true,
+            "one system hiccup is no reason to fetch a whole copy again")
+        XCTAssertFalse(
+            harness.factory.streamChoice.substitutesRefused(for: song.videoId), "the add-on's copy stays allowed")
         XCTAssertEqual(harness.engine.currentItem?.id, row, "not moved to YouTube's rendition, which is a new item")
         XCTAssertEqual(youTube.requestedIds, [])
         XCTAssertNil(harness.engine.lastError)

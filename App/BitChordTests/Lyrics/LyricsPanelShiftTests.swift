@@ -2,6 +2,7 @@ import BitChordCore
 import Lyrics
 import SwiftUI
 import XCTest
+
 @testable import BitChord
 
 /// The panel inside Now Playing's column (the player pads it by the gutter, the list bleeds back
@@ -26,9 +27,11 @@ final class LyricsPanelShiftTests: XCTestCase {
         let host = renderLyricsView(
             VStack(spacing: 0) {
                 Color.clear.frame(height: 120)
-                LyricsPanelContent(lines: lines, subLines: nil, looking: false, trackKey: "t", clock: clock,
-                                   isPlaying: false, translation: translation, onSeek: { _ in })
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                LyricsPanelContent(
+                    lines: lines, subLines: nil, looking: false, trackKey: "t", clock: clock,
+                    isPlaying: false, translation: translation, onSeek: { _ in }
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 Color.clear.frame(height: 300)
             }
             .padding(.horizontal, gutter),
@@ -54,12 +57,15 @@ final class LyricsPanelShiftTests: XCTestCase {
                 while let view = ancestor, view !== host.view {
                     let bounds = view.convert(view.bounds, to: nil)
                     if view.clipsToBounds || view.layer.masksToBounds {
-                        XCTAssertLessThanOrEqual(bounds.minX, frame.minX + 0.5, "\(moment): clipped by \(type(of: view))")
+                        XCTAssertLessThanOrEqual(
+                            bounds.minX, frame.minX + 0.5, "\(moment): clipped by \(type(of: view))")
                     }
                     if let mask = view.layer.mask {
                         let maskFrame = view.layer.convert(mask.frame, to: host.view.layer)
-                        XCTAssertLessThanOrEqual(maskFrame.minX, frame.minX + 0.5, "\(moment): masked by \(type(of: view)) at \(maskFrame)")
-                        XCTAssertGreaterThanOrEqual(maskFrame.maxX, frame.maxX - 0.5, "\(moment): masked by \(type(of: view)) at \(maskFrame)")
+                        XCTAssertLessThanOrEqual(
+                            maskFrame.minX, frame.minX + 0.5, "\(moment): masked by \(type(of: view)) at \(maskFrame)")
+                        XCTAssertGreaterThanOrEqual(
+                            maskFrame.maxX, frame.maxX - 0.5, "\(moment): masked by \(type(of: view)) at \(maskFrame)")
                     }
                     ancestor = view.superview
                 }
@@ -87,10 +93,12 @@ final class LyricsPanelShiftTests: XCTestCase {
         let host = renderLyricsView(
             VStack(spacing: 0) {
                 Color.black.frame(height: 120)
-                LyricsPanelContent(lines: [], subLines: nil, looking: true, trackKey: "t", clock: clock,
-                                   isPlaying: false, translation: translation, onSeek: { _ in })
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 220)
+                LyricsPanelContent(
+                    lines: [], subLines: nil, looking: true, trackKey: "t", clock: clock,
+                    isPlaying: false, translation: translation, onSeek: { _ in }
+                )
+                .frame(maxWidth: .infinity)
+                .frame(height: 220)
                 // Where the player's controls are: see-through, as they are over the backdrop.
                 Color.clear
             }
@@ -102,20 +110,22 @@ final class LyricsPanelShiftTests: XCTestCase {
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
         let renderer = UIGraphicsImageRenderer(bounds: host.view.bounds)
         let image = renderer.image { _ in _ = host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true) }
-        guard let cg = image.cgImage else { return XCTFail("no image") }
-        let scale = CGFloat(cg.width) / host.view.bounds.width
-        let width = cg.width, height = cg.height
+        guard let graphics = image.cgImage else { return XCTFail("no image") }
+        let scale = CGFloat(graphics.width) / host.view.bounds.width
+        let width = graphics.width
+        let height = graphics.height
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
-        let context = CGContext(data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-                                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-        context.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
-        func brightest(fromY y0: CGFloat, toY y1: CGFloat) -> Int {
+        let context = CGContext(
+            data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        context.draw(graphics, in: CGRect(x: 0, y: 0, width: width, height: height))
+        func brightest(fromY topIndex: CGFloat, toY bottomIndex: CGFloat) -> Int {
             var most = 0
             // A bitmap context's memory holds the drawn image top row first.
-            for row in Int(y0 * scale)..<min(Int(y1 * scale), height) {
-                for x in stride(from: 0, to: width, by: 2) {
-                    let i = (row * width + x) * 4
-                    most = max(most, Int(pixels[i]), Int(pixels[i + 1]), Int(pixels[i + 2]))
+            for row in Int(topIndex * scale)..<min(Int(bottomIndex * scale), height) {
+                for horizontal in stride(from: 0, to: width, by: 2) {
+                    let index = (row * width + horizontal) * 4
+                    most = max(most, Int(pixels[index]), Int(pixels[index + 1]), Int(pixels[index + 2]))
                 }
             }
             return most
@@ -135,10 +145,14 @@ final class LyricsPanelShiftTests: XCTestCase {
         let inset = LyricsPanelMetrics.gutter - LyricsPanelMetrics.glowRoom
         for viewport in [CGFloat(393), 430, 620] {
             let anchor = LyricsPanelMetrics.followAnchor
-            XCTAssertEqual(Self.sideways(anchor: anchor, rowMinX: inset, rowWidth: viewport - inset * 2, viewport: viewport), 0, accuracy: 0.01)
+            XCTAssertEqual(
+                Self.sideways(anchor: anchor, rowMinX: inset, rowWidth: viewport - inset * 2, viewport: viewport), 0,
+                accuracy: 0.01)
         }
         // What the leading anchor asked for.
-        XCTAssertEqual(Self.sideways(anchor: UnitPoint(x: 0, y: 0.1), rowMinX: inset, rowWidth: 393 - inset * 2, viewport: 393), 20, accuracy: 0.01)
+        XCTAssertEqual(
+            Self.sideways(anchor: UnitPoint(x: 0, y: 0.1), rowMinX: inset, rowWidth: 393 - inset * 2, viewport: 393),
+            20, accuracy: 0.01)
     }
 
     /// The page must not "breathe". The scroll anchor used to be a fraction of the viewport
@@ -162,7 +176,11 @@ final class LyricsPanelShiftTests: XCTestCase {
             while rested < 3, Date() < deadline {
                 RunLoop.main.run(until: Date().addingTimeInterval(0.05))
                 host.view.layoutIfNeeded()
-                if let top = host.lyricsVoice(line.text)?.drawnTopInWindow, abs(top - 120 - 30) <= 0.5 { rested += 1 } else { rested = 0 }
+                if let top = host.lyricsVoice(line.text)?.drawnTopInWindow, abs(top - 120 - 30) <= 0.5 {
+                    rested += 1
+                } else {
+                    rested = 0
+                }
             }
             guard let voice = host.lyricsVoice(line.text) else { return XCTFail("\(line.text) is not on screen") }
             heights.insert(Int(voice.bounds.height.rounded()))

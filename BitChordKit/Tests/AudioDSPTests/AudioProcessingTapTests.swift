@@ -1,5 +1,6 @@
 import AVFoundation
 import XCTest
+
 @testable import AudioDSP
 
 /// The chain behind a real `MTAudioProcessingTap`, the way Playback attaches
@@ -36,8 +37,10 @@ final class AudioProcessingTapTests: XCTestCase {
 
     func testTheTapRunsTheChainOverTheItemsAudio() async throws {
         let chain = DSPChain()
-        chain.apply(AudioDSPSettings(equalizer: EqualizerSettings(isEnabled: true, mode: .manual, balance: -1),
-                                     loudnessNormalization: false, skipSilence: true))
+        chain.apply(
+            AudioDSPSettings(
+                equalizer: EqualizerSettings(isEnabled: true, mode: .manual, balance: -1),
+                loudnessNormalization: false, skipSilence: true))
 
         let (left, right) = try await read(through: chain)
 
@@ -66,7 +69,14 @@ final class AudioProcessingTapTests: XCTestCase {
             let shared = min(processed.count, untouched.count)
             let differing = (0..<shared).filter { processed[$0] != untouched[$0] }
             let first = differing.first
-            XCTFail("\(processed.count) samples through the tap against \(untouched.count) without; \(differing.count) differ, first at \(first.map(String.init) ?? "none") (\(first.map { "\(processed[$0]) against \(untouched[$0])" } ?? "-")), last at \(differing.last.map(String.init) ?? "none")")
+            XCTFail(
+                """
+                \(processed.count) samples through the tap against \(untouched.count) without;\
+                 \(differing.count) differ, first at \(first.map(String.init) ?? "none")\
+                 (\(first.map { "\(processed[$0]) against \(untouched[$0])" } ?? "-")), last at\
+                 \(differing.last.map(String.init) ?? "none")
+                """
+            )
         }
     }
 
@@ -98,15 +108,17 @@ final class AudioProcessingTapTests: XCTestCase {
 
     private func read(asset: AVURLAsset, track: AVAssetTrack, through chain: DSPChain?) throws -> ([Float], [Float]) {
         let reader = try AVAssetReader(asset: asset)
-        let output = AVAssetReaderAudioMixOutput(audioTracks: [track], audioSettings: [
-            AVFormatIDKey: kAudioFormatLinearPCM,
-            AVLinearPCMBitDepthKey: 32,
-            AVLinearPCMIsFloatKey: true,
-            AVLinearPCMIsNonInterleaved: false,
-            AVLinearPCMIsBigEndianKey: false,
-            AVSampleRateKey: sampleRate,
-            AVNumberOfChannelsKey: 2,
-        ])
+        let output = AVAssetReaderAudioMixOutput(
+            audioTracks: [track],
+            audioSettings: [
+                AVFormatIDKey: kAudioFormatLinearPCM,
+                AVLinearPCMBitDepthKey: 32,
+                AVLinearPCMIsFloatKey: true,
+                AVLinearPCMIsNonInterleaved: false,
+                AVLinearPCMIsBigEndianKey: false,
+                AVSampleRateKey: sampleRate,
+                AVNumberOfChannelsKey: 2
+            ])
         if let chain {
             let parameters = AVMutableAudioMixInputParameters(track: track)
             parameters.audioTapProcessor = try chain.makeAudioProcessingTap()

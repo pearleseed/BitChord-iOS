@@ -52,15 +52,17 @@ public struct ArtworkPixels: Hashable, Sendable {
         // alpha, so it is undone below.
         var buffer = [UInt32](repeating: 0, count: width * height)
         let drawn = buffer.withUnsafeMutableBytes { raw -> Bool in
-            guard let context = CGContext(
-                data: raw.baseAddress,
-                width: width,
-                height: height,
-                bitsPerComponent: 8,
-                bytesPerRow: width * 4,
-                space: space,
-                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-            ) else { return false }
+            guard
+                let context = CGContext(
+                    data: raw.baseAddress,
+                    width: width,
+                    height: height,
+                    bitsPerComponent: 8,
+                    bytesPerRow: width * 4,
+                    space: space,
+                    bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+                )
+            else { return false }
             context.interpolationQuality = .high
             context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
             return true
@@ -78,7 +80,8 @@ public struct ArtworkPixels: Hashable, Sendable {
             func straight(_ channel: UInt32) -> UInt32 {
                 min(255, (channel * 255 + alpha / 2) / alpha)
             }
-            buffer[index] = (alpha << 24)
+            buffer[index] =
+                (alpha << 24)
                 | (straight((pixel >> 16) & 0xFF) << 16)
                 | (straight((pixel >> 8) & 0xFF) << 8)
                 | straight(pixel & 0xFF)
@@ -91,13 +94,14 @@ public struct ArtworkPixels: Hashable, Sendable {
     /// holding the full-size bitmap. EXIF orientation is applied.
     public init?(imageData: Data, fittingLongestSide side: Int) {
         guard side > 0,
-              let source = CGImageSourceCreateWithData(imageData as CFData, [kCGImageSourceShouldCache: false] as CFDictionary)
+            let source = CGImageSourceCreateWithData(
+                imageData as CFData, [kCGImageSourceShouldCache: false] as CFDictionary)
         else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceThumbnailMaxPixelSize: side,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceShouldCacheImmediately: true
         ]
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
         self.init(image: image, fittingLongestSide: side)
@@ -116,7 +120,8 @@ public struct ArtworkPixels: Hashable, Sendable {
             bitsPerPixel: 32,
             bytesPerRow: width * 4,
             space: space,
-            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.first.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
+            bitmapInfo: CGBitmapInfo(
+                rawValue: CGImageAlphaInfo.first.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
             provider: provider,
             decode: nil,
             shouldInterpolate: true,
@@ -125,8 +130,8 @@ public struct ArtworkPixels: Hashable, Sendable {
     }
 
     @inline(__always)
-    func pixel(x: Int, y: Int) -> UInt32 {
-        argb[y * width + x]
+    func pixel(x horizontal: Int, y vertical: Int) -> UInt32 {
+        argb[vertical * width + horizontal]
     }
 
     /// `Bitmap.createScaledBitmap(bitmap, width, height, filter = false)`:
@@ -134,11 +139,11 @@ public struct ArtworkPixels: Hashable, Sendable {
     func scaledNearestNeighbor(width newWidth: Int, height newHeight: Int) -> ArtworkPixels {
         if newWidth == width && newHeight == height { return self }
         var out = [UInt32](repeating: 0, count: newWidth * newHeight)
-        for y in 0..<newHeight {
-            let sy = min(height - 1, Int((Double(y) + 0.5) * Double(height) / Double(newHeight)))
-            for x in 0..<newWidth {
-                let sx = min(width - 1, Int((Double(x) + 0.5) * Double(width) / Double(newWidth)))
-                out[y * newWidth + x] = argb[sy * width + sx]
+        for vertical in 0..<newHeight {
+            let sourceY = min(height - 1, Int((Double(vertical) + 0.5) * Double(height) / Double(newHeight)))
+            for horizontal in 0..<newWidth {
+                let sourceX = min(width - 1, Int((Double(horizontal) + 0.5) * Double(width) / Double(newWidth)))
+                out[vertical * newWidth + horizontal] = argb[sourceY * width + sourceX]
             }
         }
         return ArtworkPixels(width: newWidth, height: newHeight, argb: out)
@@ -159,17 +164,17 @@ public struct ArtworkPixels: Hashable, Sendable {
         let stride = max(1, min(width, height) / 32)
         var sumLuma = 0
         var count = 0
-        var y = 0
-        while y < height {
-            var x = 0
-            while x < width {
-                let p = pixel(x: x, y: y)
+        var vertical = 0
+        while vertical < height {
+            var horizontal = 0
+            while horizontal < width {
+                let point = pixel(x: horizontal, y: vertical)
                 // ITU-R BT.601 luma weights
-                sumLuma += (redOf(p) * 30 + greenOf(p) * 59 + blueOf(p) * 11) / 100
+                sumLuma += (redOf(point) * 30 + greenOf(point) * 59 + blueOf(point) * 11) / 100
                 count += 1
-                x += stride
+                horizontal += stride
             }
-            y += stride
+            vertical += stride
         }
         return sumLuma / count < 12
     }
@@ -188,8 +193,10 @@ public struct ArtworkPixels: Hashable, Sendable {
         var target = [UInt32](repeating: 0, count: argb.count)
         let radius = max(min(width, height) / 12, 2)
         for _ in 0..<passes {
-            Self.boxBlurPass(source: source, target: &target, width: width, height: height, radius: radius, horizontal: true)
-            Self.boxBlurPass(source: target, target: &source, width: width, height: height, radius: radius, horizontal: false)
+            Self.boxBlurPass(
+                source: source, target: &target, width: width, height: height, radius: radius, horizontal: true)
+            Self.boxBlurPass(
+                source: target, target: &source, width: width, height: height, radius: radius, horizontal: false)
         }
         return ArtworkPixels(width: width, height: height, argb: source)
     }
@@ -209,8 +216,8 @@ public struct ArtworkPixels: Hashable, Sendable {
             var red = 0
             var green = 0
             var blue = 0
-            func pixel(_ at: Int) -> UInt32 {
-                let position = constrain(at, 0, major - 1)
+            func pixel(_ byteIndex: Int) -> UInt32 {
+                let position = constrain(byteIndex, 0, major - 1)
                 return horizontal ? source[fixed * width + position] : source[position * width + fixed]
             }
             for offset in -radius...radius {
@@ -247,6 +254,6 @@ public enum ArtworkBlur {
     public static let scrimStops: [ThemeGradientStop] = [
         ThemeGradientStop(location: 0, color: ThemeColor.black.withAlpha(0.34)),
         ThemeGradientStop(location: 0.55, color: ThemeColor.black.withAlpha(0.48)),
-        ThemeGradientStop(location: 1, color: ThemeColor.black.withAlpha(0.64)),
+        ThemeGradientStop(location: 1, color: ThemeColor.black.withAlpha(0.64))
     ]
 }

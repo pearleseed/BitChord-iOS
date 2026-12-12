@@ -85,7 +85,9 @@ final class TapContext: @unchecked Sendable {
         if binding.release(by: self) { binding.processor?.reset() }
     }
 
-    fileprivate func process(_ list: UnsafeMutablePointer<AudioBufferList>, frames: Int, range: CMTimeRange, endOfStream: Bool) {
+    fileprivate func process(
+        _ list: UnsafeMutablePointer<AudioBufferList>, frames: Int, range: CMTimeRange, endOfStream: Bool
+    ) {
         guard frames > 0 else { return }
         os_unfair_lock_lock(&lock)
         let format = self.format
@@ -96,7 +98,8 @@ final class TapContext: @unchecked Sendable {
         // A start more than a second before the item's beginning is not a place in the item: the
         // first buffers of a deck primed with `preroll(atRate:)` have been seen to carry times
         // hundreds of seconds negative. Treated like a missing time.
-        let reported = range.start.isValid && range.start.isNumeric && range.start.seconds.isFinite && range.start.seconds > -1
+        let reported =
+            range.start.isValid && range.start.isNumeric && range.start.seconds.isFinite && range.start.seconds > -1
         if reported {
             start = range.start.seconds
         } else {
@@ -154,7 +157,8 @@ enum AudioTap {
             process: tapProcess
         )
         var tap: MTAudioProcessingTap?
-        let status = MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, kMTAudioProcessingTapCreationFlag_PostEffects, &tap)
+        let status = MTAudioProcessingTapCreate(
+            kCFAllocatorDefault, &callbacks, kMTAudioProcessingTapCreationFlag_PostEffects, &tap)
         guard status == noErr, let tap else {
             retained.release()
             return nil

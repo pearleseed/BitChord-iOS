@@ -12,10 +12,10 @@ enum SyntheticAudio {
 
         mutating func next() -> UInt64 {
             state &+= 0x9E37_79B9_7F4A_7C15
-            var z = state
-            z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
-            z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
-            return z ^ (z >> 31)
+            var depth = state
+            depth = (depth ^ (depth >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            depth = (depth ^ (depth >> 27)) &* 0x94D0_49BB_1331_11EB
+            return depth ^ (depth >> 31)
         }
 
         /// Uniform in 0..<1.
@@ -52,9 +52,12 @@ enum SyntheticAudio {
         while time < end - 1e-9 {
             let position = index % 4
             if position == 0 || position == 2 {
-                addKick(into: &buffer, at: time, sampleRate: sampleRate, gain: pattern.kickGain * (position == 0 ? 1 : 0.8))
+                addKick(
+                    into: &buffer, at: time, sampleRate: sampleRate, gain: pattern.kickGain * (position == 0 ? 1 : 0.8))
             } else {
-                addNoiseBurst(into: &buffer, at: time, sampleRate: sampleRate, seconds: 0.09, gain: pattern.snareGain, random: &random, highPass: false)
+                addNoiseBurst(
+                    into: &buffer, at: time, sampleRate: sampleRate, seconds: 0.09, gain: pattern.snareGain,
+                    random: &random, highPass: false)
             }
             for eighth in 0..<2 {
                 addNoiseBurst(
@@ -68,7 +71,9 @@ enum SyntheticAudio {
                 )
             }
             if pattern.bassGain > 0 {
-                addTone(into: &buffer, frequency: position < 2 ? 55 : 65.4, start: time, seconds: beat * 0.9, sampleRate: sampleRate, gain: pattern.bassGain)
+                addTone(
+                    into: &buffer, frequency: position < 2 ? 55 : 65.4, start: time, seconds: beat * 0.9,
+                    sampleRate: sampleRate, gain: pattern.bassGain)
             }
             index += 1
             time = start + Double(index) * beat
@@ -83,10 +88,10 @@ enum SyntheticAudio {
         for offset in 0..<length {
             let index = start + offset
             if index < 0 || index >= buffer.count { continue }
-            let t = Double(offset) / sampleRate
-            let frequency = 50 + 90 * exp(-t * 30)
+            let progress = Double(offset) / sampleRate
+            let frequency = 50 + 90 * exp(-progress * 30)
             phase += 2 * .pi * frequency / sampleRate
-            buffer[index] += gain * Float(sin(phase) * exp(-t * 22))
+            buffer[index] += gain * Float(sin(phase) * exp(-progress * 22))
         }
     }
 
@@ -130,15 +135,15 @@ enum SyntheticAudio {
         for offset in 0..<length {
             let index = first + offset
             if index < 0 || index >= buffer.count { continue }
-            let t = Double(offset) / sampleRate
-            let instantaneous = frequency * (1 + vibrato * sin(2 * .pi * 5.5 * t))
+            let progress = Double(offset) / sampleRate
+            let instantaneous = frequency * (1 + vibrato * sin(2 * .pi * 5.5 * progress))
             phase += 2 * .pi * instantaneous / sampleRate
             var value = 0.0
             for harmonic in 1...max(1, harmonics) {
                 value += sin(phase * Double(harmonic)) / Double(harmonic)
             }
             // Short fades so tone edges do not click.
-            let fade = min(1, min(t / 0.01, (seconds - t) / 0.01))
+            let fade = min(1, min(progress / 0.01, (seconds - progress) / 0.01))
             buffer[index] += gain * Float(value * fade)
         }
     }
@@ -146,7 +151,9 @@ enum SyntheticAudio {
     /// A drum track at `bpm` for `seconds`, starting on beat 1 at `leadIn`.
     static func drumTrack(bpm: Double, seconds: Double, sampleRate: Double, leadIn: Double = 0.5) -> [Float] {
         var buffer = [Float](repeating: 0, count: Int(seconds * sampleRate))
-        addDrums(DrumPattern(bpm: bpm, bassGain: 0.2), into: &buffer, sampleRate: sampleRate, start: leadIn, end: seconds - 0.3)
+        addDrums(
+            DrumPattern(bpm: bpm, bassGain: 0.2), into: &buffer, sampleRate: sampleRate, start: leadIn,
+            end: seconds - 0.3)
         return buffer
     }
 
@@ -159,7 +166,9 @@ enum SyntheticAudio {
         while time < seconds {
             let length = 0.05 + random.unit() * 0.4
             let gain = Float(0.1 + random.unit() * 0.6)
-            addNoiseBurst(into: &buffer, at: time, sampleRate: sampleRate, seconds: length, gain: gain, random: &random, highPass: false)
+            addNoiseBurst(
+                into: &buffer, at: time, sampleRate: sampleRate, seconds: length, gain: gain, random: &random,
+                highPass: false)
             time += length + random.unit() * 0.3
         }
         return buffer
@@ -181,13 +190,14 @@ enum SyntheticAudio {
                 AVNumberOfChannelsKey: channels.count,
                 // A quality, not a bit rate: the encoder refuses a fixed 128 kbps for mono at
                 // 22.05 kHz, which is what most of these tests write.
-                AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue,
+                AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue
             ]
         } else {
             settings = processing.settings
         }
         try? FileManager.default.removeItem(at: url)
-        let file = try AVAudioFile(forWriting: url, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+        let file = try AVAudioFile(
+            forWriting: url, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
         let frames = channels[0].count
         let chunk = 8192
         var written = 0

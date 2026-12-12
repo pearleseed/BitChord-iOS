@@ -3,6 +3,7 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 import XCTest
+
 @testable import Theming
 
 // MARK: - Synthetic images
@@ -15,9 +16,9 @@ func argb(_ red: Int, _ green: Int, _ blue: Int, alpha: Int = 255) -> UInt32 {
 func makePixels(width: Int, height: Int, _ color: (_ x: Int, _ y: Int) -> UInt32) -> ArtworkPixels {
     var out = [UInt32]()
     out.reserveCapacity(width * height)
-    for y in 0..<height {
-        for x in 0..<width {
-            out.append(color(x, y))
+    for vertical in 0..<height {
+        for horizontal in 0..<width {
+            out.append(color(horizontal, vertical))
         }
     }
     return ArtworkPixels(width: width, height: height, argb: out)
@@ -67,7 +68,8 @@ enum ThemingFixtures {
     static let currents = "currents-w240.jpg"
 
     static func data(_ name: String) throws -> Data {
-        let url = try XCTUnwrap(Bundle.module.url(forResource: "Fixtures/\(name)", withExtension: nil), "missing fixture \(name)")
+        let url = try XCTUnwrap(
+            Bundle.module.url(forResource: "Fixtures/\(name)", withExtension: nil), "missing fixture \(name)")
         return try Data(contentsOf: url)
     }
 
@@ -123,7 +125,7 @@ final class StubArtworkLoader: ArtworkImageLoading, @unchecked Sendable {
         let image = try outcome.get()
         // Scale like the real loader, so decode sizes can be asserted on.
         guard let cgImage = image.makeCGImage(),
-              let fitted = ArtworkPixels(image: cgImage, fittingLongestSide: side)
+            let fitted = ArtworkPixels(image: cgImage, fittingLongestSide: side)
         else { throw ArtworkLoadingError.undecodable }
         return fitted
     }
@@ -157,8 +159,8 @@ final class StubURLProtocol: URLProtocol {
         return URLSession(configuration: configuration)
     }
 
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override static func canInit(with request: URLRequest) -> Bool { true }
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
         let host = request.url?.host ?? ""
@@ -195,7 +197,7 @@ func assertColor(
         (Int(actual >> 24), Int(expected >> 24)),
         (Int((actual >> 16) & 0xFF), Int((expected >> 16) & 0xFF)),
         (Int((actual >> 8) & 0xFF), Int((expected >> 8) & 0xFF)),
-        (Int(actual & 0xFF), Int(expected & 0xFF)),
+        (Int(actual & 0xFF), Int(expected & 0xFF))
     ]
     let within = channels.allSatisfy { abs($0.0 - $0.1) <= tolerance }
     XCTAssertTrue(

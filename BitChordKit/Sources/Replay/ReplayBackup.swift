@@ -1,5 +1,5 @@
-import Foundation
 import BitChordCore
+import Foundation
 
 // Ports data/stats/Backup.kt: the whole of what the app knows about you, as one JSON file you own.
 //
@@ -52,13 +52,13 @@ public struct ReplayBackupFile: Hashable, Sendable {
         public var months: Int
         public var settings: Int
         public var from: String
-        public var at: String
+        public var exportedAt: String
 
-        public init(months: Int, settings: Int, from: String, at: String) {
+        public init(months: Int, settings: Int, from: String, at timestamp: String) {
             self.months = months
             self.settings = settings
             self.from = from
-            self.at = at
+            self.exportedAt = timestamp
         }
     }
 
@@ -80,9 +80,11 @@ public enum ReplayBackup {
         var settings: [String: SettingValue] = [:]
         var listening: [ReplayStoredBucket] = []
 
-        init(app: String = appTag, version: Int = schemaVersion, versionName: String = "",
-             exportedAt: String = "", settings: [String: SettingValue] = [:],
-             listening: [ReplayStoredBucket] = []) {
+        init(
+            app: String = appTag, version: Int = schemaVersion, versionName: String = "",
+            exportedAt: String = "", settings: [String: SettingValue] = [:],
+            listening: [ReplayStoredBucket] = []
+        ) {
             self.app = app
             self.version = version
             self.versionName = versionName
@@ -92,13 +94,13 @@ public enum ReplayBackup {
         }
 
         init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: CodingKeys.self)
-            app = try c.decodeIfPresent(String.self, forKey: .app) ?? appTag
-            version = try c.decodeIfPresent(Int.self, forKey: .version) ?? schemaVersion
-            versionName = try c.decodeIfPresent(String.self, forKey: .versionName) ?? ""
-            exportedAt = try c.decodeIfPresent(String.self, forKey: .exportedAt) ?? ""
-            settings = try c.decodeIfPresent([String: SettingValue].self, forKey: .settings) ?? [:]
-            listening = try c.decodeIfPresent([ReplayStoredBucket].self, forKey: .listening) ?? []
+            let codingContainer = try decoder.container(keyedBy: CodingKeys.self)
+            app = try codingContainer.decodeIfPresent(String.self, forKey: .app) ?? appTag
+            version = try codingContainer.decodeIfPresent(Int.self, forKey: .version) ?? schemaVersion
+            versionName = try codingContainer.decodeIfPresent(String.self, forKey: .versionName) ?? ""
+            exportedAt = try codingContainer.decodeIfPresent(String.self, forKey: .exportedAt) ?? ""
+            settings = try codingContainer.decodeIfPresent([String: SettingValue].self, forKey: .settings) ?? [:]
+            listening = try codingContainer.decodeIfPresent([ReplayStoredBucket].self, forKey: .listening) ?? []
         }
     }
 
@@ -111,7 +113,10 @@ public enum ReplayBackup {
     /// Encodes a backup: `settings` from `AppSettings.exportPrefs()`, `listening` from
     /// `ReplayListeningStats.exportAll()`. Credentials are excluded by construction — they live in
     /// the Keychain, never in the exported prefs.
-    public static func encode(versionName: String, exportedAt: String = ISO8601DateFormatter().string(from: Date()), settings: [String: SettingValue], listening: [ReplayStoredBucket]) throws -> Data {
+    public static func encode(
+        versionName: String, exportedAt: String = ISO8601DateFormatter().string(from: Date()),
+        settings: [String: SettingValue], listening: [ReplayStoredBucket]
+    ) throws -> Data {
         let stored = Stored()
         var mutable = stored
         mutable.versionName = versionName
@@ -138,7 +143,9 @@ public enum ReplayBackup {
         }
         // `Stored` with all defaults and no content is indistinguishable from `{}`: refuse it, so
         // an empty object doesn't wipe the device on import.
-        if stored.versionName.isEmpty && stored.exportedAt.isEmpty && stored.settings.isEmpty && stored.listening.isEmpty {
+        if stored.versionName.isEmpty && stored.exportedAt.isEmpty && stored.settings.isEmpty
+            && stored.listening.isEmpty
+        {
             // A genuinely empty backup (no settings, no listening) still carries its provenance.
             // Only refuse when there is truly nothing — which, with defaults, we cannot tell from
             // `{}`. Android has the same shape; an export always stamps versionName/exportedAt, so
@@ -154,7 +161,8 @@ public enum ReplayBackup {
     /// A suggested filename, dated so successive exports don't collide.
     public static func suggestedName(on date: Date = Date(), calendar: Calendar = .current) -> String {
         let components = calendar.dateComponents([.year, .month, .day], from: date)
-        return String(format: "bitchord-backup-%04d-%02d-%02d.json",
-                      components.year ?? 2000, components.month ?? 1, components.day ?? 1)
+        return String(
+            format: "bitchord-backup-%04d-%02d-%02d.json",
+            components.year ?? 2000, components.month ?? 1, components.day ?? 1)
     }
 }

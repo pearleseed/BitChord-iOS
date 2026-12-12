@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import InnerTube
 
 /// Whether a captured cookie header carries a secret Innertube requests can be signed with
@@ -42,7 +43,9 @@ final class SigningCookieTests: XCTestCase {
     // MARK: - Which secret signs
 
     func testThePlainFormSignsWhenPresentThenTheThirdPartyThenTheFirstParty() {
-        XCTAssertEqual(SAPISIDAuth.sapisid(fromCookieHeader: "__Secure-1PAPISID=one; __Secure-3PAPISID=three; SAPISID=plain"), "plain")
+        XCTAssertEqual(
+            SAPISIDAuth.sapisid(fromCookieHeader: "__Secure-1PAPISID=one; __Secure-3PAPISID=three; SAPISID=plain"),
+            "plain")
         XCTAssertEqual(SAPISIDAuth.sapisid(fromCookieHeader: "__Secure-1PAPISID=one; __Secure-3PAPISID=three"), "three")
         XCTAssertEqual(SAPISIDAuth.sapisid(fromCookieHeader: "__Secure-1PAPISID=one"), "one")
         XCTAssertNil(SAPISIDAuth.sapisid(fromCookieHeader: "SID=1; APISID=2"))

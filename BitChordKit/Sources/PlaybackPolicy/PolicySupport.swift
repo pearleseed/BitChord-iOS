@@ -54,7 +54,10 @@ func awaitUnlessCancelled<T: Sendable>(_ task: Task<T?, Never>) async -> T? {
 /// A continuation that is resumed exactly once, by whichever of its two resumers gets there first,
 /// even if that happens before the continuation exists.
 private final class ResumeOnce<Value: Sendable>: @unchecked Sendable {
-    private enum Early { case none, value(Value) }
+    private enum Early {
+        case none
+        case value(Value)
+    }
 
     private let lock = NSLock()
     private var continuation: CheckedContinuation<Value, Never>?

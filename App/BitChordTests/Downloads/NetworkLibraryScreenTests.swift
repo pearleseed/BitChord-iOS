@@ -3,6 +3,7 @@ import Downloads
 import NetworkLibrary
 import SwiftUI
 import XCTest
+
 @testable import BitChord
 
 /// PORTING §2.7 "SMB network library" and "WebDAV network library": browse the server as a library,
@@ -17,13 +18,14 @@ final class NetworkLibraryScreenTests: XCTestCase {
         let share = MemorySmbShare(files: [
             "Daft Punk/Discovery/01 One More Time.flac": Data(repeating: 1, count: 64),
             "Daft Punk/Discovery/cover.jpg": Data(repeating: 2, count: 16),
-            "Daft Punk/Discovery/notes.txt": Data(repeating: 3, count: 8),
+            "Daft Punk/Discovery/notes.txt": Data(repeating: 3, count: 8)
         ])
         let pool = SmbConnectionPool(credentials: nas, factory: MemorySmbFactory(share: share))
         let repository = SmbRepository(credentials: nas, client: SmbClient(credentials: nas, pool: pool))
-        let state = await NetworkListing.state(isConfigured: repository.isConfigured, emptyMessage: L10n.smbEmpty,
-                                               songs: { await repository.getSongs() },
-                                               probe: { try await repository.testConnection() })
+        let state = await NetworkListing.state(
+            isConfigured: repository.isConfigured, emptyMessage: L10n.smbEmpty,
+            songs: { await repository.getSongs() },
+            probe: { try await repository.testConnection() })
         let songs = try XCTUnwrap(state.value, "\(state)")
         XCTAssertEqual(songs.count, 1, "only audio files are rows")
         let flac = songs[0]
@@ -38,22 +40,29 @@ final class NetworkLibraryScreenTests: XCTestCase {
 
     /// A share that refuses the login isn't an empty share: the page names the cause.
     func testAnSmbLoginFailureIsReportedRatherThanAnEmptyShare() async {
-        let pool = SmbConnectionPool(credentials: nas, factory: MemorySmbFactory(failure: SmbError.transport("Access denied")))
+        let pool = SmbConnectionPool(
+            credentials: nas, factory: MemorySmbFactory(failure: SmbError.transport("Access denied")))
         let repository = SmbRepository(credentials: nas, client: SmbClient(credentials: nas, pool: pool))
-        let state = await NetworkListing.state(isConfigured: true, emptyMessage: L10n.smbEmpty,
-                                               songs: { await repository.getSongs() },
-                                               probe: { try await repository.testConnection() })
+        let state = await NetworkListing.state(
+            isConfigured: true, emptyMessage: L10n.smbEmpty,
+            songs: { await repository.getSongs() },
+            probe: { try await repository.testConnection() })
         guard case .error(let message) = state else { return XCTFail("\(state)") }
         XCTAssertNotEqual(message, L10n.smbEmpty)
         XCTAssertTrue(message.contains("Access denied"), message)
 
-        let unconfigured = await NetworkListing.state(isConfigured: false, emptyMessage: L10n.webdavEmpty,
-                                                      songs: { XCTFail("not listed"); return [] }, probe: {})
+        let unconfigured = await NetworkListing.state(
+            isConfigured: false, emptyMessage: L10n.webdavEmpty,
+            songs: {
+                XCTFail("not listed")
+                return []
+            }, probe: {})
         guard case .error(let empty) = unconfigured else { return XCTFail("\(unconfigured)") }
         XCTAssertEqual(empty, L10n.webdavEmpty)
 
-        let reachableButEmpty = await NetworkListing.state(isConfigured: true, emptyMessage: L10n.webdavEmpty,
-                                                           songs: { [] }, probe: {})
+        let reachableButEmpty = await NetworkListing.state(
+            isConfigured: true, emptyMessage: L10n.webdavEmpty,
+            songs: { [] }, probe: {})
         guard case .error(let emptyServer) = reachableButEmpty else { return XCTFail("\(reachableButEmpty)") }
         XCTAssertEqual(emptyServer, L10n.webdavEmpty)
     }
@@ -62,8 +71,9 @@ final class NetworkLibraryScreenTests: XCTestCase {
     /// SMB page that failed shows the reason under the tab row.
     func testTheNetworkLibraryScreensRenderTheListingOrItsError() async {
         let service = FakeDownloadsService(library: makeTestDownloadLibrary(self))
-        let track = Song(videoId: WebDavConfig.idFor(fileUrl: "https://dav.example/Music/Album/Song.flac"),
-                         title: "Song", artist: "Artist", albumName: "Album")
+        let track = Song(
+            videoId: WebDavConfig.idFor(fileUrl: "https://dav.example/Music/Album/Song.flac"),
+            title: "Song", artist: "Artist", albumName: "Album")
         service.remote[.webDAV] = .success([track])
         service.remote[.smb] = .error("Access denied")
         let (model, _) = makeDownloadsTestModel(self, service: service)
@@ -93,9 +103,11 @@ final class NetworkLibraryScreenTests: XCTestCase {
         XCTAssertEqual(conflict.fileName, "One.m4a")
         XCTAssertEqual(conflict.remaining, 1, "so the prompt offers Apply to all")
 
-        let prompt = await host(WebDavConflictPrompt(fileName: conflict.fileName, showApplyToAll: true,
-                                                     applyToAll: .constant(false), onChoose: { _ in }),
-                                model: model, inNavigation: false)
+        let prompt = await host(
+            WebDavConflictPrompt(
+                fileName: conflict.fileName, showApplyToAll: true,
+                applyToAll: .constant(false), onChoose: { _ in }),
+            model: model, inNavigation: false)
         assertDrew(prompt)
 
         context.resolveConflict(.overwrite)

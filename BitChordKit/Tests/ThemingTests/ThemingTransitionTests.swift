@@ -1,5 +1,6 @@
 import SwiftUI
 import XCTest
+
 @testable import Theming
 
 /// Colour interpolation (Oklab, as Compose animates colours) and the easing and
@@ -63,7 +64,8 @@ final class ThemingTransitionTests: XCTestCase {
 
         transition.retarget(to: .white, at: 10, duration: 1)
         XCTAssertEqual(transition.value(at: 10), .black)
-        XCTAssertEqual(transition.value(at: 10.35).argb, ThemeColor.interpolateOklab(from: .black, to: .white, fraction: 0.5).argb)
+        XCTAssertEqual(
+            transition.value(at: 10.35).argb, ThemeColor.interpolateOklab(from: .black, to: .white, fraction: 0.5).argb)
         XCTAssertFalse(transition.isSettled(at: 10.5))
 
         // A new target mid-flight starts from the current value, for a full duration.
@@ -88,11 +90,13 @@ final class ThemingTransitionTests: XCTestCase {
 
     func testTransitionWorksForWholePalettes() {
         let from = MeshGradientColors(palette: .fallback)
-        let to = MeshGradientColors(palette: MeshPalette(colors: [ThemeColor(argb: 0xFF10_A040)]))
+        let destination = MeshGradientColors(palette: MeshPalette(colors: [ThemeColor(argb: 0xFF10_A040)]))
         var transition = ThemingTransition(value: from)
-        transition.retarget(to: to, at: 0, duration: MeshGradientMotion.colorFadeDuration)
-        XCTAssertEqual(transition.value(at: 0.7), MeshGradientColors.interpolate(from: from, to: to, fraction: ThemingMotion.fastOutSlowIn(0.5)))
-        XCTAssertEqual(transition.value(at: 1.4), to)
+        transition.retarget(to: destination, at: 0, duration: MeshGradientMotion.colorFadeDuration)
+        XCTAssertEqual(
+            transition.value(at: 0.7),
+            MeshGradientColors.interpolate(from: from, to: destination, fraction: ThemingMotion.fastOutSlowIn(0.5)))
+        XCTAssertEqual(transition.value(at: 1.4), destination)
     }
 }
 

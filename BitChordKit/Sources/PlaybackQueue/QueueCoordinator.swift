@@ -1,5 +1,5 @@
-import Foundation
 import BitChordCore
+import Foundation
 
 // Ports playback/QueueCoordinator.kt, the queue-jump rule of PlaybackService's SessionPlayer.seekTo,
 // and detectSingleMove from playback/PartySync.kt.
@@ -79,7 +79,8 @@ public enum QueueCoordinator {
         upcomingPartyTracks: [Entry]
     ) -> [Song] {
         let entry = tappedSong.stamped(with: source).asQueueEntry(.context)
-        let manualUpcoming = upcomingPartyTracks
+        let manualUpcoming =
+            upcomingPartyTracks
             .filter { !$0.fromAutoplay }
             .map { $0.asQueueSong().asQueueEntry(.userQueue) }
         return [entry] + manualUpcoming
@@ -114,7 +115,8 @@ public enum QueueCoordinator {
     /// USER_QUEUE entries behind it go, so repeat-all only ever cycles through CONTEXT items.
     public static func playedUserQueueIndices(timeline: [Song], currentIndex: Int) -> [Int] {
         guard currentIndex > 0, currentIndex < timeline.count,
-              timeline[currentIndex].queueTier == .context else { return [] }
+            timeline[currentIndex].queueTier == .context
+        else { return [] }
         return (0..<currentIndex).filter { timeline[$0].queueTier == .userQueue }
     }
 
@@ -132,8 +134,9 @@ public enum QueueCoordinator {
     ///    CONTEXT and AUTOPLAY entries are kept.
     public static func buildJumpQueue(currentTimeline: [Song], currentIndex: Int, targetIndex: Int) -> [Song]? {
         guard currentTimeline.indices.contains(currentIndex),
-              currentTimeline.indices.contains(targetIndex),
-              targetIndex > currentIndex else { return nil }
+            currentTimeline.indices.contains(targetIndex),
+            targetIndex > currentIndex
+        else { return nil }
 
         let target = currentTimeline[targetIndex]
         let future = currentTimeline[(currentIndex + 1)...]
@@ -146,7 +149,9 @@ public enum QueueCoordinator {
         switch target.queueTier {
         case .autoplay:
             var promoted = target
-            let source = target.playbackSource.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+            let source = target.playbackSource.flatMap {
+                $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0
+            }
             promoted.playbackSource = source ?? target.title
             promoted.playbackSourceType = target.playbackSourceType ?? .queue
             return [promoted.asQueueEntry(.context)] + allFutureUserQueue + remainingAutoplay
@@ -173,7 +178,10 @@ public enum QueueCoordinator {
         if targetIndex <= currentIndex {
             return ContextQueueResult(timeline: timeline, startIndex: targetIndex)
         }
-        guard let upcoming = buildJumpQueue(currentTimeline: timeline, currentIndex: currentIndex, targetIndex: targetIndex) else {
+        guard
+            let upcoming = buildJumpQueue(
+                currentTimeline: timeline, currentIndex: currentIndex, targetIndex: targetIndex)
+        else {
             return nil
         }
         let history = Array(timeline[...currentIndex])
@@ -239,11 +247,11 @@ public enum QueueCoordinator {
             let item = oldList[from]
             var without = oldList
             without.remove(at: from)
-            for to in oldList.indices where to != from {
+            for destination in oldList.indices where destination != from {
                 var simulated = without
-                simulated.insert(item, at: to)
+                simulated.insert(item, at: destination)
                 if simulated == newList {
-                    return MoveDelta(fromIndex: baseOffset + from, toIndex: baseOffset + to, videoId: item)
+                    return MoveDelta(fromIndex: baseOffset + from, toIndex: baseOffset + destination, videoId: item)
                 }
             }
         }

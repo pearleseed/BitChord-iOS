@@ -69,7 +69,8 @@ public actor RemoteArtworkStore {
         let cacheDirectory = cacheDirectory
         let fileManager = fileManager
         let task = Task<URL?, Never>.detached {
-            await Self.extractAndStore(song: song, key: key, source: source, cacheDirectory: cacheDirectory, fileManager: fileManager)
+            await Self.extractAndStore(
+                song: song, key: key, source: source, cacheDirectory: cacheDirectory, fileManager: fileManager)
         }
         inFlight[key] = task
         let result = await task.value
@@ -92,7 +93,7 @@ public actor RemoteArtworkStore {
         fileManager: FileManager
     ) async -> URL? {
         guard let localUri = song.localUri,
-              localUri.hasPrefix("http") || localUri.hasPrefix("smb://")
+            localUri.hasPrefix("http") || localUri.hasPrefix("smb://")
         else { return nil }
         let isSmb = localUri.hasPrefix("smb://")
         let picture = await RemoteArtReader.picture(
@@ -105,7 +106,8 @@ public actor RemoteArtworkStore {
         )
         guard let picture else { return nil }
         try? fileManager.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
-        let file = cacheDirectory.appendingPathComponent("\(cacheKey(key)).\(extensionFor(picture.mime))", isDirectory: false)
+        let file = cacheDirectory.appendingPathComponent(
+            "\(cacheKey(key)).\(extensionFor(picture.mime))", isDirectory: false)
         do {
             try picture.bytes.write(to: file, options: .atomic)
             evict(directory: cacheDirectory, fileManager: fileManager)
@@ -124,7 +126,8 @@ public actor RemoteArtworkStore {
             .compactMap { ext -> (url: URL, modified: Date)? in
                 let file = cacheDirectory.appendingPathComponent("\(stem).\(ext)", isDirectory: false)
                 guard let attributes = try? fileManager.attributesOfItem(atPath: file.path),
-                      (attributes[.size] as? NSNumber)?.int64Value ?? 0 > 0 else { return nil }
+                    (attributes[.size] as? NSNumber)?.int64Value ?? 0 > 0
+                else { return nil }
                 return (file, attributes[.modificationDate] as? Date ?? .distantPast)
             }
             .max { $0.modified < $1.modified }?
@@ -150,14 +153,21 @@ public actor RemoteArtworkStore {
     }
 
     private static func evict(directory: URL, fileManager: FileManager) {
-        guard let files = try? fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey]) else {
+        guard
+            let files = try? fileManager.contentsOfDirectory(
+                at: directory, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey])
+        else {
             return
         }
-        var total: Int64 = files.reduce(0) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
+        var total: Int64 = files.reduce(0) {
+            $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        }
         guard total > maxDirectoryBytes else { return }
         let oldest = files.sorted {
-            let left = (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-            let right = (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            let left =
+                (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            let right =
+                (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
             return left < right
         }
         for file in oldest {

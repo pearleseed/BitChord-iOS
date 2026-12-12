@@ -1,5 +1,6 @@
-import Foundation
 import BitChordCore
+import Foundation
+
 @testable import PlaybackPolicy
 
 /// A source layer driven by hand: answers with the first candidate the policy accepts.
@@ -7,7 +8,7 @@ final class FakeUpgradeSearch: QualityUpgradeSearching, @unchecked Sendable {
     struct Call: Hashable {
         var target: QualityUpgrade.Target
         var servedBy: String?
-        var playing: StreamFormat? = nil
+        var playing: StreamFormat?
     }
 
     private let lock = NSLock()

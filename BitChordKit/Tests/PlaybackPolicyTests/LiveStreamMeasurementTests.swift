@@ -1,6 +1,7 @@
-import XCTest
 import AVFoundation
 import BitChordCore
+import XCTest
+
 @testable import PlaybackPolicy
 
 /// Measures real HLS streams through a playing `AVPlayerItem` — the access-log and item-track path
@@ -66,7 +67,8 @@ final class LiveStreamMeasurementTests: XCTestCase {
         let stats = NerdStats()
         stats.publish(measured: measured, mediaId: "bipbop", sourceName: "Apple")
         XCTAssertEqual(
-            PlaybackQualityBadge.resolve(isLoading: false, stillRacing: false, effectiveQuality: .lossless, stats: stats.current),
+            PlaybackQualityBadge.resolve(
+                isLoading: false, stillRacing: false, effectiveQuality: .lossless, stats: stats.current),
             .dolbyAtmos
         )
     }

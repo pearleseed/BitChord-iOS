@@ -43,7 +43,8 @@ final class PartyServerEditorModel {
             busy = true
             status = nil
             let probe = await service.probe(normalized)
-            status = probe.isOnline
+            status =
+                probe.isOnline
                 ? (L10n.listenTogetherServerOnline(Int(probe.latencyMs)), true)
                 : (L10n.listenTogetherServerOffline, false)
             busy = false
@@ -77,9 +78,10 @@ final class PartyServerEditorModel {
     static func message(for state: PartyServerConnectionState, customServer: String) -> String? {
         switch state {
         case .customOnline: return L10n.listenTogetherCustomServerConnected
-        case .customFallback: return L10n.listenTogetherCustomServerUnreachableFallback
+        case .customFallback: return L10n.listenTogetherServerFallback
         case .defaultOnline: return L10n.listenTogetherSwitchedToDefault
-        case .offline: return customServer.isEmpty ? L10n.listenTogetherServerOffline : L10n.listenTogetherStatusAllOffline
+        case .offline:
+            return customServer.isEmpty ? L10n.listenTogetherServerOffline : L10n.listenTogetherStatusAllOffline
         case .checking: return nil
         }
     }
@@ -185,7 +187,10 @@ struct PartyServerEditor: View {
         return status.good ? .accentColor : .red
     }
 
-    private func action(_ label: String, emphasised: Bool = false, destructive: Bool = false, enabled: Bool, perform: @escaping () -> Void) -> some View {
+    private func action(
+        _ label: String, emphasised: Bool = false, destructive: Bool = false, enabled: Bool,
+        perform: @escaping () -> Void
+    ) -> some View {
         Button(action: perform) {
             Text(label)
                 .font(.body.weight(emphasised ? .semibold : .regular))

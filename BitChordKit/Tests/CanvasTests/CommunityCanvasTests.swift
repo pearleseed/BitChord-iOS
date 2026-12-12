@@ -1,5 +1,6 @@
 import BitChordTestSupport
 import XCTest
+
 @testable import Canvas
 
 /// The community index against a recorded manifest (ported from

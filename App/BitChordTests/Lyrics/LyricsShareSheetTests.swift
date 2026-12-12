@@ -1,6 +1,7 @@
 import BitChordCore
 import UIKit
 import XCTest
+
 @testable import BitChord
 
 /// Share lyrics: the sheet that draws the picked passage, and the two things you can
@@ -57,10 +58,12 @@ final class LyricsShareSheetTests: XCTestCase {
     func testAStoryCanStartAsAStory() async {
         final class Shapes: @unchecked Sendable { var drawn: [Bool] = [] }
         let shapes = Shapes()
-        let model = LyricsShareModel(story: true, draw: { story in
-            shapes.drawn.append(story)
-            return UIImage()
-        })
+        let model = LyricsShareModel(
+            story: true,
+            draw: { story in
+                shapes.drawn.append(story)
+                return UIImage()
+            })
         XCTAssertEqual(model.storyLabel, L10n.lyricsShareStoryRevert)
         await model.render()
         XCTAssertEqual(shapes.drawn, [true])
@@ -69,10 +72,12 @@ final class LyricsShareSheetTests: XCTestCase {
     func testSavePutsTheCardInPhotosOnce() async {
         final class Counter: @unchecked Sendable { var saves = 0 }
         let counter = Counter()
-        let model = LyricsShareModel(draw: { _ in UIImage() }, saver: { _ in
-            counter.saves += 1
-            return true
-        })
+        let model = LyricsShareModel(
+            draw: { _ in UIImage() },
+            saver: { _ in
+                counter.saves += 1
+                return true
+            })
         XCTAssertFalse(model.canSave, "disabled until the picture is drawn")
         await model.render()
         XCTAssertTrue(model.canShare)
@@ -108,10 +113,12 @@ final class LyricsShareSheetTests: XCTestCase {
     /// take that save's answer for the new one.
     func testTheStoryWaitsForASaveToFinish() async {
         let (gate, gateContinuation) = AsyncStream<Void>.makeStream()
-        let model = LyricsShareModel(draw: { _ in UIImage() }, saver: { _ in
-            for await _ in gate { break }
-            return true
-        })
+        let model = LyricsShareModel(
+            draw: { _ in UIImage() },
+            saver: { _ in
+                for await _ in gate { break }
+                return true
+            })
         await model.render()
 
         let saving = Task { await model.save() }

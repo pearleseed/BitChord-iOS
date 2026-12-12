@@ -2,6 +2,7 @@ import BitChordCore
 import Lyrics
 import SwiftUI
 import XCTest
+
 @testable import BitChord
 
 /// The page keeps every line inside its column at any text size, in either layout direction.
@@ -17,11 +18,13 @@ final class LyricsLayoutTests: XCTestCase {
         for size in [DynamicTypeSize.large, .xxxLarge, .accessibility3] {
             for direction in [LayoutDirection.leftToRight, .rightToLeft] {
                 let host = renderLyricsView(
-                    LyricsPanelContent(lines: LyricsDemo.wordSynced, subLines: nil, looking: false, trackKey: "t", clock: clock,
-                                       isPlaying: false, translation: translation, onSeek: { _ in })
-                        .padding(.horizontal, gutter)
-                        .dynamicTypeSize(size)
-                        .environment(\.layoutDirection, direction),
+                    LyricsPanelContent(
+                        lines: LyricsDemo.wordSynced, subLines: nil, looking: false, trackKey: "t", clock: clock,
+                        isPlaying: false, translation: translation, onSeek: { _ in }
+                    )
+                    .padding(.horizontal, gutter)
+                    .dynamicTypeSize(size)
+                    .environment(\.layoutDirection, direction),
                     settings: settings
                 )
                 let voices = host.view.lyricsDescendants(of: LyricLineUIView.self).filter { $0.window != nil }
@@ -29,12 +32,15 @@ final class LyricsLayoutTests: XCTestCase {
                 for voice in voices {
                     let frame = voice.convert(voice.bounds, to: nil)
                     // The bloom's room may reach into the gutter, the words may not.
-                    XCTAssertGreaterThanOrEqual(frame.minX, gutter - room - 0.5, "\(size) \(direction) \(voice.line.text)")
-                    XCTAssertLessThanOrEqual(frame.maxX, 393 - gutter + room + 0.5, "\(size) \(direction) \(voice.line.text)")
+                    XCTAssertGreaterThanOrEqual(
+                        frame.minX, gutter - room - 0.5, "\(size) \(direction) \(voice.line.text)")
+                    XCTAssertLessThanOrEqual(
+                        frame.maxX, 393 - gutter + room + 0.5, "\(size) \(direction) \(voice.line.text)")
                     let layout = voice.textLayout(forWidth: voice.bounds.width)
                     for row in layout.rows {
                         XCTAssertGreaterThanOrEqual(row.left, -0.5, "\(size) \(direction) \(voice.line.text)")
-                        XCTAssertLessThanOrEqual(row.right, layout.container.size.width + 0.5, "\(size) \(direction) \(voice.line.text)")
+                        XCTAssertLessThanOrEqual(
+                            row.right, layout.container.size.width + 0.5, "\(size) \(direction) \(voice.line.text)")
                     }
                 }
             }

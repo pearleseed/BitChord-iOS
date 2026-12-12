@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import AudioDSP
 
 /// The Float32 `AudioBlock` and the PCM conversion boundary. Ported from Android's `AudioBlockTest`.
@@ -26,8 +27,10 @@ final class PCMBoundaryTests: XCTestCase {
         let values: [Int32] = [-8_388_608, -8_388_607, -100_000, -1, 0, 1, 100_000, 8_388_606, 8_388_607]
         var input: [UInt8] = []
         for value in values {
-            input += [UInt8(truncatingIfNeeded: value), UInt8(truncatingIfNeeded: value >> 8),
-                      UInt8(truncatingIfNeeded: value >> 16)]
+            input += [
+                UInt8(truncatingIfNeeded: value), UInt8(truncatingIfNeeded: value >> 8),
+                UInt8(truncatingIfNeeded: value >> 16)
+            ]
         }
         let block = AudioBlock(channelCount: 1, capacityFrames: values.count)
         let decoded = input.withUnsafeBytes { PCMBoundary.decode($0, encoding: .pcm24BitPacked, into: block) }
@@ -103,7 +106,9 @@ final class PCMBoundaryTests: XCTestCase {
             values.append(Int16(-(frame % 30_000)))
         }
         let block = AudioBlock(channelCount: 2, capacityFrames: frames)
-        let decoded = Self.littleEndianBytes(values).withUnsafeBytes { PCMBoundary.decode($0, encoding: .pcm16Bit, into: block) }
+        let decoded = Self.littleEndianBytes(values).withUnsafeBytes {
+            PCMBoundary.decode($0, encoding: .pcm16Bit, into: block)
+        }
         XCTAssertEqual(decoded, frames)
 
         var output = [UInt8](repeating: 0, count: frames * 4)
@@ -170,7 +175,9 @@ final class PCMBoundaryTests: XCTestCase {
     func testAudioBlockReusesItsPreallocatedMemory() {
         let block = AudioBlock(channelCount: 2, capacityFrames: 256)
         let storage = block.samples
-        let decoded = [UInt8](repeating: 0, count: 64 * 4).withUnsafeBytes { PCMBoundary.decode($0, encoding: .pcm16Bit, into: block) }
+        let decoded = [UInt8](repeating: 0, count: 64 * 4).withUnsafeBytes {
+            PCMBoundary.decode($0, encoding: .pcm16Bit, into: block)
+        }
         XCTAssertEqual(decoded, 64)
         XCTAssertEqual(block.frameCount, 64)
         XCTAssertEqual(block.samples, storage, "Storage must not be reallocated")
@@ -214,7 +221,9 @@ final class PCMBoundaryTests: XCTestCase {
     }
 
     static func int16s(_ bytes: [UInt8]) -> [Int16] {
-        stride(from: 0, to: bytes.count, by: 2).map { Int16(bitPattern: UInt16(bytes[$0]) | UInt16(bytes[$0 + 1]) << 8) }
+        stride(from: 0, to: bytes.count, by: 2).map {
+            Int16(bitPattern: UInt16(bytes[$0]) | UInt16(bytes[$0 + 1]) << 8)
+        }
     }
 
     static func int24s(_ bytes: [UInt8]) -> [Int32] {
@@ -225,7 +234,9 @@ final class PCMBoundaryTests: XCTestCase {
 
     static func floats(_ bytes: [UInt8]) -> [Float] {
         stride(from: 0, to: bytes.count, by: 4).map { offset in
-            bytes.withUnsafeBytes { Float(bitPattern: UInt32(littleEndian: $0.loadUnaligned(fromByteOffset: offset, as: UInt32.self))) }
+            bytes.withUnsafeBytes {
+                Float(bitPattern: UInt32(littleEndian: $0.loadUnaligned(fromByteOffset: offset, as: UInt32.self)))
+            }
         }
     }
 }

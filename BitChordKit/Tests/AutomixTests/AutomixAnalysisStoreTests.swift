@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import Automix
 
 /// Analyses persisted as one JSON file per track in an injectable directory.
@@ -60,7 +61,8 @@ final class AutomixAnalysisStoreTests: XCTestCase {
 
     func testMissingKeysReadAsDefaultsAndUnknownKeysAreIgnored() throws {
         let store = try makeStore()
-        try Data(#"{"version": 1, "bpm": 128.5, "someFutureField": [1, 2]}"#.utf8).write(to: store.fileURL(for: "sparse"))
+        try Data(#"{"version": 1, "bpm": 128.5, "someFutureField": [1, 2]}"#.utf8).write(
+            to: store.fileURL(for: "sparse"))
         let loaded = try XCTUnwrap(store.load("sparse"))
         XCTAssertEqual(loaded.bpm, 128.5)
         XCTAssertEqual(loaded.beatConfidence, 0)
@@ -71,7 +73,9 @@ final class AutomixAnalysisStoreTests: XCTestCase {
     func testFileNamesAreJavaStringHashesSoTheyAreStableAcrossLaunches() {
         // Values Java's String.hashCode gives, as Android names the same entries.
         XCTAssertEqual(AutomixAnalysisStore.fileName(for: "hello"), "99162322_5.json")
-        XCTAssertEqual(AutomixAnalysisStore.fileName(for: "polygenelubricants"), "2147483648_18.json", "Integer.MIN_VALUE as unsigned")
+        XCTAssertEqual(
+            AutomixAnalysisStore.fileName(for: "polygenelubricants"), "2147483648_18.json",
+            "Integer.MIN_VALUE as unsigned")
         XCTAssertEqual(AutomixAnalysisStore.fileName(for: "dQw4w9WgXcQ/a b"), "2785303070_15.json")
         XCTAssertFalse(AutomixAnalysisStore.fileName(for: "a/b").contains("/"))
     }

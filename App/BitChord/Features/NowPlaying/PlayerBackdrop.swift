@@ -96,8 +96,11 @@ struct PlayerScrimGradient: View {
     let stops: [ThemeGradientStop]
 
     var body: some View {
-        LinearGradient(stops: stops.map { Gradient.Stop(color: $0.color.color, location: $0.location) }, startPoint: .top, endPoint: .bottom)
-            .allowsHitTesting(false)
+        LinearGradient(
+            stops: stops.map { Gradient.Stop(color: $0.color.color, location: $0.location) }, startPoint: .top,
+            endPoint: .bottom
+        )
+        .allowsHitTesting(false)
     }
 }
 
@@ -140,26 +143,27 @@ struct PlayerArtworkBlurBackdrop: View {
             }
             .overlay(PlayerScrimGradient(stops: ArtworkBlur.scrimStops))
             .clipped()
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
-        .animation(.easeOut(duration: ArtworkBlur.imageFadeDuration), value: shownURL)
-        .task(id: url) {
-            guard let url else {
-                // A track with no cover shows the floor, not the last track's.
-                image = nil
-                shownURL = nil
-                return
-            }
-            if let cached = palettes.cachedBlurredArtwork(for: url)?.makeCGImage() {
-                image = cached
+            .ignoresSafeArea()
+            .accessibilityHidden(true)
+            .animation(.easeOut(duration: ArtworkBlur.imageFadeDuration), value: shownURL)
+            .task(id: url) {
+                guard let url else {
+                    // A track with no cover shows the floor, not the last track's.
+                    image = nil
+                    shownURL = nil
+                    return
+                }
+                if let cached = palettes.cachedBlurredArtwork(for: url)?.makeCGImage() {
+                    image = cached
+                    shownURL = url
+                    return
+                }
+                guard let pixels = await palettes.blurredArtwork(for: url, artPixels: ArtworkSize.player),
+                    !Task.isCancelled, let made = pixels.makeCGImage()
+                else { return }
+                image = made
                 shownURL = url
-                return
             }
-            guard let pixels = await palettes.blurredArtwork(for: url, artPixels: ArtworkSize.player),
-                  !Task.isCancelled, let made = pixels.makeCGImage() else { return }
-            image = made
-            shownURL = url
-        }
     }
 }
 
@@ -213,7 +217,9 @@ private struct BlobLayer: View, Animatable {
     var body: some View {
         Canvas { context, size in
             for blob in MeshGradientLayout.blobs(colors: colors, phase: phase, in: size) {
-                let rect = CGRect(x: blob.center.x - blob.radius, y: blob.center.y - blob.radius, width: blob.radius * 2, height: blob.radius * 2)
+                let rect = CGRect(
+                    x: blob.center.x - blob.radius, y: blob.center.y - blob.radius, width: blob.radius * 2,
+                    height: blob.radius * 2)
                 context.fill(
                     Path(ellipseIn: rect),
                     with: .radialGradient(

@@ -55,7 +55,7 @@ struct SearchScreen: View {
         .onAppear {
             if search.catalog == nil { search.catalog = model.repository }
             #if DEBUG
-            if let text = BrowseDebugLaunch.take("typing:") { search.onQueryChange(text) }
+                if let text = BrowseDebugLaunch.take("typing:") { search.onQueryChange(text) }
             #endif
         }
         // Tapping the Search tab focuses the field and brings the keyboard up. `.task(id:)` runs
@@ -126,7 +126,9 @@ struct SearchScreen: View {
                 ForEach(search.typeahead) { row in
                     switch row {
                     case .topTrack(let song), .track(let song):
-                        TypeaheadSongRow(song: song) { playSong(song) } onMenu: {
+                        TypeaheadSongRow(song: song) {
+                            playSong(song)
+                        } onMenu: {
                             model.router.present(.songActions(song))
                         }
                     case .browse(let item):
@@ -152,7 +154,9 @@ struct SearchScreen: View {
             .padding(.horizontal, BrowseMetrics.gutter)
             .padding(.vertical, 10)
             ForEach(history.recent) { entity in
-                RecentSearchRow(entity: entity) { openHistory(entity) } onRemove: {
+                RecentSearchRow(entity: entity) {
+                    openHistory(entity)
+                } onRemove: {
                     history.remove(id: entity.id)
                 }
             }
@@ -168,7 +172,9 @@ struct SearchScreen: View {
         let total = ordered.count
         return LazyVStack(alignment: .leading, spacing: 0) {
             if search.filter == .all, let top {
-                TopResultCard(song: top) { playSong(top) } onPlaylist: {
+                TopResultCard(song: top) {
+                    playSong(top)
+                } onPlaylist: {
                     history.record(SearchHistoryEntity(song: top))
                     model.router.present(.playlistPicker([top]))
                 } onMenu: {
@@ -211,8 +217,9 @@ struct SearchScreen: View {
             SongRow(song: song) { playSong(song) }
         case .browse(let item):
             // Holding an artist does nothing, as on Android.
-            BrowseResultRow(item: item, onTap: { openBrowse(item) },
-                            onMenu: item.type == .artist ? nil : { model.router.present(.browseActions(item)) })
+            BrowseResultRow(
+                item: item, onTap: { openBrowse(item) },
+                onMenu: item.type == .artist ? nil : { model.router.present(.browseActions(item)) })
         }
     }
 

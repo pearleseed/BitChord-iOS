@@ -1,5 +1,6 @@
 import BitChordTestSupport
 import XCTest
+
 @testable import Canvas
 
 /// The on-disk clip cache: serve the loop from disk after the first play (ported from
@@ -26,8 +27,9 @@ final class CanvasClipCacheTests: XCTestCase {
         let directory = try makeTemporaryDirectory()
         let remote = URL(string: "https://example.com/canvas/a.cnvs.mp4")!
         CanvasClipCache(directory: directory).store(Data("x".utf8), for: remote)
-        XCTAssertTrue(CanvasClipCache(directory: directory).contains(remote),
-                      "the name derives from the URL, so a relaunch finds the same file")
+        XCTAssertTrue(
+            CanvasClipCache(directory: directory).contains(remote),
+            "the name derives from the URL, so a relaunch finds the same file")
     }
 
     func testEvictsTheOldestClipPastTheLimit() throws {
@@ -103,10 +105,14 @@ final class CanvasClipCacheTests: XCTestCase {
     /// never the stream.
     func testFetchLocalClipJoinsHLSIntoOneCachedFile() async throws {
         let stub = URLProtocolStub()
-        stub.register(host: "example.com", path: "/apple/clip.m3u8", response: .text(
-            "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,CODECS=\"avc1.64001f\",RESOLUTION=768x768\nv.m3u8"))
-        stub.register(host: "example.com", path: "/apple/v.m3u8", response: .text(
-            "#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:3.0,\nseg.m4s\n#EXT-X-ENDLIST"))
+        stub.register(
+            host: "example.com", path: "/apple/clip.m3u8",
+            response: .text(
+                "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,CODECS=\"avc1.64001f\",RESOLUTION=768x768\nv.m3u8"))
+        stub.register(
+            host: "example.com", path: "/apple/v.m3u8",
+            response: .text(
+                "#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:3.0,\nseg.m4s\n#EXT-X-ENDLIST"))
         stub.register(host: "example.com", path: "/apple/init.mp4", response: .data(Data("init".utf8)))
         stub.register(host: "example.com", path: "/apple/seg.m4s", response: .data(Data("seg".utf8)))
         let cache = try cache()

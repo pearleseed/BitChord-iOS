@@ -66,17 +66,20 @@ final class LyricFrameClock {
         self.positionMs = positionMs
         self.isPlaying = isPlaying
         reportedMs = positionMs
-        reconciler = LyricClockReconciler(initialReportedMs: positionMs, initialObservedAtMs: 0, initialPlaying: isPlaying)
+        reconciler = LyricClockReconciler(
+            initialReportedMs: positionMs, initialObservedAtMs: 0, initialPlaying: isPlaying)
     }
 
     /// A new track: forget the last one's reports so its position can't be taken for a seek.
     func reset(positionMs: Int, isPlaying: Bool) {
-        let at = now()
-        reconciler = LyricClockReconciler(initialReportedMs: positionMs, initialObservedAtMs: Int((at * 1_000).rounded()), initialPlaying: isPlaying)
+        let timestamp = now()
+        reconciler = LyricClockReconciler(
+            initialReportedMs: positionMs, initialObservedAtMs: Int((timestamp * 1_000).rounded()),
+            initialPlaying: isPlaying)
         self.positionMs = positionMs
         self.isPlaying = isPlaying
         reportedMs = positionMs
-        reportedAt = at
+        reportedAt = timestamp
         comparedWithPlayer = false
         publish()
         updateLink()
@@ -84,17 +87,17 @@ final class LyricFrameClock {
 
     /// A position report from the player, already shifted by the lyrics offset.
     func report(positionMs reported: Int, isPlaying: Bool) {
-        let at = now()
+        let timestamp = now()
         let displayed = positionMs
         positionMs = reconciler.reconcile(
             displayedMs: displayed,
             reportedMs: reported,
-            observedAtMs: Int((at * 1_000).rounded()),
+            observedAtMs: Int((timestamp * 1_000).rounded()),
             isPlaying: isPlaying
         )
         logComparison(displayed: displayed, reported: reported)
         reportedMs = reported
-        reportedAt = at
+        reportedAt = timestamp
         self.isPlaying = isPlaying
         publish()
         updateLink()
@@ -114,9 +117,9 @@ final class LyricFrameClock {
     /// One frame: advance from the authoritative report, not the held display value — otherwise
     /// each small correction would accumulate into permanent drift.
     func advance() {
-        let at = now()
-        let resumed = lastFrameAt.map { at - $0 > Self.frameGap } ?? true
-        lastFrameAt = at
+        let timestamp = now()
+        let resumed = lastFrameAt.map { timestamp - $0 > Self.frameGap } ?? true
+        lastFrameAt = timestamp
         if resumed { resync() }
         if reconciler.isAdvancing {
             let elapsed = Int(((now() - reportedAt) * 1_000).rounded())
@@ -132,7 +135,13 @@ final class LyricFrameClock {
         // Advancing: not paused, and this report isn't a seek.
         guard !comparedWithPlayer, reconciler.isAdvancing, isRunnable, reported >= Self.comparisonAtMs else { return }
         comparedWithPlayer = true
-        TrackLog.i("Lyrics", "lyric clock \(displayed)ms, player \(reported)ms: the words are \(displayed - reported)ms ahead of the player")
+        TrackLog.i(
+            "Lyrics",
+            """
+            lyric clock \(displayed)ms, player \(reported)ms: the words are\
+             \(displayed - reported)ms ahead of the player
+            """
+        )
     }
 
     /// Keeps frames coming for `seconds` even while paused.
@@ -161,7 +170,8 @@ final class LyricFrameClock {
     private func updateLink() {
         let wanted = isRunnable && (isPlaying || now() < animatingUntil)
         if wanted, displayLink == nil {
-            let link = CADisplayLink(target: LyricDisplayLinkTarget(self), selector: #selector(LyricDisplayLinkTarget.step))
+            let link = CADisplayLink(
+                target: LyricDisplayLinkTarget(self), selector: #selector(LyricDisplayLinkTarget.step))
             link.add(to: .main, forMode: .common)
             displayLink = link
         } else if !wanted, let link = displayLink {

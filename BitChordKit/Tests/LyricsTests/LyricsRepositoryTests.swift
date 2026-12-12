@@ -1,17 +1,26 @@
 import XCTest
+
 @testable import Lyrics
 
 /// Priority, fallback and racing across providers, with fake providers standing in for the
 /// network.
 final class LyricsProviderPriorityTests: XCTestCase {
-    private let track = LyricsTrack(videoId: "4D7u5KF7SP8", title: "Get Lucky (Official Audio)", artist: "Daft Punk - Topic", durationMs: 248_000)
+    private let track = LyricsTrack(
+        videoId: "4D7u5KF7SP8", title: "Get Lucky (Official Audio)", artist: "Daft Punk - Topic", durationMs: 248_000)
 
-    private func repository(_ providers: [LyricsSource: any LyricsProvider], identifier: (any LyricsRecordingIdentifier)? = nil) -> LyricsRepository {
+}
+
+extension LyricsProviderPriorityTests {
+
+    private func repository(
+        _ providers: [LyricsSource: any LyricsProvider], identifier: (any LyricsRecordingIdentifier)? = nil
+    ) -> LyricsRepository {
         // Every source not named here misses instantly.
         var all = [LyricsSource: any LyricsProvider]()
         for source in LyricsSource.allCases { all[source] = FakeLyricsProvider(lines: nil) }
-        providers.forEach { all[$0.key] = $0.value }
-        return LyricsRepository(session: StubURLProtocol.session { _ in nil }.0, overrides: all, identifier: identifier ?? NoIdentifier())
+        for provider in providers { all[provider.key] = provider.value }
+        return LyricsRepository(
+            session: StubURLProtocol.session { _ in nil }.0, overrides: all, identifier: identifier ?? NoIdentifier())
     }
 
     /// Lyrics found once are still there with no connection: the lookup that finds nothing falls
@@ -23,8 +32,9 @@ final class LyricsProviderPriorityTests: XCTestCase {
             var all = [LyricsSource: any LyricsProvider]()
             for source in LyricsSource.allCases { all[source] = FakeLyricsProvider(lines: nil) }
             all[.betterLyrics] = FakeLyricsProvider(lines: lines)
-            return LyricsRepository(session: StubURLProtocol.session { _ in nil }.0, overrides: all, identifier: NoIdentifier(),
-                                    store: LyricsDiskStore(directory: directory))
+            return LyricsRepository(
+                session: StubURLProtocol.session { _ in nil }.0, overrides: all, identifier: NoIdentifier(),
+                store: LyricsDiskStore(directory: directory))
         }
         let online = await repo(wordSynced("kept for later")).lyrics(for: track, preferences: LyricsPreferences())
         XCTAssertEqual(online?.source, .betterLyrics)
@@ -45,7 +55,10 @@ final class LyricsProviderPriorityTests: XCTestCase {
     }
 
     func testTheHighestPrioritySourceThatAnswersWins() async throws {
-        let repo = repository([.lrcLib: FakeLyricsProvider(lines: lineSynced("from lrclib")), .kuGou: FakeLyricsProvider(lines: lineSynced("from kugou"))])
+        let repo = repository([
+            .lrcLib: FakeLyricsProvider(lines: lineSynced("from lrclib")),
+            .kuGou: FakeLyricsProvider(lines: lineSynced("from kugou"))
+        ])
         let result = await repo.lyrics(for: track, sources: [.lrcLib, .kuGou], order: [.kuGou, .lrcLib])
         XCTAssertEqual(result?.source, .kuGou)
         XCTAssertEqual(result?.lines.map(\.text), ["from kugou"])
@@ -78,34 +91,53 @@ final class LyricsProviderPriorityTests: XCTestCase {
         let providers: [LyricsSource: any LyricsProvider] = [
             .lrcLib: FakeLyricsProvider(lines: nil, delay: 0.4),
             .kuGou: FakeLyricsProvider(lines: nil, delay: 0.4),
-            .musixmatch: FakeLyricsProvider(lines: lineSynced("third"), delay: 0.4),
+            .musixmatch: FakeLyricsProvider(lines: lineSynced("third"), delay: 0.4)
         ]
         let start = Date()
-        let result = await repository(providers).lyrics(for: track, sources: [.lrcLib, .kuGou, .musixmatch], order: [.lrcLib, .kuGou, .musixmatch])
+        let result = await repository(providers).lyrics(
+            for: track, sources: [.lrcLib, .kuGou, .musixmatch], order: [.lrcLib, .kuGou, .musixmatch])
         XCTAssertEqual(result?.source, .musixmatch)
         XCTAssertLessThan(Date().timeIntervalSince(start), 1.0)
     }
 
     func testAWordTimedAnswerWinsOutrightOverALineTimedOneWhenPrioritised() async throws {
-        let repo = repository([.lrcLib: FakeLyricsProvider(lines: lineSynced("line")), .unison: FakeLyricsProvider(lines: wordSynced("word synced"))])
-        let plain = await repo.lyrics(for: track, sources: [.lrcLib, .unison], order: [.lrcLib, .unison], prioritizeSyllableSync: false)
+        let repo = repository([
+            .lrcLib: FakeLyricsProvider(lines: lineSynced("line")),
+            .unison: FakeLyricsProvider(lines: wordSynced("word synced"))
+        ])
+        let plain = await repo.lyrics(
+            for: track, sources: [.lrcLib, .unison], order: [.lrcLib, .unison], prioritizeSyllableSync: false)
         XCTAssertEqual(plain?.source, .lrcLib, "priority is priority when syllable sync isn't prioritised")
-        let prioritised = await repo.lyrics(for: track, sources: [.lrcLib, .unison], order: [.lrcLib, .unison], prioritizeSyllableSync: true)
+        let prioritised = await repo.lyrics(
+            for: track, sources: [.lrcLib, .unison], order: [.lrcLib, .unison], prioritizeSyllableSync: true)
         XCTAssertEqual(prioritised?.source, .unison)
     }
 
     func testAPlainAnswerHeldAsFallbackGivesWayToATimedOneBehindItWhenPrioritised() async throws {
-        let repo = repository([.youtubeMusic: FakeLyricsProvider(lines: [LyricLine(timeMs: 0, text: "tab text")]), .lrcLib: FakeLyricsProvider(lines: lineSynced("timed"))])
-        let result = await repo.lyrics(for: track, sources: [.youtubeMusic, .lrcLib], order: [.youtubeMusic, .lrcLib], prioritizeSyllableSync: true)
+        let repo = repository([
+            .youtubeMusic: FakeLyricsProvider(lines: [LyricLine(timeMs: 0, text: "tab text")]),
+            .lrcLib: FakeLyricsProvider(lines: lineSynced("timed"))
+        ])
+        let result = await repo.lyrics(
+            for: track, sources: [.youtubeMusic, .lrcLib], order: [.youtubeMusic, .lrcLib], prioritizeSyllableSync: true
+        )
         XCTAssertEqual(result?.source, .lrcLib)
-        let plainOnly = await repository([.youtubeMusic: FakeLyricsProvider(lines: [LyricLine(timeMs: 0, text: "tab text")])])
-            .lyrics(for: track, sources: [.youtubeMusic, .lrcLib], order: [.youtubeMusic, .lrcLib], prioritizeSyllableSync: true)
+        let plainOnly = await repository([
+            .youtubeMusic: FakeLyricsProvider(lines: [LyricLine(timeMs: 0, text: "tab text")])
+        ])
+        .lyrics(
+            for: track, sources: [.youtubeMusic, .lrcLib], order: [.youtubeMusic, .lrcLib], prioritizeSyllableSync: true
+        )
         XCTAssertEqual(plainOnly?.source, .youtubeMusic, "still the fallback when nothing timed turns up")
     }
 
     func testALineTimedFallbackIsKeptWhenNobodyHasWordTiming() async throws {
-        let repo = repository([.lrcLib: FakeLyricsProvider(lines: lineSynced("line")), .kuGou: FakeLyricsProvider(lines: lineSynced("other"))])
-        let result = await repo.lyrics(for: track, sources: [.lrcLib, .kuGou], order: [.lrcLib, .kuGou], prioritizeSyllableSync: true)
+        let repo = repository([
+            .lrcLib: FakeLyricsProvider(lines: lineSynced("line")),
+            .kuGou: FakeLyricsProvider(lines: lineSynced("other"))
+        ])
+        let result = await repo.lyrics(
+            for: track, sources: [.lrcLib, .kuGou], order: [.lrcLib, .kuGou], prioritizeSyllableSync: true)
         XCTAssertEqual(result?.source, .lrcLib)
     }
 
@@ -130,7 +162,9 @@ final class LyricsProviderPriorityTests: XCTestCase {
 
     func testAPlainAnswerIsHeldAsTheFallbackAndSkipsGenius() async throws {
         let genius = FakeLyricsProvider(lines: [LyricLine(timeMs: 0, text: "genius")])
-        let repo = repository([.youtubeMusic: FakeLyricsProvider(lines: [LyricLine(timeMs: 0, text: "tab text")]), .genius: genius])
+        let repo = repository([
+            .youtubeMusic: FakeLyricsProvider(lines: [LyricLine(timeMs: 0, text: "tab text")]), .genius: genius
+        ])
         let result = await repo.lyrics(for: track, sources: [.youtubeMusic, .genius], order: [.youtubeMusic, .genius])
         XCTAssertEqual(result?.source, .youtubeMusic)
         XCTAssertEqual(genius.calls, 0)
@@ -147,7 +181,10 @@ final class LyricsProviderPriorityTests: XCTestCase {
     }
 
     func testASourceMissingFromTheOrderFallsInAfterEverythingNamed() async throws {
-        let repo = repository([.lrcLib: FakeLyricsProvider(lines: lineSynced("lrclib")), .biniLyrics: FakeLyricsProvider(lines: lineSynced("bini"))])
+        let repo = repository([
+            .lrcLib: FakeLyricsProvider(lines: lineSynced("lrclib")),
+            .biniLyrics: FakeLyricsProvider(lines: lineSynced("bini"))
+        ])
         let result = await repo.lyrics(for: track, sources: [.lrcLib, .biniLyrics], order: [.lrcLib])
         XCTAssertEqual(result?.source, .lrcLib)
     }
@@ -173,12 +210,18 @@ final class LyricsProviderPriorityTests: XCTestCase {
 
     func testAThrowingProviderIsAMiss() async throws {
         struct Boom: Error {}
-        let repo = repository([.lrcLib: FakeLyricsProvider { _ in throw Boom() }, .kuGou: FakeLyricsProvider(lines: lineSynced("kugou"))])
+        let repo = repository([
+            .lrcLib: FakeLyricsProvider { _ in throw Boom() }, .kuGou: FakeLyricsProvider(lines: lineSynced("kugou"))
+        ])
         let log = LyricsEventLog()
-        let result = await repo.lyrics(for: track, sources: [.lrcLib, .kuGou], order: [.lrcLib, .kuGou], onEvent: log.handler)
+        let result = await repo.lyrics(
+            for: track, sources: [.lrcLib, .kuGou], order: [.lrcLib, .kuGou], onEvent: log.handler)
         XCTAssertEqual(result?.source, .kuGou)
         XCTAssertTrue(log.events.contains(.finished(.lrcLib, nil)))
     }
+}
+
+extension LyricsProviderPriorityTests {
 
     // MARK: Events
 
@@ -186,18 +229,24 @@ final class LyricsProviderPriorityTests: XCTestCase {
         let repo = repository([
             .lrcLib: FakeLyricsProvider(lines: lineSynced("winner")),
             .kuGou: FakeLyricsProvider(lines: nil),
-            .musixmatch: FakeLyricsProvider(lines: lineSynced("too slow"), delay: 5),
+            .musixmatch: FakeLyricsProvider(lines: lineSynced("too slow"), delay: 5)
         ])
         let log = LyricsEventLog()
         let start = Date()
-        let result = await repo.lyrics(for: track, sources: [.lrcLib, .kuGou, .musixmatch], order: [.lrcLib, .kuGou, .musixmatch], onEvent: log.handler)
+        let result = await repo.lyrics(
+            for: track, sources: [.lrcLib, .kuGou, .musixmatch], order: [.lrcLib, .kuGou, .musixmatch],
+            onEvent: log.handler)
         XCTAssertEqual(result?.source, .lrcLib)
         XCTAssertLessThan(Date().timeIntervalSince(start), 2, "the loser is cancelled, not waited out")
         let events = log.events
         for source in [LyricsSource.lrcLib, .kuGou, .musixmatch] {
             XCTAssertTrue(events.contains(.started(source)), "\(source) started")
         }
-        XCTAssertTrue(events.contains { if case .finished(.lrcLib, let found?) = $0 { return found.source == .lrcLib }; return false })
+        XCTAssertTrue(
+            events.contains {
+                if case .finished(.lrcLib, let found?) = $0 { return found.source == .lrcLib }
+                return false
+            })
         XCTAssertTrue(events.contains(.cancelled(.musixmatch)), "a cancelled loser is not reported as a miss")
         XCTAssertFalse(events.contains(.finished(.musixmatch, nil)))
         // Each provider reports its start before its outcome.
@@ -209,7 +258,10 @@ final class LyricsProviderPriorityTests: XCTestCase {
     }
 
     func testCancellingTheLookupCancelsEveryProvider() async throws {
-        let repo = repository([.lrcLib: FakeLyricsProvider(lines: lineSynced("never"), delay: 5), .kuGou: FakeLyricsProvider(lines: lineSynced("never"), delay: 5)])
+        let repo = repository([
+            .lrcLib: FakeLyricsProvider(lines: lineSynced("never"), delay: 5),
+            .kuGou: FakeLyricsProvider(lines: lineSynced("never"), delay: 5)
+        ])
         let log = LyricsEventLog()
         let task = Task { await repo.lyrics(for: track, sources: [.lrcLib, .kuGou], onEvent: log.handler) }
         try await Task.sleep(nanoseconds: 100_000_000)
@@ -242,7 +294,8 @@ final class LyricsProviderPriorityTests: XCTestCase {
         let identifier = CountingIdentifier(isrc: "USQX91300809")
         let repo = repository([.lrcLib: FakeLyricsProvider(lines: lineSynced("x"))], identifier: identifier)
         _ = await repo.lyrics(for: track, sources: [.lrcLib])
-        XCTAssertEqual(identifier.calls, 0, "a source that is switched off is not contacted, not even to help the others")
+        XCTAssertEqual(
+            identifier.calls, 0, "a source that is switched off is not contacted, not even to help the others")
     }
 
     func testTheCallersISRCBeatsAskingAgain() async throws {
@@ -254,7 +307,8 @@ final class LyricsProviderPriorityTests: XCTestCase {
         }
         var local = track
         local.isrc = "FROMTHEFILE1"
-        _ = await repository([.lyricsPlus: provider], identifier: identifier).lyrics(for: local, sources: [.biniLyrics, .lyricsPlus])
+        _ = await repository([.lyricsPlus: provider], identifier: identifier).lyrics(
+            for: local, sources: [.biniLyrics, .lyricsPlus])
         XCTAssertEqual(seen.value, "FROMTHEFILE1")
         XCTAssertEqual(identifier.calls, 0)
     }
@@ -304,13 +358,4 @@ final class LyricsProviderPriorityTests: XCTestCase {
             return isrc
         }
     }
-}
-
-/// A tiny thread-safe box for values captured by fake providers.
-final class LockedBox<Value>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var stored: Value
-    init(_ value: Value) { stored = value }
-    var value: Value { lock.withLock { stored } }
-    func set(_ value: Value) { lock.withLock { stored = value } }
 }

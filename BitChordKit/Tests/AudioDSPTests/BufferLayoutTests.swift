@@ -1,5 +1,6 @@
 import CoreAudio
 import XCTest
+
 @testable import AudioDSP
 
 /// The chain on the buffer layouts a processing tap hands over: one buffer per
@@ -34,10 +35,12 @@ final class BufferLayoutTests: XCTestCase {
                 defer { free(list.unsafeMutablePointer) }
                 var offset = 0
                 for count in [512, 7, 1_024, 1_457] {
-                    list[0] = AudioBuffer(mNumberChannels: 1, mDataByteSize: UInt32(count * 4),
-                                          mData: UnsafeMutableRawPointer(leftBuffer.baseAddress! + offset))
-                    list[1] = AudioBuffer(mNumberChannels: 1, mDataByteSize: UInt32(count * 4),
-                                          mData: UnsafeMutableRawPointer(rightBuffer.baseAddress! + offset))
+                    list[0] = AudioBuffer(
+                        mNumberChannels: 1, mDataByteSize: UInt32(count * 4),
+                        mData: UnsafeMutableRawPointer(leftBuffer.baseAddress! + offset))
+                    list[1] = AudioBuffer(
+                        mNumberChannels: 1, mDataByteSize: UInt32(count * 4),
+                        mData: UnsafeMutableRawPointer(rightBuffer.baseAddress! + offset))
                     XCTAssertTrue(second.process(bufferList: list.unsafeMutablePointer, frameCount: count))
                     offset += count
                 }
@@ -55,9 +58,11 @@ final class BufferLayoutTests: XCTestCase {
         let expected = DSPTestSignals.run(busyChain(), samples, sampleRate: sampleRate, configure: false)
         let chain = busyChain()
         samples.withUnsafeMutableBufferPointer { buffer in
-            var list = AudioBufferList(mNumberBuffers: 1,
-                                       mBuffers: AudioBuffer(mNumberChannels: 2, mDataByteSize: UInt32(buffer.count * 4),
-                                                             mData: UnsafeMutableRawPointer(buffer.baseAddress!)))
+            var list = AudioBufferList(
+                mNumberBuffers: 1,
+                mBuffers: AudioBuffer(
+                    mNumberChannels: 2, mDataByteSize: UInt32(buffer.count * 4),
+                    mData: UnsafeMutableRawPointer(buffer.baseAddress!)))
             XCTAssertTrue(chain.process(bufferList: &list, frameCount: 256))
         }
         XCTAssertEqual(samples, expected)
@@ -70,20 +75,28 @@ final class BufferLayoutTests: XCTestCase {
             let list = AudioBufferList.allocate(maximumBuffers: 2)
             defer { free(list.unsafeMutablePointer) }
             // Mixed widths: one stereo buffer and one mono.
-            list[0] = AudioBuffer(mNumberChannels: 2, mDataByteSize: 2_048, mData: UnsafeMutableRawPointer(buffer.baseAddress!))
-            list[1] = AudioBuffer(mNumberChannels: 1, mDataByteSize: 1_024, mData: UnsafeMutableRawPointer(buffer.baseAddress! + 512))
+            list[0] = AudioBuffer(
+                mNumberChannels: 2, mDataByteSize: 2_048, mData: UnsafeMutableRawPointer(buffer.baseAddress!))
+            list[1] = AudioBuffer(
+                mNumberChannels: 1, mDataByteSize: 1_024, mData: UnsafeMutableRawPointer(buffer.baseAddress! + 512))
             XCTAssertNil(DSPChannels(bufferList: list.unsafeMutablePointer, frameCount: 128))
             XCTAssertFalse(busyChain().process(bufferList: list.unsafeMutablePointer, frameCount: 128))
 
             // Too short for the frame count asked for.
-            list[0] = AudioBuffer(mNumberChannels: 1, mDataByteSize: 256, mData: UnsafeMutableRawPointer(buffer.baseAddress!))
-            list[1] = AudioBuffer(mNumberChannels: 1, mDataByteSize: 256, mData: UnsafeMutableRawPointer(buffer.baseAddress! + 512))
+            list[0] = AudioBuffer(
+                mNumberChannels: 1, mDataByteSize: 256, mData: UnsafeMutableRawPointer(buffer.baseAddress!))
+            list[1] = AudioBuffer(
+                mNumberChannels: 1, mDataByteSize: 256, mData: UnsafeMutableRawPointer(buffer.baseAddress! + 512))
             XCTAssertNil(DSPChannels(bufferList: list.unsafeMutablePointer, frameCount: 128))
 
             // No data at all: the second buffer is whole, so only the missing pointer can refuse it.
-            list[1] = AudioBuffer(mNumberChannels: 1, mDataByteSize: 512, mData: UnsafeMutableRawPointer(buffer.baseAddress! + 512))
-            list[0] = AudioBuffer(mNumberChannels: 1, mDataByteSize: 512, mData: UnsafeMutableRawPointer(buffer.baseAddress!))
-            XCTAssertNotNil(DSPChannels(bufferList: list.unsafeMutablePointer, frameCount: 128), "the same pair with its data is understood")
+            list[1] = AudioBuffer(
+                mNumberChannels: 1, mDataByteSize: 512, mData: UnsafeMutableRawPointer(buffer.baseAddress! + 512))
+            list[0] = AudioBuffer(
+                mNumberChannels: 1, mDataByteSize: 512, mData: UnsafeMutableRawPointer(buffer.baseAddress!))
+            XCTAssertNotNil(
+                DSPChannels(bufferList: list.unsafeMutablePointer, frameCount: 128),
+                "the same pair with its data is understood")
             list[0] = AudioBuffer(mNumberChannels: 1, mDataByteSize: 512, mData: nil)
             XCTAssertNil(DSPChannels(bufferList: list.unsafeMutablePointer, frameCount: 128))
         }
@@ -114,9 +127,12 @@ final class BufferLayoutTests: XCTestCase {
 
     private func busyChain() -> DSPChain {
         let chain = DSPChain()
-        chain.apply(AudioDSPSettings(equalizer: EqualizerSettings(isEnabled: true, mode: .manual, balance: 0.2,
-                                                                  bandsDb: EqualizerPreset.electronic.bandsDb),
-                                     spatialAudio: true, loudnessNormalization: true, skipSilence: true))
+        chain.apply(
+            AudioDSPSettings(
+                equalizer: EqualizerSettings(
+                    isEnabled: true, mode: .manual, balance: 0.2,
+                    bandsDb: EqualizerPreset.electronic.bandsDb),
+                spatialAudio: true, loudnessNormalization: true, skipSilence: true))
         chain.loudness.setTrackLoudness(-1.5)
         chain.transition.setCutoffs(lowPassHz: 9_000, highPassHz: 80)
         chain.configure(sampleRate: sampleRate, channelCount: 2)

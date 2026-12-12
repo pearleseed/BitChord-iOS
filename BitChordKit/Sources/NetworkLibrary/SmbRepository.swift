@@ -58,7 +58,10 @@ public struct SmbRepository: Sendable {
     }
 
     private func streamUrl(_ path: String) -> String {
-        "smb://\(SmbConfig.normalizeHost(credentials.host))/\(credentials.share)/\(path.trimmingCharacters(in: CharacterSet(charactersIn: "/")))"
+        """
+        smb://\(SmbConfig.normalizeHost(credentials.host))/\(credentials.share)\
+        /\(path.trimmingCharacters(in: CharacterSet(charactersIn: "/")))
+        """
     }
 
     static func dirKey(_ path: String) -> String {

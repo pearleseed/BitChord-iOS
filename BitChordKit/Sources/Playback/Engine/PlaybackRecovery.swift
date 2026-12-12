@@ -1,5 +1,5 @@
-import AudioCache
 import AVFoundation
+import AudioCache
 import Foundation
 
 /// An error that means "never", not "not just now": the resolver has established that no client,
@@ -137,7 +137,9 @@ struct RecoveryLedger {
         attempts[id] = attempt
         let givingUp = verdict != nil || attempt > Self.maxRecoveries
         guard givingUp else { return .retry(attempt: attempt) }
-        return .giveUp(skipReason: skipReason(verdict: verdict, neverStarted: audibleItemID != id, attempt: attempt), attempt: attempt)
+        return .giveUp(
+            skipReason: skipReason(verdict: verdict, neverStarted: audibleItemID != id, attempt: attempt),
+            attempt: attempt)
     }
 
     private mutating func skipReason(verdict: String?, neverStarted: Bool, attempt: Int) -> String? {
@@ -185,7 +187,7 @@ struct RecoveryLedger {
     /// unavailable, operation interrupted, AirPlay controller and receiver requiring the internet,
     /// operation cancelled, AirPlay receiver temporarily unavailable.
     private static let systemFaults: Set<Int> = [
-        -11801, -11807, -11818, mediaServicesWereReset, -11839, -11847, -11856, -11857, -11878, -11882,
+        -11801, -11807, -11818, mediaServicesWereReset, -11839, -11847, -11856, -11857, -11878, -11882
     ]
 
     private static func isAVFoundationError(_ error: Error, in codes: Set<Int>) -> Bool {

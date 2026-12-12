@@ -1,5 +1,6 @@
 import BitChordTestSupport
 import XCTest
+
 @testable import Canvas
 
 /// Apple Music motion artwork against recorded catalog answers (ported from
@@ -15,8 +16,9 @@ final class AppleMusicCanvasTests: XCTestCase {
 
     func testInlineMotionArtworkPrefersTheSquareRendition() async throws {
         let stub = URLProtocolStub()
-        try canvasRoute(stub, host: "amp-api.music.apple.com", path: "/v1/catalog/us/search",
-                        fixture: "apple-search-inline.json")
+        try canvasRoute(
+            stub, host: "amp-api.music.apple.com", path: "/v1/catalog/us/search",
+            fixture: "apple-search-inline.json")
         let (canvas, _) = await self.canvas(stub)
 
         let found = await canvas.search(title: "Blinding Lights", artist: "The Weeknd", album: "After Hours")
@@ -34,10 +36,12 @@ final class AppleMusicCanvasTests: XCTestCase {
 
     func testMissingInlineVideoFallsThroughToTheAlbumLookup() async throws {
         let stub = URLProtocolStub()
-        try canvasRoute(stub, host: "amp-api.music.apple.com", path: "/v1/catalog/us/search",
-                        fixture: "apple-search-roundtrip.json")
-        try canvasRoute(stub, host: "amp-api.music.apple.com", path: "/v1/catalog/us/albums/1499362749",
-                        fixture: "apple-album.json")
+        try canvasRoute(
+            stub, host: "amp-api.music.apple.com", path: "/v1/catalog/us/search",
+            fixture: "apple-search-roundtrip.json")
+        try canvasRoute(
+            stub, host: "amp-api.music.apple.com", path: "/v1/catalog/us/albums/1499362749",
+            fixture: "apple-album.json")
         let (canvas, _) = await self.canvas(stub)
 
         let found = await canvas.search(title: "Blinding Lights", artist: "The Weeknd", album: "After Hours")
@@ -51,8 +55,9 @@ final class AppleMusicCanvasTests: XCTestCase {
 
     func testAWrongArtistHitIsRejectedEvenWhenItCarriesVideo() async throws {
         let stub = URLProtocolStub()
-        try canvasRoute(stub, host: "amp-api.music.apple.com", path: "/v1/catalog/us/search",
-                        fixture: "apple-search-wrong-artist.json")
+        try canvasRoute(
+            stub, host: "amp-api.music.apple.com", path: "/v1/catalog/us/search",
+            fixture: "apple-search-wrong-artist.json")
         let (canvas, _) = await self.canvas(stub)
 
         let found = await canvas.search(title: "Blinding Lights", artist: "The Weeknd", album: nil)
@@ -61,8 +66,9 @@ final class AppleMusicCanvasTests: XCTestCase {
 
     func testAlbumSearchSkipsCompilationsForThePlainRelease() async throws {
         let stub = URLProtocolStub()
-        try canvasRoute(stub, host: "amp-api.music.apple.com", path: "/v1/catalog/us/search",
-                        fixture: "apple-search-albums.json")
+        try canvasRoute(
+            stub, host: "amp-api.music.apple.com", path: "/v1/catalog/us/search",
+            fixture: "apple-search-albums.json")
         let (canvas, _) = await self.canvas(stub)
 
         let found = await canvas.searchAlbum(album: "After Hours", artist: "The Weeknd")
@@ -88,8 +94,9 @@ final class AppleMusicCanvasTests: XCTestCase {
 
     func testARejectedTokenIsStruckOffAndTheNextLookupReScrapes() async throws {
         let stub = URLProtocolStub()
-        stub.register(host: "amp-api.music.apple.com", path: "/v1/catalog/us/search",
-                      response: .status(401))
+        stub.register(
+            host: "amp-api.music.apple.com", path: "/v1/catalog/us/search",
+            response: .status(401))
         let (canvas, tokens) = await self.canvas(stub)
 
         let found = await canvas.search(title: "Blinding Lights", artist: "The Weeknd", album: nil)
@@ -103,22 +110,25 @@ final class AppleMusicCanvasTests: XCTestCase {
     func testScoreNeedsBothArtistAndTitle() {
         func song(name: String, artist: String, album: String? = nil) -> [String: CanvasJSON] {
             var attributes: [String: CanvasJSON] = [
-                "name": .string(name), "artistName": .string(artist),
+                "name": .string(name), "artistName": .string(artist)
             ]
             if let album { attributes["albumName"] = .string(album) }
             return ["attributes": .object(attributes)]
         }
 
-        XCTAssertNotNil(AppleMusicCanvas.score(
-            song(name: "Blinding Lights", artist: "The Weeknd"),
-            title: "Blinding Lights", artist: "The Weeknd", album: nil))
-        XCTAssertNil(AppleMusicCanvas.score(
-            song(name: "Blinding Lights", artist: "Tribute Act"),
-            title: "Blinding Lights", artist: "The Weeknd", album: nil),
+        XCTAssertNotNil(
+            AppleMusicCanvas.score(
+                song(name: "Blinding Lights", artist: "The Weeknd"),
+                title: "Blinding Lights", artist: "The Weeknd", album: nil))
+        XCTAssertNil(
+            AppleMusicCanvas.score(
+                song(name: "Blinding Lights", artist: "Tribute Act"),
+                title: "Blinding Lights", artist: "The Weeknd", album: nil),
             "artist gate")
-        XCTAssertNil(AppleMusicCanvas.score(
-            song(name: "Today's Hits Mix", artist: "The Weeknd"),
-            title: "Blinding Lights", artist: "The Weeknd", album: nil),
+        XCTAssertNil(
+            AppleMusicCanvas.score(
+                song(name: "Today's Hits Mix", artist: "The Weeknd"),
+                title: "Blinding Lights", artist: "The Weeknd", album: nil),
             "compilations are dropped outright")
         let exact = AppleMusicCanvas.score(
             song(name: "Blinding Lights", artist: "The Weeknd", album: "After Hours"),
@@ -137,7 +147,7 @@ final class AppleMusicCanvasTests: XCTestCase {
         let all = video([
             "motionDetailTall": "https://example.com/tall.m3u8",
             "motionDetailSquare": "https://example.com/square.m3u8",
-            "motionDetailRaw": "https://example.com/raw.m3u8",
+            "motionDetailRaw": "https://example.com/raw.m3u8"
         ])
         let (primary, alternate, tall) = try XCTUnwrap(AppleMusicCanvas.motionURLs(all))
         XCTAssertEqual(primary, "https://example.com/square.m3u8")
@@ -152,33 +162,43 @@ final class AppleMusicCanvasTests: XCTestCase {
 
     func testAlbumIDComesFromRelationshipsOrTheWebURL() {
         let viaRelationship: [String: CanvasJSON] = [
-            "relationships": .object(["albums": .object(["data": .array([
-                .object(["id": .string("1499362749")]),
-            ])])]),
+            "relationships": .object([
+                "albums": .object([
+                    "data": .array([
+                        .object(["id": .string("1499362749")])
+                    ])
+                ])
+            ])
         ]
         XCTAssertEqual(AppleMusicCanvas.albumID(viaRelationship), "1499362749")
 
         let playlistRelationship: [String: CanvasJSON] = [
-            "relationships": .object(["albums": .object(["data": .array([
-                .object(["id": .string("pl.12345")]),
-            ])])]),
+            "relationships": .object([
+                "albums": .object([
+                    "data": .array([
+                        .object(["id": .string("pl.12345")])
+                    ])
+                ])
+            ])
         ]
         XCTAssertNil(AppleMusicCanvas.albumID(playlistRelationship), "playlists are not albums")
 
         let viaURL: [String: CanvasJSON] = [
-            "attributes": .object(["url": .string(
-                "https://music.apple.com/us/album/blinding-lights/1499362749?i=1499362962")]),
+            "attributes": .object([
+                "url": .string(
+                    "https://music.apple.com/us/album/blinding-lights/1499362749?i=1499362962")
+            ])
         ]
         XCTAssertEqual(AppleMusicCanvas.albumID(viaURL), "1499362749")
     }
 
     func testTokenScrapeFindsBundlesAndPicksTheWebPlayerJWT() {
         let html = """
-        <html><head>
-        <script src="/assets/index-abcDEF123.js"></script>
-        <script src="/assets/index-legacy~xyz789.js"></script>
-        </head></html>
-        """
+            <html><head>
+            <script src="/assets/index-abcDEF123.js"></script>
+            <script src="/assets/index-legacy~xyz789.js"></script>
+            </head></html>
+            """
         XCTAssertEqual(
             CanvasAppleTokenStore.scriptPaths(in: html),
             ["/assets/index-abcDEF123.js", "/assets/index-legacy~xyz789.js"])
@@ -190,9 +210,8 @@ final class AppleMusicCanvasTests: XCTestCase {
                     .replacingOccurrences(of: "/", with: "_")
                     .replacingOccurrences(of: "=", with: "")
             }
-            return "\(b64("{\"alg\":\"ES256\",\"kid\":\"\(issuer)\""))." +
-                "\(b64("{\"iss\":\"\(payloadIssuer)\",\"exp\":\(expiry)}"))." +
-                "\(b64("sig"))"
+            return "\(b64("{\"alg\":\"ES256\",\"kid\":\"\(issuer)\""))."
+                + "\(b64("{\"iss\":\"\(payloadIssuer)\",\"exp\":\(expiry)}"))." + "\(b64("sig"))"
         }
         let future: Int64 = 4_000_000_000
         let webPlayer = jwt(issuer: "WebPlayKid123", expiry: future)

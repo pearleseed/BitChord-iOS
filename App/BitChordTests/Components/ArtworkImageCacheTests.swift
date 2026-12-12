@@ -1,5 +1,6 @@
 import BitChordCore
 import XCTest
+
 @testable import BitChord
 
 /// The decoded-artwork budget is a share of device RAM under an absolute ceiling, and
@@ -16,7 +17,7 @@ final class ArtworkImageCacheTests: XCTestCase {
             (3 * 1_073_741_824, ceiling), // 3 GB
             (6 * 1_073_741_824, ceiling), // 6 GB
             (8 * 1_073_741_824, ceiling), // 8 GB
-            (16 * 1_073_741_824, ceiling), // 16 GB
+            (16 * 1_073_741_824, ceiling) // 16 GB
         ]
         for row in table {
             let budget = ArtworkImageCache.memoryBudgetBytes(physicalMemory: row.ram)
@@ -45,8 +46,9 @@ final class ArtworkImageCacheTests: XCTestCase {
             let handle = try FileHandle(forWritingTo: file)
             try handle.truncate(atOffset: 40 * 1024 * 1024)
             try handle.close()
-            try FileManager.default.setAttributes([.modificationDate: now.addingTimeInterval(TimeInterval(-3600 * (3 - index)))],
-                                                  ofItemAtPath: file.path)
+            try FileManager.default.setAttributes(
+                [.modificationDate: now.addingTimeInterval(TimeInterval(-3600 * (3 - index)))],
+                ofItemAtPath: file.path)
         }
 
         let cache = ArtworkImageCache(directory: directory)
@@ -56,10 +58,12 @@ final class ArtworkImageCacheTests: XCTestCase {
         }
         XCTAssertLessThanOrEqual(cache.diskUsage(), ArtworkImageCache.diskLimitBytes)
         XCTAssertEqual(cache.diskUsage(), 80 * 1024 * 1024, "one 40 MB file goes; the budget is 100 MB")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appending(path: "oldest").path),
-                       "the least recently used file is the one evicted")
-        XCTAssertTrue(FileManager.default.fileExists(atPath: directory.appending(path: "newest").path),
-                      "recent files survive the trim")
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: directory.appending(path: "oldest").path),
+            "the least recently used file is the one evicted")
+        XCTAssertTrue(
+            FileManager.default.fileExists(atPath: directory.appending(path: "newest").path),
+            "recent files survive the trim")
     }
 
     /// A video's thumbnail (1280×720, with no size hint to ask the host for less) drawn in a list
@@ -72,10 +76,12 @@ final class ArtworkImageCacheTests: XCTestCase {
         let loaded = await cache.image(for: url, pixels: ArtworkSize.row)
 
         let image = try XCTUnwrap(loaded)
-        XCTAssertEqual(Double(image.size.height * image.scale), Double(ArtworkSize.row), accuracy: 1,
-                       "the short side is the row's")
-        XCTAssertEqual(Double(image.size.width * image.scale), 285, accuracy: 2,
-                       "the picture keeps its shape, so the square box still crops it")
+        XCTAssertEqual(
+            Double(image.size.height * image.scale), Double(ArtworkSize.row), accuracy: 1,
+            "the short side is the row's")
+        XCTAssertEqual(
+            Double(image.size.width * image.scale), 285, accuracy: 2,
+            "the picture keeps its shape, so the square box still crops it")
     }
 
     /// A download that looks like a picture but doesn't decode isn't kept: the next request goes

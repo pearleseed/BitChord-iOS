@@ -1,17 +1,20 @@
-import XCTest
 import BitChordCore
 import BitChordTestSupport
+import XCTest
+
 @testable import AudioCache
 
 /// requestAnalysisHead / awaitAnalysisHead and the rendition queries Automix's analyzer reads the
 /// cache through.
 final class AnalysisHeadTests: XCTestCase {
-    private let mb: Int64 = 1_024 * 1_024
+    private let mebibyte: Int64 = 1_024 * 1_024
 
     func testHeadIsSizedOnceFromTheRealLength() {
-        XCTAssertEqual(AudioCacheAnalysisHeads.headSize(total: 0), 4 * mb, "unknown length: twelve seconds of anything short of lossless")
+        XCTAssertEqual(
+            AudioCacheAnalysisHeads.headSize(total: 0), 4 * mebibyte,
+            "unknown length: twelve seconds of anything short of lossless")
         XCTAssertEqual(AudioCacheAnalysisHeads.headSize(total: 3_000_000), 3_000_000, "a whole compressed track")
-        XCTAssertEqual(AudioCacheAnalysisHeads.headSize(total: 40 * mb), 16 * mb, "not a whole 40 MB FLAC")
+        XCTAssertEqual(AudioCacheAnalysisHeads.headSize(total: 40 * mebibyte), 16 * mebibyte, "not a whole 40 MB FLAC")
     }
 
     func testRequestPullsTheOpeningOnceASession() async throws {
@@ -41,10 +44,10 @@ final class AnalysisHeadTests: XCTestCase {
         let prefix = await cache.cachedPrefixBytes(of: key)
         XCTAssertGreaterThanOrEqual(prefix, AudioStreamCache.minAlignmentPrefixBytes)
         let rendition = await cache.renditions(ofTrack: "wait").first
-        XCTAssertEqual(rendition?.contentLength, 20 * mb)
+        XCTAssertEqual(rendition?.contentLength, 20 * mebibyte)
         await eventually { !(await cache.heads.isInFlight(key)) }
         let finished = await cache.cachedPrefixBytes(of: key)
-        XCTAssertEqual(finished, 16 * mb, "the round runs on to its full size")
+        XCTAssertEqual(finished, 16 * mebibyte, "the round runs on to its full size")
     }
 
     func testPartOfAnotherEncodingIsClearedBeforeAFreshPull() async throws {
@@ -84,7 +87,8 @@ final class AnalysisHeadTests: XCTestCase {
         refusing.failing = true
         let working = MemoryAudioSource(patternData(count: 5_000_000, seed: 9))
 
-        let ready = await cache.awaitAnalysisHead(for: pinned, source: refusing, fallback: (substitute, working), timeout: .seconds(10))
+        let ready = await cache.awaitAnalysisHead(
+            for: pinned, source: refusing, fallback: (substitute, working), timeout: .seconds(10))
 
         XCTAssertTrue(ready)
         // `ready` means the minimum is on disk; the round goes on to the full size, so read the
@@ -92,7 +96,8 @@ final class AnalysisHeadTests: XCTestCase {
         await eventually { !(await cache.heads.isInFlight(pinned)) }
         let renditions = await cache.renditions(ofTrack: "fb")
         XCTAssertEqual(renditions.map(\.key), [substitute])
-        XCTAssertEqual(renditions.first?.cachedPrefix, 4 * mb, "sized blind, as the pinned copy's length couldn't be had")
+        XCTAssertEqual(
+            renditions.first?.cachedPrefix, 4 * mebibyte, "sized blind, as the pinned copy's length couldn't be had")
     }
 
     func testFallbackCopyHoldingPartOfAnotherEncodingIsPulledCleanNotSplicedOnto() async throws {
@@ -110,14 +115,17 @@ final class AnalysisHeadTests: XCTestCase {
         refusing.failing = true
         let working = MemoryAudioSource(patternData(count: 5_000_000, seed: 9))
 
-        let ready = await cache.awaitAnalysisHead(for: pinned, source: refusing, fallback: (substitute, working), timeout: .seconds(10))
+        let ready = await cache.awaitAnalysisHead(
+            for: pinned, source: refusing, fallback: (substitute, working), timeout: .seconds(10))
 
         XCTAssertTrue(ready)
         await eventually { !(await cache.heads.isInFlight(pinned)) }
         let partialReader = await cache.reader(for: substitute, requireComplete: false)
         let reader = try XCTUnwrap(partialReader)
         let opening = await reader.read(at: 0, count: 200_000)
-        XCTAssertEqual(opening, working.data.prefix(200_000), "one encoding from the first byte, not the old prefix with the new tail")
+        XCTAssertEqual(
+            opening, working.data.prefix(200_000),
+            "one encoding from the first byte, not the old prefix with the new tail")
     }
 
     func testWaitGivesUpAfterItsRounds() async throws {

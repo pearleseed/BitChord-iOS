@@ -35,7 +35,7 @@ public final class ArtworkPaletteCache: @unchecked Sendable {
     private let loader: any ArtworkImageLoading
     private let sizing: Sizing
     private let retryDelay: TimeInterval
-    private let logger = Logger(subsystem: "com.music.bitchord", category: "Theming")
+    private let logger = BitChordLogging.logger("Theming")
 
     private let seeds = ArtworkResultStore<ArtworkSeed>(capacity: 128)
     private let meshes = ArtworkResultStore<ArtworkMesh>(capacity: ArtworkMeshBackdropStyle.cacheEntries)
@@ -48,7 +48,9 @@ public final class ArtworkPaletteCache: @unchecked Sendable {
     ///   - sizing: turns an artwork URL and a pixel size into the URL to fetch.
     ///     Defaults to rewriting YouTube Music's `w…-h…` hint; the app can pass
     ///     Core's `artworkAt` instead.
-    public convenience init(session: URLSession = BitChordHTTP.session, sizing: @escaping Sizing = ArtworkSizing.youTubeMusic) {
+    public convenience init(
+        session: URLSession = BitChordHTTP.session, sizing: @escaping Sizing = ArtworkSizing.youTubeMusic
+    ) {
         self.init(loader: URLSessionArtworkLoader(session: session), sizing: sizing)
     }
 
@@ -76,10 +78,16 @@ public final class ArtworkPaletteCache: @unchecked Sendable {
     public func seed(for url: URL, artPixels: Int = defaultArtPixels) async -> ArtworkSeed? {
         await seeds.value(for: url, variant: artPixels) { [loader, sizing, logger] in
             do {
-                let pixels = try await loader.loadArtwork(from: sizing(url, artPixels), fittingLongestSide: ArtworkSeed.decodePixels)
+                let pixels = try await loader.loadArtwork(
+                    from: sizing(url, artPixels), fittingLongestSide: ArtworkSeed.decodePixels)
                 return ArtworkSeed(pixels: pixels)
             } catch {
-                logger.debug("Artwork tint read failed for \(url.absoluteString, privacy: .public): \(String(describing: error), privacy: .public)")
+                logger.debug(
+                    """
+                    Artwork tint read failed for \(url.absoluteString, privacy: .public):\
+                     \(String(describing: error), privacy: .public)
+                    """
+                )
                 return nil
             }
         }
@@ -108,10 +116,16 @@ public final class ArtworkPaletteCache: @unchecked Sendable {
                     try? await Task.sleep(nanoseconds: UInt64(max(delay, 0) * 1_000_000_000))
                 }
                 do {
-                    let pixels = try await loader.loadArtwork(from: source, fittingLongestSide: ArtworkMesh.decodePixels)
+                    let pixels = try await loader.loadArtwork(
+                        from: source, fittingLongestSide: ArtworkMesh.decodePixels)
                     return ArtworkMesh(pixels: pixels, seed: ArtworkMesh.seed(forArtworkURL: url.absoluteString))
                 } catch {
-                    logger.debug("Artwork mesh read \(attempt + 1)/\(attempts) failed for \(url.absoluteString, privacy: .public): \(String(describing: error), privacy: .public)")
+                    logger.debug(
+                        """
+                        Artwork mesh read \(attempt + 1)/\(attempts) failed for\
+                         \(url.absoluteString, privacy: .public): \(String(describing: error), privacy: .public)
+                        """
+                    )
                 }
             }
             return nil
@@ -136,7 +150,12 @@ public final class ArtworkPaletteCache: @unchecked Sendable {
                 let pixels = try await loader.loadArtwork(from: source, fittingLongestSide: MeshPalette.decodePixels)
                 return MeshPalette(pixels: pixels)
             } catch {
-                logger.debug("Mesh palette read failed for \(url.absoluteString, privacy: .public): \(String(describing: error), privacy: .public)")
+                logger.debug(
+                    """
+                    Mesh palette read failed for \(url.absoluteString, privacy: .public):\
+                     \(String(describing: error), privacy: .public)
+                    """
+                )
                 return nil
             }
         }
@@ -154,10 +173,16 @@ public final class ArtworkPaletteCache: @unchecked Sendable {
     public func blurredArtwork(for url: URL, artPixels: Int = defaultArtPixels) async -> ArtworkPixels? {
         await blurs.value(for: url, variant: artPixels) { [loader, sizing, logger] in
             do {
-                let pixels = try await loader.loadArtwork(from: sizing(url, artPixels), fittingLongestSide: ArtworkBlur.sourcePixels)
+                let pixels = try await loader.loadArtwork(
+                    from: sizing(url, artPixels), fittingLongestSide: ArtworkBlur.sourcePixels)
                 return pixels.boxBlurred(passes: ArtworkBlur.passes)
             } catch {
-                logger.debug("Artwork blur read failed for \(url.absoluteString, privacy: .public): \(String(describing: error), privacy: .public)")
+                logger.debug(
+                    """
+                    Artwork blur read failed for \(url.absoluteString, privacy: .public):\
+                     \(String(describing: error), privacy: .public)
+                    """
+                )
                 return nil
             }
         }

@@ -1,6 +1,7 @@
 import BitChordCore
 import SwiftUI
 import XCTest
+
 @testable import BitChord
 
 /// The shared artwork box against a widescreen source (Android's ContentScale.Crop on every
@@ -76,15 +77,20 @@ final class ArtworkCropTests: XCTestCase {
     // MARK: Pixel helper
 
     static func pixel(of image: UIImage, at point: CGPoint) -> (red: Double, green: Double, blue: Double) {
-        let cg = image.cgImage!
-        let scale = CGFloat(cg.width) / image.size.width
-        let x = max(0, min(cg.width - 1, Int(point.x * scale)))
-        let y = max(0, min(cg.height - 1, Int(point.y * scale)))
+        let graphics = image.cgImage!
+        let scale = CGFloat(graphics.width) / image.size.width
+        let horizontal = max(0, min(graphics.width - 1, Int(point.x * scale)))
+        let vertical = max(0, min(graphics.height - 1, Int(point.y * scale)))
         var bytes = [UInt8](repeating: 0, count: 4)
-        let context = CGContext(data: &bytes, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
-                                space: CGColorSpaceCreateDeviceRGB(),
-                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-        context.draw(cg, in: CGRect(x: -CGFloat(x), y: -CGFloat(y), width: CGFloat(cg.width), height: CGFloat(cg.height)))
+        let context = CGContext(
+            data: &bytes, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        context.draw(
+            graphics,
+            in: CGRect(
+                x: -CGFloat(horizontal), y: -CGFloat(vertical), width: CGFloat(graphics.width),
+                height: CGFloat(graphics.height)))
         return (Double(bytes[0]) / 255, Double(bytes[1]) / 255, Double(bytes[2]) / 255)
     }
 }

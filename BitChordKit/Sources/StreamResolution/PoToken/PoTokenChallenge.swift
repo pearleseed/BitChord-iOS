@@ -40,11 +40,11 @@ enum PoTokenChallenge {
             throw ParseError(detail: "no challenge in Create response")
         }
         guard challenge.count > 7,
-              let messageId = challenge[0] as? String,
-              let interpreterHash = challenge[3] as? String,
-              let program = challenge[4] as? String,
-              let globalName = challenge[5] as? String,
-              let experiments = challenge[7] as? String
+            let messageId = challenge[0] as? String,
+            let interpreterHash = challenge[3] as? String,
+            let program = challenge[4] as? String,
+            let globalName = challenge[5] as? String,
+            let experiments = challenge[7] as? String
         else { throw ParseError(detail: "challenge is missing fields") }
         let safeScript = (challenge[1] as? [Any])?.first { $0 is String } as? String
         let trustedURL = (challenge[2] as? [Any])?.first { $0 is String } as? String
@@ -52,19 +52,19 @@ enum PoTokenChallenge {
             "messageId": messageId,
             "interpreterJavascript": [
                 "privateDoNotAccessOrElseSafeScriptWrappedValue": safeScript ?? NSNull(),
-                "privateDoNotAccessOrElseTrustedResourceUrlWrappedValue": trustedURL ?? NSNull(),
+                "privateDoNotAccessOrElseTrustedResourceUrlWrappedValue": trustedURL ?? NSNull()
             ] as [String: Any],
             "interpreterHash": interpreterHash,
             "program": program,
             "globalName": globalName,
-            "clientExperimentsStateBlob": experiments,
+            "clientExperimentsStateBlob": experiments
         ]
     }
 
     /// The raw `GenerateIT` response into the integrity token's bytes and its lifetime in seconds.
     static func parseIntegrityTokenData(_ raw: Data) throws -> (token: [UInt8], lifetimeSeconds: Int) {
         guard let array = try JSONSerialization.jsonObject(with: raw) as? [Any], array.count > 1,
-              let token = array[0] as? String
+            let token = array[0] as? String
         else { throw ParseError(detail: "GenerateIT response has no token") }
         let lifetime: Int
         if let number = array[1] as? NSNumber {
@@ -90,7 +90,8 @@ enum PoTokenChallenge {
 
     /// Decodes YouTube's base64 variant (`-`/`_` alphabet, `.` as padding).
     static func base64Bytes(_ text: String) throws -> [UInt8] {
-        var standard = text
+        var standard =
+            text
             .replacingOccurrences(of: "-", with: "+")
             .replacingOccurrences(of: "_", with: "/")
             .replacingOccurrences(of: ".", with: "=")

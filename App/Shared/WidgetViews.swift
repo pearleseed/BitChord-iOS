@@ -24,7 +24,7 @@ struct WidgetPlaceholderArt: View {
             stops: [
                 .init(color: Color(red: 0x2E / 255, green: 0x34 / 255, blue: 0x46 / 255), location: 0),
                 .init(color: Color(red: 0x1B / 255, green: 0x21 / 255, blue: 0x30 / 255), location: 0.45),
-                .init(color: Color(red: 0x07 / 255, green: 0x09 / 255, blue: 0x0E / 255), location: 1),
+                .init(color: Color(red: 0x07 / 255, green: 0x09 / 255, blue: 0x0E / 255), location: 1)
             ],
             startPoint: .top,
             endPoint: .bottom
@@ -66,9 +66,11 @@ struct WidgetCoverBackdrop: View {
                                 stops: [
                                     .init(color: .clear, location: 0),
                                     .init(color: .clear, location: rampStart),
-                                    .init(color: .black.opacity(0.35), location: rampStart + (bandStart - rampStart) * 0.6),
+                                    .init(
+                                        color: .black.opacity(0.35), location: rampStart + (bandStart - rampStart) * 0.6
+                                    ),
                                     .init(color: .black.opacity(0.92), location: bandStart),
-                                    .init(color: .black.opacity(0.92), location: 1),
+                                    .init(color: .black.opacity(0.92), location: 1)
                                 ],
                                 startPoint: .top,
                                 endPoint: .bottom
@@ -78,7 +80,7 @@ struct WidgetCoverBackdrop: View {
                         stops: [
                             .init(color: .clear, location: 0),
                             .init(color: .clear, location: max(0, bandStart - 0.12)),
-                            .init(color: .black.opacity(0.45), location: 1),
+                            .init(color: .black.opacity(0.45), location: 1)
                         ],
                         startPoint: .top,
                         endPoint: .bottom
@@ -127,9 +129,11 @@ struct WidgetControl<Intent: AppIntent>: View {
     }
 }
 
-private extension View {
+extension View {
     @ViewBuilder
-    func widgetBackground<Background: View>(_ canvas: WidgetCanvas, @ViewBuilder _ background: () -> Background) -> some View {
+    fileprivate func widgetBackground<Background: View>(
+        _ canvas: WidgetCanvas, @ViewBuilder _ background: () -> Background
+    ) -> some View {
         switch canvas {
         case .widgetKit:
             containerBackground(for: .widget) { background() }
@@ -160,12 +164,15 @@ struct CompactWidgetView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 4)
             HStack(spacing: 0) {
-                WidgetControl(intent: PreviousTrackIntent(), symbol: "backward.fill", label: SharedStrings.widgetPrevious,
-                              opacity: face.opacity(.previous), isLive: face.hasTrack, glyph: 17, height: 40)
-                WidgetControl(intent: TogglePlaybackIntent(), symbol: face.toggleSymbol, label: face.toggleLabel,
-                              opacity: face.opacity(.togglePlayPause), isLive: face.hasTrack, glyph: 20, height: 40)
-                WidgetControl(intent: NextTrackIntent(), symbol: "forward.fill", label: SharedStrings.widgetNext,
-                              opacity: face.opacity(.next), isLive: face.hasTrack, glyph: 17, height: 40)
+                WidgetControl(
+                    intent: PreviousTrackIntent(), symbol: "backward.fill", label: SharedStrings.widgetPrevious,
+                    opacity: face.opacity(.previous), isLive: face.hasTrack, glyph: 17, height: 40)
+                WidgetControl(
+                    intent: TogglePlaybackIntent(), symbol: face.toggleSymbol, label: face.toggleLabel,
+                    opacity: face.opacity(.togglePlayPause), isLive: face.hasTrack, glyph: 20, height: 40)
+                WidgetControl(
+                    intent: NextTrackIntent(), symbol: "forward.fill", label: SharedStrings.widgetNext,
+                    opacity: face.opacity(.next), isLive: face.hasTrack, glyph: 17, height: 40)
             }
         }
         .padding(.horizontal, 8)
@@ -203,12 +210,16 @@ struct WideWidgetView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.trailing, 8)
-                WidgetControl(intent: PreviousTrackIntent(), symbol: "backward.fill", label: SharedStrings.widgetPrevious,
-                              opacity: face.opacity(.previous), isLive: face.hasTrack, glyph: 18, height: 44, fillsWidth: false)
-                WidgetControl(intent: TogglePlaybackIntent(), symbol: face.toggleSymbol, label: face.toggleLabel,
-                              opacity: face.opacity(.togglePlayPause), isLive: face.hasTrack, glyph: 22, height: 44, fillsWidth: false)
-                WidgetControl(intent: NextTrackIntent(), symbol: "forward.fill", label: SharedStrings.widgetNext,
-                              opacity: face.opacity(.next), isLive: face.hasTrack, glyph: 18, height: 44, fillsWidth: false)
+                WidgetControl(
+                    intent: PreviousTrackIntent(), symbol: "backward.fill", label: SharedStrings.widgetPrevious,
+                    opacity: face.opacity(.previous), isLive: face.hasTrack, glyph: 18, height: 44, fillsWidth: false)
+                WidgetControl(
+                    intent: TogglePlaybackIntent(), symbol: face.toggleSymbol, label: face.toggleLabel,
+                    opacity: face.opacity(.togglePlayPause), isLive: face.hasTrack, glyph: 22, height: 44,
+                    fillsWidth: false)
+                WidgetControl(
+                    intent: NextTrackIntent(), symbol: "forward.fill", label: SharedStrings.widgetNext,
+                    opacity: face.opacity(.next), isLive: face.hasTrack, glyph: 18, height: 44, fillsWidth: false)
             }
             .frame(height: Self.band)
             .padding(.leading, 14)
@@ -250,21 +261,29 @@ struct PillWidgetView: View {
                     .lineLimit(1)
                     .padding(.horizontal, 10)
                 HStack(spacing: 0) {
-                    WidgetControl(intent: ToggleLikeIntent(), symbol: face.likeSymbol, label: face.likeLabel,
-                                  opacity: face.opacity(.like), isLive: face.hasTrack, glyph: 18, height: 38, fillsWidth: false)
+                    WidgetControl(
+                        intent: ToggleLikeIntent(), symbol: face.likeSymbol, label: face.likeLabel,
+                        opacity: face.opacity(.like), isLive: face.hasTrack, glyph: 18, height: 38, fillsWidth: false)
                     Spacer(minLength: 0)
-                    WidgetControl(intent: PreviousTrackIntent(), symbol: "backward.fill", label: SharedStrings.widgetPrevious,
-                                  opacity: face.opacity(.previous), isLive: face.hasTrack, glyph: 17, height: 38, fillsWidth: false)
+                    WidgetControl(
+                        intent: PreviousTrackIntent(), symbol: "backward.fill", label: SharedStrings.widgetPrevious,
+                        opacity: face.opacity(.previous), isLive: face.hasTrack, glyph: 17, height: 38,
+                        fillsWidth: false)
                     Spacer(minLength: 0)
-                    WidgetControl(intent: TogglePlaybackIntent(), symbol: face.toggleSymbol, label: face.toggleLabel,
-                                  opacity: face.opacity(.togglePlayPause), isLive: face.hasTrack, glyph: 21, height: 38, fillsWidth: false)
+                    WidgetControl(
+                        intent: TogglePlaybackIntent(), symbol: face.toggleSymbol, label: face.toggleLabel,
+                        opacity: face.opacity(.togglePlayPause), isLive: face.hasTrack, glyph: 21, height: 38,
+                        fillsWidth: false)
                     Spacer(minLength: 0)
-                    WidgetControl(intent: NextTrackIntent(), symbol: "forward.fill", label: SharedStrings.widgetNext,
-                                  opacity: face.opacity(.next), isLive: face.hasTrack, glyph: 17, height: 38, fillsWidth: false)
+                    WidgetControl(
+                        intent: NextTrackIntent(), symbol: "forward.fill", label: SharedStrings.widgetNext,
+                        opacity: face.opacity(.next), isLive: face.hasTrack, glyph: 17, height: 38, fillsWidth: false)
                     Spacer(minLength: 0)
-                    WidgetControl(intent: ToggleShuffleIntent(), symbol: "shuffle", label: face.shuffleLabel,
-                                  opacity: face.opacity(.shuffle), isLive: face.hasTrack, glyph: 16, height: 38, fillsWidth: false,
-                                  isOn: face.hasTrack && face.shuffleEnabled)
+                    WidgetControl(
+                        intent: ToggleShuffleIntent(), symbol: "shuffle", label: face.shuffleLabel,
+                        opacity: face.opacity(.shuffle), isLive: face.hasTrack, glyph: 16, height: 38,
+                        fillsWidth: false,
+                        isOn: face.hasTrack && face.shuffleEnabled)
                 }
                 .frame(height: 38)
             }

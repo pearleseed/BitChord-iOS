@@ -9,7 +9,8 @@ struct AudioTrackFormat: Hashable, Sendable {
 
     static func load(_ track: AVAssetTrack) async -> AudioTrackFormat {
         guard let description = try? await track.load(.formatDescriptions).first,
-              let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(description)?.pointee else {
+            let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(description)?.pointee
+        else {
             return AudioTrackFormat()
         }
         return AudioTrackFormat(
@@ -59,7 +60,8 @@ enum AudioContentKind: Hashable, Sendable {
         case kAudioFormatAppleLossless: name = "ALAC"
         case kAudioFormatLinearPCM: name = "PCM"
         case kAudioFormatMPEG4AAC, kAudioFormatMPEG4AAC_HE, kAudioFormatMPEG4AAC_HE_V2,
-             kAudioFormatMPEG4AAC_LD, kAudioFormatMPEG4AAC_ELD: name = "AAC"
+            kAudioFormatMPEG4AAC_LD, kAudioFormatMPEG4AAC_ELD:
+            name = "AAC"
         case kAudioFormatMPEGLayer3: name = "MP3"
         case kAudioFormatOpus: name = "Opus"
         case kAudioFormatAC3: name = "AC-3"

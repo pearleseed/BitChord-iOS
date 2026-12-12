@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import Playback
 
 final class TransitionGainCurveTests: XCTestCase {
@@ -24,7 +25,7 @@ final class TransitionGainCurveTests: XCTestCase {
         let curve = TransitionGainCurve.keyframes([
             .init(progress: 0.8, gain: 1),
             .init(progress: 0.2, gain: 0),
-            .init(progress: 0.5, gain: 0.9),
+            .init(progress: 0.5, gain: 0.9)
         ])
         XCTAssertEqual(curve.gain(at: 0), 0)
         XCTAssertEqual(curve.gain(at: 0.35), 0.45, accuracy: 0.0001)
@@ -50,9 +51,13 @@ final class TransitionSpecTests: XCTestCase {
     func testRealMixIsACueAStretchOrAFilteringStyle() {
         XCTAssertTrue(TransitionSpec(startTime: 0, overlap: 8, incomingCueTime: 12).isRealMix)
         XCTAssertTrue(TransitionSpec(startTime: 0, overlap: 8, incomingRate: 0.98).isRealMix)
-        XCTAssertTrue(TransitionSpec(startTime: 0, overlap: 8, filters: .ride(.init(style: .djBlend, bassSwap: true))).isRealMix)
-        XCTAssertTrue(TransitionSpec(startTime: 0, overlap: 8, filters: .ride(.init(style: .djFilter, filterSweep: 1))).isRealMix)
-        XCTAssertFalse(TransitionSpec(startTime: 0, overlap: 8, filters: .ride(.init(style: .equalPower, vocalOverlap: 0.8))).isRealMix)
+        XCTAssertTrue(
+            TransitionSpec(startTime: 0, overlap: 8, filters: .ride(.init(style: .djBlend, bassSwap: true))).isRealMix)
+        XCTAssertTrue(
+            TransitionSpec(startTime: 0, overlap: 8, filters: .ride(.init(style: .djFilter, filterSweep: 1))).isRealMix)
+        XCTAssertFalse(
+            TransitionSpec(startTime: 0, overlap: 8, filters: .ride(.init(style: .equalPower, vocalOverlap: 0.8)))
+                .isRealMix)
         XCTAssertFalse(TransitionSpec(startTime: 0, overlap: 8, filters: .ride(.init(style: .gapless))).isRealMix)
         let keyed = TransitionFilterAutomation.keyframes(
             incoming: [.init(progress: 0, cutoffs: .init(lowPassHz: 20_000, highPassHz: 800))],
@@ -75,7 +80,8 @@ final class TransitionFilterRideTests: XCTestCase {
     func testGlideIsGeometric() {
         XCTAssertEqual(TransitionFilterRide.glide(100, 10_000, 0), 100, accuracy: 0.001)
         XCTAssertEqual(TransitionFilterRide.glide(100, 10_000, 1), 10_000, accuracy: 0.01)
-        XCTAssertEqual(TransitionFilterRide.glide(100, 10_000, 0.5), 1_000, accuracy: 0.01, "halfway in pitch, not in Hz")
+        XCTAssertEqual(
+            TransitionFilterRide.glide(100, 10_000, 0.5), 1_000, accuracy: 0.01, "halfway in pitch, not in Hz")
         XCTAssertEqual(TransitionFilterRide.glide(100, 10_000, 3), 10_000, accuracy: 0.01)
     }
 
@@ -83,7 +89,8 @@ final class TransitionFilterRideTests: XCTestCase {
     func testAFullFilterRideIsFrontLoaded() {
         let ride = TransitionFilterRide(style: .djFilter, filterSweep: 1)
         XCTAssertEqual(ride.cutoffs(at: 0).outgoing.lowPassHz, 7_000, accuracy: 1, "engages inside the presence range")
-        XCTAssertEqual(ride.cutoffs(at: 0.05).outgoing.lowPassHz, 5_000, accuracy: 100, "crosses 5 kHz a twentieth of the way in")
+        XCTAssertEqual(
+            ride.cutoffs(at: 0.05).outgoing.lowPassHz, 5_000, accuracy: 100, "crosses 5 kHz a twentieth of the way in")
         XCTAssertEqual(ride.cutoffs(at: 0.5).outgoing.lowPassHz, 1_050, accuracy: 60, "about 1 kHz at the midpoint")
         XCTAssertEqual(ride.cutoffs(at: 1).outgoing.lowPassHz, 300, accuracy: 1, "settles on a 300 Hz bed, not silence")
         XCTAssertEqual(ride.cutoffs(at: 0.5).outgoing.highPassHz, off)
@@ -117,7 +124,8 @@ final class TransitionFilterRideTests: XCTestCase {
         let after = ride.cutoffs(at: 0.7)
         XCTAssertEqual(after.outgoing.highPassHz, 200, accuracy: 0.5, "the outgoing bass is lifted after the swap")
         XCTAssertEqual(after.incoming.highPassHz, off, accuracy: 0.01, "and the incoming track has its own back")
-        XCTAssertEqual(ride.cutoffs(at: 0.2).outgoing.lowPassHz, open, accuracy: 0.5, "the outgoing top stays open until 30%")
+        XCTAssertEqual(
+            ride.cutoffs(at: 0.2).outgoing.lowPassHz, open, accuracy: 0.5, "the outgoing top stays open until 30%")
         XCTAssertEqual(ride.cutoffs(at: 1).outgoing.lowPassHz, 2_200, accuracy: 1)
     }
 
@@ -152,7 +160,7 @@ final class TransitionFilterRideTests: XCTestCase {
         let automation = TransitionFilterAutomation.keyframes(
             incoming: [
                 .init(progress: 0, cutoffs: .init(lowPassHz: 20_000, highPassHz: 1_000)),
-                .init(progress: 1, cutoffs: .init(lowPassHz: 20_000, highPassHz: 10)),
+                .init(progress: 1, cutoffs: .init(lowPassHz: 20_000, highPassHz: 10))
             ],
             outgoing: [.init(progress: 0.5, cutoffs: .init(lowPassHz: 500, highPassHz: 20))]
         )

@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import Lyrics
 
 /// Turning a YouTube title into a searchable one (ported from Android's `NewLyricsSourceTest`).
@@ -6,7 +7,10 @@ final class LyricsSearchQueryTests: XCTestCase {
 
     func testStripsTheCreditsACatalogueDoesNotFileATrackUnder() {
         // The one that sent a whole track to the wrong source.
-        for title in ["Dracula (feat. JENNIE)", "Dracula (with JENNIE)", "Dracula [ft. JENNIE]", "Dracula feat. JENNIE", "Dracula featuring JENNIE"] {
+        for title in [
+            "Dracula (feat. JENNIE)", "Dracula (with JENNIE)", "Dracula [ft. JENNIE]", "Dracula feat. JENNIE",
+            "Dracula featuring JENNIE"
+        ] {
             XCTAssertEqual(title.forLyricsSearch, "Dracula", title)
         }
     }
@@ -14,7 +18,7 @@ final class LyricsSearchQueryTests: XCTestCase {
     func testStripsHowAnUploadWasLabelled() {
         for title in [
             "Blinding Lights (Official Video)", "Blinding Lights (Official Music Video)", "Blinding Lights [Lyrics]",
-            "Blinding Lights (Visualizer)", "Blinding Lights (4K)",
+            "Blinding Lights (Visualizer)", "Blinding Lights (4K)"
         ] {
             XCTAssertEqual(title.forLyricsSearch, "Blinding Lights", title)
         }
@@ -23,7 +27,10 @@ final class LyricsSearchQueryTests: XCTestCase {
     func testLeavesAloneAnythingThatNamesADifferentRecording() {
         // These look like the same kind of bracket and are the opposite: taking them off
         // searches for a recording other than the one playing.
-        for title in ["Dracula (JENNIE Remix)", "Everlong (Acoustic)", "Song 2 (Live)", "Bohemian Rhapsody (Remastered 2011)", "Nights (Sped Up)"] {
+        for title in [
+            "Dracula (JENNIE Remix)", "Everlong (Acoustic)", "Song 2 (Live)", "Bohemian Rhapsody (Remastered 2011)",
+            "Nights (Sped Up)"
+        ] {
             XCTAssertEqual(title.forLyricsSearch, title)
         }
     }
@@ -73,12 +80,14 @@ final class LyricsSourceSettingsTests: XCTestCase {
     }
 
     func testASourceTheUserSawAndTurnedOffStaysOff() {
-        let enabled = LyricsSource.enabledSources(stored: "LRCLIB", seen: LyricsSource.storageString(LyricsSource.allCases))
+        let enabled = LyricsSource.enabledSources(
+            stored: "LRCLIB", seen: LyricsSource.storageString(LyricsSource.allCases))
         XCTAssertEqual(enabled, [.lrcLib])
     }
 
     func testPreferencesClampTheOffsetAndResetSources() {
-        var preferences = LyricsPreferences(enabledSources: [.lrcLib], sourceOrder: [.lrcLib], prioritizeSyllableSync: true, offsetMs: 9_000)
+        var preferences = LyricsPreferences(
+            enabledSources: [.lrcLib], sourceOrder: [.lrcLib], prioritizeSyllableSync: true, offsetMs: 9_000)
         XCTAssertEqual(preferences.offsetMs, 5_000)
         preferences.offsetMs = -7_000
         XCTAssertEqual(preferences.offsetMs, -5_000)

@@ -1,13 +1,15 @@
-import XCTest
 import BitChordCore
 import BitChordTestSupport
+import XCTest
+
 @testable import Sources
 
 @MainActor
 private func makeRegistry(store: SourceConfigStore? = nil) -> SourceRegistry {
     SourceRegistry(
         store: store,
-        environment: SourceEnvironment(session: URLProtocolStub().makeSession(), deviceCodecs: .fixed(false), dolbyAtmosEnabled: { false }),
+        environment: SourceEnvironment(
+            session: URLProtocolStub().makeSession(), deviceCodecs: .fixed(false), dolbyAtmosEnabled: { false }),
         factory: { config, _ in FakeSource(config.id, after: 0, format: nil, kind: config.kind, config: config) }
     )
 }
@@ -139,7 +141,8 @@ final class SourceRegistryTests: XCTestCase {
     }
 
     func testTheOptInMigrationDisablesJioSaavnOnceForExistingInstalls() {
-        let migrated = SourceRegistry.sourcesForInit([SourceConfig(kind: .jioSaavn, enabled: true)], forceJioSaavnOff: true)
+        let migrated = SourceRegistry.sourcesForInit(
+            [SourceConfig(kind: .jioSaavn, enabled: true)], forceJioSaavnOff: true)
         XCTAssertFalse(migrated.first { $0.kind == .jioSaavn }!.enabled)
         let userEnabledAgain = migrated.map { config -> SourceConfig in
             var config = config
@@ -154,7 +157,7 @@ final class SourceRegistryTests: XCTestCase {
         let stored = [
             SourceConfig(kind: .module, baseUrl: "https://secret.example/index.json"),
             SourceConfig(kind: .customModule, baseUrl: "https://mine.example/index.json"),
-            SourceConfig(kind: .youtube, enabled: false),
+            SourceConfig(kind: .youtube, enabled: false)
         ]
         let after = SourceRegistry.sourcesForInit(stored, forceJioSaavnOff: false)
         XCTAssertEqual(after.map(\.kind), [.customModule, .youtube, .jioSaavn])
@@ -167,7 +170,8 @@ final class SourceRegistryTests: XCTestCase {
         let enabledAddon = SourceConfig(kind: .addon, baseUrl: "https://enabled.example", enabled: true)
         let incompleteAddon = SourceConfig(kind: .addon, baseUrl: "  ", enabled: true)
         let youtube = SourceConfig(kind: .youtube)
-        let enabled = SourceRegistry.enabledConfigs([disabledJio, disabledAddon, enabledAddon, incompleteAddon, youtube])
+        let enabled = SourceRegistry.enabledConfigs([disabledJio, disabledAddon, enabledAddon, incompleteAddon, youtube]
+        )
         XCTAssertEqual(enabled.map(\.id), [enabledAddon.id, youtube.id])
     }
 
@@ -199,11 +203,11 @@ final class SourceRegistryTests: XCTestCase {
         let registry = makeRegistry()
         registry.add(SourceConfig(id: "a", kind: .addon, baseUrl: "https://a.example"))
         registry.add(SourceConfig(id: "b", kind: .addon, baseUrl: "https://b.example"))
-        let a = registry.instance("a")
-        let b = registry.instance("b")
+        let first = registry.instance("a")
+        let second = registry.instance("b")
         registry.update(SourceConfig(id: "b", kind: .addon, baseUrl: "https://b2.example"))
-        XCTAssertTrue(registry.instance("a") === a)
-        XCTAssertFalse(registry.instance("b") === b)
+        XCTAssertTrue(registry.instance("a") === first)
+        XCTAssertFalse(registry.instance("b") === second)
     }
 
     func testTheListSurvivesARelaunchAndAnUnreadableEntryDropsAlone() throws {
@@ -232,7 +236,8 @@ final class SourceRegistryTests: XCTestCase {
         let directory = try makeTemporaryDirectory()
         let store = SourceConfigStore(store: JSONFileStore(directory: directory))
         let mine = SourceConfig(id: "mine", kind: .addon, label: "Mine", baseUrl: "https://mine.example/tok")
-        let original = try JSONFileStore.makeEncoder().encode(SourceConfigStore.Contents(sources: [mine], jioSaavnOptInV1: true))
+        let original = try JSONFileStore.makeEncoder().encode(
+            SourceConfigStore.Contents(sources: [mine], jioSaavnOptInV1: true))
         let file = store.store.url(for: SourceConfigStore.fileName)
         try original.write(to: file)
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
@@ -248,9 +253,13 @@ final class SourceRegistryTests: XCTestCase {
     /// Android stored the list under the same field names; a config written by an older build with
     /// missing fields still loads with the Android defaults.
     func testAStoredConfigMissingFieldsGetsTheAndroidDefaults() throws {
-        let decoded = try JSONDecoder().decode(SourceConfigStore.Contents.self, from: Data("""
-        {"sources":[{"kind":"JIOSAAVN"},{"kind":"ADDON","baseUrl":"https://x.example","id":"x"}],"jioSaavnOptInV1":true}
-        """.utf8))
+        let decoded = try JSONDecoder().decode(
+            SourceConfigStore.Contents.self,
+            from: Data(
+                """
+                {"sources":[{"kind":"JIOSAAVN"},{"kind":"ADDON","baseUrl":"https://x.example","id":"x"}],\
+                "jioSaavnOptInV1":true}
+                """.utf8))
         XCTAssertEqual(decoded.sources.map(\.kind), [.jioSaavn, .addon])
         XCTAssertFalse(decoded.sources[0].enabled)
         XCTAssertTrue(decoded.sources[1].enabled)
@@ -285,7 +294,8 @@ final class SourceRegistryTests: XCTestCase {
     }
 
     func testDisplayNameFallsBackToTheHostThenTheKind() {
-        XCTAssertEqual(SourceConfig(kind: .addon, label: "Unified", baseUrl: "https://u.example").displayName, "Unified")
+        XCTAssertEqual(
+            SourceConfig(kind: .addon, label: "Unified", baseUrl: "https://u.example").displayName, "Unified")
         XCTAssertEqual(SourceConfig(kind: .addon, baseUrl: "https://u.example/tok").displayName, "u.example")
         XCTAssertEqual(SourceConfig(kind: .jioSaavn).displayName, "JioSaavn")
     }

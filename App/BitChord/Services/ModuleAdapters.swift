@@ -41,7 +41,8 @@ struct YouTubeStreamResolving: StreamResolving {
         case .download:
             // AVPlayer can't play WebM, so a download is always AAC in MP4 (StreamResolution
             // report); the ceiling is the download quality's.
-            let stream = try await resolver.resolveForDownload(song.videoId, maxKbps: request.maxKbps ?? Int.max, requireM4a: true)
+            let stream = try await resolver.resolveForDownload(
+                song.videoId, maxKbps: request.maxKbps ?? Int.max, requireM4a: true)
             return Self.resolved(stream)
         case .playback:
             // The playback ceiling is read by the resolver itself through its configuration
@@ -92,7 +93,8 @@ struct InnerTubeRadioSource: AutoplayRadioSource {
     /// first, as Android's `youtubeSeedFor` did; a file on this device has no station at all.
     func youtubeSeed(for song: Song) async -> String? {
         if song.localUri != nil || song.videoId.hasPrefix("file:") || song.videoId.hasPrefix("ipod-library:")
-            || song.videoId.hasPrefix(LocalBrowseID.playlistPrefix) || song.videoId.hasPrefix("local:") {
+            || song.videoId.hasPrefix(LocalBrowseID.playlistPrefix) || song.videoId.hasPrefix("local:")
+        {
             return nil
         }
         guard SourceRegistry.parseTrackKey(song.videoId) != nil else { return song.videoId }

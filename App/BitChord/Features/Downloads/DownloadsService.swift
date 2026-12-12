@@ -170,8 +170,9 @@ final class LiveDownloadsService: DownloadsService {
     }
 
     private var smbCredentials: SmbCredentials {
-        SmbCredentials(host: settings.smbHost, share: settings.smbShare, basePath: settings.smbBasePath,
-                       username: settings.smbUsername, password: settings.smbPassword)
+        SmbCredentials(
+            host: settings.smbHost, share: settings.smbShare, basePath: settings.smbBasePath,
+            username: settings.smbUsername, password: settings.smbPassword)
     }
 
     func uploadToWebDAV(
@@ -179,7 +180,8 @@ final class LiveDownloadsService: DownloadsService {
         onConflict: @escaping @Sendable (WebDavUploads.ConflictRequest) async -> WebDavUploads.Resolution
     ) async -> WebDavUploads.Summary {
         let items = songs.compactMap(uploadItem)
-        let uploads = WebDavUploads(client: WebDavClient(), credentials: webDavCredentials, notifier: WebDavUploadLocalNotifier())
+        let uploads = WebDavUploads(
+            client: WebDavClient(), credentials: webDavCredentials, notifier: WebDavUploadLocalNotifier())
         var summary = await uploads.upload(items, onConflict: onConflict)
         // A song with no file behind it can't go up; it counts as failed rather than vanishing.
         summary.failed += songs.count - items.count
@@ -188,7 +190,8 @@ final class LiveDownloadsService: DownloadsService {
 
     /// The file behind a row: the verified saved file, else the row's own `file://` URI.
     private func uploadItem(_ song: Song) -> WebDavUploads.UploadItem? {
-        let file = library.savedFileURL(for: song.videoId)
+        let file =
+            library.savedFileURL(for: song.videoId)
             ?? song.localUri.flatMap(URL.init(string:)).flatMap { $0.isFileURL ? $0 : nil }
         guard let file else { return nil }
         return WebDavUploads.UploadItem(id: song.videoId, fileURL: file, title: song.title, artist: song.artist)
@@ -198,9 +201,14 @@ final class LiveDownloadsService: DownloadsService {
         // The password goes in hashed (the key lives only in memory): a corrected password is
         // the commonest fix for a server that refused the old login.
         switch kind {
-        case .smb: return [settings.smbHost, settings.smbShare, settings.smbBasePath, settings.smbUsername,
-                           String(settings.smbPassword.hashValue)].joined(separator: "|")
-        case .webDAV: return [settings.webdavUrl, settings.webdavUsername, String(settings.webdavPassword.hashValue)].joined(separator: "|")
+        case .smb:
+            return [
+                settings.smbHost, settings.smbShare, settings.smbBasePath, settings.smbUsername,
+                String(settings.smbPassword.hashValue)
+            ].joined(separator: "|")
+        case .webDAV:
+            return [settings.webdavUrl, settings.webdavUsername, String(settings.webdavPassword.hashValue)].joined(
+                separator: "|")
         }
     }
 
@@ -208,16 +216,19 @@ final class LiveDownloadsService: DownloadsService {
         switch kind {
         case .smb:
             let credentials = smbCredentials
-            let repository = SmbRepository(credentials: credentials,
-                                           client: SmbClient(credentials: credentials, pool: model.smbPool(for: credentials)))
-            return await NetworkListing.state(isConfigured: repository.isConfigured, emptyMessage: L10n.smbEmpty,
-                                              songs: { await repository.getSongs() },
-                                              probe: { try await repository.testConnection() })
+            let repository = SmbRepository(
+                credentials: credentials,
+                client: SmbClient(credentials: credentials, pool: model.smbPool(for: credentials)))
+            return await NetworkListing.state(
+                isConfigured: repository.isConfigured, emptyMessage: L10n.smbEmpty,
+                songs: { await repository.getSongs() },
+                probe: { try await repository.testConnection() })
         case .webDAV:
             let repository = WebDavRepository(credentials: webDavCredentials, client: WebDavClient())
-            return await NetworkListing.state(isConfigured: repository.isConfigured, emptyMessage: L10n.webdavEmpty,
-                                              songs: { await repository.getSongs() },
-                                              probe: { try await repository.testConnection() })
+            return await NetworkListing.state(
+                isConfigured: repository.isConfigured, emptyMessage: L10n.webdavEmpty,
+                songs: { await repository.getSongs() },
+                probe: { try await repository.testConnection() })
         }
     }
 
@@ -272,10 +283,12 @@ final class DownloadsContext {
         if let entry = contexts[key], entry.model === model { return entry.context }
         var service: DownloadsService = LiveDownloadsService(model: model)
         #if DEBUG
-        if let demo = DownloadsDemoService.requested() { service = demo }
+            if let demo = DownloadsDemoService.requested() { service = demo }
         #endif
         let context = DownloadsContext(service: service)
-        context.notify = { [weak model] message, symbol in model?.player.notice = QueueNotice(message: message, symbol: symbol) }
+        context.notify = { [weak model] message, symbol in
+            model?.player.notice = QueueNotice(message: message, symbol: symbol)
+        }
         contexts[key] = Entry(model: model, context: context)
         return context
     }

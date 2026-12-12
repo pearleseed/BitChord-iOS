@@ -45,8 +45,9 @@ struct NowPlayingSnapshot: Codable, Hashable {
     /// The snapshot last written, or nil (nothing played yet, or an unknown version).
     static func load(from defaults: UserDefaults? = sharedDefaults) -> NowPlayingSnapshot? {
         guard let data = defaults?.data(forKey: defaultsKey),
-              let snapshot = try? JSONDecoder().decode(NowPlayingSnapshot.self, from: data),
-              snapshot.version == currentVersion else { return nil }
+            let snapshot = try? JSONDecoder().decode(NowPlayingSnapshot.self, from: data),
+            snapshot.version == currentVersion
+        else { return nil }
         return snapshot
     }
 

@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import AudioDSP
 
 /// The Automix transition filter as a crossfade drives it: set, swept, parked.
@@ -46,8 +47,9 @@ final class TransitionFilterAutomationTests: XCTestCase {
         }
         XCTAssertFalse(filter.isFiltering, "parked once the glide lands")
         XCTAssertGreaterThan(glidedFrames, Int(sampleRate / 10), "the glide back is not a snap")
-        XCTAssertEqual(DSPTestSignals.run(filter, noise, sampleRate: sampleRate, configure: false), noise,
-                       "a parked filter hands samples back untouched")
+        XCTAssertEqual(
+            DSPTestSignals.run(filter, noise, sampleRate: sampleRate, configure: false), noise,
+            "a parked filter hands samples back untouched")
     }
 
     /// A sweep is automation, not a switch: closing a low-pass over a bright
@@ -59,9 +61,9 @@ final class TransitionFilterAutomationTests: XCTestCase {
         let tone = DSPTestSignals.stereoSine(hz: 3_000, amplitude: 0.5, frames: 8_820, sampleRate: sampleRate)
         let output = DSPTestSignals.run(filter, tone, sampleRate: sampleRate, chunkFrames: 64, configure: false)
 
-        func level(_ from: Int, _ to: Int) -> Double {
-            DSPTestSignals.rms(of: output, channel: 0, channelCount: 2, from: from, to: to) /
-                DSPTestSignals.rms(of: tone, channel: 0, channelCount: 2, from: from, to: to)
+        func level(_ from: Int, _ destination: Int) -> Double {
+            DSPTestSignals.rms(of: output, channel: 0, channelCount: 2, from: from, to: destination)
+                / DSPTestSignals.rms(of: tone, channel: 0, channelCount: 2, from: from, to: destination)
         }
         let early = level(0, 441)
         let middle = level(1_323, 1_764)
@@ -80,22 +82,27 @@ final class TransitionFilterAutomationTests: XCTestCase {
         filter.configure(sampleRate: sampleRate, channelCount: 1)
         let tone = (0..<4_410).map { Float(0.5 * sin(2 * .pi * 60 * Double($0) / sampleRate)) }
         let output = DSPTestSignals.run(filter, tone, channelCount: 1, sampleRate: sampleRate, configure: false)
-        let level = DSPTestSignals.rms(of: output, channel: 0, channelCount: 1, from: 441) /
-            DSPTestSignals.rms(of: tone, channel: 0, channelCount: 1, from: 441)
+        let level =
+            DSPTestSignals.rms(of: output, channel: 0, channelCount: 1, from: 441)
+            / DSPTestSignals.rms(of: tone, channel: 0, channelCount: 1, from: 441)
         XCTAssertLessThan(level, 0.001, "60 Hz under a 1 kHz 24 dB/oct high-pass, from the start")
     }
 
     /// Butterworth: -3 dB at the cutoff, whichever side.
     func testTheResponseIsThreeDecibelsDownAtTheCutoff() {
-        for (low, high, probe) in [(Float(2_000), TransitionFilterProcessor.offHz, 2_000.0),
-                                   (TransitionFilterProcessor.openHz, Float(500), 500.0)] {
+        for (low, high, probe) in [
+            (Float(2_000), TransitionFilterProcessor.offHz, 2_000.0),
+            (TransitionFilterProcessor.openHz, Float(500), 500.0)
+        ] {
             let filter = TransitionFilterProcessor()
             filter.setCutoffs(lowPassHz: low, highPassHz: high)
             let tone = DSPTestSignals.stereoSine(hz: probe, amplitude: 0.5, frames: 44_100, sampleRate: sampleRate)
             let output = DSPTestSignals.run(filter, tone, sampleRate: sampleRate)
             let gain = DSPTestSignals.decibels(
-                DSPTestSignals.amplitude(of: output, channel: 0, channelCount: 2, hz: probe, sampleRate: sampleRate, settleFrames: 11_025) /
-                    DSPTestSignals.amplitude(of: tone, channel: 0, channelCount: 2, hz: probe, sampleRate: sampleRate, settleFrames: 11_025))
+                DSPTestSignals.amplitude(
+                    of: output, channel: 0, channelCount: 2, hz: probe, sampleRate: sampleRate, settleFrames: 11_025)
+                    / DSPTestSignals.amplitude(
+                        of: tone, channel: 0, channelCount: 2, hz: probe, sampleRate: sampleRate, settleFrames: 11_025))
             XCTAssertEqual(gain, -3, accuracy: 0.3, "cutoff at \(probe) Hz")
         }
     }

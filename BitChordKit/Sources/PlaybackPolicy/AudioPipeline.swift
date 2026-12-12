@@ -65,10 +65,18 @@ public struct AudioPipeline: Hashable, Sendable {
             case .equalizer: return "equalizer"
             case .spatialAudio: return "spatial audio"
             case .playbackSpeed(let rate): return "playback speed \(AudioPipeline.speedText(rate))"
-            case .appResampled(let from, let to):
-                return "resampled \(AudioOutputStatus.Snapshot.kilohertz(from)) → \(AudioOutputStatus.Snapshot.kilohertz(to)) kHz"
-            case .resampled(let from, let to):
-                return "converted by iOS \(AudioOutputStatus.Snapshot.kilohertz(from)) → \(AudioOutputStatus.Snapshot.kilohertz(to)) kHz"
+            case .appResampled(let from, let destination):
+                return
+                    """
+                    resampled \(AudioOutputStatus.Snapshot.kilohertz(from)) →\
+                     \(AudioOutputStatus.Snapshot.kilohertz(destination)) kHz
+                    """
+            case .resampled(let from, let destination):
+                return
+                    """
+                    converted by iOS \(AudioOutputStatus.Snapshot.kilohertz(from)) →\
+                     \(AudioOutputStatus.Snapshot.kilohertz(destination)) kHz
+                    """
             }
         }
     }
@@ -145,14 +153,16 @@ public struct AudioPipeline: Hashable, Sendable {
         case 2: channelsText = "Stereo"
         case let count?: channelsText = "\(count) (Surround)"
         }
-        let trackInfo = Stage(kind: .trackInfo, rows: [
-            Row("Source", stats?.sourceName ?? dash),
-            Row("Format", NerdStats.codecLabel(stats?.mimeType) ?? stats?.mimeType ?? dash),
-            Row("Bit Depth", (stats?.bitDepth ?? stats?.claimed?.bitDepth).map { "\($0)-bit" } ?? dash),
-            Row("Sample Rate", (stats?.sampleRateHz ?? stats?.claimed?.sampleRateHz).map { "\($0) Hz" } ?? dash),
-            Row("Bitrate", stats?.bitrateKbps.map { "\($0) kbps" } ?? dash),
-            Row("Channels", channelsText),
-        ])
+        let trackInfo = Stage(
+            kind: .trackInfo,
+            rows: [
+                Row("Source", stats?.sourceName ?? dash),
+                Row("Format", NerdStats.codecLabel(stats?.mimeType) ?? stats?.mimeType ?? dash),
+                Row("Bit Depth", (stats?.bitDepth ?? stats?.claimed?.bitDepth).map { "\($0)-bit" } ?? dash),
+                Row("Sample Rate", (stats?.sampleRateHz ?? stats?.claimed?.sampleRateHz).map { "\($0) Hz" } ?? dash),
+                Row("Bitrate", stats?.bitrateKbps.map { "\($0) kbps" } ?? dash),
+                Row("Channels", channelsText)
+            ])
 
         // 2. Decoder
         var decoderRows = [Row("Decoder Name", output.decoderName ?? dash)]
@@ -168,18 +178,20 @@ public struct AudioPipeline: Hashable, Sendable {
         let isPassthrough = inRate != nil && outRate != nil && inRate == outRate
         let ioRateText: String
         switch (inRate, outRate) {
-        case let (i?, o?): ioRateText = "\(i) Hz → \(o) Hz"
-        case let (i?, nil): ioRateText = "\(i) Hz → \(dash)"
-        case let (nil, o?): ioRateText = "\(dash) → \(o) Hz"
+        case (let index?, let output?): ioRateText = "\(index) Hz → \(output) Hz"
+        case (let index?, nil): ioRateText = "\(index) Hz → \(dash)"
+        case (nil, let output?): ioRateText = "\(dash) → \(output) Hz"
         case (nil, nil): ioRateText = dash
         }
         let bothUnknown = inRate == nil && outRate == nil
-        let resampler = Stage(kind: .resampler, rows: [
-            Row("I/O Rate", ioRateText),
-            Row("Type", bothUnknown ? dash : (isPassthrough ? "None" : "Resampler")),
-            Row("Cutoff", dash),
-            Row("Quality", bothUnknown ? dash : (isPassthrough ? "Passthrough" : "Resampled")),
-        ])
+        let resampler = Stage(
+            kind: .resampler,
+            rows: [
+                Row("I/O Rate", ioRateText),
+                Row("Type", bothUnknown ? dash : (isPassthrough ? "None" : "Resampler")),
+                Row("Cutoff", dash),
+                Row("Quality", bothUnknown ? dash : (isPassthrough ? "Passthrough" : "Resampled"))
+            ])
 
         // 4. DSP. Loudness reads first because that is the order the samples meet the stages in:
         // the level correction goes ahead of the filters. A tap-less item never reaches the chain,
@@ -208,7 +220,7 @@ public struct AudioPipeline: Hashable, Sendable {
             Row("Stereo Expand", spatialActive ? "250%" : "100%"),
             Row("Speed", speedActive ? "\(speedText(dsp.playbackSpeed)) (time-stretched)" : "1×"),
             Row("Buffers", buffersText(output: output) ?? dash),
-            Row("Output API", output.sink.isEmpty ? "Core Audio" : output.sink),
+            Row("Output API", output.sink.isEmpty ? "Core Audio" : output.sink)
         ]
         if let description = dsp.loudnessModeDescription {
             dspRows.insert(Row("Normalization", description), at: 2)
@@ -240,7 +252,7 @@ public struct AudioPipeline: Hashable, Sendable {
             Row("Device Name", output.deviceName.isEmpty ? "System default" : output.deviceName),
             Row("Route", output.routeKind.routeName),
             Row("Sample Rate", output.hardwareSampleRateHz.map { "\($0) Hz" } ?? dash),
-            Row("Channels", output.outputChannels.map(String.init) ?? dash),
+            Row("Channels", output.outputChannels.map(String.init) ?? dash)
         ]
         // iOS's own conversion, kept off the app's Resampler stage: the rate the route runs at, and
         // what it does to the rate the app handed it (Android's "System" row, the AudioFlinger mixer).
@@ -271,7 +283,9 @@ public struct AudioPipeline: Hashable, Sendable {
     /// claimed only when the source, the render rate and the route's rate are all measured and equal;
     /// an unmeasured route is not a guess (an unknown `renderRateHz` assumes the source, because the
     /// app does not resample).
-    static func bitExactVerdict(alterations: [Alteration], sourceRateHz: Int?, renderRateHz: Int?, routeRateHz: Int?) -> String {
+    static func bitExactVerdict(
+        alterations: [Alteration], sourceRateHz: Int?, renderRateHz: Int?, routeRateHz: Int?
+    ) -> String {
         if let first = alterations.first { return "No — \(first.reason)" }
         guard let sourceRateHz, let renderRateHz, let routeRateHz else { return "No — not measured yet" }
         // Unreachable when the rates differ (that is an alteration above); kept explicit.
@@ -286,7 +300,12 @@ public struct AudioPipeline: Hashable, Sendable {
         guard let renderRateHz, renderRateHz != hardwareRateHz else {
             return "Core Audio \(hardwareRateHz) Hz"
         }
-        return "Core Audio \(hardwareRateHz) Hz, converts \(AudioOutputStatus.Snapshot.kilohertz(renderRateHz)) → \(AudioOutputStatus.Snapshot.kilohertz(hardwareRateHz)) kHz"
+        return
+            """
+            Core Audio \(hardwareRateHz) Hz, converts\
+             \(AudioOutputStatus.Snapshot.kilohertz(renderRateHz)) →\
+             \(AudioOutputStatus.Snapshot.kilohertz(hardwareRateHz)) kHz
+            """
     }
 
     /// "<ms> ms, <frames> frames" with " (I/O)" appended when the frames are the session's I/O buffer
@@ -297,10 +316,11 @@ public struct AudioPipeline: Hashable, Sendable {
     /// a 10 ms / 480-frame buffer as 11 ms whenever the track's rate differed from the route's.
     static func buffersText(output: AudioOutputStatus.Snapshot) -> String? {
         guard let frames = output.bufferFrames, frames > 0,
-              let rate = output.bufferSampleRateHz ?? output.hardwareSampleRateHz, rate > 0 else { return nil }
-        let ms = Int((Double(frames) / Double(rate) * 1_000).rounded())
+            let rate = output.bufferSampleRateHz ?? output.hardwareSampleRateHz, rate > 0
+        else { return nil }
+        let milliseconds = Int((Double(frames) / Double(rate) * 1_000).rounded())
         let suffix = output.bufferOrigin == .sessionIO ? " (I/O)" : ""
-        return "\(ms) ms, \(frames) frames\(suffix)"
+        return "\(milliseconds) ms, \(frames) frames\(suffix)"
     }
 
     static func speedText(_ rate: Float) -> String {

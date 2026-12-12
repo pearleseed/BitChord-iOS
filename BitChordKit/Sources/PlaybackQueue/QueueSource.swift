@@ -1,5 +1,5 @@
-import Foundation
 import BitChordCore
+import Foundation
 
 // Ports QueueSource / ContextQueueResult from playback/QueueCoordinator.kt, the "Playing from"
 // caption rule from ui/player/PlayerControls.kt (playbackOriginText) and the source fallbacks

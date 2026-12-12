@@ -22,9 +22,9 @@ public struct PartyInviteQRMatrix: Hashable, Sendable {
     public var dimension: Int { rows.count }
     public var isEmpty: Bool { rows.isEmpty }
 
-    public func isSet(x: Int, y: Int) -> Bool {
-        guard rows.indices.contains(y), rows[y].indices.contains(x) else { return false }
-        return rows[y][x]
+    public func isSet(x horizontal: Int, y vertical: Int) -> Bool {
+        guard rows.indices.contains(vertical), rows[vertical].indices.contains(horizontal) else { return false }
+        return rows[vertical][horizontal]
     }
 
     public var darkModuleCount: Int {
@@ -34,7 +34,7 @@ public struct PartyInviteQRMatrix: Hashable, Sendable {
     /// Encodes `content` into modules. Returns nil for blank content or an encoder failure.
     public static func make(content: String) -> PartyInviteQRMatrix? {
         guard !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              let data = content.data(using: .utf8)
+            let data = content.data(using: .utf8)
         else { return nil }
         guard let filter = CIFilter(name: "CIQRCodeGenerator") else { return nil }
         filter.setValue(data, forKey: "inputMessage")
@@ -48,8 +48,8 @@ public struct PartyInviteQRMatrix: Hashable, Sendable {
         let context = CIContext(options: [.useSoftwareRenderer: true])
         guard let cgImage = context.createCGImage(output, from: extent) else { return nil }
         guard let provider = cgImage.dataProvider,
-              let cgData = provider.data,
-              let ptr = CFDataGetBytePtr(cgData)
+            let cgData = provider.data,
+            let ptr = CFDataGetBytePtr(cgData)
         else { return nil }
         let bytesPerPixel = cgImage.bitsPerPixel / 8
         guard bytesPerPixel >= 3 else { return nil }
@@ -57,12 +57,12 @@ public struct PartyInviteQRMatrix: Hashable, Sendable {
 
         var rows: [[Bool]] = []
         rows.reserveCapacity(dimension)
-        for y in 0 ..< dimension {
+        for vertical in 0..<dimension {
             var row: [Bool] = []
             row.reserveCapacity(dimension)
-            for x in 0 ..< dimension {
+            for horizontal in 0..<dimension {
                 // Core Image renders dark modules as low luminance; sample red (grayscale-equivalent here).
-                let offset = y * bytesPerRow + x * bytesPerPixel
+                let offset = vertical * bytesPerRow + horizontal * bytesPerPixel
                 row.append(ptr[offset] < 128)
             }
             rows.append(row)
@@ -82,14 +82,10 @@ public struct PartyInviteQRMatrix: Hashable, Sendable {
         while trimmed.count > 21, trimmed.last?.allSatisfy(!) == true {
             trimmed.removeLast()
         }
-        while (trimmed.first?.count ?? 0) > 21,
-              trimmed.allSatisfy({ $0.first == false })
-        {
+        while (trimmed.first?.count ?? 0) > 21, trimmed.allSatisfy({ $0.first == false }) {
             trimmed = trimmed.map { Array($0.dropFirst()) }
         }
-        while (trimmed.first?.count ?? 0) > 21,
-              trimmed.allSatisfy({ $0.last == false })
-        {
+        while (trimmed.first?.count ?? 0) > 21, trimmed.allSatisfy({ $0.last == false }) {
             trimmed = trimmed.map { Array($0.dropLast()) }
         }
         return trimmed

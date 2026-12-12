@@ -20,32 +20,44 @@ enum ShelfLocalization {
         if matches(trimmed, "Albums", "Album", "アルバム") { return L10n.albums }
         if matches(trimmed, "Artists", "Nghệ sĩ", "アーティスト") { return L10n.artists }
         if matches(trimmed, "Subscriptions", "Đã đăng ký", "登録チャンネル") { return L10n.subscriptions }
-        if matches(trimmed, "Trending community playlists", "Danh sách phát cộng đồng thịnh hành",
-                   "Danh sách phát thịnh hành trong cộng đồng người dùng", "急上昇のコミュニティ再生リスト") {
+        if matches(
+            trimmed, "Trending community playlists", "Danh sách phát cộng đồng thịnh hành",
+            "Danh sách phát thịnh hành trong cộng đồng người dùng", "急上昇のコミュニティ再生リスト")
+        {
             return L10n.shelfTrendingCommunityPlaylists
         }
-        if matches(trimmed, "Featured playlists for you", "Danh sách phát đề xuất cho bạn",
-                   "Danh sách phát nổi bật dành cho bạn", "おすすめの再生リスト") {
+        if matches(
+            trimmed, "Featured playlists for you", "Danh sách phát đề xuất cho bạn",
+            "Danh sách phát nổi bật dành cho bạn", "おすすめの再生リスト")
+        {
             return L10n.shelfFeaturedPlaylistsForYou
         }
-        if matches(trimmed, "Quick picks", "Lựa chọn nhanh", "Chọn nhanh đài phát", "クイック ミックス") { return L10n.shelfQuickPicks }
+        if matches(trimmed, "Quick picks", "Lựa chọn nhanh", "Chọn nhanh đài phát", "クイック ミックス") {
+            return L10n.shelfQuickPicks
+        }
         if matches(trimmed, "Listen again", "Nghe lại", "もう一度聴く") { return L10n.shelfListenAgain }
         if matches(trimmed, "Mixed for you", "Dành riêng cho bạn", "ミックス") { return L10n.shelfMixedForYou }
         if let rest = trimmed.droppingPrefix("Similar to") { return L10n.shelfSimilarTo(rest) }
         if let rest = trimmed.droppingPrefix("Tương tự như") { return L10n.shelfSimilarTo(rest) }
-        if matches(trimmed, "Forgotten favorites", "Giai điệu quen thuộc", "よく聴いたお気に入りの曲") { return L10n.shelfForgottenFavorites }
+        if matches(trimmed, "Forgotten favorites", "Giai điệu quen thuộc", "よく聴いたお気に入りの曲") {
+            return L10n.shelfForgottenFavorites
+        }
         if matches(trimmed, "Recommended music videos", "Video âm nhạc đề xuất", "おすすめのミュージック ビデオ") {
             return L10n.shelfRecommendedMusicVideos
         }
         if matches(trimmed, "From your library", "Từ thư viện của bạn", "ライブラリから") { return L10n.shelfFromYourLibrary }
         if matches(trimmed, "Charts", "Bảng xếp hạng", "チャート") { return L10n.shelfCharts }
         if matches(trimmed, "New releases", "Bản phát hành mới", "最新リリース") { return L10n.shelfNewReleases }
-        if matches(trimmed, "Top music videos", "Video âm nhạc hàng đầu", "人気のミュージック ビデオ") { return L10n.shelfTopMusicVideos }
+        if matches(trimmed, "Top music videos", "Video âm nhạc hàng đầu", "人気のミュージック ビデオ") {
+            return L10n.shelfTopMusicVideos
+        }
         if matches(trimmed, "For you", "Dành cho bạn", "あなたへのおすすめ") { return L10n.shelfForYou }
         if matches(trimmed, "Hits today", "Today's Hits", "Bản hit hôm nay", "今日のヒット曲") { return L10n.shelfHitsToday }
         if matches(trimmed, "Artists on the rise", "Nghệ sĩ đang lên") { return L10n.shelfArtistsOnTheRise }
         if matches(trimmed, "Concerts", "Buổi hòa nhạc", "コンサート") { return L10n.shelfConcerts }
-        if trimmed.lowercased().hasPrefix("shorts") || matches(trimmed, "Shorts nổi bật", "ショート") { return L10n.shelfShorts }
+        if trimmed.lowercased().hasPrefix("shorts") || matches(trimmed, "Shorts nổi bật", "ショート") {
+            return L10n.shelfShorts
+        }
         if matches(trimmed, "Trending", "Thịnh hành", "急上昇") { return L10n.shelfTrending }
         return title
     }
@@ -57,7 +69,9 @@ enum ShelfLocalization {
             return L10n.shelfTopTunesRightNow
         }
         if matches(trimmed, "From the community", "Từ cộng đồng", "コミュニティより") { return L10n.shelfFromTheCommunity }
-        if matches(trimmed, "YouTube Charts", "Bảng xếp hạng YouTube", "YouTube チャート") { return L10n.shelfYoutubeCharts }
+        if matches(trimmed, "YouTube Charts", "Bảng xếp hạng YouTube", "YouTube チャート") {
+            return L10n.shelfYoutubeCharts
+        }
         return subtitle
     }
 
@@ -93,9 +107,9 @@ enum ShelfLocalization {
     }
 }
 
-private extension String {
+extension String {
     /// The rest of the string after `prefix` (case-insensitive), trimmed; nil if it doesn't start so.
-    func droppingPrefix(_ prefix: String) -> String? {
+    fileprivate func droppingPrefix(_ prefix: String) -> String? {
         guard lowercased().hasPrefix(prefix.lowercased()) else { return nil }
         return String(dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
     }

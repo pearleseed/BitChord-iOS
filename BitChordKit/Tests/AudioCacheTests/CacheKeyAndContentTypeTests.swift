@@ -1,6 +1,7 @@
-import XCTest
 import BitChordCore
 import BitChordTestSupport
+import XCTest
+
 @testable import AudioCache
 
 /// The cache key (track identity, one entry per rendition) and the content type AVFoundation is
@@ -39,7 +40,7 @@ final class CacheKeyAndContentTypeTests: XCTestCase {
     func testKeyEncodesAsItsRawString() throws {
         let key = AudioCacheKey.youtube(videoId: "vid", rendition: "hifi")
         let data = try JSONEncoder().encode(key)
-        XCTAssertEqual(String(decoding: data, as: UTF8.self), "\"vid#hifi\"")
+        XCTAssertEqual(String(repairingUTF8: data), "\"vid#hifi\"")
         XCTAssertEqual(try JSONDecoder().decode(AudioCacheKey.self, from: data), key)
     }
 
@@ -58,7 +59,8 @@ final class CacheKeyAndContentTypeTests: XCTestCase {
 
     func testOctetStreamFallsBackToTheExtension() {
         XCTAssertNil(AudioContentType.uti(mimeType: "application/octet-stream"))
-        XCTAssertEqual(AudioContentType.uti(mimeType: "application/octet-stream", pathExtension: "flac"), AudioContentType.flac)
+        XCTAssertEqual(
+            AudioContentType.uti(mimeType: "application/octet-stream", pathExtension: "flac"), AudioContentType.flac)
         XCTAssertEqual(AudioContentType.uti(mimeType: nil, pathExtension: "M4A"), AudioContentType.mpeg4Audio)
         XCTAssertEqual(AudioContentType.uti(mimeType: nil, pathExtension: "mp3"), AudioContentType.mp3)
         XCTAssertNil(AudioContentType.uti(mimeType: nil, pathExtension: "txt"))
@@ -70,7 +72,8 @@ final class CacheKeyAndContentTypeTests: XCTestCase {
         XCTAssertEqual(AudioContentType.sniff(youtube), AudioContentType.mpeg4Audio, "brand `dash`")
         XCTAssertEqual(AudioContentType.sniff(Data("fLaC\0\0\0\"".utf8)), AudioContentType.flac)
         XCTAssertEqual(AudioContentType.sniff(Data("ID3\u{4}\0\0\0\0\0\0".utf8)), AudioContentType.mp3)
-        XCTAssertEqual(AudioContentType.sniff(Data([0xFF, 0xFB, 0x90, 0x64])), AudioContentType.mp3, "a bare MPEG audio frame")
+        XCTAssertEqual(
+            AudioContentType.sniff(Data([0xFF, 0xFB, 0x90, 0x64])), AudioContentType.mp3, "a bare MPEG audio frame")
         XCTAssertEqual(AudioContentType.sniff(Data([0xFF, 0xF1, 0x50, 0x80])), AudioContentType.aac, "ADTS")
         XCTAssertEqual(AudioContentType.sniff(Data([0x1A, 0x45, 0xDF, 0xA3, 0x01])), AudioContentType.webm)
         XCTAssertEqual(AudioContentType.sniff(Data("OggS\0\u{2}".utf8)), AudioContentType.ogg)

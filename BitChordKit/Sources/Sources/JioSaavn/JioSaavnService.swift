@@ -1,6 +1,6 @@
+import BitChordCore
 import CommonCrypto
 import Foundation
-import BitChordCore
 
 // Ports data/jiosaavn/JioSaavnService.kt.
 
@@ -46,14 +46,14 @@ public struct JioSaavnSong: Decodable, Hashable, Sendable {
     }
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: AnyCodingKey.self)
-        id = c.lenientString("id") ?? ""
+        let codingContainer = try decoder.container(keyedBy: AnyCodingKey.self)
+        id = codingContainer.lenientString("id") ?? ""
         // JioSaavn's API HTML-escapes text (`Tum Hi Ho (From &quot;Aashiqui 2&quot;)`). Android keeps
         // the entities; decoding them keeps `&amp;` from reaching the matcher as the word "amp".
-        title = JioSaavnService.unescapeHTML(c.lenientString("title") ?? "")
-        image = c.lenientString("image") ?? ""
-        explicitContent = c.lenientString("explicit_content") ?? ""
-        let more = (try? c.nestedContainer(keyedBy: AnyCodingKey.self, forKey: AnyCodingKey("more_info")))
+        title = JioSaavnService.unescapeHTML(codingContainer.lenientString("title") ?? "")
+        image = codingContainer.lenientString("image") ?? ""
+        explicitContent = codingContainer.lenientString("explicit_content") ?? ""
+        let more = (try? codingContainer.nestedContainer(keyedBy: AnyCodingKey.self, forKey: AnyCodingKey("more_info")))
         album = JioSaavnService.unescapeHTML(more?.lenientString("album") ?? "")
         albumId = more?.lenientString("album_id") ?? ""
         encryptedMediaURL = more?.lenientString("encrypted_media_url") ?? ""
@@ -82,10 +82,7 @@ public struct JioSaavnService: Sendable {
     private let session: URLSession
     private let baseURL: URL
 
-    /// `https://www.jiosaavn.com/api.php`, stored base64 as the Android build does.
-    public static let defaultBaseURL = URL(
-        string: String(decoding: Data(base64Encoded: "aHR0cHM6Ly93d3cuamlvc2Fhdm4uY29tL2FwaS5waHA=")!, as: UTF8.self)
-    )!
+    public static let defaultBaseURL = URL(string: "https://www.jiosaavn.com/api.php")!
 
     public init(session: URLSession = BitChordHTTP.session, baseURL: URL = JioSaavnService.defaultBaseURL) {
         self.session = session
@@ -96,7 +93,7 @@ public struct JioSaavnService: Sendable {
     public func searchSongs(_ query: String) async -> [JioSaavnSong] {
         do {
             let data = try await get([
-                ("__call", "search.getResults"), ("q", query), ("p", "1"), ("n", "10"),
+                ("__call", "search.getResults"), ("q", query), ("p", "1"), ("n", "10")
             ])
             return Self.parseSearch(data)
         } catch {
@@ -126,7 +123,8 @@ public struct JioSaavnService: Sendable {
         struct Envelope: Decodable {
             var results: [JioSaavnSong]
             init(from decoder: Decoder) throws {
-                results = try decoder.container(keyedBy: AnyCodingKey.self).lenientArray("results", of: JioSaavnSong.self)
+                results = try decoder.container(keyedBy: AnyCodingKey.self).lenientArray(
+                    "results", of: JioSaavnSong.self)
             }
         }
         return (try? JSONDecoder().decode(Envelope.self, from: data))?.results ?? []
@@ -141,12 +139,15 @@ public struct JioSaavnService: Sendable {
         if let first = object["songs"]?.arrayValue?.first {
             element = first
         } else {
-            element = SourceFormats.orderedKeys(data).lazy.compactMap { key -> JSONValue? in
-                guard case .object = object[key] else { return nil }
-                return object[key]
-            }.first
+            element =
+                SourceFormats.orderedKeys(data).lazy.compactMap { key -> JSONValue? in
+                    guard case .object = object[key] else { return nil }
+                    return object[key]
+                }.first
         }
-        guard let element, let encoded = try? JSONSerialization.data(withJSONObject: element.foundationValue) else { return nil }
+        guard let element, let encoded = try? JSONSerialization.data(withJSONObject: element.foundationValue) else {
+            return nil
+        }
         return try? JSONDecoder().decode(JioSaavnSong.self, from: encoded)
     }
 
@@ -165,10 +166,11 @@ public struct JioSaavnService: Sendable {
         guard decryptedURL.nonBlank != nil else { return nil }
         let pattern = Pattern(#"_(48|96|160|320)\.(mp4|aac|mp3)(?=[?#]|$)"#, caseInsensitive: true)
         guard let match = pattern.firstMatch(in: decryptedURL),
-              let whole = Range(match.range, in: decryptedURL),
-              let rateRange = Range(match.range(at: 1), in: decryptedURL),
-              let extRange = Range(match.range(at: 2), in: decryptedURL),
-              let offered = Int(decryptedURL[rateRange]) else {
+            let whole = Range(match.range, in: decryptedURL),
+            let rateRange = Range(match.range(at: 1), in: decryptedURL),
+            let extRange = Range(match.range(at: 2), in: decryptedURL),
+            let offered = Int(decryptedURL[rateRange])
+        else {
             return JioSaavnStream(url: decryptedURL, kbps: nil)
         }
         guard supports320 else { return JioSaavnStream(url: decryptedURL, kbps: offered) }
@@ -180,13 +182,15 @@ public struct JioSaavnService: Sendable {
     /// `encrypted_media_url` is DES-ECB (PKCS#5) under the public key `38346591`, base64-encoded.
     static func decrypt(_ encrypted: String) -> String {
         guard encrypted.nonBlank != nil,
-              let input = Data(base64Encoded: encrypted, options: .ignoreUnknownCharacters) else { return "" }
+            let input = Data(base64Encoded: encrypted, options: .ignoreUnknownCharacters)
+        else { return "" }
         let key = Array("38346591".utf8)
         var output = [UInt8](repeating: 0, count: input.count + kCCBlockSizeDES)
         var produced = 0
         let status = input.withUnsafeBytes { raw in
             CCCrypt(
-                CCOperation(kCCDecrypt), CCAlgorithm(kCCAlgorithmDES), CCOptions(kCCOptionPKCS7Padding | kCCOptionECBMode),
+                CCOperation(kCCDecrypt), CCAlgorithm(kCCAlgorithmDES),
+                CCOptions(kCCOptionPKCS7Padding | kCCOptionECBMode),
                 key, kCCKeySizeDES, nil,
                 raw.baseAddress, input.count,
                 &output, output.count, &produced
@@ -196,7 +200,7 @@ public struct JioSaavnService: Sendable {
             SourcesLog.e("JioSaavn URL decryption failed (\(status))")
             return ""
         }
-        return String(decoding: output.prefix(produced), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        return String(repairingUTF8: output.prefix(produced)).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Put uncensored rows ahead of their clean duplicates, stably.
@@ -207,8 +211,10 @@ public struct JioSaavnService: Sendable {
     static func unescapeHTML(_ text: String) -> String {
         guard text.contains("&") else { return text }
         var result = text
-        for (entity, character) in [("&quot;", "\""), ("&#039;", "'"), ("&#39;", "'"), ("&apos;", "'"),
-                                    ("&lt;", "<"), ("&gt;", ">"), ("&amp;", "&")] {
+        for (entity, character) in [
+            ("&quot;", "\""), ("&#039;", "'"), ("&#39;", "'"), ("&apos;", "'"),
+            ("&lt;", "<"), ("&gt;", ">"), ("&amp;", "&")
+        ] {
             result = result.replacingOccurrences(of: entity, with: character)
         }
         return result
@@ -218,8 +224,12 @@ public struct JioSaavnService: Sendable {
 
     private func get(_ call: [(String, String)]) async throws -> Data {
         var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false)!
-        let common: [(String, String)] = [("_format", "json"), ("_marker", "0"), ("api_version", "4"), ("ctx", "android")]
-        components.queryItems = (call.prefix(1) + common + call.dropFirst()).map { URLQueryItem(name: $0.0, value: $0.1) }
+        let common: [(String, String)] = [
+            ("_format", "json"), ("_marker", "0"), ("api_version", "4"), ("ctx", "android")
+        ]
+        components.queryItems = (call.prefix(1) + common + call.dropFirst()).map {
+            URLQueryItem(name: $0.0, value: $0.1)
+        }
         // `+` must not reach the server as a space-meaning literal.
         components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         var request = URLRequest(url: components.url!)
@@ -229,7 +239,9 @@ public struct JioSaavnService: Sendable {
             try await session.data(for: request)
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 200
-        guard status == 200 else { throw URLError(.badServerResponse, userInfo: [NSLocalizedDescriptionKey: "HTTP \(status)"]) }
+        guard status == 200 else {
+            throw URLError(.badServerResponse, userInfo: [NSLocalizedDescriptionKey: "HTTP \(status)"])
+        }
         return data
     }
 
@@ -240,11 +252,17 @@ public struct JioSaavnService: Sendable {
     /// with the Indian rights set; `explicit_content=1` returns uncensored rows.
     static let headers: [(String, String)] = [
         ("Accept", "application/json"),
-        ("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36"),
+        (
+            "User-Agent",
+            """
+            Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/\
+            134.0.0.0 Safari/537.36
+            """
+        ),
         ("X-Forwarded-For", "49.36.0.1"),
         ("X-Real-IP", "49.36.0.1"),
         ("Accept-Language", "en-IN,en;q=0.9"),
-        ("Cookie", "explicit_content=1"),
+        ("Cookie", "explicit_content=1")
     ]
 }
 

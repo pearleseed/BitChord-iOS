@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import AudioDSP
 
 /// What the equaliser actually does to a signal. Ported from Android's
@@ -29,15 +30,17 @@ final class EqualizerResponseTests: XCTestCase {
         // The five interior bands are bells, and a bell's gain at its centre is
         // the gain it was set to.
         for band in 1..<(EqualizerLayout.manualCount - 1) {
-            XCTAssertEqual(measureBand(band, gainDb: Self.boostDb), Double(Self.boostDb),
-                           accuracy: Self.toleranceDb, "band \(band) at +\(Self.boostDb) dB")
+            XCTAssertEqual(
+                measureBand(band, gainDb: Self.boostDb), Double(Self.boostDb),
+                accuracy: Self.toleranceDb, "band \(band) at +\(Self.boostDb) dB")
         }
     }
 
     func testABandCutsItsOwnCentreByTheDecibelsItWasGiven() {
         for band in 1..<(EqualizerLayout.manualCount - 1) {
-            XCTAssertEqual(measureBand(band, gainDb: -Self.boostDb), Double(-Self.boostDb),
-                           accuracy: Self.toleranceDb, "band \(band) at -\(Self.boostDb) dB")
+            XCTAssertEqual(
+                measureBand(band, gainDb: -Self.boostDb), Double(-Self.boostDb),
+                accuracy: Self.toleranceDb, "band \(band) at -\(Self.boostDb) dB")
         }
     }
 
@@ -46,15 +49,18 @@ final class EqualizerResponseTests: XCTestCase {
     /// +3 dB when the slider says +6 and the full +6 arrives below it.
     func testTheEndBandsAreShelvesHalfWayUpAtTheirCornerAndAllTheWayPastIt() {
         let low = Double(EqualizerLayout.manualBandsHz[0])
-        XCTAssertEqual(measureBand(0, gainDb: Self.boostDb, atHz: low), Double(Self.boostDb) / 2,
-                       accuracy: Self.toleranceDb, "60 Hz corner")
-        XCTAssertEqual(measureBand(0, gainDb: Self.boostDb, atHz: 20), Double(Self.boostDb),
-                       accuracy: Self.toleranceDb, "20 Hz shelf")
+        XCTAssertEqual(
+            measureBand(0, gainDb: Self.boostDb, atHz: low), Double(Self.boostDb) / 2,
+            accuracy: Self.toleranceDb, "60 Hz corner")
+        XCTAssertEqual(
+            measureBand(0, gainDb: Self.boostDb, atHz: 20), Double(Self.boostDb),
+            accuracy: Self.toleranceDb, "20 Hz shelf")
 
         let high = Double(EqualizerLayout.manualBandsHz.last!)
         let top = EqualizerLayout.manualCount - 1
-        XCTAssertEqual(measureBand(top, gainDb: Self.boostDb, atHz: high), Double(Self.boostDb) / 2,
-                       accuracy: Self.toleranceDb, "14 kHz corner")
+        XCTAssertEqual(
+            measureBand(top, gainDb: Self.boostDb, atHz: high), Double(Self.boostDb) / 2,
+            accuracy: Self.toleranceDb, "14 kHz corner")
     }
 
     /// The pad's horizontal axis: left warm, right bright, by equal amounts.
@@ -99,8 +105,9 @@ final class EqualizerResponseTests: XCTestCase {
         // apart: the wide bell is still lifting and the narrow one has let go.
         let broadSkirt = measure(broad, hz: 500) - Double(broadCurve.preampDb)
         let focusedSkirt = measure(focused, hz: 500) - Double(focusedCurve.preampDb)
-        XCTAssertGreaterThan(broadSkirt, focusedSkirt + 1.5,
-                             "broad (\(broadSkirt) dB) should reach further than focused (\(focusedSkirt) dB)")
+        XCTAssertGreaterThan(
+            broadSkirt, focusedSkirt + 1.5,
+            "broad (\(broadSkirt) dB) should reach further than focused (\(focusedSkirt) dB)")
     }
 
     func testBalanceSilencesTheSideItIsPushedAwayFrom() {
@@ -169,19 +176,21 @@ final class EqualizerResponseTests: XCTestCase {
     }
 
     /// Gain in decibels at [hz], measured rather than predicted.
-    private func measure(_ processor: EqualizerProcessor, hz: Double) -> Double {
-        let input = tone(hz: hz)
+    private func measure(_ processor: EqualizerProcessor, hz frequencyHz: Double) -> Double {
+        let input = tone(hz: frequencyHz)
         let output = run(processor, input)
         let settle = Self.settleFrames
         let rate = Self.sampleRate
         return DSPTestSignals.decibels(
-            DSPTestSignals.amplitude(of: output, channel: 0, channelCount: 2, hz: hz, sampleRate: rate, settleFrames: settle) /
-                DSPTestSignals.amplitude(of: input, channel: 0, channelCount: 2, hz: hz, sampleRate: rate, settleFrames: settle)
+            DSPTestSignals.amplitude(
+                of: output, channel: 0, channelCount: 2, hz: frequencyHz, sampleRate: rate, settleFrames: settle)
+                / DSPTestSignals.amplitude(
+                    of: input, channel: 0, channelCount: 2, hz: frequencyHz, sampleRate: rate, settleFrames: settle)
         )
     }
 
-    private func tone(hz: Double, amplitude: Double = amplitude, frames: Int = toneFrames) -> [Float] {
-        DSPTestSignals.stereoTone16(hz: hz, amplitude: amplitude, frames: frames, sampleRate: Self.sampleRate)
+    private func tone(hz frequencyHz: Double, amplitude: Double = amplitude, frames: Int = toneFrames) -> [Float] {
+        DSPTestSignals.stereoTone16(hz: frequencyHz, amplitude: amplitude, frames: frames, sampleRate: Self.sampleRate)
     }
 
     private func run(_ processor: EqualizerProcessor, _ input: [Float]) -> [Float] {

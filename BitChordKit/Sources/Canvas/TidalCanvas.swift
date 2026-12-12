@@ -30,9 +30,13 @@ public struct TidalCanvas: Sendable {
 
     public func search(title: String, artist: String, album: String?) async -> CanvasArtwork? {
         let query = album.isNullOrBlankForCanvas ? "\(artist) \(title)" : "\(album!) \(artist) \(title)"
-        guard let url = CanvasURL.make(Self.searchEndpoint.absoluteString, [
-            ("query", query), ("limit", "10"), ("types", "TRACKS"), ("countryCode", countryCode),
-        ]) else { return nil }
+        guard
+            let url = CanvasURL.make(
+                Self.searchEndpoint.absoluteString,
+                [
+                    ("query", query), ("limit", "10"), ("types", "TRACKS"), ("countryCode", countryCode)
+                ])
+        else { return nil }
 
         guard let body = await get(url) else { return nil }
         guard let root = CanvasJSON.parse(body)?.object else { return nil }
@@ -59,8 +63,8 @@ public struct TidalCanvas: Sendable {
 
             let albumObject = track["album"]?.object
             guard let videoCover = albumObject?["videoCover"]?.string,
-                  !videoCover.isEmpty,
-                  let videoURL = Self.coverURL(videoCover)
+                !videoCover.isEmpty,
+                let videoURL = Self.coverURL(videoCover)
             else { continue }
 
             canvasLogDebug("TidalCanvas: video cover for '\(trackTitle)' by \(artists.joined(separator: ", "))")
@@ -79,10 +83,14 @@ public struct TidalCanvas: Sendable {
     /// Tidal's model, so this asks for it directly instead of finding a song that happens to
     /// sit on the right record.
     public func searchAlbum(album: String, artist: String) async -> CanvasArtwork? {
-        guard let url = CanvasURL.make(Self.searchEndpoint.absoluteString, [
-            ("query", "\(album) \(artist)"), ("limit", "10"),
-            ("types", "ALBUMS"), ("countryCode", countryCode),
-        ]) else { return nil }
+        guard
+            let url = CanvasURL.make(
+                Self.searchEndpoint.absoluteString,
+                [
+                    ("query", "\(album) \(artist)"), ("limit", "10"),
+                    ("types", "ALBUMS"), ("countryCode", countryCode)
+                ])
+        else { return nil }
 
         guard let body = await get(url) else { return nil }
         guard let items = CanvasJSON.parse(body)?.object?["albums"]?.object?["items"]?.array
@@ -100,8 +108,8 @@ public struct TidalCanvas: Sendable {
             }
 
             guard let videoCover = record["videoCover"]?.string,
-                  !videoCover.isEmpty,
-                  let videoURL = Self.coverURL(videoCover)
+                !videoCover.isEmpty,
+                let videoURL = Self.coverURL(videoCover)
             else { continue }
 
             canvasLogDebug("TidalCanvas: video cover for album '\(recordTitle)' by \(artists.joined(separator: ", "))")
@@ -139,8 +147,8 @@ public struct TidalCanvas: Sendable {
     }
 }
 
-private extension String {
-    var nilIfBlank: String? {
+extension String {
+    fileprivate var nilIfBlank: String? {
         isBlankForCanvas ? nil : self
     }
 }

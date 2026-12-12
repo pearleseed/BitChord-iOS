@@ -173,9 +173,10 @@ public actor CanvasRepository {
         let credit = CanvasText.cleanedTrackText(artist)
         if name.isBlankForCanvas || credit.isBlankForCanvas { return nil }
 
-        return await resolve(key: Self.cacheKey(
-            base: "album|\(name)|\(credit)", spotifyFirst: spotifyFirst), withAlbum: true)
-        {
+        return await resolve(
+            key: Self.cacheKey(
+                base: "album|\(name)|\(credit)", spotifyFirst: spotifyFirst), withAlbum: true
+        ) {
             if spotifyFirst {
                 await self.firstHit(
                     { await self.spotify.searchAlbum(album: name, artist: credit) },

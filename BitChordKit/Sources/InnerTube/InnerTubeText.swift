@@ -1,3 +1,4 @@
+import BitChordCore
 import Foundation
 
 // Small text helpers the parser and client share. Kept internal: they mirror Kotlin stdlib calls
@@ -13,8 +14,8 @@ struct TextPattern: @unchecked Sendable {
     init(_ pattern: String, caseInsensitive: Bool = false) {
         let options: NSRegularExpression.Options = caseInsensitive ? [.caseInsensitive] : []
         // The patterns are literals in this module; a typo is a programming error caught by tests.
-        whole = try! NSRegularExpression(pattern: "^(?:\(pattern))\\z", options: options)
-        anywhere = try! NSRegularExpression(pattern: pattern, options: options)
+        whole = compiledPattern(pattern: "^(?:\(pattern))\\z", options: options)
+        anywhere = compiledPattern(pattern: pattern, options: options)
     }
 
     /// Kotlin's `String.matches(Regex)`: the entire string matches.
@@ -30,15 +31,17 @@ struct TextPattern: @unchecked Sendable {
     /// The first capture group of the first match, like `find(text)?.groupValues?.get(1)`.
     func firstGroup(in text: String) -> String? {
         guard let match = anywhere.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-              match.numberOfRanges > 1,
-              let range = Range(match.range(at: 1), in: text) else { return nil }
+            match.numberOfRanges > 1,
+            let range = Range(match.range(at: 1), in: text)
+        else { return nil }
         return String(text[range])
     }
 
     /// The first match's text.
     func firstMatch(in text: String) -> String? {
         guard let match = anywhere.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-              let range = Range(match.range, in: text) else { return nil }
+            let range = Range(match.range, in: text)
+        else { return nil }
         return String(text[range])
     }
 }

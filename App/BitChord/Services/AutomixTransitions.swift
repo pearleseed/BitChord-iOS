@@ -52,7 +52,10 @@ final class AutomixTransitionPlanner: TransitionPlanning {
     private(set) var pairStatus: AutomixPairStatus?
     @ObservationIgnored private var lastVerdict = ""
 
-    init(isStopped: @escaping @MainActor () -> Bool = { false }, analyzer: @escaping @MainActor () -> AutomixAnalysisProviding) {
+    init(
+        isStopped: @escaping @MainActor () -> Bool = { false },
+        analyzer: @escaping @MainActor () -> AutomixAnalysisProviding
+    ) {
         self.isStopped = isStopped
         makeAnalyzer = analyzer
     }
@@ -78,8 +81,10 @@ final class AutomixTransitionPlanner: TransitionPlanning {
         if !isStopped() {
             // Every tick: a no-op once analysed or in flight, and how a track that finishes
             // caching mid-song gets picked up.
-            analyzer.request(trackId: outgoing.videoId, uri: Self.analysisURI(for: outgoing), durationSeconds: context.duration)
-            analyzer.request(trackId: incoming.videoId, uri: Self.analysisURI(for: incoming), durationSeconds: incomingDuration ?? 0)
+            analyzer.request(
+                trackId: outgoing.videoId, uri: Self.analysisURI(for: outgoing), durationSeconds: context.duration)
+            analyzer.request(
+                trackId: incoming.videoId, uri: Self.analysisURI(for: incoming), durationSeconds: incomingDuration ?? 0)
         }
         let current = analyzer.analysis(for: outgoing.videoId)
         let next = analyzer.analysis(for: incoming.videoId)
@@ -95,10 +100,11 @@ final class AutomixTransitionPlanner: TransitionPlanning {
         )
         let currentState = analyzer.state(of: outgoing.videoId)
         let nextState = analyzer.state(of: incoming.videoId)
-        publish(AutomixPairStatus(
-            currentId: outgoing.videoId, nextId: incoming.videoId, current: currentState, next: nextState,
-            reason: plan.reason, style: plan.transitionStyle, isRealMix: plan.isRealMix
-        ))
+        publish(
+            AutomixPairStatus(
+                currentId: outgoing.videoId, nextId: incoming.videoId, current: currentState, next: nextState,
+                reason: plan.reason, style: plan.transitionStyle, isRealMix: plan.isRealMix
+            ))
         log(plan, from: outgoing.videoId, to: incoming.videoId, current: current, next: next)
         return Self.spec(for: plan, currentState: currentState, nextState: nextState)
     }
@@ -109,9 +115,12 @@ final class AutomixTransitionPlanner: TransitionPlanning {
     /// The scrubber marker waits for the outgoing track's whole-track pass (a head-only result has
     /// no mix-out anchors, so the window would slide once it lands) but only for the incoming
     /// track's head — its tempo and cue are exactly what a head pass measures.
-    static func spec(for plan: TransitionPlan, currentState: AutomixAnalysisState, nextState: AutomixAnalysisState) -> TransitionSpec? {
+    static func spec(
+        for plan: TransitionPlan, currentState: AutomixAnalysisState, nextState: AutomixAnalysisState
+    ) -> TransitionSpec? {
         guard !plan.blocked, plan.fadeSeconds > 0 else { return nil }
-        let markable = plan.markerVisible && currentState == .analysed && (nextState == .analysed || nextState == .refining)
+        let markable =
+            plan.markerVisible && currentState == .analysed && (nextState == .analysed || nextState == .refining)
         return TransitionSpec(
             startTime: plan.transitionStart,
             overlap: plan.fadeSeconds,
@@ -119,13 +128,14 @@ final class AutomixTransitionPlanner: TransitionPlanning {
             incomingRate: plan.incomingPlaybackRate,
             outgoingGain: .equalPowerFall,
             incomingGain: .equalPowerRise,
-            filters: .ride(TransitionFilterRide(
-                style: rideStyle(plan.transitionStyle),
-                bassSwap: plan.bassSwap,
-                bassSwapFraction: plan.bassSwapFraction,
-                filterSweep: plan.filterSweep,
-                vocalOverlap: plan.vocalOverlap
-            )),
+            filters: .ride(
+                TransitionFilterRide(
+                    style: rideStyle(plan.transitionStyle),
+                    bassSwap: plan.bassSwap,
+                    bassSwapFraction: plan.bassSwapFraction,
+                    filterSweep: plan.filterSweep,
+                    vocalOverlap: plan.vocalOverlap
+                )),
             markerVisible: markable
         )
     }
@@ -161,7 +171,7 @@ final class AutomixTransitionPlanner: TransitionPlanning {
                 URLQueryItem(name: "id", value: song.videoId),
                 URLQueryItem(name: "title", value: song.title),
                 URLQueryItem(name: "artist", value: song.artist),
-                URLQueryItem(name: "d", value: song.durationMillis > 0 ? String(song.durationMillis / 1_000) : nil),
+                URLQueryItem(name: "d", value: song.durationMillis > 0 ? String(song.durationMillis / 1_000) : nil)
             ]
             if let url = components.url { return url }
         }
@@ -169,9 +179,10 @@ final class AutomixTransitionPlanner: TransitionPlanning {
     }
 
     static func info(_ song: Song, durationSeconds: Double) -> TransitionTrackInfo {
-        let ms = durationSeconds > 0 ? Int64(durationSeconds * 1_000) : Int64(song.durationMillis)
-        return TransitionTrackInfo(id: song.videoId, durationMs: ms, title: song.title, artist: song.artist,
-                                   album: song.albumName ?? "", albumId: song.albumId ?? "")
+        let milliseconds = durationSeconds > 0 ? Int64(durationSeconds * 1_000) : Int64(song.durationMillis)
+        return TransitionTrackInfo(
+            id: song.videoId, durationMs: milliseconds, title: song.title, artist: song.artist,
+            album: song.albumName ?? "", albumId: song.albumId ?? "")
     }
 
     static func catalogueSeconds(_ song: Song) -> Double? {
@@ -185,12 +196,24 @@ final class AutomixTransitionPlanner: TransitionPlanning {
     }
 
     /// One line per distinct verdict rather than one per tick (as Android logged it).
-    private func log(_ plan: TransitionPlan, from: String, to: String, current: TrackAnalysis, next: TrackAnalysis) {
-        let verdict = "\(plan.reason)|\(plan.transitionStyle.rawValue)|fade=\(plan.fadeMs)|cue=\(plan.incomingCueTime)"
-            + "|rate=\(plan.incomingPlaybackRate)|blocked=\(plan.blocked)|policy=\(plan.policyReasons.joined(separator: ","))"
+    private func log(
+        _ plan: TransitionPlan, from: String, to destination: String, current: TrackAnalysis, next: TrackAnalysis
+    ) {
+        let verdict =
+            "\(plan.reason)|\(plan.transitionStyle.rawValue)|fade=\(plan.fadeMs)|cue=\(plan.incomingCueTime)"
+                + """
+                |rate=\(plan.incomingPlaybackRate)|blocked=\(plan.blocked)|policy\
+                =\(plan.policyReasons.joined(separator: ","))
+                """
         guard verdict != lastVerdict else { return }
         lastVerdict = verdict
-        DebugLog.d("Automix", "plan \(from)->\(to): \(verdict) bpm=\(current.bpm)/\(next.bpm) conf=\(current.beatConfidence)/\(next.beatConfidence)")
+        DebugLog.d(
+            "Automix",
+            """
+            plan \(from)->\(destination): \(verdict) bpm=\(current.bpm)/\(next.bpm)\
+             conf=\(current.beatConfidence)/\(next.beatConfidence)
+            """
+        )
     }
 }
 
@@ -205,8 +228,9 @@ struct AutomixYouTubeMatcher: AutomixCatalogMatcher {
         guard let title = value("title"), !title.isEmpty else { return nil }
         let artist = value("artist") ?? ""
         let seconds = value("d").flatMap(Int.init)
-        let song = Song(videoId: value("id") ?? "", title: title, artist: artist,
-                        durationText: seconds.map { DurationText.format(seconds: $0) })
+        let song = Song(
+            videoId: value("id") ?? "", title: title, artist: artist,
+            durationText: seconds.map { DurationText.format(seconds: $0) })
         let candidates = (try? await search("\(title) \(artist)")) ?? []
         return TrackMatcher.best(candidates, TrackMatcher.targetOf(song))?.videoId
     }

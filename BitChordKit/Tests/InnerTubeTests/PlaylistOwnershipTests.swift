@@ -1,5 +1,6 @@
-import XCTest
 import BitChordCore
+import XCTest
+
 @testable import InnerTube
 
 /// Telling a playlist this account made from one it merely saved (Android's PlaylistOwnershipTest).
@@ -19,14 +20,14 @@ final class PlaylistOwnershipTests: XCTestCase {
     /// The renderer YouTube wraps a header in when it belongs to the caller.
     func testEditableHeaderRendererMeansOwnPlaylist() {
         let response = #"""
-        {"header":{"musicEditablePlaylistDetailHeaderRenderer":{
-          "header":{"musicResponsiveHeaderRenderer":{"buttons":[
-            {"toggleButtonRenderer":{
-              "defaultIcon":{"iconType":"BOOKMARK_BORDER"},
-              "toggledIcon":{"iconType":"BOOKMARK"}}}
-          ]}}
-        }}}
-        """#
+            {"header":{"musicEditablePlaylistDetailHeaderRenderer":{
+              "header":{"musicResponsiveHeaderRenderer":{"buttons":[
+                {"toggleButtonRenderer":{
+                  "defaultIcon":{"iconType":"BOOKMARK_BORDER"},
+                  "toggledIcon":{"iconType":"BOOKMARK"}}}
+              ]}}
+            }}}
+            """#
         // Decided before the buttons are read, so a stray bookmark inside an editable header cannot
         // talk it back out of being the account's.
         XCTAssertEqual(owned(response), true)
@@ -35,39 +36,39 @@ final class PlaylistOwnershipTests: XCTestCase {
     /// Edit and Delete in the header menu are offered to nobody else.
     func testDeleteInTheHeaderMenuMeansOwnPlaylist() {
         let response = #"""
-        {"header":{"musicResponsiveHeaderRenderer":{
-          "buttons":[{"menuRenderer":{"items":[
-            {"menuNavigationItemRenderer":{"icon":{"iconType":"DELETE"}}}
-          ]}}]
-        }}}
-        """#
+            {"header":{"musicResponsiveHeaderRenderer":{
+              "buttons":[{"menuRenderer":{"items":[
+                {"menuNavigationItemRenderer":{"icon":{"iconType":"DELETE"}}}
+              ]}}]
+            }}}
+            """#
         XCTAssertEqual(owned(response), true)
     }
 
     func testEditInTheHeaderMenuMeansOwnPlaylistEvenBesideABookmark() {
         let response = #"""
-        {"header":{"musicResponsiveHeaderRenderer":{
-          "buttons":[
-            {"toggleButtonRenderer":{"defaultIcon":{"iconType":"BOOKMARK_BORDER"}}},
-            {"menuRenderer":{"items":[{"menuNavigationItemRenderer":{"icon":{"iconType":"EDIT"}}}]}}
-          ]
-        }}}
-        """#
+            {"header":{"musicResponsiveHeaderRenderer":{
+              "buttons":[
+                {"toggleButtonRenderer":{"defaultIcon":{"iconType":"BOOKMARK_BORDER"}}},
+                {"menuRenderer":{"items":[{"menuNavigationItemRenderer":{"icon":{"iconType":"EDIT"}}}]}}
+              ]
+            }}}
+            """#
         XCTAssertEqual(owned(response), true)
     }
 
     /// Nothing to save a playlist already yours into, so there is no bookmark.
     func testHeaderWithNoSaveBookmarkMeansOwnPlaylist() {
         let response = #"""
-        {"header":{"musicResponsiveHeaderRenderer":{
-          "buttons":[
-            {"musicPlayButtonRenderer":{}},
-            {"menuRenderer":{"items":[
-              {"menuNavigationItemRenderer":{"icon":{"iconType":"SHARE"}}}
-            ]}}
-          ]
-        }}}
-        """#
+            {"header":{"musicResponsiveHeaderRenderer":{
+              "buttons":[
+                {"musicPlayButtonRenderer":{}},
+                {"menuRenderer":{"items":[
+                  {"menuNavigationItemRenderer":{"icon":{"iconType":"SHARE"}}}
+                ]}}
+              ]
+            }}}
+            """#
         XCTAssertEqual(owned(response), true)
     }
 
@@ -76,16 +77,16 @@ final class PlaylistOwnershipTests: XCTestCase {
     /// The reported bug: a saved playlist offering Rename and Delete.
     func testSaveBookmarkMeansSavedRatherThanOwn() {
         let response = #"""
-        {"header":{"musicResponsiveHeaderRenderer":{
-          "buttons":[
-            {"musicPlayButtonRenderer":{}},
-            {"toggleButtonRenderer":{
-              "isToggled":"true",
-              "defaultIcon":{"iconType":"BOOKMARK_BORDER"},
-              "toggledIcon":{"iconType":"BOOKMARK"}}}
-          ]
-        }}}
-        """#
+            {"header":{"musicResponsiveHeaderRenderer":{
+              "buttons":[
+                {"musicPlayButtonRenderer":{}},
+                {"toggleButtonRenderer":{
+                  "isToggled":"true",
+                  "defaultIcon":{"iconType":"BOOKMARK_BORDER"},
+                  "toggledIcon":{"iconType":"BOOKMARK"}}}
+              ]
+            }}}
+            """#
         XCTAssertEqual(owned(response), false)
     }
 
@@ -94,14 +95,14 @@ final class PlaylistOwnershipTests: XCTestCase {
     /// account's own.
     func testATrackRowsDeleteDoesNotMakeThePlaylistOwn() {
         let response = #"""
-        {"header":{"musicResponsiveHeaderRenderer":{
-          "buttons":[{"toggleButtonRenderer":{
-            "defaultIcon":{"iconType":"BOOKMARK_BORDER"}}}]
-        }},
-         "contents":[{"musicResponsiveListItemRenderer":{"menu":{"menuRenderer":{"items":[
-           {"menuNavigationItemRenderer":{"icon":{"iconType":"DELETE"}}}
-         ]}}}}]}
-        """#
+            {"header":{"musicResponsiveHeaderRenderer":{
+              "buttons":[{"toggleButtonRenderer":{
+                "defaultIcon":{"iconType":"BOOKMARK_BORDER"}}}]
+            }},
+             "contents":[{"musicResponsiveListItemRenderer":{"menu":{"menuRenderer":{"items":[
+               {"menuNavigationItemRenderer":{"icon":{"iconType":"DELETE"}}}
+             ]}}}}]}
+            """#
         XCTAssertEqual(owned(response), false)
     }
 
@@ -110,10 +111,10 @@ final class PlaylistOwnershipTests: XCTestCase {
     /// A continuation carries rows and nothing else, so it must not guess.
     func testAHeaderlessResponseSaysNothing() {
         let response = #"""
-        {"continuationContents":{"musicPlaylistShelfContinuation":{"contents":[
-          {"musicResponsiveListItemRenderer":{}}
-        ]}}}
-        """#
+            {"continuationContents":{"musicPlaylistShelfContinuation":{"contents":[
+              {"musicResponsiveListItemRenderer":{}}
+            ]}}}
+            """#
         XCTAssertNil(owned(response))
     }
 
@@ -139,19 +140,23 @@ final class PlaylistOwnershipTests: XCTestCase {
     }
 
     func testAToggledSaveButtonReadsAsSavedAndADisabledOneAsNothing() {
-        let saved = json(#"""
-        {"header":{"musicResponsiveHeaderRenderer":{"buttons":[
-          {"musicPlayButtonRenderer":{"playNavigationEndpoint":{"watchEndpoint":{"videoId":"x","playlistId":"PLmine"}}}},
-          {"toggleButtonRenderer":{"isToggled":true,"defaultIcon":{"iconType":"BOOKMARK_BORDER"},"toggledIcon":{"iconType":"BOOKMARK"}}}
-        ]}}}
-        """#)
+        let saved = json(
+            #"""
+            {"header":{"musicResponsiveHeaderRenderer":{"buttons":[
+              {"musicPlayButtonRenderer":{"playNavigationEndpoint":{"watchEndpoint":{"videoId":"x","playlistId":\#
+            "PLmine"}}}},
+              {"toggleButtonRenderer":{"isToggled":true,"defaultIcon":{"iconType":"BOOKMARK_BORDER"},\#
+            "toggledIcon":{"iconType":"BOOKMARK"}}}
+            ]}}}
+            """#)
         XCTAssertEqual(InnerTubeParser.parseLibraryState(saved), LibraryState(playlistId: "PLmine", saved: true))
-        let disabled = json(#"""
-        {"header":{"musicResponsiveHeaderRenderer":{"buttons":[
-          {"musicPlayButtonRenderer":{"playNavigationEndpoint":{"watchEndpoint":{"playlistId":"PLmine"}}}},
-          {"toggleButtonRenderer":{"isDisabled":true,"defaultIcon":{"iconType":"BOOKMARK_BORDER"}}}
-        ]}}}
-        """#)
+        let disabled = json(
+            #"""
+            {"header":{"musicResponsiveHeaderRenderer":{"buttons":[
+              {"musicPlayButtonRenderer":{"playNavigationEndpoint":{"watchEndpoint":{"playlistId":"PLmine"}}}},
+              {"toggleButtonRenderer":{"isDisabled":true,"defaultIcon":{"iconType":"BOOKMARK_BORDER"}}}
+            ]}}}
+            """#)
         XCTAssertNil(InnerTubeParser.parseLibraryState(disabled))
     }
 }

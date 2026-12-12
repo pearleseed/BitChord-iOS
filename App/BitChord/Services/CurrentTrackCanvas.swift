@@ -4,8 +4,8 @@ import Canvas
 import Foundation
 import MediaPlayer
 import Observation
-import UIKit
 import Playback
+import UIKit
 
 /// The lock-screen animated cover: the playing track's Canvas clip, resolved here and handed to
 /// the engine for `MPMediaItemAnimatedArtwork`. Follows the player from `start()`
@@ -64,7 +64,8 @@ final class CurrentTrackCanvas {
 
     /// The key for what one turn of policy and track state asks about, as the tracker reads it.
     static func key(itemID: String? = nil, song: Song?, allowed: Bool, spotifyFirst: Bool) -> Key {
-        Key(itemID: itemID, videoId: song?.videoId, hasAlbum: song?.albumName?.isEmpty == false,
+        Key(
+            itemID: itemID, videoId: song?.videoId, hasAlbum: song?.albumName?.isEmpty == false,
             allowed: allowed, spotifyFirst: spotifyFirst)
     }
 
@@ -73,12 +74,11 @@ final class CurrentTrackCanvas {
     private var wanted: Key?
     private var loader: Task<Void, Never>?
 
-
     init(
         lookup: PlayerCanvasLookup,
         cache: CanvasClipCache,
         session: URLSession = BitChordHTTP.session,
-        videoSize: @escaping @Sendable (URL) async -> CGSize? = CurrentTrackCanvas.assetSize,
+        videoSize: @escaping @Sendable (URL) async -> CGSize? = { await CurrentTrackCanvas.assetSize(of: $0) },
         tallSkip: @escaping @MainActor () -> String? = CurrentTrackCanvas.systemTallSkip,
         publish: @escaping @MainActor ([NowPlayingAnimatedArtwork]) -> Void
     ) {
@@ -103,19 +103,22 @@ final class CurrentTrackCanvas {
     /// not itself observed.
     func follow(app: AppModel) {
         tracker?.cancel()
-        tracker = ChangeTracker.track({ [weak app] in
-            Self.key(itemID: app?.player.engine.currentItem?.id,
-                     song: app?.player.currentSong,
-                     allowed: Self.allowed(for: app),
-                     spotifyFirst: app?.settings.prioritizeSpotifyCanvas ?? false)
-        }) { [weak self, weak app] key in
-            guard let self, let app else { return }
-            // Re-keyed here, in the same turn as the change, not in the task below: a resolve
-            // still in flight for the last track must stop counting as wanted before it can
-            // land its clip on this one.
-            self.rekey(key)
-            Task { [weak self] in await self?.apply(from: app) }
-        }
+        tracker = ChangeTracker.track(
+            { [weak app] in
+                Self.key(
+                    itemID: app?.player.engine.currentItem?.id,
+                    song: app?.player.currentSong,
+                    allowed: Self.allowed(for: app),
+                    spotifyFirst: app?.settings.prioritizeSpotifyCanvas ?? false)
+            },
+            apply: { [weak self, weak app] key in
+                guard let self, let app else { return }
+                // Re-keyed here, in the same turn as the change, not in the task below: a resolve
+                // still in flight for the last track must stop counting as wanted before it can
+                // land its clip on this one.
+                self.rekey(key)
+                Task { [weak self] in await self?.apply(from: app) }
+            })
         // The network is not an observable AppModel member, so a metered flip re-applies here.
         // A flutter of statuses resolves a burst of tasks; each is idempotent, and the loader's
         // tag check keeps only the newest one's answer.
@@ -143,8 +146,9 @@ final class CurrentTrackCanvas {
     func apply(from app: AppModel) async {
         let song = app.player.currentSong
         let allowed = Self.allowed(for: app)
-        await update(itemID: app.player.engine.currentItem?.id, song: song, allowed: allowed,
-                     spotifyFirst: app.settings.prioritizeSpotifyCanvas)
+        await update(
+            itemID: app.player.engine.currentItem?.id, song: song, allowed: allowed,
+            spotifyFirst: app.settings.prioritizeSpotifyCanvas)
     }
 
     /// Makes `key` the wanted one; on a change, drops the in-flight resolve and the last clip.
@@ -165,12 +169,24 @@ final class CurrentTrackCanvas {
         // Nothing without canvas: the switch off, Wi-Fi-only on a metered network, or a local
         // file (the same rule the player screen's canvas follows). Nothing at all is reached,
         // let alone downloaded.
-        guard let song else { diagnostic.decision = "no song"; return }
-        guard allowed else { diagnostic.decision = "skipped: canvas off or Wi-Fi-only on a metered network"; return }
-        guard song.localUri == nil else { diagnostic.decision = "skipped: a local file"; return }
+        guard let song else {
+            diagnostic.decision = "no song"
+            return
+        }
+        guard allowed else {
+            diagnostic.decision = "skipped: canvas off or Wi-Fi-only on a metered network"
+            return
+        }
+        guard song.localUri == nil else {
+            diagnostic.decision = "skipped: a local file"
+            return
+        }
         // Nor below iOS 26, where the system takes no animated artwork at all: resolving here
         // would only spend downloads the dictionary has nowhere to put.
-        guard #available(iOS 26.0, *) else { diagnostic.decision = "skipped: iOS below 26"; return }
+        guard #available(iOS 26.0, *) else {
+            diagnostic.decision = "skipped: iOS below 26"
+            return
+        }
         diagnostic.decision = "looking up a clip"
         let tag = key
         let loader = Task { [weak self] in
@@ -184,7 +200,10 @@ final class CurrentTrackCanvas {
     private func resolve(_ song: Song, spotifyFirst: Bool, for tag: Key) async {
         let canvas = await lookup.lookUpCanvas(for: song, spotifyFirst: spotifyFirst)
         guard stillWanted(tag) else { return }
-        guard let canvas else { diagnostic.decision = "no clip for this track"; return }
+        guard let canvas else {
+            diagnostic.decision = "no clip for this track"
+            return
+        }
         var (main, mainNote) = await localClip(canvas, song: song, for: tag)
         guard stillWanted(tag) else { return }
         // The builder puts each clip under the key its own shape selects; a shape it can't place
@@ -195,7 +214,8 @@ final class CurrentTrackCanvas {
         // somewhere to land.
         var croppedForTall: NowPlayingAnimatedArtwork?
         if let clip = main, canvas.tallUrl == nil, clip.pixels.height > 0,
-           clip.pixels.width / clip.pixels.height < 0.68 {
+            clip.pixels.width / clip.pixels.height < 0.68
+        {
             let cropped = await Self.croppedForTallKey(clip, cache: cache)
             guard stillWanted(tag) else { return }
             if let cropped {
@@ -227,7 +247,8 @@ final class CurrentTrackCanvas {
             publish([main, cropped].compactMap { $0 })
             published = true
         }
-        diagnostic.decision = "clip \(mainNote) · 3x4: \(tallNote)"
+        diagnostic.decision =
+            "clip \(mainNote) · 3x4: \(tallNote)"
             + (published ? " · handed to the engine" : ": skipped")
     }
 
@@ -239,15 +260,19 @@ final class CurrentTrackCanvas {
     ) async -> NowPlayingAnimatedArtwork? {
         guard let tag = URL(string: clip.fileURL.absoluteString + "#3x4crop.mp4") else { return nil }
         if let cached = cache.localFile(for: tag), let size = await assetSize(of: cached), size.width > 0 {
-            return NowPlayingAnimatedArtwork(fileURL: cached, pixels: size,
-                                              artworkID: clip.artworkID + "-crop34", itemID: clip.itemID)
+            return NowPlayingAnimatedArtwork(
+                fileURL: cached, pixels: size,
+                artworkID: clip.artworkID + "-crop34", itemID: clip.itemID)
         }
         let destination = cache.derivedFileURL(for: tag)
-        guard let size = await CanvasClipCropper.centerCropped(
-            from: clip.fileURL, to: destination, targetAspect: 0.75
-        ) else { return nil }
-        return NowPlayingAnimatedArtwork(fileURL: destination, pixels: size,
-                                          artworkID: clip.artworkID + "-crop34", itemID: clip.itemID)
+        guard
+            let size = await CanvasClipCropper.centerCropped(
+                from: clip.fileURL, to: destination, targetAspect: 0.75
+            )
+        else { return nil }
+        return NowPlayingAnimatedArtwork(
+            fileURL: destination, pixels: size,
+            artworkID: clip.artworkID + "-crop34", itemID: clip.itemID)
     }
 
     /// One clip as a local file with its real pixel size, or nil and the step that failed.
@@ -258,7 +283,9 @@ final class CurrentTrackCanvas {
         // The local file under the system's rule: progressive MP4s download once to
         // CanvasClipCache and loop from disk; Apple's HLS is joined into one local MP4 there.
         guard let url = await cache.fetchLocalClip(for: canvas, session: session) else {
-            return (nil, canvas.isHLS ? "HLS from \(host) could not be joined into a file" : "from \(host) did not download")
+            return (
+                nil, canvas.isHLS ? "HLS from \(host) could not be joined into a file" : "from \(host) did not download"
+            )
         }
         // A size that answers non-positively (corrupt video, audio-only) is as good as none:
         // no key can be chosen from it.
@@ -303,7 +330,8 @@ final class CurrentTrackCanvas {
         guard #available(iOS 26.0, *) else { return "not offered" }
         return tallSkip(
             isPhone: UIDevice.current.userInterfaceIdiom == .phone,
-            offers3x4: MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys.contains(MPNowPlayingInfoProperty3x4AnimatedArtwork))
+            offers3x4: MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys.contains(
+                MPNowPlayingInfoProperty3x4AnimatedArtwork))
     }
 
     private static func allowed(for app: AppModel?) -> Bool {
@@ -319,11 +347,11 @@ final class CurrentTrackCanvas {
     static func assetSize(of url: URL) async -> CGSize? {
         let asset = AVURLAsset(url: url)
         guard let track = try? await asset.loadTracks(withMediaType: .video).first,
-              let size = try? await track.load(.naturalSize),
-              let transform = try? await track.load(.preferredTransform),
-              size.width > 0, size.height > 0 else { return nil }
+            let size = try? await track.load(.naturalSize),
+            let transform = try? await track.load(.preferredTransform),
+            size.width > 0, size.height > 0
+        else { return nil }
         let applied = CGRect(origin: .zero, size: size).applying(transform).size
         return CGSize(width: abs(applied.width), height: abs(applied.height))
     }
 }
-

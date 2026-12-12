@@ -2,6 +2,7 @@ import BitChordCore
 import Replay
 import SwiftUI
 import XCTest
+
 @testable import BitChord
 
 private func sample(_ period: ReplayPeriod = .thisYear) -> ReplaySummary { SocialSamples.summary(period: period) }
@@ -13,7 +14,8 @@ final class ReplayStatsPageTests: XCTestCase {
     func testThePageOpensOnThisYearAndSwitchingPeriodReadsThatPeriod() async {
         var month = sample(.thisMonth)
         month.artists = [ReplayRankedEntry(title: "Queen", ms: 60_000, plays: 1)]
-        let model = ReplayPageModel(source: FixedReplaySource(summaries: [.thisYear: sample(), .thisMonth: month]), period: .thisYear)
+        let model = ReplayPageModel(
+            source: FixedReplaySource(summaries: [.thisYear: sample(), .thisMonth: month]), period: .thisYear)
         XCTAssertTrue(model.loading)
         await model.load()
         XCTAssertFalse(model.loading)
@@ -37,7 +39,8 @@ final class ReplayStatsPageTests: XCTestCase {
         let songs = replaySongRows(for: summary, limit: replayChartLength)
         XCTAssertEqual(songs.map(\.rank), [1, 2, 3, 4, 5])
         XCTAssertEqual(songs.first?.title, "Instant Crush")
-        XCTAssertEqual(replayGenreRows(for: summary, limit: replayChartLength).first?.artworkUrl, nil, "a genre has no cover")
+        XCTAssertEqual(
+            replayGenreRows(for: summary, limit: replayChartLength).first?.artworkUrl, nil, "a genre has no cover")
         XCTAssertEqual(ReplayText.listening(7_320_000), L10n.hoursMinutesShort(2, 2))
         XCTAssertEqual(ReplayText.listening(600_000), L10n.minutesShort(10))
         XCTAssertEqual(ReplayText.listening(100_000_000), L10n.minutesGroupedShort("1,666"))
@@ -72,8 +75,10 @@ final class ReplayStatsPageTests: XCTestCase {
         let full = ReplayPage(source: FixedReplaySource(summaries: [.thisYear: sample()]), period: .thisYear)
         assertSocialRendered(hostSocial(NavigationStack { full }.socialEnvironment(app)))
         let empty = ReplayPage(source: FixedReplaySource(summaries: [:]), period: .thisMonth)
-        assertSocialRendered(hostSocial(NavigationStack { empty }.socialEnvironment(app)
-            .environment(\.layoutDirection, .rightToLeft).environment(\.colorScheme, .light)))
+        assertSocialRendered(
+            hostSocial(
+                NavigationStack { empty }.socialEnvironment(app)
+                    .environment(\.layoutDirection, .rightToLeft).environment(\.colorScheme, .light)))
     }
 }
 
@@ -171,8 +176,13 @@ final class ReplayStoriesTests: XCTestCase {
         XCTAssertFalse(ReplayHeadlineRun.plain(runs).contains("  "), "one space between fragments")
         let summaryRuns = ReplayText.headline(.summary, summary: summary, periodLabel: "2026")
         XCTAssertTrue(ReplayHeadlineRun.plain(summaryRuns).hasSuffix("2026."))
-        XCTAssertEqual(ReplayText.minutesDetail(summary),
-                       "\(L10n.replayHoursAcross(6, formatted: "6")) across \(ReplayText.plays(195))\(L10n.replayMostlyAround(L10n.hourPm(9)))")
+        XCTAssertEqual(
+            ReplayText.minutesDetail(summary),
+            """
+            \(L10n.replayHoursAcross(6, formatted: "6")) across\
+             \(ReplayText.plays(195))\(L10n.replayMostlyAround(L10n.hourPm(9)))
+            """
+        )
     }
 
     /// The minutes card names its unit and counts hours in the singular when there is one, never
@@ -183,7 +193,8 @@ final class ReplayStoriesTests: XCTestCase {
         summary.totalPlays = 29
         let runs = ReplayText.headline(.minutes, summary: summary, periodLabel: "2026")
         XCTAssertEqual(runs.filter(\.bold).map(\.text), [L10n.minuteCount(105)])
-        XCTAssertTrue(ReplayText.minutesDetail(summary).hasPrefix(L10n.hourCount(1) + " "), ReplayText.minutesDetail(summary))
+        XCTAssertTrue(
+            ReplayText.minutesDetail(summary).hasPrefix(L10n.hourCount(1) + " "), ReplayText.minutesDetail(summary))
         let grouped = String(format: "%d", locale: LanguageBundle.locale, 12_345)
         XCTAssertEqual(
             L10n.replayMinutesValue(12_345, formatted: grouped), L10n.minuteCount(12_345),
@@ -201,19 +212,23 @@ final class ReplayStoriesTests: XCTestCase {
         let sideways = ReplayStories.fittedSize(in: CGSize(width: 852, height: 372))
         XCTAssertEqual(sideways.height, 372, accuracy: 0.01)
         XCTAssertEqual(sideways.width, 372 * 9 / 16, accuracy: 0.01)
-        XCTAssertEqual(ReplayStories.canvasScale(forWidth: sideways.width), sideways.width / ReplayStories.canvasWidth, accuracy: 0.001)
+        XCTAssertEqual(
+            ReplayStories.canvasScale(forWidth: sideways.width), sideways.width / ReplayStories.canvasWidth,
+            accuracy: 0.001)
         XCTAssertEqual(ReplayStories.fittedSize(in: .zero), .zero)
     }
 
     func testTheStoriesRenderSidewaysAndAtTheLargestTextSize() {
         let app = makeSocialApp()
         for page in [ReplayStoryPage.intro, .songs, .summary] {
-            let sideways = hostSocial(ReplayStories(summary: sample(), periodLabel: "2026", start: page) {}.socialEnvironment(app),
-                                      size: CGSize(width: 852, height: 393), settle: 0.2)
+            let sideways = hostSocial(
+                ReplayStories(summary: sample(), periodLabel: "2026", start: page) {}.socialEnvironment(app),
+                size: CGSize(width: 852, height: 393), settle: 0.2)
             assertSocialRendered(sideways)
             uiSnapshot(sideways, "stories-sideways-\(page.rawValue)")
-            let large = hostSocial(ReplayStories(summary: sample(), periodLabel: "2026", start: page) {}.socialEnvironment(app)
-                .environment(\.dynamicTypeSize, .accessibility5), settle: 0.2)
+            let large = hostSocial(
+                ReplayStories(summary: sample(), periodLabel: "2026", start: page) {}.socialEnvironment(app)
+                    .environment(\.dynamicTypeSize, .accessibility5), settle: 0.2)
             assertSocialRendered(large)
             uiSnapshot(large, "stories-ax5-\(page.rawValue)")
         }
@@ -222,7 +237,9 @@ final class ReplayStoriesTests: XCTestCase {
     func testTheStoriesRenderEveryCard() {
         let app = makeSocialApp()
         for page in ReplayStoryPage.ordered {
-            let host = hostSocial(ReplayStories(summary: sample(), periodLabel: "2026", start: page) {}.socialEnvironment(app), settle: 0.2)
+            let host = hostSocial(
+                ReplayStories(summary: sample(), periodLabel: "2026", start: page) {}.socialEnvironment(app),
+                settle: 0.2)
             assertSocialRendered(host)
         }
     }
@@ -243,13 +260,15 @@ final class PlayYourReplayTests: XCTestCase {
 @MainActor
 final class ReplayPosterShareTests: XCTestCase {
     func testThePosterIsNineBySixteenAtTenEightyByNineteenTwenty() async {
-        let whole = await ReplayPoster.render(summary: sample(), periodLabel: "2026", holder: "Alex", memberSince: "03/25",
-                                              page: nil, loader: { _ in nil })
+        let whole = await ReplayPoster.render(
+            summary: sample(), periodLabel: "2026", holder: "Alex", memberSince: "03/25",
+            page: nil, loader: { _ in nil })
         XCTAssertEqual(whole.size, CGSize(width: 1080, height: 1920))
         XCTAssertEqual(whole.scale, 1)
         for page in ReplayStoryPage.ordered {
-            let card = await ReplayPoster.render(summary: sample(), periodLabel: "2026", holder: "", memberSince: nil,
-                                                 page: page, loader: { _ in nil })
+            let card = await ReplayPoster.render(
+                summary: sample(), periodLabel: "2026", holder: "", memberSince: nil,
+                page: page, loader: { _ in nil })
             XCTAssertEqual(card.size, CGSize(width: 1080, height: 1920), "\(page)")
         }
     }
@@ -262,7 +281,10 @@ final class ReplayPosterShareTests: XCTestCase {
 
     func testTheAlbumsCardAsksForAllFiveCoversItDraws() {
         var summary = sample()
-        summary.albums = (1...5).map { ReplayRankedEntry(title: "Album \($0)", artworkUrl: "https://art.example/\($0)", ms: Int64(10 - $0), plays: 1) }
+        summary.albums = (1...5).map {
+            ReplayRankedEntry(
+                title: "Album \($0)", artworkUrl: "https://art.example/\($0)", ms: Int64(10 - $0), plays: 1)
+        }
         let card = ReplayPoster.artworkURLs(summary: summary, page: .albums)
         XCTAssertTrue(card.contains("https://art.example/5"), "rank 5 is on the card")
         let whole = ReplayPoster.artworkURLs(summary: summary, page: nil)
@@ -280,10 +302,12 @@ final class ReplayPosterShareTests: XCTestCase {
         final class Counter: @unchecked Sendable { var saves = 0 }
         let counter = Counter()
         let image = UIImage()
-        let model = ReplayShareModel(draw: { image }, saver: { _ in
-            counter.saves += 1
-            return true
-        })
+        let model = ReplayShareModel(
+            draw: { image },
+            saver: { _ in
+                counter.saves += 1
+                return true
+            })
         XCTAssertFalse(model.canSave, "disabled until the picture is drawn")
         await model.render()
         XCTAssertTrue(model.ready)
@@ -305,10 +329,15 @@ final class ReplayPosterShareTests: XCTestCase {
     func testTheShareSheetRendersForTheWholeReplayAndForACard() {
         let app = makeSocialApp()
         for page in [nil, ReplayStoryPage.genres] {
-            let sheet = ReplayShareSheet(summary: sample(), periodLabel: "2026", holder: "", memberSince: nil, page: page, saver: { _ in true })
+            let sheet = ReplayShareSheet(
+                summary: sample(), periodLabel: "2026", holder: "", memberSince: nil, page: page, saver: { _ in true })
             assertSocialRendered(hostSocial(sheet.socialEnvironment(app)))
         }
-        assertSocialRendered(hostSocial(ReplayWalletCard(card: ReplayText.heroCards(sample(), periodLabel: "2026")[0],
-                                                         holder: "", memberSince: "01/26") {}.frame(width: 300)))
+        assertSocialRendered(
+            hostSocial(
+                ReplayWalletCard(
+                    card: ReplayText.heroCards(sample(), periodLabel: "2026")[0],
+                    holder: "", memberSince: "01/26"
+                ) {}.frame(width: 300)))
     }
 }

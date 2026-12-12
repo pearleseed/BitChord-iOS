@@ -54,13 +54,15 @@ public struct PlaybackStats: Hashable, Sendable {
     /// The measured values as a ``StreamFormat``. The bitrate is the lossless PCM rate for a
     /// lossless codec (what the Android stats line showed for FLAC), else the stated data rate.
     public var measuredFormat: StreamFormat {
-        StreamFormat(codec: codec, kbps: bitrateKbps, sampleRateHz: sampleRateHz, bitDepth: bitDepth, channels: channels)
+        StreamFormat(
+            codec: codec, kbps: bitrateKbps, sampleRateHz: sampleRateHz, bitDepth: bitDepth, channels: channels)
     }
 
     /// The single bitrate figure to show.
     public var bitrateKbps: Int? {
         if let codec, StreamFormat.losslessCodecs.contains(codec) || codec == "lpcm",
-           let sampleRateHz, let channels, let bitDepth {
+            let sampleRateHz, let channels, let bitDepth
+        {
             return sampleRateHz * channels * bitDepth / 1_000
         }
         return estimatedBitrateKbps ?? indicatedBitrateKbps ?? declared?.kbps
@@ -77,8 +79,9 @@ enum PlaybackStatsSampler {
         let itemTrack = playerItem.tracks.lazy.compactMap(\.assetTrack).first { $0.mediaType == .audio }
         if let track = assetTrack ?? itemTrack {
             if let descriptions = try? await track.load(.formatDescriptions),
-               let description = descriptions.first,
-               let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(description)?.pointee {
+                let description = descriptions.first,
+                let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(description)?.pointee
+            {
                 stats.codec = codecName(asbd.mFormatID)
                 stats.sampleRateHz = asbd.mSampleRate > 0 ? Int(asbd.mSampleRate.rounded()) : nil
                 stats.channels = asbd.mChannelsPerFrame > 0 ? Int(asbd.mChannelsPerFrame) : nil
@@ -89,7 +92,9 @@ enum PlaybackStatsSampler {
             }
         }
         if let event = playerItem.accessLog()?.events.last {
-            if event.indicatedBitrate > 0 { stats.indicatedBitrateKbps = Int((event.indicatedBitrate / 1_000).rounded()) }
+            if event.indicatedBitrate > 0 {
+                stats.indicatedBitrateKbps = Int((event.indicatedBitrate / 1_000).rounded())
+            }
             if event.observedBitrate > 0 { stats.observedBitrateKbps = Int((event.observedBitrate / 1_000).rounded()) }
             if event.numberOfBytesTransferred > 0 { stats.bytesTransferred = event.numberOfBytesTransferred }
             stats.stallCount = max(event.numberOfStalls, 0)
@@ -99,7 +104,8 @@ enum PlaybackStatsSampler {
 
     static func codecName(_ formatID: AudioFormatID) -> String {
         switch formatID {
-        case kAudioFormatMPEG4AAC, kAudioFormatMPEG4AAC_HE, kAudioFormatMPEG4AAC_HE_V2, kAudioFormatMPEG4AAC_LD, kAudioFormatMPEG4AAC_ELD:
+        case kAudioFormatMPEG4AAC, kAudioFormatMPEG4AAC_HE, kAudioFormatMPEG4AAC_HE_V2, kAudioFormatMPEG4AAC_LD,
+            kAudioFormatMPEG4AAC_ELD:
             return "aac"
         case kAudioFormatFLAC: return "flac"
         case kAudioFormatAppleLossless: return "alac"
@@ -110,7 +116,7 @@ enum PlaybackStatsSampler {
         case kAudioFormatEnhancedAC3: return "ec-3"
         default:
             let bytes = withUnsafeBytes(of: formatID.bigEndian) { Array($0) }
-            let text = String(decoding: bytes, as: UTF8.self).trimmingCharacters(in: .whitespaces)
+            let text = String(repairingUTF8: bytes).trimmingCharacters(in: .whitespaces)
             return text.lowercased()
         }
     }

@@ -73,7 +73,7 @@ public final class NetworkMonitor: NetworkStatusProviding, Observable, @unchecke
 
     deinit {
         monitor.cancel()
-        lock.withLock { continuations.values.forEach { $0.finish() } }
+        lock.withLock { for task in continuations.values { task.finish() } }
     }
 
     public var status: NetworkStatus {
@@ -109,7 +109,7 @@ public final class NetworkMonitor: NetworkStatusProviding, Observable, @unchecke
             return Array(continuations.values)
         }
         guard let listeners else { return }
-        listeners.forEach { $0.yield(status) }
+        for listener in listeners { listener.yield(status) }
         // SwiftUI expects observation changes on the main thread; the value itself is already
         // readable (under the lock) by the time views re-read it.
         DispatchQueue.main.async { [self] in

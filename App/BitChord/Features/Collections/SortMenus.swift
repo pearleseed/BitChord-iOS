@@ -79,7 +79,7 @@ struct SongSortPanel: View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
                 Haptics.shared.play(.tick)
-                withAnimation(.easeInOut(duration: 0.2)) { onFlipDate() }
+                withAnimation(.snappy(duration: 0.2)) { onFlipDate() }
             } label: {
                 row(L10n.sortDateAddedToggle) {
                     if selected.isDateAdded {

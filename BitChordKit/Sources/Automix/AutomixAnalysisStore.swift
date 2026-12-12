@@ -1,20 +1,19 @@
-/*
- * Copyright (C) 2026 Kushagra Singh
- *
- * This program is free software: you can redistribute it and/or modify it
- * under the terms of the GNU General Public License as published by the
- * Free Software Foundation, either version 3 of the License, or (at your
- * option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but
- * WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General
- * Public License for more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program. If not, see <https://www.gnu.org/licenses/>.
- */
+// Copyright (C) 2026 Kushagra Singh
+//
+// This program is free software: you can redistribute it and/or modify it
+// under the terms of the GNU General Public License as published by the
+// Free Software Foundation, either version 3 of the License, or (at your
+// option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General
+// Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along
+// with this program. If not, see <https://www.gnu.org/licenses/>.
 
+import BitChordCore
 import Foundation
 import os
 
@@ -36,7 +35,7 @@ import os
 /// same recording. Only fields the planner reads are stored, and the curves are rounded to
 /// milliseconds: they are the bulk of the payload and nothing downstream can tell the difference.
 public final class AutomixAnalysisStore: @unchecked Sendable {
-    private static let logger = Logger(subsystem: "com.music.bitchord", category: "Automix")
+    private static let logger = BitChordLogging.logger("Automix")
 
     /// Bump whenever a stored number starts being computed differently. Entries from an older
     /// schema are ignored rather than migrated: a re-analysis costs seconds, and a beat grid
@@ -48,7 +47,8 @@ public final class AutomixAnalysisStore: @unchecked Sendable {
 
     /// `Application Support/smart_analysis`, the iOS counterpart of Android's `filesDir/smart_analysis`.
     public static var defaultDirectory: URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        let base =
+            FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
         return base.appendingPathComponent("smart_analysis", isDirectory: true)
     }
@@ -89,13 +89,19 @@ public final class AutomixAnalysisStore: @unchecked Sendable {
             // An entry from an older build may hold numbers computed a different way, and a wrong
             // beat grid is worse than none — so it is dropped and re-earned rather than migrated.
             guard stored.version == Self.schemaVersion else {
-                throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: "schema \(stored.version)"])
+                throw CocoaError(
+                    .fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: "schema \(stored.version)"])
             }
             return stored.toAnalysis(trackId: trackId)
         } catch {
             // A half-written or outdated file is worth exactly nothing and costs a re-analysis to
             // replace, so it goes rather than being returned as a partly-filled result.
-            Self.logger.warning("Discarding unreadable analysis for \(trackId, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            Self.logger.warning(
+                """
+                Discarding unreadable analysis for \(trackId, privacy: .public):\
+                 \(error.localizedDescription, privacy: .public)
+                """
+            )
             try? FileManager.default.removeItem(at: file)
             setKnown(trackId, false)
             return nil
@@ -115,7 +121,12 @@ public final class AutomixAnalysisStore: @unchecked Sendable {
             try data.write(to: fileURL(for: trackId), options: .atomic)
             setKnown(trackId, true)
         } catch {
-            Self.logger.warning("Could not store analysis for \(trackId, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            Self.logger.warning(
+                """
+                Could not store analysis for \(trackId, privacy: .public):\
+                 \(error.localizedDescription, privacy: .public)
+                """
+            )
         }
         prune()
     }
@@ -123,11 +134,13 @@ public final class AutomixAnalysisStore: @unchecked Sendable {
     /// Keeps the directory under the entry cap, oldest first.
     private func prune() {
         let keys: [URLResourceKey] = [.contentModificationDateKey]
-        guard let files = try? FileManager.default.contentsOfDirectory(
-            at: directory,
-            includingPropertiesForKeys: keys,
-            options: [.skipsHiddenFiles]
-        ), files.count > maxEntries else { return }
+        guard
+            let files = try? FileManager.default.contentsOfDirectory(
+                at: directory,
+                includingPropertiesForKeys: keys,
+                options: [.skipsHiddenFiles]
+            ), files.count > maxEntries
+        else { return }
         let dated = files.map { file -> (URL, Date) in
             let modified = (try? file.resourceValues(forKeys: Set(keys)).contentModificationDate) ?? .distantPast
             return (file, modified)
@@ -215,30 +228,31 @@ public final class AutomixAnalysisStore: @unchecked Sendable {
         }
 
         init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: CodingKeys.self)
-            version = try c.decodeIfPresent(Int.self, forKey: .version) ?? AutomixAnalysisStore.schemaVersion
-            duration = try c.decodeIfPresent(Double.self, forKey: .duration) ?? 0
-            bpm = try c.decodeIfPresent(Double.self, forKey: .bpm) ?? 0
-            beatInterval = try c.decodeIfPresent(Double.self, forKey: .beatInterval) ?? 0
-            beatConfidence = try c.decodeIfPresent(Double.self, forKey: .beatConfidence) ?? 0
-            firstBeat = try c.decodeIfPresent(Double.self, forKey: .firstBeat) ?? 0
-            downbeats = try c.decodeIfPresent([Double].self, forKey: .downbeats) ?? []
-            phraseBoundaries = try c.decodeIfPresent([Double].self, forKey: .phraseBoundaries) ?? []
-            key = try c.decodeIfPresent(String.self, forKey: .key) ?? ""
-            keyConfidence = try c.decodeIfPresent(Double.self, forKey: .keyConfidence) ?? 0
-            audibleStartTime = try c.decodeIfPresent(Double.self, forKey: .audibleStartTime)
-            pickupTime = try c.decodeIfPresent(Double.self, forKey: .pickupTime)
-            introEndTime = try c.decodeIfPresent(Double.self, forKey: .introEndTime) ?? 0
-            outroStartTime = try c.decodeIfPresent(Double.self, forKey: .outroStartTime) ?? 0
-            contentEndTime = try c.decodeIfPresent(Double.self, forKey: .contentEndTime) ?? 0
-            mixInTime = try c.decodeIfPresent(Double.self, forKey: .mixInTime) ?? 0
-            mixOutTime = try c.decodeIfPresent(Double.self, forKey: .mixOutTime) ?? 0
-            mixInCandidates = try c.decodeIfPresent([StoredCue].self, forKey: .mixInCandidates) ?? []
-            mixOutCandidates = try c.decodeIfPresent([StoredCue].self, forKey: .mixOutCandidates) ?? []
-            energyCurve = try c.decodeIfPresent([StoredEnergy].self, forKey: .energyCurve) ?? []
-            lowEnergyCurve = try c.decodeIfPresent([StoredEnergy].self, forKey: .lowEnergyCurve) ?? []
-            vocalActivityMask = try c.decodeIfPresent([Double].self, forKey: .vocalActivityMask) ?? []
-            vocalProbability = try c.decodeIfPresent(Double.self, forKey: .vocalProbability) ?? 0
+            let codingContainer = try decoder.container(keyedBy: CodingKeys.self)
+            version =
+                try codingContainer.decodeIfPresent(Int.self, forKey: .version) ?? AutomixAnalysisStore.schemaVersion
+            duration = try codingContainer.decodeIfPresent(Double.self, forKey: .duration) ?? 0
+            bpm = try codingContainer.decodeIfPresent(Double.self, forKey: .bpm) ?? 0
+            beatInterval = try codingContainer.decodeIfPresent(Double.self, forKey: .beatInterval) ?? 0
+            beatConfidence = try codingContainer.decodeIfPresent(Double.self, forKey: .beatConfidence) ?? 0
+            firstBeat = try codingContainer.decodeIfPresent(Double.self, forKey: .firstBeat) ?? 0
+            downbeats = try codingContainer.decodeIfPresent([Double].self, forKey: .downbeats) ?? []
+            phraseBoundaries = try codingContainer.decodeIfPresent([Double].self, forKey: .phraseBoundaries) ?? []
+            key = try codingContainer.decodeIfPresent(String.self, forKey: .key) ?? ""
+            keyConfidence = try codingContainer.decodeIfPresent(Double.self, forKey: .keyConfidence) ?? 0
+            audibleStartTime = try codingContainer.decodeIfPresent(Double.self, forKey: .audibleStartTime)
+            pickupTime = try codingContainer.decodeIfPresent(Double.self, forKey: .pickupTime)
+            introEndTime = try codingContainer.decodeIfPresent(Double.self, forKey: .introEndTime) ?? 0
+            outroStartTime = try codingContainer.decodeIfPresent(Double.self, forKey: .outroStartTime) ?? 0
+            contentEndTime = try codingContainer.decodeIfPresent(Double.self, forKey: .contentEndTime) ?? 0
+            mixInTime = try codingContainer.decodeIfPresent(Double.self, forKey: .mixInTime) ?? 0
+            mixOutTime = try codingContainer.decodeIfPresent(Double.self, forKey: .mixOutTime) ?? 0
+            mixInCandidates = try codingContainer.decodeIfPresent([StoredCue].self, forKey: .mixInCandidates) ?? []
+            mixOutCandidates = try codingContainer.decodeIfPresent([StoredCue].self, forKey: .mixOutCandidates) ?? []
+            energyCurve = try codingContainer.decodeIfPresent([StoredEnergy].self, forKey: .energyCurve) ?? []
+            lowEnergyCurve = try codingContainer.decodeIfPresent([StoredEnergy].self, forKey: .lowEnergyCurve) ?? []
+            vocalActivityMask = try codingContainer.decodeIfPresent([Double].self, forKey: .vocalActivityMask) ?? []
+            vocalProbability = try codingContainer.decodeIfPresent(Double.self, forKey: .vocalProbability) ?? 0
         }
 
         func toAnalysis(trackId: String) -> TrackAnalysis {

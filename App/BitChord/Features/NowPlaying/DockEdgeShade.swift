@@ -33,7 +33,7 @@ struct EdgeMask: View {
                         .init(color: .clear, location: 0),
                         .init(color: .black.opacity(0.35), location: 0.38),
                         .init(color: .black.opacity(0.8), location: 0.71),
-                        .init(color: .black, location: 1),
+                        .init(color: .black, location: 1)
                     ],
                     startPoint: UnitPoint(x: 0.5, y: top / height),
                     endPoint: UnitPoint(x: 0.5, y: (top + 0.42 * edge) / height)
@@ -69,7 +69,7 @@ struct DockEdgeShade: View {
                         .init(color: .black.opacity(0.92), location: 0),
                         .init(color: .black.opacity(0.55), location: 0.3),
                         .init(color: .black.opacity(0.15), location: 0.65),
-                        .init(color: .clear, location: 1),
+                        .init(color: .clear, location: 1)
                     ],
                     startPoint: .top, endPoint: .bottom
                 )

@@ -1,6 +1,7 @@
-import XCTest
-import Observation
 import BitChordCore
+import Observation
+import XCTest
+
 @testable import PlaybackPolicy
 
 /// Stats for nerds: the line, the claim-versus-measurement rule, and how a measurement becomes a
@@ -16,7 +17,8 @@ final class NerdStatsTests: XCTestCase {
     // MARK: The stats line
 
     func testTheLineStatesOnlyWhatWasReported() {
-        let hiRes = NerdStats.Snapshot(mimeType: "audio/flac", bitrateKbps: 4608, sampleRateHz: 96_000, channels: 2, bitDepth: 24)
+        let hiRes = NerdStats.Snapshot(
+            mimeType: "audio/flac", bitrateKbps: 4608, sampleRateHz: 96_000, channels: 2, bitDepth: 24)
         XCTAssertEqual(hiRes.statsLine, "FLAC · 24-bit · 96.0 kHz · 4608 kbps · Stereo")
 
         let aac = NerdStats.Snapshot(mimeType: "audio/mp4a-latm", bitrateKbps: 128, sampleRateHz: 44_100, channels: 1)
@@ -32,27 +34,38 @@ final class NerdStatsTests: XCTestCase {
     /// lossless setting to be quietly doing nothing.
     func testADowngradeFromTheClaimIsStatedOutright() {
         let claimed = StreamFormat(codec: "flac", sampleRateHz: 192_000, bitDepth: 24)
-        let arrived = NerdStats.Snapshot(mimeType: "audio/flac", bitrateKbps: 1536, sampleRateHz: 48_000, channels: 2, bitDepth: 16, claimed: claimed)
+        let arrived = NerdStats.Snapshot(
+            mimeType: "audio/flac", bitrateKbps: 1536, sampleRateHz: 48_000, channels: 2, bitDepth: 16, claimed: claimed
+        )
         XCTAssertTrue(arrived.downgraded)
-        XCTAssertEqual(arrived.statsLine, "FLAC · 16-bit · 48.0 kHz · 1536 kbps · Stereo · ↓ from FLAC · 24-bit · 192 kHz")
+        XCTAssertEqual(
+            arrived.statsLine, "FLAC · 16-bit · 48.0 kHz · 1536 kbps · Stereo · ↓ from FLAC · 24-bit · 192 kHz")
     }
 
     /// An absent measurement is not evidence of a downgrade.
     func testAnUnstatedFigureIsNeverADowngrade() {
         let claimed = StreamFormat(codec: "flac", sampleRateHz: 192_000, bitDepth: 24)
-        let unmeasured = NerdStats.Snapshot(mimeType: "audio/flac", bitrateKbps: nil, sampleRateHz: nil, channels: 2, bitDepth: nil, claimed: claimed)
+        let unmeasured = NerdStats.Snapshot(
+            mimeType: "audio/flac", bitrateKbps: nil, sampleRateHz: nil, channels: 2, bitDepth: nil, claimed: claimed)
         XCTAssertFalse(unmeasured.downgraded)
-        let asPromised = NerdStats.Snapshot(mimeType: "audio/flac", bitrateKbps: nil, sampleRateHz: 192_000, channels: 2, bitDepth: 24, claimed: claimed)
+        let asPromised = NerdStats.Snapshot(
+            mimeType: "audio/flac", bitrateKbps: nil, sampleRateHz: 192_000, channels: 2, bitDepth: 24, claimed: claimed
+        )
         XCTAssertFalse(asPromised.downgraded)
     }
 
     /// The decoder gets the only word: a source that said "FLAC" and served AAC lights nothing.
     func testTheClaimAloneNeverMakesAStreamLossless() {
-        let lying = NerdStats.Snapshot(mimeType: "audio/mp4a-latm", bitrateKbps: 160, sampleRateHz: 44_100, channels: 2, claimed: StreamFormat(codec: "flac"))
+        let lying = NerdStats.Snapshot(
+            mimeType: "audio/mp4a-latm", bitrateKbps: 160, sampleRateHz: 44_100, channels: 2,
+            claimed: StreamFormat(codec: "flac"))
         XCTAssertFalse(lying.isLossless)
         XCTAssertFalse(lying.isHiRes)
-        XCTAssertTrue(NerdStats.Snapshot(mimeType: "audio/raw", bitrateKbps: nil, sampleRateHz: nil, channels: nil).isLossless)
-        XCTAssertTrue(NerdStats.Snapshot(mimeType: "audio/eac3-joc", bitrateKbps: 768, sampleRateHz: 48_000, channels: 6).isDolbyAtmos)
+        XCTAssertTrue(
+            NerdStats.Snapshot(mimeType: "audio/raw", bitrateKbps: nil, sampleRateHz: nil, channels: nil).isLossless)
+        XCTAssertTrue(
+            NerdStats.Snapshot(mimeType: "audio/eac3-joc", bitrateKbps: 768, sampleRateHz: 48_000, channels: 6)
+                .isDolbyAtmos)
         XCTAssertFalse(NerdStats.isLosslessMime(nil))
     }
 
@@ -61,7 +74,8 @@ final class NerdStatsTests: XCTestCase {
     /// A lossless stream reports what its samples decode to, not its compressed rate.
     func testALosslessMeasurementReportsItsPCMRate() {
         stats.publish(
-            measured: MeasuredAudioFormat(mimeType: "audio/flac", sampleRateHz: 96_000, channels: 2, bitDepth: 24, bitrateKbps: 3_827),
+            measured: MeasuredAudioFormat(
+                mimeType: "audio/flac", sampleRateHz: 96_000, channels: 2, bitDepth: 24, bitrateKbps: 3_827),
             mediaId: "t",
             sourceName: "Unified Addon"
         )
@@ -77,15 +91,22 @@ final class NerdStatsTests: XCTestCase {
         stats.onStreamPicked("t", kbps: 160)
         stats.onSourceStream("t", format: StreamFormat(codec: "aac", kbps: 320), source: "JioSaavn")
 
-        stats.publish(measured: MeasuredAudioFormat(mimeType: "audio/mp4a-latm", sampleRateHz: 44_100, channels: 2, bitrateKbps: 317), mediaId: "t", sourceName: nil)
+        stats.publish(
+            measured: MeasuredAudioFormat(
+                mimeType: "audio/mp4a-latm", sampleRateHz: 44_100, channels: 2, bitrateKbps: 317), mediaId: "t",
+            sourceName: nil)
         XCTAssertEqual(stats.current?.bitrateKbps, 317)
 
-        stats.publish(measured: MeasuredAudioFormat(mimeType: "audio/mp4a-latm", sampleRateHz: 44_100, channels: 2), mediaId: "t", sourceName: nil)
+        stats.publish(
+            measured: MeasuredAudioFormat(mimeType: "audio/mp4a-latm", sampleRateHz: 44_100, channels: 2), mediaId: "t",
+            sourceName: nil)
         XCTAssertEqual(stats.current?.bitrateKbps, 320)
         XCTAssertEqual(stats.current?.claimed?.kbps, 320)
 
         stats.clearDeclared("t")
-        stats.publish(measured: MeasuredAudioFormat(mimeType: "audio/mp4a-latm", sampleRateHz: 44_100, channels: 2), mediaId: "t", sourceName: nil)
+        stats.publish(
+            measured: MeasuredAudioFormat(mimeType: "audio/mp4a-latm", sampleRateHz: 44_100, channels: 2), mediaId: "t",
+            sourceName: nil)
         XCTAssertEqual(stats.current?.bitrateKbps, 160)
         XCTAssertNil(stats.current?.claimed)
     }
@@ -136,7 +157,9 @@ final class NerdStatsTests: XCTestCase {
         let choice = StreamChoice()
         let names = ["addon-1": "Unified Addon", "jiosaavn": "JioSaavn"]
         func name(_ id: String?, uri: String? = nil, local: Bool = false, upgrade: QualityUpgrade? = nil) -> String? {
-            stats.sourceName(for: id, playbackURI: uri, isLocalPlayback: local, qualityUpgrade: upgrade, streamChoice: choice) { names[$0] }
+            stats.sourceName(
+                for: id, playbackURI: uri, isLocalPlayback: local, qualityUpgrade: upgrade, streamChoice: choice
+            ) { names[$0] }
         }
 
         XCTAssertNil(name(nil))
@@ -144,7 +167,8 @@ final class NerdStatsTests: XCTestCase {
 
         let upgrade = QualityUpgrade.testInstance(streamChoice: choice)
         upgrade.force("5IX-nUxDtJI", stream: Streams.make("tidal", codec: "flac", sourceConfigId: "addon-1"))
-        XCTAssertEqual(name("5IX-nUxDtJI", uri: "bitchord://watch?v=5IX-nUxDtJI&q=hifi", upgrade: upgrade), "Unified Addon")
+        XCTAssertEqual(
+            name("5IX-nUxDtJI", uri: "bitchord://watch?v=5IX-nUxDtJI&q=hifi", upgrade: upgrade), "Unified Addon")
 
         stats.recordSource("recorded", "Recorded Name")
         XCTAssertEqual(name("recorded"), "Recorded Name")
@@ -152,7 +176,8 @@ final class NerdStatsTests: XCTestCase {
         XCTAssertEqual(name("src:jiosaavn::123"), "JioSaavn")
         XCTAssertEqual(name("src:deleted-config::123"), "Unknown")
 
-        choice.remember(Streams.make("saavn", codec: "aac", sourceConfigId: "jiosaavn"), for: "substituted", substituted: true)
+        choice.remember(
+            Streams.make("saavn", codec: "aac", sourceConfigId: "jiosaavn"), for: "substituted", substituted: true)
         XCTAssertEqual(name("substituted"), "JioSaavn")
         choice.remember(Streams.make("module", codec: "aac"), for: "anon", substituted: true)
         XCTAssertEqual(name("anon"), "Module")

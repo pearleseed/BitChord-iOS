@@ -12,42 +12,42 @@ enum ColorUtilsPort {
     // MARK: HSL
 
     /// `ColorUtils.RGBToHSL`.
-    static func rgbToHSL(red r: Int, green g: Int, blue b: Int) -> ThemeHSL {
-        let rf = Float(r) / 255
-        let gf = Float(g) / 255
-        let bf = Float(b) / 255
+    static func rgbToHSL(red localRed: Int, green localGreen: Int, blue localBlue: Int) -> ThemeHSL {
+        let redFraction = Float(localRed) / 255
+        let greenFraction = Float(localGreen) / 255
+        let blueFraction = Float(localBlue) / 255
 
-        let maxC = max(rf, max(gf, bf))
-        let minC = min(rf, min(gf, bf))
+        let maxC = max(redFraction, max(greenFraction, blueFraction))
+        let minC = min(redFraction, min(greenFraction, blueFraction))
         let deltaMaxMin = maxC - minC
 
-        var h: Float
-        let s: Float
-        let l = (maxC + minC) / 2
+        var hueDegrees: Float
+        let localSaturation: Float
+        let localLightness = (maxC + minC) / 2
 
         if maxC == minC {
             // Monochromatic
-            h = 0
-            s = 0
+            hueDegrees = 0
+            localSaturation = 0
         } else {
-            if maxC == rf {
-                h = ((gf - bf) / deltaMaxMin).truncatingRemainder(dividingBy: 6)
-            } else if maxC == gf {
-                h = ((bf - rf) / deltaMaxMin) + 2
+            if maxC == redFraction {
+                hueDegrees = ((greenFraction - blueFraction) / deltaMaxMin).truncatingRemainder(dividingBy: 6)
+            } else if maxC == greenFraction {
+                hueDegrees = ((blueFraction - redFraction) / deltaMaxMin) + 2
             } else {
-                h = ((rf - gf) / deltaMaxMin) + 4
+                hueDegrees = ((redFraction - greenFraction) / deltaMaxMin) + 4
             }
-            s = deltaMaxMin / (1 - abs(2 * l - 1))
+            localSaturation = deltaMaxMin / (1 - abs(2 * localLightness - 1))
         }
 
-        h = (h * 60).truncatingRemainder(dividingBy: 360)
-        if h < 0 {
-            h += 360
+        hueDegrees = (hueDegrees * 60).truncatingRemainder(dividingBy: 360)
+        if hueDegrees < 0 {
+            hueDegrees += 360
         }
         return ThemeHSL(
-            hue: constrain(h, 0, 360),
-            saturation: constrain(s, 0, 1),
-            lightness: constrain(l, 0, 1)
+            hue: constrain(hueDegrees, 0, 360),
+            saturation: constrain(localSaturation, 0, 1),
+            lightness: constrain(localLightness, 0, 1)
         )
     }
 
@@ -60,38 +60,51 @@ enum ColorUtilsPort {
     /// falls through every case of the Java switch and comes out black, as it
     /// does there.
     static func hslToARGB(_ hsl: ThemeHSL) -> UInt32 {
-        let h = hsl.hue
-        let s = hsl.saturation
-        let l = hsl.lightness
+        let hueDegrees = hsl.hue
+        let localSaturation = hsl.saturation
+        let localLightness = hsl.lightness
 
-        let c = (1 - abs(2 * l - 1)) * s
-        let m = l - 0.5 * c
-        let x = c * (1 - abs((h / 60).truncatingRemainder(dividingBy: 2) - 1))
+        let chroma = (1 - abs(2 * localLightness - 1)) * localSaturation
+        let adjustment = localLightness - 0.5 * chroma
+        let component = chroma * (1 - abs((hueDegrees / 60).truncatingRemainder(dividingBy: 2) - 1))
 
         // Java: `(int) h / 60` — the cast binds first, then integer division.
         // Java's float-to-int cast saturates and maps NaN to 0; Swift's traps.
-        let hueSegment = h.isNaN ? 0 : Int(constrain(h, -1e9, 1e9)) / 60
+        let hueSegment = hueDegrees.isNaN ? 0 : Int(constrain(hueDegrees, -1e9, 1e9)) / 60
 
-        var r = 0
-        var g = 0
-        var b = 0
+        var localRed = 0
+        var localGreen = 0
+        var localBlue = 0
         switch hueSegment {
         case 0:
-            r = javaRound(255 * (c + m)); g = javaRound(255 * (x + m)); b = javaRound(255 * m)
+            localRed = javaRound(255 * (chroma + adjustment))
+            localGreen = javaRound(255 * (component + adjustment))
+            localBlue = javaRound(255 * adjustment)
         case 1:
-            r = javaRound(255 * (x + m)); g = javaRound(255 * (c + m)); b = javaRound(255 * m)
+            localRed = javaRound(255 * (component + adjustment))
+            localGreen = javaRound(255 * (chroma + adjustment))
+            localBlue = javaRound(255 * adjustment)
         case 2:
-            r = javaRound(255 * m); g = javaRound(255 * (c + m)); b = javaRound(255 * (x + m))
+            localRed = javaRound(255 * adjustment)
+            localGreen = javaRound(255 * (chroma + adjustment))
+            localBlue = javaRound(255 * (component + adjustment))
         case 3:
-            r = javaRound(255 * m); g = javaRound(255 * (x + m)); b = javaRound(255 * (c + m))
+            localRed = javaRound(255 * adjustment)
+            localGreen = javaRound(255 * (component + adjustment))
+            localBlue = javaRound(255 * (chroma + adjustment))
         case 4:
-            r = javaRound(255 * (x + m)); g = javaRound(255 * m); b = javaRound(255 * (c + m))
+            localRed = javaRound(255 * (component + adjustment))
+            localGreen = javaRound(255 * adjustment)
+            localBlue = javaRound(255 * (chroma + adjustment))
         case 5, 6:
-            r = javaRound(255 * (c + m)); g = javaRound(255 * m); b = javaRound(255 * (x + m))
+            localRed = javaRound(255 * (chroma + adjustment))
+            localGreen = javaRound(255 * adjustment)
+            localBlue = javaRound(255 * (component + adjustment))
         default:
             break
         }
-        return opaqueARGB(red: constrain(r, 0, 255), green: constrain(g, 0, 255), blue: constrain(b, 0, 255))
+        return opaqueARGB(
+            red: constrain(localRed, 0, 255), green: constrain(localGreen, 0, 255), blue: constrain(localBlue, 0, 255))
     }
 
     // MARK: Luminance and contrast
@@ -99,24 +112,25 @@ enum ColorUtilsPort {
     /// `ColorUtils.calculateLuminance`: the Y of `RGBToXYZ`, over 100.
     static func calculateLuminance(argb: UInt32) -> Double {
         func linear(_ channel: Int) -> Double {
-            let s = Double(channel) / 255.0
-            return s < 0.040_45 ? s / 12.92 : pow((s + 0.055) / 1.055, 2.4)
+            let saturation = Double(channel) / 255.0
+            return saturation < 0.040_45 ? saturation / 12.92 : pow((saturation + 0.055) / 1.055, 2.4)
         }
-        let y = 100 * (linear(redOf(argb)) * 0.2126 + linear(greenOf(argb)) * 0.7152 + linear(blueOf(argb)) * 0.0722)
-        return y / 100
+        let vertical =
+            100 * (linear(redOf(argb)) * 0.2126 + linear(greenOf(argb)) * 0.7152 + linear(blueOf(argb)) * 0.0722)
+        return vertical / 100
     }
 
     /// `ColorUtils.compositeColors`.
     static func compositeColors(foreground: UInt32, background: UInt32) -> UInt32 {
         let bgAlpha = alphaOf(background)
         let fgAlpha = alphaOf(foreground)
-        let a = 0xFF - (((0xFF - bgAlpha) * (0xFF - fgAlpha)) / 0xFF)
+        let localAlpha = 0xFF - (((0xFF - bgAlpha) * (0xFF - fgAlpha)) / 0xFF)
         func component(_ fgC: Int, _ bgC: Int) -> Int {
-            if a == 0 { return 0 }
-            return ((0xFF * fgC * fgAlpha) + (bgC * bgAlpha * (0xFF - fgAlpha))) / (a * 0xFF)
+            if localAlpha == 0 { return 0 }
+            return ((0xFF * fgC * fgAlpha) + (bgC * bgAlpha * (0xFF - fgAlpha))) / (localAlpha * 0xFF)
         }
         return packARGB(
-            alpha: a,
+            alpha: localAlpha,
             red: component(redOf(foreground), redOf(background)),
             green: component(greenOf(foreground), greenOf(background)),
             blue: component(blueOf(foreground), blueOf(background))
@@ -126,11 +140,11 @@ enum ColorUtilsPort {
     /// `ColorUtils.calculateContrast`. The background must be opaque (Android throws otherwise).
     static func calculateContrast(foreground: UInt32, background: UInt32) -> Double {
         precondition(alphaOf(background) == 255, "background can not be translucent")
-        var fg = foreground
-        if alphaOf(fg) < 255 {
-            fg = compositeColors(foreground: fg, background: background)
+        var localForeground = foreground
+        if alphaOf(localForeground) < 255 {
+            localForeground = compositeColors(foreground: localForeground, background: background)
         }
-        let luminance1 = calculateLuminance(argb: fg) + 0.05
+        let luminance1 = calculateLuminance(argb: localForeground) + 0.05
         let luminance2 = calculateLuminance(argb: background) + 0.05
         return max(luminance1, luminance2) / min(luminance1, luminance2)
     }

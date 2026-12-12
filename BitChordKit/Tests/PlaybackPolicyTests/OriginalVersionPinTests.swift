@@ -1,7 +1,8 @@
-import XCTest
-import Observation
 import BitChordCore
 import BitChordTestSupport
+import Observation
+import XCTest
+
 @testable import PlaybackPolicy
 
 /// "Revert to original" plays YouTube's own upload, and stays that way after a relaunch
@@ -14,7 +15,9 @@ final class OriginalVersionPinTests: XCTestCase {
 
         let uri = pins.revert(song)
 
-        XCTAssertEqual(uri, "bitchord://watch?v=5IX-nUxDtJI&n=Bin%20Tere&a=Vishal%20%26%20Shekhar&d=241&direct_youtube=1&q=original")
+        XCTAssertEqual(
+            uri,
+            "bitchord://watch?v=5IX-nUxDtJI&n=Bin%20Tere&a=Vishal%20%26%20Shekhar&d=241&direct_youtube=1&q=original")
         XCTAssertTrue(pins.isPinned(song.videoId))
         XCTAssertNil(pins.revert(song), "already there: nothing more to revert")
     }
@@ -75,7 +78,8 @@ final class OriginalVersionPinTests: XCTestCase {
         XCTAssertFalse(pins.isPinned("track-0"))
         XCTAssertTrue(pins.isPinned("track-1"))
         XCTAssertTrue(pins.isPinned("track-\(OriginalVersion.maxPinned)"))
-        XCTAssertEqual(OriginalVersion(defaults: defaults).pinnedInOrder.first, "track-1", "order survives the round trip")
+        XCTAssertEqual(
+            OriginalVersion(defaults: defaults).pinnedInOrder.first, "track-1", "order survives the round trip")
     }
 
     func testReloadPicksUpAnotherWriter() {

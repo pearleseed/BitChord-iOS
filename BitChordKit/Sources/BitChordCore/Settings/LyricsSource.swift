@@ -83,7 +83,7 @@ public enum LyricsSource: String, Codable, Hashable, Sendable, CaseIterable, Ide
             .lyricsPlus, .simpMusic, .unison, .spicyLyrics:
             return true
         case .paxSenixSpotify, .youtubeTranscript, .youtubeMusic, .megalobiz, .kuGou, .lrcLib,
-             .musixmatch, .genius:
+            .musixmatch, .genius:
             return false
         }
     }
@@ -107,6 +107,6 @@ public enum LyricsSource: String, Codable, Hashable, Sendable, CaseIterable, Ide
     /// The sources that existed before `lyrics_sources_seen` was written. Fixed forever: it
     /// describes what an old build could have saved, so it does not grow when this enum does.
     public static let legacySources: Set<LyricsSource> = [
-        .lyricsPlus, .paxSenix, .betterLyrics, .simpMusic, .kuGou, .lrcLib, .musixmatch, .genius,
+        .lyricsPlus, .paxSenix, .betterLyrics, .simpMusic, .kuGou, .lrcLib, .musixmatch, .genius
     ]
 }

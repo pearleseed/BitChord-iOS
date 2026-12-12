@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import StreamResolution
 
 /// Registering plays in the account's history (Android's `PlaybackTracker`), offline.
@@ -8,6 +9,10 @@ final class PlaybackHistoryTrackerTests: XCTestCase {
         cookie: "SAPISID=secret; SID=x", authUser: "1", pageId: "BRAND", dataSyncId: "SYNC",
         visitorData: "CgSESSION", webRemixClientVersion: "1.20260930.01.00"
     )
+
+}
+
+extension PlaybackHistoryTrackerTests {
 
     private final class Box: @unchecked Sendable {
         var tracking: StreamStubResponse = .json(StreamFixture.data("player_web_remix_cipher.json"))
@@ -35,7 +40,8 @@ final class PlaybackHistoryTrackerTests: XCTestCase {
     }
 
     private func query(_ request: StreamStubRequest, _ name: String) -> [String] {
-        URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems?.filter { $0.name == name }.compactMap(\.value) ?? []
+        URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems?.filter { $0.name == name }
+            .compactMap(\.value) ?? []
     }
 
     func testGuestsRegisterNothing() async {
@@ -76,7 +82,8 @@ final class PlaybackHistoryTrackerTests: XCTestCase {
         let context = try XCTUnwrap(body["context"] as? [String: Any])
         XCTAssertEqual((context["user"] as? [String: Any])?["onBehalfOfUser"] as? String, "SYNC")
         XCTAssertEqual((context["client"] as? [String: Any])?["clientVersion"] as? String, "1.20260930.01.00")
-        let playback = try XCTUnwrap((body["playbackContext"] as? [String: Any])?["contentPlaybackContext"] as? [String: Any])
+        let playback = try XCTUnwrap(
+            (body["playbackContext"] as? [String: Any])?["contentPlaybackContext"] as? [String: Any])
         XCTAssertEqual(playback["signatureTimestamp"] as? Int, 20717, "the one gate on getting a tracking block")
 
         let ping = try XCTUnwrap(pings(server, "playback").first)
@@ -189,7 +196,9 @@ final class PlaybackHistoryTrackerTests: XCTestCase {
     func testAPlayStillOpeningWhenThePlaybackEndsIsNotRegistered() async {
         let (release, releaseNow) = AsyncStream<Void>.makeStream()
         let server = StreamStubServer { request in
-            if request.url.host == "music.youtube.com" { return .json(StreamFixture.data("player_web_remix_cipher.json")) }
+            if request.url.host == "music.youtube.com" {
+                return .json(StreamFixture.data("player_web_remix_cipher.json"))
+            }
             return StreamStubResponse(status: 204)
         }
         let tracker = PlaybackHistoryTracker(
@@ -245,11 +254,15 @@ final class PlaybackHistoryTrackerTests: XCTestCase {
         XCTAssertEqual(server.requests(host: "music.youtube.com").count, 3)
         XCTAssertTrue(pings(server, "playback").isEmpty)
     }
+}
+
+extension PlaybackHistoryTrackerTests {
 
     /// No tracking block is a verdict: the same timestamp gets the same answer.
     func testMissingTrackingBlockIsNotRetried() async {
         let box = Box()
-        box.tracking = .json(Data(#"{"playabilityStatus":{"status":"UNPLAYABLE","reason":"The page needs to be reloaded."}}"#.utf8))
+        box.tracking = .json(
+            Data(#"{"playabilityStatus":{"status":"UNPLAYABLE","reason":"The page needs to be reloaded."}}"#.utf8))
         let (tracker, server) = makeTracker(auth: signedIn, box: box)
         await tracker.onPlaying(video)
         await tracker.waitUntilIdle()

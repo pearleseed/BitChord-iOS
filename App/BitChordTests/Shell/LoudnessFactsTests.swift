@@ -2,6 +2,7 @@ import AudioDSP
 import BitChordCore
 import Playback
 import XCTest
+
 @testable import BitChord
 
 /// YouTube's loudness figure reaches every copy of a recording, not only the stream that carried it.
@@ -22,7 +23,8 @@ final class LoudnessFactsTests: XCTestCase {
     }
 
     private func item(_ videoId: String, id: String? = nil) -> PlayableItem {
-        var item = PlayableItem(song: Song(videoId: videoId, title: "t", artist: "a"), source: .file(URL(fileURLWithPath: "/dev/null")))
+        var item = PlayableItem(
+            song: Song(videoId: videoId, title: "t", artist: "a"), source: .file(URL(fileURLWithPath: "/dev/null")))
         if let id { item.id = id }
         return item
     }
@@ -41,7 +43,8 @@ final class LoudnessFactsTests: XCTestCase {
         let flac = item("addonTrack1", id: "row|addonTrack1#hifi")
         XCTAssertFalse(processor.altersSignal(for: flac, loudnessDb: nil), "no figure yet: nothing to change")
         facts.noteLoudness(4, forTrack: "addonTrack1")
-        XCTAssertTrue(processor.altersSignal(for: flac, loudnessDb: nil), "the recording's figure applies to its add-on copy")
+        XCTAssertTrue(
+            processor.altersSignal(for: flac, loudnessDb: nil), "the recording's figure applies to its add-on copy")
         XCTAssertEqual(processor.loudnessReadout(for: flac, loudnessDb: nil)?.gainDb, -4)
     }
 
@@ -59,8 +62,9 @@ final class LoudnessFactsTests: XCTestCase {
         for id in ids { facts.noteLoudness(1, forTrack: id) }
         facts.noteLoudness(2, forTrack: "oneMore")
         XCTAssertEqual(facts.trackLoudness("oneMore"), 2)
-        XCTAssertEqual(ids.filter { facts.trackLoudness($0) != nil }.count, StreamFactsBook.trackLimit - 1,
-                       "going past the limit costs one learned figure, not the whole book")
+        XCTAssertEqual(
+            ids.filter { facts.trackLoudness($0) != nil }.count, StreamFactsBook.trackLimit - 1,
+            "going past the limit costs one learned figure, not the whole book")
     }
 
     func testUpdatingAKnownFigureInAFullBookForgetsNothing() {
@@ -69,8 +73,9 @@ final class LoudnessFactsTests: XCTestCase {
         for id in ids { facts.noteLoudness(1, forTrack: id) }
         facts.noteLoudness(3, forTrack: ids[0])
         XCTAssertEqual(facts.trackLoudness(ids[0]), 3)
-        XCTAssertEqual(ids.filter { facts.trackLoudness($0) != nil }.count, StreamFactsBook.trackLimit,
-                       "the key was already there: the book did not grow, so nothing goes")
+        XCTAssertEqual(
+            ids.filter { facts.trackLoudness($0) != nil }.count, StreamFactsBook.trackLimit,
+            "the key was already there: the book did not grow, so nothing goes")
     }
 
     func testAFigureThatArrivesMidTrackIsTakenUpByTheChainPlayingIt() {

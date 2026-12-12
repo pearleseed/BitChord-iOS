@@ -1,5 +1,6 @@
 import BitChordTestSupport
 import XCTest
+
 @testable import ListenTogether
 
 /// Message encoding against the Go protocol structs: every control frame carries exactly
@@ -8,7 +9,7 @@ import XCTest
 final class PartyProtocolTests: XCTestCase {
     private func encoded(_ message: PartyControlMessage) throws -> [String: Any] {
         let data = try JSONEncoder().encode(message)
-        return try JSONSerialization.jsonObject(with: data) as! [String: Any]
+        return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
 
     func testSeekRequiresPositionMs() throws {
@@ -130,7 +131,13 @@ final class PartyProtocolTests: XCTestCase {
 
         let members = try decoder.decode(
             PartyServerMessage.self,
-            from: #"{"type":"members","members":[{"memberId":"m-1","isHost":true}],"maxMembers":4,"hostOnlyControl":true,"serverMs":1}"#.data(using: .utf8)!)
+            from:
+                Data(
+                    #"""
+                    {"type":"members","members":[{"memberId":"m-1","isHost":true}],"maxMembers":4,\#
+                    "hostOnlyControl":true,"serverMs":1}
+                    """#
+                    .utf8))
         XCTAssertEqual(.members, members.type)
         XCTAssertEqual(4, members.maxMembers)
         XCTAssertEqual(true, members.hostOnlyControl)
@@ -139,47 +146,48 @@ final class PartyProtocolTests: XCTestCase {
         // Members frames from an older server omit the lock: nil, not false.
         let legacy = try decoder.decode(
             PartyServerMessage.self,
-            from: #"{"type":"members","members":[],"maxMembers":5}"#.data(using: .utf8)!)
+            from: Data(#"{"type":"members","members":[],"maxMembers":5}"#.utf8))
         XCTAssertNil(legacy.hostOnlyControl)
 
         // Pong echoes clientMs in whatever representation the client sent.
         let pong = try decoder.decode(
             PartyServerMessage.self,
-            from: #"{"type":"pong","clientMs":1757630000000,"serverMs":1757630000123}"#.data(using: .utf8)!)
+            from: Data(#"{"type":"pong","clientMs":1757630000000,"serverMs":1757630000123}"#.utf8))
         XCTAssertEqual(1_757_630_000_000, pong.clientMs)
         XCTAssertEqual(1_757_630_000_123, pong.serverMs)
 
         let activity = try decoder.decode(
             PartyServerMessage.self,
-            from: #"{"type":"activity","action":"next","by":"Host","detail":"Skipped","atMs":99}"#.data(using: .utf8)!)
+            from: Data(#"{"type":"activity","action":"next","by":"Host","detail":"Skipped","atMs":99}"#.utf8))
         XCTAssertEqual("next", activity.action)
-        XCTAssertEqual("Host", activity.by)
+        XCTAssertEqual("Host", activity.actorName)
         XCTAssertEqual("Skipped", activity.detail)
         XCTAssertEqual(99, activity.atMs)
 
         let error = try decoder.decode(
             PartyServerMessage.self,
-            from: #"{"type":"error","error":"host_only","message":"Only the host can."}"#.data(using: .utf8)!)
+            from: Data(#"{"type":"error","error":"host_only","message":"Only the host can."}"#.utf8))
         XCTAssertEqual("host_only", error.error)
 
         let bye = try decoder.decode(
             PartyServerMessage.self,
-            from: #"{"type":"bye","reason":"kicked"}"#.data(using: .utf8)!)
+            from: Data(#"{"type":"bye","reason":"kicked"}"#.utf8))
         XCTAssertEqual("kicked", bye.reason)
     }
 
     func testUnknownFrameTypesAreIgnored() throws {
         let message = try JSONDecoder().decode(
             PartyServerMessage.self,
-            from: #"{"type":"future","serverMs":1}"#.data(using: .utf8)!)
+            from: Data(#"{"type":"future","serverMs":1}"#.utf8))
         XCTAssertNil(message.type)
         XCTAssertEqual("future", message.rawType)
     }
 
     func testJoinRequestOmitsUnsetOptionals() throws {
-        let data = try JSONEncoder().encode(PartyJoinRequest(
-            userId: "u", deviceId: "d", displayName: "N"))
-        let json = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+        let data = try JSONEncoder().encode(
+            PartyJoinRequest(
+                userId: "u", deviceId: "d", displayName: "N"))
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         XCTAssertNil(json["maxMembers"])
         XCTAssertNil(json["autoplayEnabled"])
         XCTAssertNil(json["avatarUrl"])
@@ -189,7 +197,7 @@ final class PartyProtocolTests: XCTestCase {
     func testApiErrorReadsServerShape() throws {
         let parsed = try JSONDecoder().decode(
             PartyApiError.self,
-            from: #"{"error":"party_full","message":"This party is full (5 devices)."}"#.data(using: .utf8)!)
+            from: Data(#"{"error":"party_full","message":"This party is full (5 devices)."}"#.utf8))
         XCTAssertEqual("party_full", parsed.code)
         XCTAssertEqual("This party is full (5 devices).", parsed.message)
     }

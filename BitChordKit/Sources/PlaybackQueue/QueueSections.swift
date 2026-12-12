@@ -1,5 +1,5 @@
-import Foundation
 import BitChordCore
+import Foundation
 
 // Ports the queue-panel model from ui/player/PlayerQueue.kt (splitQueue, QueueTrack, QueueSection,
 // the "Next from …" heading and the drag rules), `autoplaySectionStart` from
@@ -46,9 +46,13 @@ public struct QueueSections: Hashable, Sendable {
     public var history: [QueueRow] = []
     public var showHistory: Bool = false
 
-    public static let empty = QueueSections(nowPlaying: nil, user: [], context: [], autoplay: [], history: [], showHistory: false)
+    public static let empty = QueueSections(
+        nowPlaying: nil, user: [], context: [], autoplay: [], history: [], showHistory: false)
 
-    public init(nowPlaying: QueueRow?, user: [QueueRow], context: [QueueRow], autoplay: [QueueRow], history: [QueueRow] = [], showHistory: Bool = false) {
+    public init(
+        nowPlaying: QueueRow?, user: [QueueRow], context: [QueueRow], autoplay: [QueueRow], history: [QueueRow] = [],
+        showHistory: Bool = false
+    ) {
         self.nowPlaying = nowPlaying
         self.user = user
         self.context = context
@@ -61,7 +65,8 @@ public struct QueueSections: Hashable, Sendable {
     /// `showHistory` is true.
     public init(queue: [Song], currentIndex: Int, showHistory: Bool = false) {
         guard queue.indices.contains(currentIndex) else {
-            self = QueueSections(nowPlaying: nil, user: [], context: [], autoplay: [], history: [], showHistory: showHistory)
+            self = QueueSections(
+                nowPlaying: nil, user: [], context: [], autoplay: [], history: [], showHistory: showHistory)
             return
         }
         var seen: [String: Int] = [:]
@@ -94,7 +99,9 @@ public struct QueueSections: Hashable, Sendable {
             }
         }
         let history: [QueueRow] = showHistory ? (0..<currentIndex).map { row($0, "history") } : []
-        self.init(nowPlaying: row(currentIndex, "np"), user: user, context: context, autoplay: autoplay, history: history, showHistory: showHistory)
+        self.init(
+            nowPlaying: row(currentIndex, "np"), user: user, context: context, autoplay: autoplay, history: history,
+            showHistory: showHistory)
     }
 
     public subscript(section: QueueSection) -> [QueueRow] {
@@ -129,12 +136,12 @@ public struct QueueSections: Hashable, Sendable {
 
     /// Whether dragging the row at `from` onto the row at `to` is allowed: both are upcoming rows
     /// of the same section. A drag never leaves its own section, and the playing row doesn't move.
-    public func canMove(from: Int, to: Int) -> Bool {
-        guard from != to else { return false }
+    public func canMove(from: Int, to destination: Int) -> Bool {
+        guard from != destination else { return false }
         for section in QueueSection.allCases {
             let rows = self[section]
             if rows.contains(where: { $0.timelineIndex == from }) {
-                return rows.contains(where: { $0.timelineIndex == to })
+                return rows.contains(where: { $0.timelineIndex == destination })
             }
         }
         return false

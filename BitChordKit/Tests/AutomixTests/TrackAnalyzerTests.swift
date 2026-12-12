@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import Automix
 
 /// The analysis orchestrator end to end: files on disk in, ``TrackAnalysis`` out.
@@ -168,7 +169,8 @@ final class TrackAnalyzerTests: XCTestCase {
         try data.prefix(data.count * 2 / 5).write(to: head)
         let provider = FakeRenditionProvider()
         let size = Int64(data.count)
-        provider.set([AutomixRendition(key: "vid", contentLength: size, cachedPrefix: size * 2 / 5, fileURL: head)], for: "vid")
+        provider.set(
+            [AutomixRendition(key: "vid", contentLength: size, cachedPrefix: size * 2 / 5, fileURL: head)], for: "vid")
         let store = AutomixAnalysisStore(directory: directory.appendingPathComponent("store"))
         let analyzer = dspAnalyzer(renditions: provider, store: store)
         let uri = try XCTUnwrap(URL(string: "bitchord://watch?v=vid"))
@@ -190,7 +192,8 @@ final class TrackAnalyzerTests: XCTestCase {
         XCTAssertEqual(provider.requestedHeads.last, uri)
 
         // The download completes: the whole-track pass replaces the provisional numbers.
-        provider.set([AutomixRendition(key: "vid", contentLength: size, cachedPrefix: size, fileURL: whole)], for: "vid")
+        provider.set(
+            [AutomixRendition(key: "vid", contentLength: size, cachedPrefix: size, fileURL: whole)], for: "vid")
         analyzer.request(trackId: "vid", uri: uri, durationSeconds: 90)
         XCTAssertEqual(analyzer.state(of: "vid"), .refining)
         await analyzer.waitUntilIdle()
@@ -207,7 +210,8 @@ final class TrackAnalyzerTests: XCTestCase {
         let size = Int64(try Data(contentsOf: whole).count)
         let provider = FakeRenditionProvider()
         // A sliver: under the twelve seconds' worth (plus margin) the head pass insists on.
-        provider.set([AutomixRendition(key: "vid", contentLength: size, cachedPrefix: size / 20, fileURL: whole)], for: "vid")
+        provider.set(
+            [AutomixRendition(key: "vid", contentLength: size, cachedPrefix: size / 20, fileURL: whole)], for: "vid")
         let analyzer = dspAnalyzer(renditions: provider)
         let uri = try XCTUnwrap(URL(string: "bitchord://watch?v=vid"))
         analyzer.request(trackId: "vid", uri: uri, durationSeconds: 90)
@@ -279,7 +283,8 @@ final class TrackAnalyzerTests: XCTestCase {
     }
 
     func testASourceWithNoMatchIsNeverAnalysed() async throws {
-        let analyzer = dspAnalyzer(renditions: FakeRenditionProvider(), catalogMatcher: FixedCatalogMatcher(videoId: nil))
+        let analyzer = dspAnalyzer(
+            renditions: FakeRenditionProvider(), catalogMatcher: FixedCatalogMatcher(videoId: nil))
         let uri = try XCTUnwrap(URL(string: "bitchord://source?title=Unknown"))
         for _ in 0..<3 {
             analyzer.request(trackId: "jio-2", uri: uri, durationSeconds: 60)

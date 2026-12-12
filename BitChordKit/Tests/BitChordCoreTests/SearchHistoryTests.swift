@@ -1,11 +1,16 @@
-import XCTest
 import BitChordTestSupport
+import XCTest
+
 @testable import BitChordCore
 
 @MainActor
 final class SearchHistoryTests: XCTestCase {
-    private func entity(_ id: String, _ type: SearchHistoryEntity.EntityType = .track, at timestamp: Int64 = 1) -> SearchHistoryEntity {
-        SearchHistoryEntity(id: id, title: "Title \(id)", subtitle: "Song • Artist", artworkUrl: nil, entityType: type, timestamp: timestamp)
+    private func entity(
+        _ id: String, _ type: SearchHistoryEntity.EntityType = .track, at timestamp: Int64 = 1
+    ) -> SearchHistoryEntity {
+        SearchHistoryEntity(
+            id: id, title: "Title \(id)", subtitle: "Song • Artist", artworkUrl: nil, entityType: type,
+            timestamp: timestamp)
     }
 
     func testMostRecentFirst() {
@@ -53,8 +58,12 @@ final class SearchHistoryTests: XCTestCase {
 
     func testReadsAndroidsStoredShape() {
         let defaults = makeEphemeralDefaults()
-        defaults.set(#"[{"id":"UC1","title":"Daft Punk","subtitle":"Artist","artworkUrl":null,"entityType":"ARTIST","timestamp":1700000000000}]"#,
-                     forKey: "search_history")
+        defaults.set(
+            #"""
+            [{"id":"UC1","title":"Daft Punk","subtitle":"Artist","artworkUrl":null,"entityType":\#
+            "ARTIST","timestamp":1700000000000}]
+            """#,
+            forKey: "search_history")
         let history = SearchHistory(defaults: defaults)
         XCTAssertEqual(history.recent.first?.entityType, .artist)
         XCTAssertEqual(history.recent.first?.timestamp, 1_700_000_000_000)
@@ -67,13 +76,15 @@ final class SearchHistoryTests: XCTestCase {
         XCTAssertTrue(SearchHistory(defaults: defaults).recent.isEmpty)
     }
 
-    func testReloadPicksUpAnImportedList() {
+    func testReloadPicksUpAnImportedList() throws {
         let defaults = makeEphemeralDefaults()
         let history = SearchHistory(defaults: defaults)
         let settings = AppSettings(defaults: defaults, credentials: InMemoryCredentialStore())
         let incoming = SearchHistory(defaults: makeEphemeralDefaults())
         incoming.record(entity("x"))
-        settings.importPrefs(["search_history": .string(String(decoding: try! JSONEncoder().encode(incoming.recent), as: UTF8.self))])
+        settings.importPrefs([
+            "search_history": .string(String(repairingUTF8: try JSONEncoder().encode(incoming.recent)))
+        ])
         history.reload()
         XCTAssertEqual(history.recent.map(\.id), ["x"])
     }

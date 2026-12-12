@@ -91,7 +91,8 @@ final class HomeFeedModel {
                 group.addTask { @MainActor in
                     defer { self.shelfRequestSettled(mine) }
                     guard let shelves = try? await catalog.homeSupplement(browseId: browseId),
-                          self.generation == mine else { return }
+                        self.generation == mine
+                    else { return }
                     self.publish(shelves)
                 }
             }
@@ -132,7 +133,9 @@ final class HomeFeedModel {
             guard generation == mine, isLoaded(for: listener) else { return }
             publishLoadError(error)
         }
-        if let recentAnswer = await recentFetch, let recent = recentAnswer, generation == mine, loadedFor == .some(listener) {
+        if let recentAnswer = await recentFetch, let recent = recentAnswer, generation == mine,
+            loadedFor == .some(listener)
+        {
             publish([recent], prepend: true)
         }
     }

@@ -1,6 +1,7 @@
-import XCTest
 import BitChordCore
 import BitChordTestSupport
+import XCTest
+
 @testable import InnerTube
 
 /// Fixture access for this target.
@@ -48,7 +49,9 @@ extension SearchResult {
 final class InnerTubeStub: @unchecked Sendable {
     let stub = URLProtocolStub()
 
-    func makeClient(language: String = "en", now: Date = Date(timeIntervalSince1970: 1_700_000_000)) -> InnerTubeClient {
+    func makeClient(
+        language: String = "en", now: Date = Date(timeIntervalSince1970: 1_700_000_000)
+    ) -> InnerTubeClient {
         InnerTubeClient(
             session: stub.makeSession(),
             language: { language },
@@ -59,7 +62,8 @@ final class InnerTubeStub: @unchecked Sendable {
 
     /// Answers `youtubei/v1/<endpoint>` with `body`.
     func on(_ endpoint: String, _ body: String, status: Int = 200) {
-        stub.register(host: "music.youtube.com", path: "/youtubei/v1/\(endpoint)", response: .json(body, status: status))
+        stub.register(
+            host: "music.youtube.com", path: "/youtubei/v1/\(endpoint)", response: .json(body, status: status))
     }
 
     /// Answers `youtubei/v1/<endpoint>` with a fixture.
@@ -70,9 +74,10 @@ final class InnerTubeStub: @unchecked Sendable {
     /// Answers `browse` for one browse id (by the request body).
     func onBrowse(_ browseId: String, fixture: String) throws {
         let body = try Fixtures.text(fixture)
-        stub.register(matching: { request in
-            request.url?.path() == "/youtubei/v1/browse" && Self.bodyField("browseId", of: request) == browseId
-        }) { _ in .json(body) }
+        stub.register(
+            matching: { request in
+                request.url?.path() == "/youtubei/v1/browse" && Self.bodyField("browseId", of: request) == browseId
+            }, { _ in .json(body) })
     }
 
     /// Answers `browse` for one continuation token.
@@ -82,9 +87,10 @@ final class InnerTubeStub: @unchecked Sendable {
     }
 
     func onContinuation(_ token: String, body: String) {
-        stub.register(matching: { request in
-            request.url?.path() == "/youtubei/v1/browse" && Self.bodyField("continuation", of: request) == token
-        }) { _ in .json(body) }
+        stub.register(
+            matching: { request in
+                request.url?.path() == "/youtubei/v1/browse" && Self.bodyField("continuation", of: request) == token
+            }, { _ in .json(body) })
     }
 
     /// Requests to an Innertube endpoint, in order.

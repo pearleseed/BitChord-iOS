@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import StreamResolution
 
 /// Which rendition gets picked: `pickForQuality`/`underCeiling`, and the iOS rule that playback
@@ -35,22 +36,30 @@ final class StreamSelectionTests: XCTestCase {
     }
 
     func testQualityTiersMapToTheAACLadder() throws {
-        XCTAssertEqual(StreamSelection.playback(maxKbps: StreamAudioQuality.low.maxKbps).pick(from: visionOS)?.itag, 139)
+        XCTAssertEqual(
+            StreamSelection.playback(maxKbps: StreamAudioQuality.low.maxKbps).pick(from: visionOS)?.itag, 139)
         for quality in [StreamAudioQuality.medium, .high, .lossless] {
-            XCTAssertEqual(StreamSelection.playback(maxKbps: quality.maxKbps).pick(from: visionOS)?.itag, 140, quality.rawValue)
+            XCTAssertEqual(
+                StreamSelection.playback(maxKbps: quality.maxKbps).pick(from: visionOS)?.itag, 140, quality.rawValue)
         }
     }
 
     func testDownloadRequiringM4aTakesAAC() {
-        XCTAssertEqual(StreamSelection.download(maxKbps: StreamDownloadQuality.high.maxKbps, requireM4a: true).pick(from: visionOS)?.itag, 140)
-        XCTAssertEqual(StreamSelection.download(maxKbps: StreamDownloadQuality.standard.maxKbps, requireM4a: true).pick(from: visionOS)?.itag, 139)
+        XCTAssertEqual(
+            StreamSelection.download(maxKbps: StreamDownloadQuality.high.maxKbps, requireM4a: true).pick(
+                from: visionOS)?.itag, 140)
+        XCTAssertEqual(
+            StreamSelection.download(maxKbps: StreamDownloadQuality.standard.maxKbps, requireM4a: true).pick(
+                from: visionOS)?.itag, 139)
     }
 
     /// Without the MP4 requirement a download keeps Opus-in-WebM, as Android's app-private ones do.
     func testDownloadWithoutM4aTakesTheOpusLadderUnderItsCeiling() {
         XCTAssertEqual(StreamSelection.download(maxKbps: .max, requireM4a: false).pick(from: visionOS)?.itag, 251)
         // 251 averages 128.9 kbps, which Standard's 128 ceiling admits (kbps is truncated, as on Android).
-        XCTAssertEqual(StreamSelection.download(maxKbps: StreamDownloadQuality.standard.maxKbps, requireM4a: false).pick(from: visionOS)?.itag, 251)
+        XCTAssertEqual(
+            StreamSelection.download(maxKbps: StreamDownloadQuality.standard.maxKbps, requireM4a: false).pick(
+                from: visionOS)?.itag, 251)
         XCTAssertEqual(StreamSelection.download(maxKbps: 100, requireM4a: false).pick(from: visionOS)?.itag, 250)
     }
 

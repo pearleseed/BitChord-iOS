@@ -4,6 +4,7 @@ import BitChordCore
 import Playback
 import PlaybackQueue
 import XCTest
+
 @testable import BitChord
 
 /// PlayerController wired to a real engine playing local files through a fake resolver: the queue
@@ -15,12 +16,15 @@ final class PlayerControllerWiringTests: XCTestCase {
         let first = try harness.song("aaaaaaaaaa1")
         let second = try harness.song("aaaaaaaaaa2")
 
-        harness.player.play([first, second], startAt: 0, source: QueueSource(title: "Album", type: .browse, id: "MPREb1"))
+        harness.player.play(
+            [first, second], startAt: 0, source: QueueSource(title: "Album", type: .browse, id: "MPREb1"))
 
         XCTAssertEqual(harness.player.currentSong?.videoId, first.videoId)
-        XCTAssertEqual(harness.engine.currentItem?.song?.videoId, first.videoId, "the engine loads the queue's current entry")
+        XCTAssertEqual(
+            harness.engine.currentItem?.song?.videoId, first.videoId, "the engine loads the queue's current entry")
         await waitUntil("the engine plays") { harness.engine.isPlaying }
-        XCTAssertEqual(harness.resolver.requestedIds.first, first.videoId, "the stream is resolved through the app's resolver")
+        XCTAssertEqual(
+            harness.resolver.requestedIds.first, first.videoId, "the stream is resolved through the app's resolver")
         let start = harness.player.position
         try await Task.sleep(for: .seconds(1))
         XCTAssertGreaterThan(harness.player.position, start + 0.5, "the position advances")
@@ -84,7 +88,9 @@ final class PlayerControllerWiringTests: XCTestCase {
         XCTAssertTrue(harness.player.next())
         XCTAssertEqual(harness.player.currentIndex, 1)
         XCTAssertEqual(harness.engine.currentItem?.song?.videoId, songs[1].videoId)
-        await waitUntil("the second track plays") { harness.engine.isPlaying && harness.engine.currentItem?.song?.videoId == songs[1].videoId }
+        await waitUntil("the second track plays") {
+            harness.engine.isPlaying && harness.engine.currentItem?.song?.videoId == songs[1].videoId
+        }
 
         harness.player.seek(to: 3)
         await waitUntil("the seek lands") { harness.player.position >= 2.9 }
@@ -105,7 +111,8 @@ final class PlayerControllerWiringTests: XCTestCase {
         let songs = try (0..<8).map { try harness.song("purgeAddon\($0)") }
         let keys = songs.map { AudioCacheKey.substitute(videoId: $0.videoId, atmosAllowed: true) }
         for key in keys {
-            await cache.warmRange(key, source: InMemoryAudioSource(data: Data(count: 400_000), mimeType: "audio/mp4"), range: 0..<100_000)
+            await cache.warmRange(
+                key, source: InMemoryAudioSource(data: Data(count: 400_000), mimeType: "audio/mp4"), range: 0..<100_000)
         }
 
         harness.player.play(songs, startAt: 3)
@@ -117,8 +124,9 @@ final class PlayerControllerWiringTests: XCTestCase {
             held = []
             for key in keys { held.append(!(await cache.cachedRanges(of: key)).isEmpty) }
         } while held.prefix(2).contains(true) && Date() < deadline
-        XCTAssertEqual(held, [false, false, true, true, true, true, true, true],
-                       "the two tracks behind the one before lose theirs; the rest of the window keeps them")
+        XCTAssertEqual(
+            held, [false, false, true, true, true, true, true, true],
+            "the two tracks behind the one before lose theirs; the rest of the window keeps them")
     }
 
     func testDislikingThePlayingSongSkipsIt() async throws {
@@ -156,11 +164,13 @@ final class PlayerControllerWiringTests: XCTestCase {
 
         let relaunched = PlayerHarness(test: self, lastPlayed: LastPlayedStore(store: store))
         for song in songs {
-            relaunched.resolver.serve(song.videoId, from: try TestAudio.tone(seconds: 8, in: relaunched.directory, name: song.videoId))
+            relaunched.resolver.serve(
+                song.videoId, from: try TestAudio.tone(seconds: 8, in: relaunched.directory, name: song.videoId))
         }
         XCTAssertTrue(relaunched.player.restore())
 
-        XCTAssertEqual(relaunched.player.songs.map(\.videoId), expectedOrder, "the queue comes back in the order it was left")
+        XCTAssertEqual(
+            relaunched.player.songs.map(\.videoId), expectedOrder, "the queue comes back in the order it was left")
         XCTAssertEqual(relaunched.player.currentSong?.videoId, expectedCurrent, "on the track that was playing")
         XCTAssertEqual(relaunched.engine.currentItem?.song?.videoId, expectedCurrent, "loaded into the engine")
         XCTAssertFalse(relaunched.engine.playWhenReady, "restored paused")
@@ -175,14 +185,16 @@ final class PlayerControllerWiringTests: XCTestCase {
 
         let radio = FakeRadioSource(related: [related])
         let harness = PlayerHarness(test: self, settings: settings, radio: radio)
-        harness.resolver.serve(related.videoId, from: try TestAudio.tone(seconds: 6, in: harness.directory, name: related.videoId))
+        harness.resolver.serve(
+            related.videoId, from: try TestAudio.tone(seconds: 6, in: harness.directory, name: related.videoId))
         let last = try harness.song("eeeeeeeeee1", seconds: 1.5)
 
         harness.player.play([last], startAt: 0, source: QueueSource(title: "Playlist", type: .browse, id: "VLPL1"))
         await waitUntil("the related song follows the last one", timeout: 20) {
             harness.player.currentSong?.videoId == related.videoId && harness.engine.isPlaying
         }
-        XCTAssertEqual(radio.requestedSeeds.first, last.videoId, "AutoPlay seeds the station on the song that was playing")
+        XCTAssertEqual(
+            radio.requestedSeeds.first, last.videoId, "AutoPlay seeds the station on the song that was playing")
         XCTAssertTrue(harness.player.currentSong?.fromAutoplay == true)
     }
 
@@ -199,8 +211,9 @@ final class PlayerControllerWiringTests: XCTestCase {
         let harness = PlayerHarness(test: self)
         let songs = try (1...2).map { try harness.song("gggggggggg\($0)") }
         harness.player.play(songs, startAt: 0)
-        harness.queue.party = AutoplayPartyContext(code: "ABC123", yourMemberId: "me", members: [], partyAutoplayEnabled: false,
-                                                   hostOnlyControl: true, controlsLocked: true, upcomingTracks: [])
+        harness.queue.party = AutoplayPartyContext(
+            code: "ABC123", yourMemberId: "me", members: [], partyAutoplayEnabled: false,
+            hostOnlyControl: true, controlsLocked: true, upcomingTracks: [])
 
         XCTAssertFalse(harness.player.next())
         XCTAssertEqual(harness.player.currentIndex, 0)
@@ -216,7 +229,9 @@ final class SignalPathWiringTests: XCTestCase {
         harness.settings.equalizerEnabled = true
         let file = try TestAudio.tone(seconds: 6, format: .m4a, in: harness.directory, name: "atmos")
         let song = Song(videoId: "hhhhhhhhhh1", title: "Immersive", artist: "Mix", downloadFormat: "DOLBY")
-        harness.factory.savedFile = { $0.videoId == song.videoId ? SavedAudioFile(url: file, isYouTubeOrigin: false) : nil }
+        harness.factory.savedFile = {
+            $0.videoId == song.videoId ? SavedAudioFile(url: file, isYouTubeOrigin: false) : nil
+        }
 
         harness.player.play([song], startAt: 0)
         await waitUntil("the Atmos item opens") { harness.engine.signalPath != nil }
@@ -250,11 +265,17 @@ final class SignalPathWiringTests: XCTestCase {
         var dsp = AudioDSPSettings()
         dsp.loudnessNormalization = true
         XCTAssertFalse(AudioDSPProcessor.alters(settings: dsp, automix: false, loudnessDb: nil), "no figure, no gain")
-        XCTAssertFalse(AudioDSPProcessor.alters(settings: dsp, automix: false, loudnessDb: 0), "0 dB gain leaves samples alone")
+        XCTAssertFalse(
+            AudioDSPProcessor.alters(settings: dsp, automix: false, loudnessDb: 0), "0 dB gain leaves samples alone")
         XCTAssertTrue(AudioDSPProcessor.alters(settings: dsp, automix: false, loudnessDb: 6))
-        XCTAssertTrue(AudioDSPProcessor.alters(settings: AudioDSPSettings(spatialAudio: true, loudnessNormalization: false), automix: false, loudnessDb: nil))
-        XCTAssertTrue(AudioDSPProcessor.alters(settings: AudioDSPSettings(loudnessNormalization: false), automix: true, loudnessDb: nil),
-                      "Automix may ride the transition filter")
+        XCTAssertTrue(
+            AudioDSPProcessor.alters(
+                settings: AudioDSPSettings(spatialAudio: true, loudnessNormalization: false), automix: false,
+                loudnessDb: nil))
+        XCTAssertTrue(
+            AudioDSPProcessor.alters(
+                settings: AudioDSPSettings(loudnessNormalization: false), automix: true, loudnessDb: nil),
+            "Automix may ride the transition filter")
     }
 }
 

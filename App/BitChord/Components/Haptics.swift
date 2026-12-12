@@ -42,15 +42,26 @@ enum Haptic: String, CaseIterable, Hashable {
         case .tick: return [Beat(style: .light, intensity: 0.4, delay: 0)]
         case .tap: return [Beat(style: .light, intensity: 0.8, delay: 0)]
         case .select: return [Beat(style: .medium, intensity: 0.7, delay: 0)]
-        case .toggleOn: return [Beat(style: .light, intensity: 0.5, delay: 0), Beat(style: .light, intensity: 1, delay: 0.04)]
-        case .toggleOff: return [Beat(style: .light, intensity: 1, delay: 0), Beat(style: .light, intensity: 0.5, delay: 0.04)]
+        case .toggleOn:
+            return [Beat(style: .light, intensity: 0.5, delay: 0), Beat(style: .light, intensity: 1, delay: 0.04)]
+        case .toggleOff:
+            return [Beat(style: .light, intensity: 1, delay: 0), Beat(style: .light, intensity: 0.5, delay: 0.04)]
         case .skipNext:
-            return [Beat(style: .soft, intensity: 0.5, delay: 0), Beat(style: .soft, intensity: 0.7, delay: 0.03), Beat(style: .rigid, intensity: 0.8, delay: 0.02)]
+            return [
+                Beat(style: .soft, intensity: 0.5, delay: 0), Beat(style: .soft, intensity: 0.7, delay: 0.03),
+                Beat(style: .rigid, intensity: 0.8, delay: 0.02)
+            ]
         case .skipPrevious:
-            return [Beat(style: .rigid, intensity: 0.8, delay: 0), Beat(style: .soft, intensity: 0.7, delay: 0.02), Beat(style: .soft, intensity: 0.5, delay: 0.03)]
-        case .resume: return [Beat(style: .soft, intensity: 0.5, delay: 0), Beat(style: .medium, intensity: 0.9, delay: 0.04)]
-        case .pause: return [Beat(style: .medium, intensity: 0.9, delay: 0), Beat(style: .soft, intensity: 0.4, delay: 0.04)]
-        case .expand: return [Beat(style: .soft, intensity: 0.6, delay: 0), Beat(style: .soft, intensity: 0.8, delay: 0.05)]
+            return [
+                Beat(style: .rigid, intensity: 0.8, delay: 0), Beat(style: .soft, intensity: 0.7, delay: 0.02),
+                Beat(style: .soft, intensity: 0.5, delay: 0.03)
+            ]
+        case .resume:
+            return [Beat(style: .soft, intensity: 0.5, delay: 0), Beat(style: .medium, intensity: 0.9, delay: 0.04)]
+        case .pause:
+            return [Beat(style: .medium, intensity: 0.9, delay: 0), Beat(style: .soft, intensity: 0.4, delay: 0.04)]
+        case .expand:
+            return [Beat(style: .soft, intensity: 0.6, delay: 0), Beat(style: .soft, intensity: 0.8, delay: 0.05)]
         }
     }
 }
@@ -75,14 +86,14 @@ final class Haptics {
         played.append(haptic)
         if played.count > 32 { played.removeFirst(played.count - 32) }
         guard isMotorEnabled else { return }
-        var at: TimeInterval = 0
+        var timestamp: TimeInterval = 0
         for beat in haptic.beats {
-            at += beat.delay
+            timestamp += beat.delay
             let generator = generator(for: beat.style)
-            if at == 0 {
+            if timestamp == 0 {
                 generator.impactOccurred(intensity: beat.intensity)
             } else {
-                DispatchQueue.main.asyncAfter(deadline: .now() + at) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + timestamp) {
                     generator.impactOccurred(intensity: beat.intensity)
                 }
             }

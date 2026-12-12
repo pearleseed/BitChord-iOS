@@ -3,6 +3,7 @@ import Playback
 import PlaybackPolicy
 import SwiftUI
 import XCTest
+
 @testable import BitChord
 
 /// PORTING.md 2.3 "Landscape layout" — done: rotating the iPhone shows artwork and lyrics side by
@@ -52,7 +53,8 @@ final class LandscapeLayoutTests: XCTestCase {
         let screen = hostAndLayOut(NowPlayingScreen().nowPlayingEnvironment(app: app, harness: harness), size: size)
         defer { screen.view.window?.isHidden = true }
         _ = await renderedLabelsSettling(screen)
-        let queue = try XCTUnwrap(screen.view.accessibilityFrames(labelled: L10n.upNext).first, "the queue button is not drawn")
+        let queue = try XCTUnwrap(
+            screen.view.accessibilityFrames(labelled: L10n.upNext).first, "the queue button is not drawn")
         XCTAssertLessThanOrEqual(queue.maxX, size.width / 2 + 2, "\(queue) is not in the left column")
     }
 }
@@ -70,17 +72,26 @@ final class StatsForNerdsTests: XCTestCase {
             ["FLAC", L10n.bitDepth(24), "96.0 kHz", "4608 kbps", L10n.stereo].joined(separator: " · ")
         )
         XCTAssertEqual(
-            PlaybackQualityBadge.resolve(isLoading: false, stillRacing: false, effectiveQuality: .lossless, stats: snapshot),
+            PlaybackQualityBadge.resolve(
+                isLoading: false, stillRacing: false, effectiveQuality: .lossless, stats: snapshot),
             .hiResLossless
         )
         XCTAssertEqual(PlaybackQualityBadge.hiResLossless.playerLabel, L10n.hiResLossless)
     }
 
     func testDolbyAtmosAndLossyTiersGetTheirBadges() throws {
-        let atmos = try XCTUnwrap(PlayerNerdStatsText.snapshot(stats: PlaybackStats(itemID: "i", codec: "ec-3", channels: 6), stream: nil, itemID: "i"))
-        XCTAssertEqual(PlaybackQualityBadge.resolve(isLoading: false, stillRacing: false, effectiveQuality: .lossless, stats: atmos), .dolbyAtmos)
-        let aac = try XCTUnwrap(PlayerNerdStatsText.snapshot(stats: PlaybackStats(itemID: "i", codec: "aac", estimatedBitrateKbps: 320), stream: nil, itemID: "i"))
-        XCTAssertEqual(PlaybackQualityBadge.resolve(isLoading: false, stillRacing: false, effectiveQuality: .high, stats: aac), .highQuality)
+        let atmos = try XCTUnwrap(
+            PlayerNerdStatsText.snapshot(
+                stats: PlaybackStats(itemID: "i", codec: "ec-3", channels: 6), stream: nil, itemID: "i"))
+        XCTAssertEqual(
+            PlaybackQualityBadge.resolve(
+                isLoading: false, stillRacing: false, effectiveQuality: .lossless, stats: atmos), .dolbyAtmos)
+        let aac = try XCTUnwrap(
+            PlayerNerdStatsText.snapshot(
+                stats: PlaybackStats(itemID: "i", codec: "aac", estimatedBitrateKbps: 320), stream: nil, itemID: "i"))
+        XCTAssertEqual(
+            PlaybackQualityBadge.resolve(isLoading: false, stillRacing: false, effectiveQuality: .high, stats: aac),
+            .highQuality)
         XCTAssertEqual(PlayerNerdStatsText.line(aac), "AAC · 320 kbps")
     }
 
@@ -92,7 +103,8 @@ final class StatsForNerdsTests: XCTestCase {
 
     func testAStreamWorseThanItsSourcePromisedSaysSo() throws {
         let promised = StreamFormat(codec: "flac", kbps: 4608, sampleRateHz: 96_000, bitDepth: 24, channels: 2)
-        let stats = PlaybackStats(itemID: "i", codec: "flac", sampleRateHz: 48_000, channels: 2, bitDepth: 16, declared: promised)
+        let stats = PlaybackStats(
+            itemID: "i", codec: "flac", sampleRateHz: 48_000, channels: 2, bitDepth: 16, declared: promised)
         let snapshot = try XCTUnwrap(PlayerNerdStatsText.snapshot(stats: stats, stream: nil, itemID: "i"))
         XCTAssertTrue(snapshot.downgraded)
         XCTAssertTrue(PlayerNerdStatsText.line(snapshot)?.hasSuffix(L10n.downgradedFrom(promised.summary)) == true)
@@ -101,8 +113,12 @@ final class StatsForNerdsTests: XCTestCase {
     func testAutomixSaysWhyItIsntAnalysingOnlyWhileItsOn() {
         let video = Song(videoId: "v", title: "t", artist: "a", isVideo: true)
         XCTAssertNil(PlayerNerdStatsText.automixLine(smartFadeEnabled: false, inParty: true, song: video))
-        XCTAssertEqual(PlayerNerdStatsText.automixLine(smartFadeEnabled: true, inParty: true, song: video), L10n.automixStoppedInParty)
-        XCTAssertEqual(PlayerNerdStatsText.automixLine(smartFadeEnabled: true, inParty: false, song: video), L10n.automixNotSupportedVideo)
+        XCTAssertEqual(
+            PlayerNerdStatsText.automixLine(smartFadeEnabled: true, inParty: true, song: video),
+            L10n.automixStoppedInParty)
+        XCTAssertEqual(
+            PlayerNerdStatsText.automixLine(smartFadeEnabled: true, inParty: false, song: video),
+            L10n.automixNotSupportedVideo)
     }
 
     func testTurningOnTheToggleShowsRealStreamStatsOnTheSleeve() async throws {
@@ -152,13 +168,13 @@ final class LandscapeArtworkFitTests: XCTestCase {
     private static let windows: [(name: String, size: CGSize)] = [
         ("ipad-pro-11", CGSize(width: 1194, height: 834)),
         ("ipad-pro-13", CGSize(width: 1376, height: 1032)),
-        ("phone", CGSize(width: 852, height: 393)),
+        ("phone", CGSize(width: 852, height: 393))
     ]
 
     /// A square cover, and the 16:9 thumbnail a video track carries.
     private static let covers: [(name: String, width: Int, height: Int)] = [
         ("square", 544, 544),
-        ("widescreen", 640, 360),
+        ("widescreen", 640, 360)
     ]
 
     func testTheArtworkStaysInsideItsColumnAndTheNerdStatsAndActionsSitWhereAndroidPutsThem() async throws {
@@ -216,21 +232,26 @@ final class LandscapeArtworkFitTests: XCTestCase {
                 let opaqueHeight = artwork.height * (1 - NowPlayingLayout.heroFadeFraction)
                 XCTAssertGreaterThanOrEqual(painted.height, opaqueHeight - 2, label)
 
-                XCTAssertTrue(CGRect(origin: .zero, size: size).insetBy(dx: -2, dy: -2).contains(artwork),
-                              "the artwork \(artwork) leaves the window: \(label)")
-                XCTAssertTrue(leftColumn.insetBy(dx: -2, dy: -2).contains(artwork),
-                              "the artwork \(artwork) leaves its column \(leftColumn): \(label)")
+                XCTAssertTrue(
+                    CGRect(origin: .zero, size: size).insetBy(dx: -2, dy: -2).contains(artwork),
+                    "the artwork \(artwork) leaves the window: \(label)")
+                XCTAssertTrue(
+                    leftColumn.insetBy(dx: -2, dy: -2).contains(artwork),
+                    "the artwork \(artwork) leaves its column \(leftColumn): \(label)")
                 // A deliberate departure from Android: the sleeve there is a square card, but here
                 // it is the full-bleed banner, cropped to cover and blended into the actions row
                 // under it (``LandscapePlayer/artworkOverlay(_:)``). So it fills the column's width
                 // and the lion's share of the window's height, rather than sitting square inside it.
-                XCTAssertEqual(artwork.width, leftColumn.width, accuracy: 3,
-                               "the artwork \(artwork) does not fill its column's width \(leftColumn): \(label)")
-                XCTAssertGreaterThan(artwork.height, size.height * 0.5,
-                                     "the artwork \(artwork) does not fill most of the window's height: \(label)")
+                XCTAssertEqual(
+                    artwork.width, leftColumn.width, accuracy: 3,
+                    "the artwork \(artwork) does not fill its column's width \(leftColumn): \(label)")
+                XCTAssertGreaterThan(
+                    artwork.height, size.height * 0.5,
+                    "the artwork \(artwork) does not fill most of the window's height: \(label)")
 
                 // The right column (title, artist, scrubber, transport) starts at the window's middle.
-                XCTAssertLessThanOrEqual(artwork.maxX, size.width / 2 + 2, "the artwork \(artwork) runs into the right column: \(label)")
+                XCTAssertLessThanOrEqual(
+                    artwork.maxX, size.width / 2 + 2, "the artwork \(artwork) runs into the right column: \(label)")
 
                 let labels = host.view.renderedLabels
                 // A miss is a failure of its own and doesn't stop the other sizes being measured.
@@ -250,8 +271,12 @@ final class LandscapeArtworkFitTests: XCTestCase {
                 // Android: the lyrics / output / queue row is the left column's, under the sleeve.
                 for name in [L10n.openLyrics, L10n.upNext] {
                     guard let button = frame(name) else { continue }
-                    XCTAssertGreaterThanOrEqual(button.minY, artwork.maxY - 2, "\(name) \(button) is not under the artwork \(artwork): \(label)")
-                    XCTAssertTrue(leftColumn.insetBy(dx: -2, dy: -2).contains(button), "\(name) \(button) is outside the left column \(leftColumn): \(label)")
+                    XCTAssertGreaterThanOrEqual(
+                        button.minY, artwork.maxY - 2, "\(name) \(button) is not under the artwork \(artwork): \(label)"
+                    )
+                    XCTAssertTrue(
+                        leftColumn.insetBy(dx: -2, dy: -2).contains(button),
+                        "\(name) \(button) is outside the left column \(leftColumn): \(label)")
                 }
             }
         }
@@ -262,7 +287,8 @@ final class LandscapeArtworkFitTests: XCTestCase {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true
-        let image = UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format).image { context in
+        let image = UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format).image {
+            context in
             UIColor(red: 1, green: 0, blue: 1, alpha: 1).setFill()
             context.fill(CGRect(x: 0, y: 0, width: width, height: height))
         }
@@ -272,10 +298,10 @@ final class LandscapeArtworkFitTests: XCTestCase {
     }
 }
 
-private extension UIView {
+extension UIView {
     /// The accessibility frames (screen points; the test window sits at the screen's origin) of
     /// every element SwiftUI labelled `label`.
-    func accessibilityFrames(labelled label: String) -> [CGRect] {
+    fileprivate func accessibilityFrames(labelled label: String) -> [CGRect] {
         var found: [CGRect] = []
         func walk(_ element: Any) {
             if let object = element as? NSObject {
@@ -292,7 +318,7 @@ private extension UIView {
 
     /// The smallest rectangle, in points, holding every magenta pixel this view draws: where the
     /// cover the test hands the player ends up on screen, wherever its layout frame says it is.
-    func coverBounds() -> CGRect? {
+    fileprivate func coverBounds() -> CGRect? {
         drawnBounds(in: bounds) { red, green, blue in red > 200 && green < 60 && blue > 200 }
     }
 }

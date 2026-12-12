@@ -1,6 +1,7 @@
-import XCTest
 import BitChordCore
 import BitChordTestSupport
+import XCTest
+
 @testable import InnerTube
 
 /// The shape of every Innertube request: the WEB_REMIX identity, the locale, the visitor id, the
@@ -20,7 +21,8 @@ final class InnerTubeRequestTests: XCTestCase {
         let request = try XCTUnwrap(stub.requests(to: "browse").first)
         XCTAssertEqual(request.httpMethod, "POST")
         let query = URLComponents(url: try XCTUnwrap(request.url), resolvingAgainstBaseURL: false)?.queryItems ?? []
-        XCTAssertEqual(query, [URLQueryItem(name: "prettyPrint", value: "false"), URLQueryItem(name: "hl", value: "fr")])
+        XCTAssertEqual(
+            query, [URLQueryItem(name: "prettyPrint", value: "false"), URLQueryItem(name: "hl", value: "fr")])
         XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Accept-Language"), "fr,en-US;q=0.8,en;q=0.7")
         XCTAssertEqual(request.value(forHTTPHeaderField: "X-YouTube-Client-Name"), "67")
@@ -35,12 +37,12 @@ final class InnerTubeRequestTests: XCTestCase {
         let body = InnerTubeStub.body(of: request)
         XCTAssertEqual(body.s("browseId"), "FEmusic_home")
         XCTAssertEqual(body.s("params"), "PARAMS")
-        let client_ = body.o("context").o("client")
-        XCTAssertEqual(client_.s("clientName"), "WEB_REMIX")
-        XCTAssertEqual(client_.s("clientVersion"), "1.20250101.01.00")
-        XCTAssertEqual(client_.s("hl"), "fr")
-        XCTAssertEqual(client_.s("gl"), "US")
-        XCTAssertNil(client_.s("visitorData"))
+        let clientContext = body.o("context").o("client")
+        XCTAssertEqual(clientContext.s("clientName"), "WEB_REMIX")
+        XCTAssertEqual(clientContext.s("clientVersion"), "1.20250101.01.00")
+        XCTAssertEqual(clientContext.s("hl"), "fr")
+        XCTAssertEqual(clientContext.s("gl"), "US")
+        XCTAssertNil(clientContext.s("visitorData"))
         XCTAssertEqual(body.o("context").o("user").s("lockedSafetyMode"), "false")
         XCTAssertNil(body.o("context").o("user").s("onBehalfOfUser"))
         XCTAssertEqual(body.o("context").o("request").s("useSsl"), "true")
@@ -58,8 +60,11 @@ final class InnerTubeRequestTests: XCTestCase {
         let requests = stub.requests(to: "browse")
         XCTAssertNil(requests[0].value(forHTTPHeaderField: "X-Goog-Visitor-Id"))
         for request in requests.dropFirst() {
-            XCTAssertEqual(request.value(forHTTPHeaderField: "X-Goog-Visitor-Id"), "CgtGSVJTVF9WSVNJVE9SKICAgICAgICAgAE%3D")
-            XCTAssertEqual(InnerTubeStub.body(of: request).o("context").o("client").s("visitorData"), "CgtGSVJTVF9WSVNJVE9SKICAgICAgICAgAE%3D")
+            XCTAssertEqual(
+                request.value(forHTTPHeaderField: "X-Goog-Visitor-Id"), "CgtGSVJTVF9WSVNJVE9SKICAgICAgICAgAE%3D")
+            XCTAssertEqual(
+                InnerTubeStub.body(of: request).o("context").o("client").s("visitorData"),
+                "CgtGSVJTVF9WSVNJVE9SKICAgICAgICAgAE%3D")
         }
     }
 
@@ -75,7 +80,9 @@ final class InnerTubeRequestTests: XCTestCase {
         XCTAssertEqual(items.first { $0.name == "continuation" }?.value, "TOKEN+/=")
         XCTAssertEqual(items.first { $0.name == "type" }?.value, "next")
         XCTAssertEqual(InnerTubeStub.body(of: browse).s("continuation"), "TOKEN+/=")
-        XCTAssertEqual(InnerTubeStub.bodyField("continuation", of: try XCTUnwrap(stub.requests(to: "search").first)), "SEARCH_TOKEN")
+        XCTAssertEqual(
+            InnerTubeStub.bodyField("continuation", of: try XCTUnwrap(stub.requests(to: "search").first)),
+            "SEARCH_TOKEN")
     }
 
     func testEndpointBodies() async throws {
@@ -93,13 +100,19 @@ final class InnerTubeRequestTests: XCTestCase {
         let search = InnerTubeStub.body(of: try XCTUnwrap(stub.requests(to: "search").first))
         XCTAssertEqual(search.s("query"), "daft punk")
         XCTAssertEqual(search.s("params"), "EgWKAQIIAWoKEAkQChAFEAMQBA==")
-        XCTAssertEqual(InnerTubeStub.bodyField("input", of: try XCTUnwrap(stub.requests(to: "music/get_search_suggestions").first)), "daft p")
-        XCTAssertEqual(InnerTubeStub.bodyField("params", of: try XCTUnwrap(stub.requests(to: "get_transcript").first)), InnerTubeClient.transcriptParams(videoId: "khnokW3Mw24"))
+        XCTAssertEqual(
+            InnerTubeStub.bodyField(
+                "input", of: try XCTUnwrap(stub.requests(to: "music/get_search_suggestions").first)), "daft p")
+        XCTAssertEqual(
+            InnerTubeStub.bodyField("params", of: try XCTUnwrap(stub.requests(to: "get_transcript").first)),
+            InnerTubeClient.transcriptParams(videoId: "khnokW3Mw24"))
     }
 
     func testTypeaheadSearchNeverCarriesTheSession() async throws {
         stub.on("search", "{}")
-        stub.stub.register(host: "music.youtube.com", path: "/", response: .text(try Fixtures.text("signed_in/music_shell_signed_in.html")))
+        stub.stub.register(
+            host: "music.youtube.com", path: "/",
+            response: .text(try Fixtures.text("signed_in/music_shell_signed_in.html")))
         let client = stub.makeClient(language: "de")
         await client.setCookie("SID=1; SAPISID=secret")
         _ = try await client.searchTypeahead("perf")
@@ -110,9 +123,11 @@ final class InnerTubeRequestTests: XCTestCase {
         }
         let body = InnerTubeStub.body(of: request)
         XCTAssertNil(body.o("context").o("user").s("onBehalfOfUser"))
-        XCTAssertEqual(body.o("context").o("client").s("hl"), "en", "anonymous lookups are asked in English, as on Android")
+        XCTAssertEqual(
+            body.o("context").o("client").s("hl"), "en", "anonymous lookups are asked in English, as on Android")
         XCTAssertEqual(body.s("query"), "perf")
-        XCTAssertTrue(stub.stub.requests(toPath: "/").isEmpty, "an anonymous request has no reason to read the session's shell")
+        XCTAssertTrue(
+            stub.stub.requests(toPath: "/").isEmpty, "an anonymous request has no reason to read the session's shell")
     }
 
     // MARK: - Failures
@@ -129,7 +144,8 @@ final class InnerTubeRequestTests: XCTestCase {
     }
 
     func testTransportFailuresGiveUpAfterThreeAttempts() async {
-        stub.stub.register(host: "music.youtube.com", path: "/youtubei/v1/browse", response: .failure(.notConnectedToInternet))
+        stub.stub.register(
+            host: "music.youtube.com", path: "/youtubei/v1/browse", response: .failure(.notConnectedToInternet))
         do {
             _ = try await stub.makeClient().browse("X")
             XCTFail("expected a failure")
@@ -179,7 +195,8 @@ final class InnerTubeRequestTests: XCTestCase {
     // MARK: - Visitor id bootstrap
 
     func testAVisitorIdIsMintedFromTheServiceWorkerData() async throws {
-        stub.stub.register(host: "www.youtube.com", path: "/sw.js_data", response: .text(try Fixtures.text("sw_js_data.txt")))
+        stub.stub.register(
+            host: "www.youtube.com", path: "/sw.js_data", response: .text(try Fixtures.text("sw_js_data.txt")))
         let client = stub.makeClient()
         let ensured = await client.ensureVisitorData()
         let minted = try XCTUnwrap(ensured)
@@ -193,7 +210,9 @@ final class InnerTubeRequestTests: XCTestCase {
 
     func testTheVisitorIdIsFoundByShapeAnywhereInTheArrays() throws {
         let body = ")]}'\n[[\"a\",[null,1,\"CgtBQkNERUZHSElKSyiAgICAgICAgIAEyCgoCVVMSBBoAIAAxxxx\"]]]"
-        XCTAssertEqual(try InnerTubeClient.visitorData(fromServiceWorkerData: body), "CgtBQkNERUZHSElKSyiAgICAgICAgIAEyCgoCVVMSBBoAIAAxxxx")
+        XCTAssertEqual(
+            try InnerTubeClient.visitorData(fromServiceWorkerData: body),
+            "CgtBQkNERUZHSElKSyiAgICAgICAgIAEyCgoCVVMSBBoAIAAxxxx")
         XCTAssertNil(try InnerTubeClient.visitorData(fromServiceWorkerData: ")]}'\n[[\"Cgshort\"]]"))
     }
 
@@ -201,36 +220,49 @@ final class InnerTubeRequestTests: XCTestCase {
 
     func testStatsPingsExtendTheBaseURLAndCarryTheSession() async throws {
         stub.stub.register(host: "s.youtube.com", response: .status(204))
-        stub.stub.register(host: "music.youtube.com", path: "/", response: .text(try Fixtures.text("signed_in/music_shell_signed_in.html")))
+        stub.stub.register(
+            host: "music.youtube.com", path: "/",
+            response: .text(try Fixtures.text("signed_in/music_shell_signed_in.html")))
         let client = stub.makeClient()
         await client.setCookie("SID=1; SAPISID=secret")
 
-        let status = try await client.pingPlayback(baseUrl: "https://s.youtube.com/api/stats/playback?cl=1&el=detailpage", cpn: "CPN")
+        let status = try await client.pingPlayback(
+            baseUrl: "https://s.youtube.com/api/stats/playback?cl=1&el=detailpage", cpn: "CPN")
         XCTAssertEqual(status, 204)
-        try await client.pingWatchtime(baseUrl: "https://s.youtube.com/api/stats/watchtime?cl=1", cpn: "CPN", seconds: 42, final: true)
+        try await client.pingWatchtime(
+            baseUrl: "https://s.youtube.com/api/stats/watchtime?cl=1", cpn: "CPN", seconds: 42, final: true)
         try await client.pingAtr(baseUrl: "https://s.youtube.com/api/stats/atr?ver=2&c=WEB_REMIX", cpn: "CPN")
 
         let pings = stub.stub.requests.filter { $0.url?.host() == "s.youtube.com" }
         XCTAssertEqual(pings.count, 3)
         let playback = try XCTUnwrap(pings[0].url?.query())
-        XCTAssertTrue(playback.hasPrefix("cl=1&el=detailpage&ver=2&c=WEB_REMIX&cver=1.20260922.09.00&cpn=CPN&cplayer=UNIPLAYER"), playback)
+        XCTAssertTrue(
+            playback.hasPrefix("cl=1&el=detailpage&ver=2&c=WEB_REMIX&cver=1.20260922.09.00&cpn=CPN&cplayer=UNIPLAYER"),
+            playback)
         XCTAssertFalse(playback.contains("el=detailpage&el="), "no second el")
         let watchtime = try XCTUnwrap(pings[1].url?.query())
         XCTAssertTrue(watchtime.hasSuffix("&st=0&et=42&cmt=42&state=paused&final=1"), watchtime)
-        XCTAssertEqual(pings[2].url?.query(), "ver=2&c=WEB_REMIX&cpn=CPN", "atr's base URL already carries ver, c and cver")
+        XCTAssertEqual(
+            pings[2].url?.query(), "ver=2&c=WEB_REMIX&cpn=CPN", "atr's base URL already carries ver, c and cver")
 
         for ping in pings {
             XCTAssertEqual(ping.value(forHTTPHeaderField: "Cookie"), "SID=1; SAPISID=secret")
             XCTAssertEqual(ping.value(forHTTPHeaderField: "X-Goog-AuthUser"), "1")
             XCTAssertEqual(ping.value(forHTTPHeaderField: "X-Goog-PageId"), "113355")
-            XCTAssertEqual(ping.value(forHTTPHeaderField: "X-Goog-Visitor-Id"), "CgtTRVNTSU9OX0JPVU5EKICAgICAgICAgAEyCgoCVVMSBBoAIAA%3D")
-            XCTAssertEqual(ping.value(forHTTPHeaderField: "Authorization"), "SAPISIDHASH 1700000000_d2a0deeb95ea263a68778d9e9ac8840dce59d800")
+            XCTAssertEqual(
+                ping.value(forHTTPHeaderField: "X-Goog-Visitor-Id"),
+                "CgtTRVNTSU9OX0JPVU5EKICAgICAgICAgAEyCgoCVVMSBBoAIAA%3D")
+            XCTAssertEqual(
+                ping.value(forHTTPHeaderField: "Authorization"),
+                "SAPISIDHASH 1700000000_d2a0deeb95ea263a68778d9e9ac8840dce59d800")
         }
     }
 
     func testPlaybackTrackingIsOnlyAskedForWithASession() async throws {
         stub.on("player", try Fixtures.text("signed_in/player_tracking.json"))
-        stub.stub.register(host: "music.youtube.com", path: "/", response: .text(try Fixtures.text("signed_in/music_shell_signed_in_personal.html")))
+        stub.stub.register(
+            host: "music.youtube.com", path: "/",
+            response: .text(try Fixtures.text("signed_in/music_shell_signed_in_personal.html")))
         let client = stub.makeClient()
         let guest = try await client.playbackTracking(videoId: "FGBhQbmPwH8", signatureTimestamp: 20717)
         XCTAssertNil(guest)

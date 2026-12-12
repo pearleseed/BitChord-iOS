@@ -3,6 +3,7 @@ import InnerTube
 import SwiftUI
 import Theming
 import XCTest
+
 @testable import BitChord
 
 // Helpers for the Now Playing tests: an app container that never touches the network, the
@@ -59,7 +60,9 @@ func hostAndLayOut<V: View>(_ view: V, size: CGSize = CGSize(width: 393, height:
 /// Hosts `view` in a window on the app's own scene, where (unlike a free-standing window) SwiftUI
 /// can present sheets. Hidden again at the end of the test.
 @MainActor
-func hostInScene<V: View>(_ view: V, test: XCTestCase, size: CGSize = CGSize(width: 393, height: 852)) -> UIHostingController<V> {
+func hostInScene<V: View>(
+    _ view: V, test: XCTestCase, size: CGSize = CGSize(width: 393, height: 852)
+) -> UIHostingController<V> {
     let host = UIHostingController(rootView: view)
     let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
     let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow()
@@ -91,7 +94,8 @@ func enableAccessibilityTree() async {
 @MainActor
 private func enableAutomation() {
     guard let handle = dlopen("/usr/lib/libAccessibility.dylib", RTLD_NOW),
-          let symbol = dlsym(handle, "_AXSSetAutomationEnabled") else { return }
+        let symbol = dlsym(handle, "_AXSSetAutomationEnabled")
+    else { return }
     typealias SetEnabled = @convention(c) (Int32) -> Void
     unsafeBitCast(symbol, to: SetEnabled.self)(1)
 }
@@ -99,7 +103,9 @@ private func enableAutomation() {
 /// SwiftUI draws most of a screen into layers rather than views, so "rendered" is: the host is in
 /// a window, has a size, and put something on screen.
 @MainActor
-func assertRendered<V: View>(_ host: UIHostingController<V>, _ message: String = "", file: StaticString = #filePath, line: UInt = #line) {
+func assertRendered<V: View>(
+    _ host: UIHostingController<V>, _ message: String = "", file: StaticString = #filePath, line: UInt = #line
+) {
     XCTAssertNotNil(host.view.window, message, file: file, line: line)
     XCTAssertGreaterThan(host.view.bounds.width, 0, message, file: file, line: line)
     let drew = !(host.view.layer.sublayers ?? []).isEmpty || !host.view.allSubviews.isEmpty
@@ -170,23 +176,32 @@ extension UIView {
             drawHierarchy(in: bounds, afterScreenUpdates: true)
         }
         guard let cgImage = image.cgImage else { return nil }
-        let width = cgImage.width, height = cgImage.height
+        let width = cgImage.width
+        let height = cgImage.height
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
         let drew = pixels.withUnsafeMutableBytes { buffer -> Bool in
-            guard let context = CGContext(
-                data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-            ) else { return false }
+            guard
+                let context = CGContext(
+                    data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                )
+            else { return false }
             context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
             return true
         }
         guard drew else { return nil }
-        var minX = width, minY = height, maxX = -1, maxY = -1
-        for y in max(Int(area.minY), 0)..<min(Int(area.maxY), height) {
-            for x in max(Int(area.minX), 0)..<min(Int(area.maxX), width) {
-                let offset = (y * width + x) * 4
+        var minX = width
+        var minY = height
+        var maxX = -1
+        var maxY = -1
+        for vertical in max(Int(area.minY), 0)..<min(Int(area.maxY), height) {
+            for horizontal in max(Int(area.minX), 0)..<min(Int(area.maxX), width) {
+                let offset = (vertical * width + horizontal) * 4
                 guard matches(pixels[offset], pixels[offset + 1], pixels[offset + 2]) else { continue }
-                minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
+                minX = min(minX, horizontal)
+                maxX = max(maxX, horizontal)
+                minY = min(minY, vertical)
+                maxY = max(maxY, vertical)
             }
         }
         guard maxX >= 0 else { return nil }

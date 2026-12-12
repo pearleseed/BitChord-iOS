@@ -1,5 +1,6 @@
-import XCTest
 import BitChordCore
+import XCTest
+
 @testable import InnerTube
 
 /// Reading the channels a login can act as out of an account-switcher response (Android's
@@ -90,7 +91,8 @@ final class AccountChannelParsingTests: XCTestCase {
     }
 
     func testAnEmptyAccountsListIsEmpty() throws {
-        XCTAssertTrue(InnerTubeParser.parseAccountChannels(try Fixtures.json("signed_in/accounts_list_empty.json")).isEmpty)
+        XCTAssertTrue(
+            InnerTubeParser.parseAccountChannels(try Fixtures.json("signed_in/accounts_list_empty.json")).isEmpty)
     }
 
     // MARK: - Account menu
@@ -104,63 +106,74 @@ final class AccountChannelParsingTests: XCTestCase {
     }
 
     func testAccountMenuPrefersEmailInEitherShape() {
-        let runs = json(#"{"h":{"activeAccountHeaderRenderer":{"accountName":{"runs":[{"text":"Ada"}]},"email":{"runs":[{"text":"ada@example.com"}]},"channelHandle":{"runs":[{"text":"@ada"}]}}}}"#)
+        let runs = json(
+            #"""
+            {"h":{"activeAccountHeaderRenderer":{"accountName":{"runs":[{"text":"Ada"}]},"email":\#
+            {"runs":[{"text":"ada@example.com"}]},"channelHandle":{"runs":[{"text":"@ada"}]}}}}
+            """#
+        )
         XCTAssertEqual(InnerTubeParser.parseAccount(runs)?.email, "ada@example.com")
-        let simple = json(#"{"h":{"activeAccountHeaderRenderer":{"accountName":{"runs":[{"text":"Ada"}]},"email":{"simpleText":"ada@example.com"}}}}"#)
+        let simple = json(
+            #"""
+            {"h":{"activeAccountHeaderRenderer":{"accountName":{"runs":[{"text":"Ada"}]},"email":\#
+            {"simpleText":"ada@example.com"}}}}
+            """#
+        )
         XCTAssertEqual(InnerTubeParser.parseAccount(simple)?.email, "ada@example.com")
     }
 
     func testAccountMenuWithoutANameIsNoAccount() {
-        XCTAssertNil(InnerTubeParser.parseAccount(json(#"{"h":{"activeAccountHeaderRenderer":{"accountName":{"runs":[]}}}}"#)))
+        XCTAssertNil(
+            InnerTubeParser.parseAccount(json(#"{"h":{"activeAccountHeaderRenderer":{"accountName":{"runs":[]}}}}"#)))
         XCTAssertNil(InnerTubeParser.parseAccount(json(#"{"responseContext":{}}"#)))
     }
 
     // MARK: - Samples (Android's AccountChannelTest fixtures)
 
     static let switcher = #"""
-    {"data":{"actions":[{"getMultiPageMenuAction":{"menu":{"multiPageMenuRenderer":{
-      "sections":[{"accountSectionListRenderer":{"contents":[{"accountItemSectionRenderer":{
-        "contents":[
-          {"accountItem":{
-            "accountName":{"simpleText":"Ada Lovelace"},
-            "accountPhoto":{"thumbnails":[{"url":"https://x/s40","width":40}]},
-            "isSelected":true,
-            "channelHandle":{"simpleText":"@ada"},
-            "serviceEndpoint":{"selectActiveIdentityEndpoint":{"supportedTokens":[
-              {"accountSigninToken":{"signinUrl":"https://accounts.google.com/x"}},
-              {"datasyncIdToken":{"datasyncIdToken":"SYNC_PERSONAL||SESSION_A"}}
-            ]}}
-          }},
-          {"accountItem":{
-            "accountName":{"runs":[{"text":"Analytical Engine Radio"}]},
-            "accountPhoto":{"thumbnails":[{"url":"https://y/s40","width":40}]},
-            "isSelected":false,
-            "accountByline":{"simpleText":"Brand account"},
-            "serviceEndpoint":{"selectActiveIdentityEndpoint":{"supportedTokens":[
-              {"pageIdToken":{"pageId":"113355"}},
-              {"datasyncIdToken":{"datasyncIdToken":"SYNC_BRAND||SESSION_B"}}
-            ]}}
-          }}
-        ]}}]}}]}}}}]}}
-    """#
+        {"data":{"actions":[{"getMultiPageMenuAction":{"menu":{"multiPageMenuRenderer":{
+          "sections":[{"accountSectionListRenderer":{"contents":[{"accountItemSectionRenderer":{
+            "contents":[
+              {"accountItem":{
+                "accountName":{"simpleText":"Ada Lovelace"},
+                "accountPhoto":{"thumbnails":[{"url":"https://x/s40","width":40}]},
+                "isSelected":true,
+                "channelHandle":{"simpleText":"@ada"},
+                "serviceEndpoint":{"selectActiveIdentityEndpoint":{"supportedTokens":[
+                  {"accountSigninToken":{"signinUrl":"https://accounts.google.com/x"}},
+                  {"datasyncIdToken":{"datasyncIdToken":"SYNC_PERSONAL||SESSION_A"}}
+                ]}}
+              }},
+              {"accountItem":{
+                "accountName":{"runs":[{"text":"Analytical Engine Radio"}]},
+                "accountPhoto":{"thumbnails":[{"url":"https://y/s40","width":40}]},
+                "isSelected":false,
+                "accountByline":{"simpleText":"Brand account"},
+                "serviceEndpoint":{"selectActiveIdentityEndpoint":{"supportedTokens":[
+                  {"pageIdToken":{"pageId":"113355"}},
+                  {"datasyncIdToken":{"datasyncIdToken":"SYNC_BRAND||SESSION_B"}}
+                ]}}
+              }}
+            ]}}]}}]}}}}]}}
+        """#
 
     static let shuffledTokensItem = #"""
-    {"accountItem":{
-      "accountName":{"simpleText":"Analytical Engine Radio"},
-      "serviceEndpoint":{"selectActiveIdentityEndpoint":{"supportedTokens":[
-        {"offlineCacheKeyToken":{"clientCacheKey":"CACHE"}},
-        {"datasyncIdToken":{"datasyncIdToken":"SYNC_BRAND||SESSION_B"}},
-        {"pageIdToken":{"pageId":"113355"}}
-      ]}}
-    }}
-    """#
+        {"accountItem":{
+          "accountName":{"simpleText":"Analytical Engine Radio"},
+          "serviceEndpoint":{"selectActiveIdentityEndpoint":{"supportedTokens":[
+            {"offlineCacheKeyToken":{"clientCacheKey":"CACHE"}},
+            {"datasyncIdToken":{"datasyncIdToken":"SYNC_BRAND||SESSION_B"}},
+            {"pageIdToken":{"pageId":"113355"}}
+          ]}}
+        }}
+        """#
 
     static let shuffledTokens = #"{"contents":[\#(shuffledTokensItem)]}"#
 
     static let noTokens = #"""
-    {"contents":[{"accountItem":{
-      "accountName":{"simpleText":"Ada Lovelace"},
-      "serviceEndpoint":{"signalServiceEndpoint":{"signal":"CLIENT_SIGNAL"}}
-    }}]}
-    """#
+        {"contents":[{"accountItem":{
+          "accountName":{"simpleText":"Ada Lovelace"},
+          "serviceEndpoint":{"signalServiceEndpoint":{"signal":"CLIENT_SIGNAL"}}
+        }}]}
+        """#
 }

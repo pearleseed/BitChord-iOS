@@ -3,13 +3,15 @@ import Integrations
 import Playback
 import SwiftUI
 import XCTest
+
 @testable import BitChord
 
 /// PORTING §2.9 "Discord Rich Presence": signing in (the web login's token harvest, or a pasted
 /// token verified first), the card's settings, and the live preview of what Discord will show.
 @MainActor
 final class DiscordPresenceScreenTests: XCTestCase {
-    private let user = DiscordUserInfo(id: "1", username: "maya", name: "Maya", avatar: "https://cdn.discordapp.com/avatars/1/a.png")
+    private let user = DiscordUserInfo(
+        id: "1", username: "maya", name: "Maya", avatar: "https://cdn.discordapp.com/avatars/1/a.png")
 
     /// The login screen tears its web view down whenever it disappears, and returning mid-flow must
     /// not leave it stopped.
@@ -73,10 +75,12 @@ final class DiscordPresenceScreenTests: XCTestCase {
         XCTAssertEqual(DiscordCard.heading(settings), "\(L10n.verbPlaying) Night Drive".uppercased())
 
         let song = Song(videoId: "khnokW3Mw24", title: "Instant Crush", artist: "Daft Punk")
-        XCTAssertEqual(DiscordCard.buttonLabel("", fallback: DiscordPresenceClient.defaultButton1, song: nil),
-                       DiscordPresenceClient.defaultButton1)
-        XCTAssertEqual(DiscordCard.buttonLabel("Hear {title}", fallback: "", song: song),
-                       DiscordPresenceClient.resolveVariables("Hear {title}", song: song))
+        XCTAssertEqual(
+            DiscordCard.buttonLabel("", fallback: DiscordPresenceClient.defaultButton1, song: nil),
+            DiscordPresenceClient.defaultButton1)
+        XCTAssertEqual(
+            DiscordCard.buttonLabel("Hear {title}", fallback: "", song: song),
+            DiscordPresenceClient.resolveVariables("Hear {title}", song: song))
         XCTAssertEqual(DiscordCard.clock(83_900), "1:23")
         XCTAssertEqual(DiscordCard.progress(positionMs: 50, durationMs: 0), 0)
     }
@@ -87,7 +91,8 @@ final class DiscordPresenceScreenTests: XCTestCase {
         XCTAssertEqual(DiscordCard.snapshot(lossless)?.mimeType, "audio/flac")
         XCTAssertNotNil(DiscordCard.audioQualityLine(lossless, enabled: true))
         XCTAssertNil(DiscordCard.audioQualityLine(lossless, enabled: false))
-        XCTAssertNil(DiscordCard.audioQualityLine(PlaybackStats(itemID: "y", codec: "aac", sampleRateHz: 44_100), enabled: true))
+        XCTAssertNil(
+            DiscordCard.audioQualityLine(PlaybackStats(itemID: "y", codec: "aac", sampleRateHz: 44_100), enabled: true))
         XCTAssertNil(DiscordCard.audioQualityLine(nil, enabled: true))
     }
 
@@ -97,7 +102,8 @@ final class DiscordPresenceScreenTests: XCTestCase {
         settings.discordToken = "t"
         settings.discordAdvancedMode = true
         let app = makeAccountTestApp(settings: settings)
-        let host = accountHostAndLayOut(NavigationStack { DiscordScreen { _ in self.user } }.accountTestEnvironment(app))
+        let host = accountHostAndLayOut(
+            NavigationStack { DiscordScreen { _ in self.user } }.accountTestEnvironment(app))
         accountWait { settings.discordName == "Maya" }
         XCTAssertEqual(settings.discordName, "Maya")
         XCTAssertEqual(settings.discordAvatar, user.avatar)
@@ -108,12 +114,18 @@ final class DiscordPresenceScreenTests: XCTestCase {
         let app = makeAccountTestApp()
         accountHostAndLayOut(NavigationStack { DiscordScreen { _ in nil } }.accountTestEnvironment(app))
         accountHostAndLayOut(DiscordTokenAlert(onDismiss: {}, fetchUser: { _ in nil }).accountTestEnvironment(app))
-        accountHostAndLayOut(ChoiceAlert(title: L10n.status, message: L10n.statusDialogMessage,
-                                         options: DiscordPresenceStatus.allCases, selected: .idle,
-                                         label: \.label, detail: { $0.detail },
-                                         onSelect: { _ in }, onDismiss: {}).accountTestEnvironment(app))
-        accountHostAndLayOut(TextValueAlert(title: L10n.name, message: "", placeholder: "BitChord", initial: "",
-                                            onSave: { _ in }, onDismiss: {}).accountTestEnvironment(app))
+        accountHostAndLayOut(
+            ChoiceAlert(
+                title: L10n.status, message: L10n.statusDialogMessage,
+                options: DiscordPresenceStatus.allCases, selected: .idle,
+                label: \.label, detail: { $0.detail },
+                onSelect: { _ in }, onDismiss: {}
+            ).accountTestEnvironment(app))
+        accountHostAndLayOut(
+            TextValueAlert(
+                title: L10n.name, message: "", placeholder: "BitChord", initial: "",
+                onSave: { _ in }, onDismiss: {}
+            ).accountTestEnvironment(app))
         accountHostAndLayOut(DiscordLoginScreen(startsLoading: false).accountTestEnvironment(app))
     }
 }

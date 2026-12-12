@@ -1,5 +1,5 @@
-import Foundation
 import BitChordCore
+import Foundation
 
 // Ports auth/AuthStore.kt (the YouTube Music part) onto the Keychain. Android kept these in
 // EncryptedSharedPreferences (auth/EncryptedPrefs.kt), repairing the file when a restore left a

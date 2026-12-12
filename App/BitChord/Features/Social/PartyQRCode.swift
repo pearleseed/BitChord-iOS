@@ -31,7 +31,8 @@ struct PartyQRCode: View {
             .task(id: content) {
                 // Encoding walks the matrix several times; kept off the main thread.
                 let content = content
-                let made = await Task.detached(priority: .userInitiated) { PartyInviteQRMatrix.make(content: content) }.value
+                let made = await Task.detached(priority: .userInitiated) { PartyInviteQRMatrix.make(content: content) }
+                    .value
                 withAnimation(.easeIn(duration: 0.2)) { matrix = made }
             }
             .accessibilityElement()
@@ -64,9 +65,12 @@ struct PartyQRModules: View {
         let inset = (cell - dot) / 2
         var rects: [CGRect] = []
         rects.reserveCapacity(matrix.darkModuleCount)
-        for y in 0..<modules {
-            for x in 0..<modules where matrix.isSet(x: x, y: y) {
-                rects.append(CGRect(x: CGFloat(x) * cell + inset, y: CGFloat(y) * cell + inset, width: dot, height: dot))
+        for vertical in 0..<modules {
+            for horizontal in 0..<modules where matrix.isSet(x: horizontal, y: vertical) {
+                rects.append(
+                    CGRect(
+                        x: CGFloat(horizontal) * cell + inset, y: CGFloat(vertical) * cell + inset, width: dot,
+                        height: dot))
             }
         }
         return rects

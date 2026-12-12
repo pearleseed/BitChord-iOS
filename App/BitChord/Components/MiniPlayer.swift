@@ -17,19 +17,23 @@ enum MiniPlayerSwipe: Hashable {
     /// Android's `TRACK_SWIPE_THRESHOLD`.
     static let threshold: CGFloat = 72
 
-    static func action(forTranslation dx: CGFloat, verticalTranslation dy: CGFloat = 0, locked: Bool, threshold: CGFloat = threshold) -> MiniPlayerSwipe {
+    static func action(
+        forTranslation deltaX: CGFloat, verticalTranslation deltaY: CGFloat = 0, locked: Bool,
+        threshold: CGFloat = threshold
+    ) -> MiniPlayerSwipe {
         // A mostly vertical drag is someone scrolling the page behind the bar.
-        guard abs(dx) > abs(dy) else { return .none }
-        let crossed = dx <= -threshold || dx >= threshold
+        guard abs(deltaX) > abs(deltaY) else { return .none }
+        let crossed = deltaX <= -threshold || deltaX >= threshold
         if locked { return crossed ? .blocked : .none }
-        if dx <= -threshold { return .next }
-        if dx >= threshold { return .previous }
+        if deltaX <= -threshold { return .next }
+        if deltaX >= threshold { return .previous }
         return .none
     }
 }
 
 /// The mini player. Shown by the tab shell only while something is loaded.
 struct MiniPlayer: View {
+    @Environment(\.prefersReducedMotion) private var reduceMotion
     let tab: AppTab
 
     @Environment(PlayerController.self) private var player
@@ -57,9 +61,11 @@ struct MiniPlayer: View {
             ArtworkImage(song: song, pixels: ArtworkSize.row)
                 .frame(width: 40, height: 40)
                 .opacity(router.nowPlaying.coversMiniArt ? 0 : 1)
-                .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { rect in
-                    router.nowPlaying.reportMiniArt(MiniArt(rect: rect, corner: AppTheme.artCorner), on: tab)
-                }
+                .onGeometryChange(
+                    for: CGRect.self, of: { $0.frame(in: .global) },
+                    action: { rect in
+                        router.nowPlaying.reportMiniArt(MiniArt(rect: rect, corner: AppTheme.artCorner), on: tab)
+                    })
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 4) {
                     Text(song.title)
@@ -77,7 +83,7 @@ struct MiniPlayer: View {
                     .accessibilityIdentifier("miniPlayer.artist")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .offset(x: dragOffset * 0.35)
+            .offset(x: reduceMotion ? 0 : dragOffset * 0.35)
 
             playPauseButton
             Button {
@@ -86,7 +92,7 @@ struct MiniPlayer: View {
             } label: {
                 Image(systemName: AppSymbol.next)
                     .font(.system(size: 22, weight: .semibold))
-                    .frame(width: 40, height: 40)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -96,7 +102,7 @@ struct MiniPlayer: View {
             .accessibilityIdentifier("miniPlayer.next")
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.vertical, 6)
         .background {
             if settings.reduceDynamicBlur {
                 shape.fill(Color(.secondarySystemBackground))
@@ -121,7 +127,7 @@ struct MiniPlayer: View {
             guard !now, let cancelled = axis else { return }
             cancelDrag(cancelled)
         }
-        .offset(y: -lift)
+        .offset(y: reduceMotion ? 0 : -lift)
         .padding(.horizontal, AppTheme.gutter)
         .frame(maxWidth: AppTheme.floatingBarMaxWidth)
         .accessibilityElement(children: .contain)
@@ -133,7 +139,7 @@ struct MiniPlayer: View {
     private var playPauseButton: some View {
         if player.isBuffering && player.playWhenReady {
             ProgressView()
-                .frame(width: 40, height: 40)
+                .frame(width: 44, height: 44)
                 .accessibilityIdentifier("miniPlayer.loading")
         } else {
             Button {
@@ -142,7 +148,7 @@ struct MiniPlayer: View {
             } label: {
                 Image(systemName: player.playWhenReady ? AppSymbol.pause : AppSymbol.play)
                     .font(.system(size: 24, weight: .semibold))
-                    .frame(width: 40, height: 40)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -163,25 +169,30 @@ struct MiniPlayer: View {
                 }
                 switch axis {
                 case .swipe:
-                    dragOffset = value.translation.width
+                    if !reduceMotion { dragOffset = value.translation.width }
                 case .pull:
-                    dock.hold(offset: PlayerDockMotion.pullOffset(
-                        value.translation.height, from: value.startLocation.y, travel: dock.travel))
+                    dock.hold(
+                        offset: PlayerDockMotion.pullOffset(
+                            value.translation.height, from: value.startLocation.y, travel: dock.travel))
                     lift = PlayerDockMotion.pullLift((slop?.y ?? 0) - value.translation.height)
                 case .scroll, nil:
                     break
                 }
             }
             .onEnded { value in
-                defer { axis = nil; slop = nil }
+                defer {
+                    axis = nil
+                    slop = nil
+                }
                 switch axis {
                 case .swipe:
-                    withAnimation(.spring(duration: 0.25)) { dragOffset = 0 }
-                    perform(MiniPlayerSwipe.action(
-                        forTranslation: value.translation.width,
-                        verticalTranslation: value.translation.height,
-                        locked: player.controlsLocked
-                    ))
+                    withAnimation(reduceMotion ? nil : .spring(duration: 0.25)) { dragOffset = 0 }
+                    perform(
+                        MiniPlayerSwipe.action(
+                            forTranslation: value.translation.width,
+                            verticalTranslation: value.translation.height,
+                            locked: player.controlsLocked
+                        ))
                 case .pull:
                     endPull(value)
                 case .scroll, nil:
@@ -196,10 +207,10 @@ struct MiniPlayer: View {
         slop = nil
         switch cancelled {
         case .pull:
-            withAnimation(PlayerDockMotion.liftSpringBack) { lift = 0 }
+            withAnimation(reduceMotion ? nil : PlayerDockMotion.liftSpringBack) { lift = 0 }
             router.nowPlaying.abandonHold()
         case .swipe:
-            withAnimation(.spring(duration: 0.25)) { dragOffset = 0 }
+            withAnimation(reduceMotion ? nil : .spring(duration: 0.25)) { dragOffset = 0 }
         case .scroll:
             break
         }
@@ -207,7 +218,7 @@ struct MiniPlayer: View {
 
     private func endPull(_ value: DragGesture.Value) {
         let dock = router.nowPlaying
-        withAnimation(PlayerDockMotion.liftSpringBack) { lift = 0 }
+        withAnimation(reduceMotion ? nil : PlayerDockMotion.liftSpringBack) { lift = 0 }
         guard dock.isPresented else { return }
         let seconds = max(value.time.timeIntervalSince(slop?.began ?? value.time), 0.05)
         let release = PlayerDockMotion.pullRelease(

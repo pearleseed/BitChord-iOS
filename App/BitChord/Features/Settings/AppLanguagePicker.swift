@@ -31,13 +31,15 @@ struct AppLanguage: Hashable, Identifiable {
         AppLanguage(code: "it", name: { L10n.italian }),
         AppLanguage(code: "tr", name: { L10n.turkish }),
         AppLanguage(code: "th", name: { L10n.thai }),
-        AppLanguage(code: "vi", name: { L10n.vietnamese }),
+        AppLanguage(code: "vi", name: { L10n.vietnamese })
     ]
 
     /// The language the UI is in now: the in-app choice, else the first of the system's preferred
     /// languages the app ships, else English (Android `languageDisplayNameRes`'s fallback).
-    static func current(override: String? = LanguageBundle.override,
-                        preferred: [String] = Locale.preferredLanguages) -> AppLanguage {
+    static func current(
+        override: String? = LanguageBundle.override,
+        preferred: [String] = Locale.preferredLanguages
+    ) -> AppLanguage {
         if let override, let match = all.first(where: { $0.code == override }) { return match }
         for identifier in preferred {
             if let match = match(identifier) { return match }

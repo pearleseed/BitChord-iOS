@@ -36,8 +36,8 @@ public enum JamInviteLink {
 
     public static func parseInvite(_ value: String?) -> ParsedPartyInvite? {
         guard let value, let url = URL(string: value),
-              let scheme = url.scheme?.lowercased(),
-              let host = url.host?.lowercased()
+            let scheme = url.scheme?.lowercased(),
+            let host = url.host?.lowercased()
         else { return nil }
         let server = queryParam(url, "server").flatMap(sanitizeServerUrl)
 
@@ -56,9 +56,9 @@ public enum JamInviteLink {
         // whether "/invite/ABC123/" or "/invite/ABC123/extra" is an invite (it is not).
         if scheme == "https" && host == Self.host {
             guard let path = Self.rawPath(of: value),
-                  path.count == "/invite/".count + PartyLimits.codeLength,
-                  path.hasPrefix("/invite/"),
-                  let code = PartyCode.cleanInviteCode(String(path.suffix(PartyLimits.codeLength)))
+                path.count == "/invite/".count + PartyLimits.codeLength,
+                path.hasPrefix("/invite/"),
+                let code = PartyCode.cleanInviteCode(String(path.suffix(PartyLimits.codeLength)))
             else { return nil }
             return ParsedPartyInvite(code: code, serverUrl: server)
         }
@@ -121,10 +121,6 @@ public enum JamInviteLink {
         guard let url = URL(string: trimmed), let host = url.host, !host.isEmpty else { return nil }
         return trimmed
     }
-}
-
-private extension String {
-    var nilIfEmpty: String? { isEmpty ? nil : self }
 }
 
 /// Relays a party invite from the app's deep-link entry point to the UI.

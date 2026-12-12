@@ -54,20 +54,20 @@ public enum TransitionGainCurve: Hashable, Sendable {
     case keyframes([TransitionGainKeyframe])
 
     public func gain(at progress: Double) -> Float {
-        let p = min(max(progress, 0), 1)
+        let point = min(max(progress, 0), 1)
         switch self {
-        case .equalPowerRise: return Float(sin(p * .pi / 2))
-        case .equalPowerFall: return Float(cos(p * .pi / 2))
-        case .linearRise: return Float(p)
-        case .linearFall: return Float(1 - p)
+        case .equalPowerRise: return Float(sin(point * .pi / 2))
+        case .equalPowerFall: return Float(cos(point * .pi / 2))
+        case .linearRise: return Float(point)
+        case .linearFall: return Float(1 - point)
         case .keyframes(let frames):
             guard let first = frames.first else { return 1 }
             let sorted = frames.sorted { $0.progress < $1.progress }
-            if p <= sorted[0].progress { return sorted[0].gain }
-            for (a, b) in zip(sorted, sorted.dropFirst()) where p <= b.progress {
-                let span = b.progress - a.progress
-                guard span > 0 else { return b.gain }
-                return a.gain + (b.gain - a.gain) * Float((p - a.progress) / span)
+            if point <= sorted[0].progress { return sorted[0].gain }
+            for (first, second) in zip(sorted, sorted.dropFirst()) where point <= second.progress {
+                let span = second.progress - first.progress
+                guard span > 0 else { return second.gain }
+                return first.gain + (second.gain - first.gain) * Float((point - first.progress) / span)
             }
             return sorted.last?.gain ?? first.gain
         }
@@ -117,18 +117,24 @@ public enum TransitionFilterAutomation: Hashable, Sendable {
         }
     }
 
-    private static func interpolate(_ frames: [TransitionFilterKeyframe], _ progress: Double) -> TransitionFilterCutoffs {
+    private static func interpolate(
+        _ frames: [TransitionFilterKeyframe], _ progress: Double
+    ) -> TransitionFilterCutoffs {
         guard !frames.isEmpty else { return .open }
-        let p = min(max(progress, 0), 1)
+        let point = min(max(progress, 0), 1)
         let sorted = frames.sorted { $0.progress < $1.progress }
-        if p <= sorted[0].progress { return sorted[0].cutoffs }
-        for (a, b) in zip(sorted, sorted.dropFirst()) where p <= b.progress {
-            let span = b.progress - a.progress
-            guard span > 0 else { return b.cutoffs }
-            let t = (p - a.progress) / span
+        if point <= sorted[0].progress { return sorted[0].cutoffs }
+        for (first, second) in zip(sorted, sorted.dropFirst()) where point <= second.progress {
+            let span = second.progress - first.progress
+            guard span > 0 else { return second.cutoffs }
+            let fractionComplete = (point - first.progress) / span
             return TransitionFilterCutoffs(
-                lowPassHz: Float(TransitionFilterRide.glide(Double(a.cutoffs.lowPassHz), Double(b.cutoffs.lowPassHz), t)),
-                highPassHz: Float(TransitionFilterRide.glide(Double(a.cutoffs.highPassHz), Double(b.cutoffs.highPassHz), t))
+                lowPassHz: Float(
+                    TransitionFilterRide.glide(
+                        Double(first.cutoffs.lowPassHz), Double(second.cutoffs.lowPassHz), fractionComplete)),
+                highPassHz: Float(
+                    TransitionFilterRide.glide(
+                        Double(first.cutoffs.highPassHz), Double(second.cutoffs.highPassHz), fractionComplete))
             )
         }
         return sorted[sorted.count - 1].cutoffs

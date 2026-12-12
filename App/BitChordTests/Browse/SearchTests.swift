@@ -3,12 +3,17 @@ import InnerTube
 import PlaybackQueue
 import SwiftUI
 import XCTest
+
 @testable import BitChord
 
 /// PORTING.md "Search": suggestions while typing, filters, the top result, paging, recent
 /// searches; and "Swipe to queue" on its song rows.
 @MainActor
 final class SearchTests: XCTestCase {
+
+}
+
+extension SearchTests {
     private func model(_ catalog: BrowseCatalog) -> SearchModel {
         SearchModel(catalog: catalog, suggestDelay: .milliseconds(5), typeaheadDelay: .milliseconds(10))
     }
@@ -27,8 +32,9 @@ final class SearchTests: XCTestCase {
         let sections = SearchSection.sections(rows, filter: .all)
         XCTAssertEqual(sections.first?.title, L10n.songs)
         XCTAssertTrue(sections.allSatisfy { !$0.rows.isEmpty })
-        XCTAssertFalse(sections.contains { $0.rows.contains { if case .topTrack = $0 { true } else { false } } },
-                       "the top result is drawn as its own card, not inside a section")
+        XCTAssertFalse(
+            sections.contains { $0.rows.contains { if case .topTrack = $0 { true } else { false } } },
+            "the top result is drawn as its own card, not inside a section")
         XCTAssertTrue(InnerTubeStub.requests.contains { $0.hasSuffix("/search daft punk") })
     }
 
@@ -91,9 +97,10 @@ final class SearchTests: XCTestCase {
         search.onFilterChange(.albums)
         await waitUntil("album results") { search.results?.value != nil && search.filter == .albums }
         let rows = try XCTUnwrap(search.results?.value)
-        let album = try XCTUnwrap(rows.lazy.compactMap { row -> BrowseItem? in
-            if case .browse(let item) = row, item.type == .album { return item } else { return nil }
-        }.first, "albums: \(rows)")
+        let album = try XCTUnwrap(
+            rows.lazy.compactMap { row -> BrowseItem? in
+                if case .browse(let item) = row, item.type == .album { return item } else { return nil }
+            }.first, "albums: \(rows)")
 
         BrowseNavigator(app: app).openSearchHit(album)
 
@@ -159,7 +166,8 @@ final class SearchTests: XCTestCase {
 
     func testFiltersRerunTheSearchAndAnAnswerAlreadyKnownShowsAtOnce() async throws {
         let catalog = ScriptedCatalog()
-        catalog.searchAnswer = { query, filter in .init(rows: [track("\(filter.rawValue)-\(query)")], continuation: nil) }
+        catalog.searchAnswer = { query, filter in .init(rows: [track("\(filter.rawValue)-\(query)")], continuation: nil)
+        }
         let search = model(catalog)
         search.onQueryChange("air")
         search.submit()
@@ -174,7 +182,8 @@ final class SearchTests: XCTestCase {
         XCTAssertEqual(catalog.calls.filter { $0.hasPrefix("search:") }.count, 2)
 
         search.onFilterChange(.all)
-        XCTAssertEqual(catalog.calls.filter { $0.hasPrefix("search:") }.count, 2, "re-picking the same filter is a no-op")
+        XCTAssertEqual(
+            catalog.calls.filter { $0.hasPrefix("search:") }.count, 2, "re-picking the same filter is a no-op")
     }
 
     func testANarrowerQueryShowsTheBroaderAnswerWhileItLoads() async throws {
@@ -220,7 +229,8 @@ final class SearchTests: XCTestCase {
 
     func testASearchHandedOverFromOutsideIgnoresThePillChosenEarlier() async throws {
         let catalog = ScriptedCatalog()
-        catalog.searchAnswer = { query, filter in .init(rows: [track("\(filter.rawValue)-\(query)")], continuation: nil) }
+        catalog.searchAnswer = { query, filter in .init(rows: [track("\(filter.rawValue)-\(query)")], continuation: nil)
+        }
         let search = model(catalog)
         search.onQueryChange("air")
         search.onFilterChange(.albums)
@@ -230,8 +240,9 @@ final class SearchTests: XCTestCase {
 
         XCTAssertEqual(search.filter, .all)
         await waitUntil("the unfiltered answer") { search.results?.value?.first?.song?.videoId == "ALL-daft punk" }
-        XCTAssertEqual(catalog.calls.filter { $0.hasPrefix("search:") }, ["search:ALBUMS:air", "search:ALL:daft punk"],
-                       "one request, not a throwaway for the old filter")
+        XCTAssertEqual(
+            catalog.calls.filter { $0.hasPrefix("search:") }, ["search:ALBUMS:air", "search:ALL:daft punk"],
+            "one request, not a throwaway for the old filter")
     }
 
     func testOnlyTheNewestSearchLands() async throws {
@@ -249,6 +260,9 @@ final class SearchTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(200))
         XCTAssertEqual(search.results?.value?.first?.song?.videoId, "quick")
     }
+}
+
+extension SearchTests {
 
     func testNoHitsAndFailuresAreMessagesAndClearingTheFieldGoesBackToRecents() async throws {
         let catalog = ScriptedCatalog()
@@ -280,7 +294,9 @@ final class SearchTests: XCTestCase {
         XCTAssertEqual(history.recent.count, 20)
         XCTAssertEqual(history.recent.first?.id, "v24")
 
-        history.record(SearchHistoryEntity(item: BrowseItem(browseId: "MPREb_1", title: "Album", subtitle: "", thumbnailUrl: nil, type: .album)))
+        history.record(
+            SearchHistoryEntity(
+                item: BrowseItem(browseId: "MPREb_1", title: "Album", subtitle: "", thumbnailUrl: nil, type: .album)))
         XCTAssertEqual(history.recent.first?.entityType, .album)
         history.remove(id: "MPREb_1")
         XCTAssertFalse(history.recent.contains { $0.id == "MPREb_1" })
@@ -312,15 +328,18 @@ final class SearchTests: XCTestCase {
 
     func testSearchRendersRecentsTypingAndResults() async {
         let app = makeBrowseTestApp()
-        app.searchHistory.record(SearchHistoryEntity(song: Song(videoId: "v1", title: "Around the World", artist: "Daft Punk")))
+        app.searchHistory.record(
+            SearchHistoryEntity(song: Song(videoId: "v1", title: "Around the World", artist: "Daft Punk")))
         await host(SearchScreen(), app: app, timeout: 0.5)
 
         app.router.pendingSearch = AppRouter.PendingSearch(query: "daft punk", play: false)
         await host(SearchScreen(), app: app, timeout: 5) {
             InnerTubeStub.requests.contains { $0.hasSuffix("/search daft punk") }
         }
-        XCTAssertTrue(InnerTubeStub.requests.contains { $0.hasSuffix("/search daft punk") }, "a handed-over search runs")
+        XCTAssertTrue(
+            InnerTubeStub.requests.contains { $0.hasSuffix("/search daft punk") }, "a handed-over search runs")
         XCTAssertNil(app.router.pendingSearch, "and is consumed")
-        await host(SearchScreen().environment(\.dynamicTypeSize, .accessibility2), app: app, colorScheme: .light, timeout: 0.5)
+        await host(
+            SearchScreen().environment(\.dynamicTypeSize, .accessibility2), app: app, colorScheme: .light, timeout: 0.5)
     }
 }

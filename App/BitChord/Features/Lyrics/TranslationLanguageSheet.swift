@@ -15,7 +15,8 @@ struct TranslationLanguageChoices {
         /// the row you want but "Japanese" is what you were going to type. The code when the two
         /// agree.
         var detail: String {
-            language.fallbackName.compare(name, options: .caseInsensitive) == .orderedSame ? language.code : language.fallbackName
+            language.fallbackName.compare(name, options: .caseInsensitive) == .orderedSame
+                ? language.code : language.fallbackName
         }
     }
 
@@ -24,7 +25,9 @@ struct TranslationLanguageChoices {
     let rows: [Row]
 
     init(locale: Locale) {
-        rows = TranslationLanguage.all.map { Row(language: $0, name: TranslationLanguage.displayName(for: $0.code, in: locale)) }
+        rows = TranslationLanguage.all.map {
+            Row(language: $0, name: TranslationLanguage.displayName(for: $0.code, in: locale))
+        }
     }
 
     /// Matched against the English name as well as the localised one, so someone reading the app
@@ -108,7 +111,8 @@ struct TranslationLanguageSheet: View {
                     choiceRow(
                         label: row.name,
                         detail: row.detail,
-                        selected: TranslationLanguageChoices.isSelected(row.language.code, stored: settings.translationLanguage),
+                        selected: TranslationLanguageChoices.isSelected(
+                            row.language.code, stored: settings.translationLanguage),
                         id: row.language.code
                     ) { choose(row.language.code) }
                 }
@@ -148,7 +152,9 @@ struct TranslationLanguageSheet: View {
         dismiss()
     }
 
-    private func choiceRow(label: String, detail: String, selected: Bool, id: String, action: @escaping () -> Void) -> some View {
+    private func choiceRow(
+        label: String, detail: String, selected: Bool, id: String, action: @escaping () -> Void
+    ) -> some View {
         Button(action: action) {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 1) {

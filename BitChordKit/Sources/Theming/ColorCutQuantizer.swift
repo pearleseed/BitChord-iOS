@@ -98,23 +98,32 @@ enum ColorCutQuantizer {
 
         /// Shrinks the bounds to tightly fit the colours in the box.
         mutating func fit(colors: [Int], histogram: [Int]) {
-            var minR = Int.max, minG = Int.max, minB = Int.max
-            var maxR = Int.min, maxG = Int.min, maxB = Int.min
+            var minR = Int.max
+            var minG = Int.max
+            var minB = Int.max
+            var maxR = Int.min
+            var maxG = Int.min
+            var maxB = Int.min
             var count = 0
-            for i in lower...upper {
-                let color = colors[i]
+            for index in lower...upper {
+                let color = colors[index]
                 count += histogram[color]
-                let r = quantizedRed(color), g = quantizedGreen(color), b = quantizedBlue(color)
-                if r > maxR { maxR = r }
-                if r < minR { minR = r }
-                if g > maxG { maxG = g }
-                if g < minG { minG = g }
-                if b > maxB { maxB = b }
-                if b < minB { minB = b }
+                let red = quantizedRed(color)
+                let green = quantizedGreen(color)
+                let blue = quantizedBlue(color)
+                if red > maxR { maxR = red }
+                if red < minR { minR = red }
+                if green > maxG { maxG = green }
+                if green < minG { minG = green }
+                if blue > maxB { maxB = blue }
+                if blue < minB { minB = blue }
             }
-            minRed = minR; maxRed = maxR
-            minGreen = minG; maxGreen = maxG
-            minBlue = minB; maxBlue = maxB
+            minRed = minR
+            maxRed = maxR
+            minGreen = minG
+            maxGreen = maxG
+            minBlue = minB
+            maxBlue = maxB
             population = count
         }
 
@@ -154,21 +163,23 @@ enum ColorCutQuantizer {
 
             let midPoint = population / 2
             var count = 0
-            for i in lower...upper {
-                count += histogram[colors[i]]
+            for itemIndex in lower...upper {
+                count += histogram[colors[itemIndex]]
                 if count >= midPoint {
                     // Never split on the upper index — that would give back the same box.
-                    return min(upper - 1, i)
+                    return min(upper - 1, itemIndex)
                 }
             }
             return lower
         }
 
         func averageColor(colors: [Int], histogram: [Int]) -> PaletteSwatch {
-            var redSum = 0, greenSum = 0, blueSum = 0
+            var redSum = 0
+            var greenSum = 0
+            var blueSum = 0
             var totalPopulation = 0
-            for i in lower...upper {
-                let color = colors[i]
+            for index in lower...upper {
+                let color = colors[index]
                 let colorPopulation = histogram[color]
                 totalPopulation += colorPopulation
                 redSum += colorPopulation * quantizedRed(color)
@@ -185,21 +196,23 @@ enum ColorCutQuantizer {
         }
     }
 
-    static func modifySignificantOctet(_ a: inout [Int], dimension: Vbox.Dimension, lower: Int, upper: Int) {
+    static func modifySignificantOctet(_ first: inout [Int], dimension: Vbox.Dimension, lower: Int, upper: Int) {
         switch dimension {
         case .red:
             break
         case .green:
             // RGB <-> GRB
-            for i in lower...upper {
-                let color = a[i]
-                a[i] = quantizedGreen(color) << (wordWidth * 2) | quantizedRed(color) << wordWidth | quantizedBlue(color)
+            for index in lower...upper {
+                let color = first[index]
+                first[index] =
+                    quantizedGreen(color) << (wordWidth * 2) | quantizedRed(color) << wordWidth | quantizedBlue(color)
             }
         case .blue:
             // RGB <-> BGR
-            for i in lower...upper {
-                let color = a[i]
-                a[i] = quantizedBlue(color) << (wordWidth * 2) | quantizedGreen(color) << wordWidth | quantizedRed(color)
+            for index in lower...upper {
+                let color = first[index]
+                first[index] =
+                    quantizedBlue(color) << (wordWidth * 2) | quantizedGreen(color) << wordWidth | quantizedRed(color)
             }
         }
     }
@@ -218,10 +231,10 @@ enum ColorCutQuantizer {
     // MARK: Word width
 
     static func quantizeFromRgb888(_ color: UInt32) -> Int {
-        let r = modifyWordWidth(redOf(color), from: 8, to: wordWidth)
-        let g = modifyWordWidth(greenOf(color), from: 8, to: wordWidth)
-        let b = modifyWordWidth(blueOf(color), from: 8, to: wordWidth)
-        return r << (wordWidth * 2) | g << wordWidth | b
+        let red = modifyWordWidth(redOf(color), from: 8, to: wordWidth)
+        let green = modifyWordWidth(greenOf(color), from: 8, to: wordWidth)
+        let blue = modifyWordWidth(blueOf(color), from: 8, to: wordWidth)
+        return red << (wordWidth * 2) | green << wordWidth | blue
     }
 
     static func approximateToRgb888(red: Int, green: Int, blue: Int) -> UInt32 {
@@ -241,7 +254,8 @@ enum ColorCutQuantizer {
     @inline(__always) static func quantizedBlue(_ color: Int) -> Int { color & wordMask }
 
     static func modifyWordWidth(_ value: Int, from currentWidth: Int, to targetWidth: Int) -> Int {
-        let newValue = targetWidth > currentWidth
+        let newValue =
+            targetWidth > currentWidth
             ? value << (targetWidth - currentWidth)
             : value >> (currentWidth - targetWidth)
         return newValue & ((1 << targetWidth) - 1)
@@ -280,33 +294,33 @@ struct JavaPriorityQueue<Element> {
     }
 
     private mutating func siftUp(from index: Int, _ element: Element) {
-        var k = index
-        while k > 0 {
-            let parent = (k - 1) >> 1
-            let e = heap[parent]
-            if compare(element, e) >= 0 { break }
-            heap[k] = e
-            k = parent
+        var key = index
+        while key > 0 {
+            let parent = (key - 1) >> 1
+            let localElement = heap[parent]
+            if compare(element, localElement) >= 0 { break }
+            heap[key] = localElement
+            key = parent
         }
-        heap[k] = element
+        heap[key] = element
     }
 
     private mutating func siftDown(from index: Int, _ element: Element) {
-        var k = index
-        let n = heap.count
-        let half = n >> 1
-        while k < half {
-            var child = (k << 1) + 1
-            var c = heap[child]
+        var key = index
+        let itemCount = heap.count
+        let half = itemCount >> 1
+        while key < half {
+            var child = (key << 1) + 1
+            var color = heap[child]
             let right = child + 1
-            if right < n && compare(c, heap[right]) > 0 {
+            if right < itemCount && compare(color, heap[right]) > 0 {
                 child = right
-                c = heap[child]
+                color = heap[child]
             }
-            if compare(element, c) <= 0 { break }
-            heap[k] = c
-            k = child
+            if compare(element, color) <= 0 { break }
+            heap[key] = color
+            key = child
         }
-        heap[k] = element
+        heap[key] = element
     }
 }

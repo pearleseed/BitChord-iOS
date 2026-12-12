@@ -39,7 +39,8 @@ public enum PartyServerConnectionState: Hashable, Sendable {
 
     public var latencyMs: Int64? {
         switch self {
-        case .defaultOnline(let ms), .customOnline(let ms), .customFallback(let ms): ms
+        case .defaultOnline(let milliseconds), .customOnline(let milliseconds), .customFallback(let milliseconds):
+            milliseconds
         case .checking, .offline: nil
         }
     }
@@ -84,7 +85,7 @@ public enum PartyServerConfig {
 
         let candidate = trimmed.contains("://") ? trimmed : "https://\(trimmed)"
         guard let url = URL(string: candidate),
-              let scheme = url.scheme?.lowercased()
+            let scheme = url.scheme?.lowercased()
         else {
             return invalidHostOrPort(for: candidate)
         }
@@ -94,7 +95,8 @@ public enum PartyServerConfig {
 
         // Escapes stay escaped, so the normalized address parses back to itself (decoded, a
         // `%20` became a space the next parse rejects).
-        let segments = url.path(percentEncoded: true).split(separator: "/", omittingEmptySubsequences: true).map(String.init)
+        let segments = url.path(percentEncoded: true).split(separator: "/", omittingEmptySubsequences: true).map(
+            String.init)
         // Checked decoded and split again, so an escaped slash can't hide one (`..%2Fbar`).
         let decodedSegments = segments.flatMap { ($0.removingPercentEncoding ?? $0).split(separator: "/") }
         for segment in decodedSegments where segment == "." || segment == ".." {
@@ -102,13 +104,14 @@ public enum PartyServerConfig {
         }
         let canonicalPath = segments.isEmpty ? "" : "/" + segments.joined(separator: "/")
 
-        let authority = candidate
+        let authority =
+            candidate
             .components(separatedBy: "://").dropFirst().joined(separator: "://")
             .components(separatedBy: CharacterSet(charactersIn: "/?#"))[0]
         if let portStr = authority.split(separator: ":").last,
-           authority.contains(":"),
-           portStr.allSatisfy(\.isNumber), !portStr.isEmpty,
-           let port = Int(portStr), !(1 ... 65_535).contains(port)
+            authority.contains(":"),
+            portStr.allSatisfy(\.isNumber), !portStr.isEmpty,
+            let port = Int(portStr), !(1...65_535).contains(port)
         {
             return .invalid(.invalidPort)
         }
@@ -131,15 +134,15 @@ public enum PartyServerConfig {
             guard labels.count >= 2 else { return .invalid(.invalidHost) }
             for label in labels {
                 guard !label.isEmpty, label.count <= 63,
-                      label.first?.isLetterOrNumber == true, label.last?.isLetterOrNumber == true,
-                      label.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" })
+                    label.first?.isLetterOrNumber == true, label.last?.isLetterOrNumber == true,
+                    label.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" })
                 else { return .invalid(.invalidHost) }
             }
             canonicalHost = rawHost.lowercased()
         }
 
         let portSuffix: String
-        if url.port != nil, let port = url.port, (1 ... 65_535).contains(port) {
+        if url.port != nil, let port = url.port, (1...65_535).contains(port) {
             portSuffix = ":\(port)"
         } else {
             portSuffix = ""
@@ -148,13 +151,14 @@ public enum PartyServerConfig {
     }
 
     private static func invalidHostOrPort(for candidate: String) -> PartyServerURLValidation {
-        let authority = candidate
+        let authority =
+            candidate
             .components(separatedBy: "://").dropFirst().joined(separator: "://")
             .components(separatedBy: CharacterSet(charactersIn: "/?#"))[0]
         if authority.contains(":"),
-           let portStr = authority.split(separator: ":").last.map(String.init),
-           !portStr.isEmpty, portStr.allSatisfy(\.isNumber),
-           let port = Int(portStr), !(1 ... 65_535).contains(port)
+            let portStr = authority.split(separator: ":").last.map(String.init),
+            !portStr.isEmpty, portStr.allSatisfy(\.isNumber),
+            let port = Int(portStr), !(1...65_535).contains(port)
         {
             return .invalid(.invalidPort)
         }
@@ -238,23 +242,25 @@ public enum PartyServerConfig {
     /// 5xx. Client/protocol/4xx errors must not fall back — joining the wrong server's
     /// "party full" is not a connection problem. (Ports `ListenTogether.isEligibleForFallback`.)
     public static func isEligibleForFallback(statusCode: Int?, transportError: Error? = nil) -> Bool {
-        if let code = statusCode, (500 ... 599).contains(code) { return true }
+        if let code = statusCode, (500...599).contains(code) { return true }
         guard let error = transportError else { return false }
-        let ns = error as NSError
-        if ns.domain == (kCFErrorDomainCFNetwork as String) { return true }
-        if ns.domain == NSURLErrorDomain {
-            switch ns.code {
+        let foundationError = error as NSError
+        if foundationError.domain == (kCFErrorDomainCFNetwork as String) { return true }
+        if foundationError.domain == NSURLErrorDomain {
+            switch foundationError.code {
             case NSURLErrorCannotFindHost, NSURLErrorCannotConnectToHost,
-                 NSURLErrorNetworkConnectionLost, NSURLErrorDNSLookupFailed,
-                 NSURLErrorNotConnectedToInternet, NSURLErrorTimedOut,
-                 NSURLErrorInternationalRoamingOff, NSURLErrorCallIsActive,
-                 NSURLErrorDataNotAllowed, NSURLErrorSecureConnectionFailed:
+                NSURLErrorNetworkConnectionLost, NSURLErrorDNSLookupFailed,
+                NSURLErrorNotConnectedToInternet, NSURLErrorTimedOut,
+                NSURLErrorInternationalRoamingOff, NSURLErrorCallIsActive,
+                NSURLErrorDataNotAllowed, NSURLErrorSecureConnectionFailed:
                 return true
             default:
                 break
             }
         }
-        if let underlying = ns.userInfo[NSUnderlyingErrorKey] as? Error, (underlying as NSError) !== ns {
+        if let underlying = foundationError.userInfo[NSUnderlyingErrorKey] as? Error,
+            (underlying as NSError) !== foundationError
+        {
             return isEligibleForFallback(statusCode: nil, transportError: underlying)
         }
         return false
@@ -283,153 +289,5 @@ public enum PartyServerConfig {
             out = "ws://" + out.dropFirst("http://".count)
         }
         return out
-    }
-}
-
-// MARK: - Persistence
-
-/// Party server configs live here — not in `AppSettings`, which holds only audio/playback/
-/// appearance preferences on both platforms. (Ports the `SharedPreferences` half of
-/// `ListenTogether`: server URL, nickname, device id, live membership token, kick ledger.)
-public final class PartyServerStore: @unchecked Sendable {
-    private struct Record: Codable {
-        var customServer: String = ""
-        var nickname: String = ""
-        var deviceId: String?
-        var partyCode: String?
-        var partyToken: String?
-        var kickedUntil: [String: Int64] = [:]
-    }
-
-    private let files: JSONFileStore
-    private let fileName = "party-server.json"
-    private let lock = NSLock()
-    private var record: Record
-    public let defaultServer: String
-    private let wallNowMs: () -> Int64
-
-    public init(
-        files: JSONFileStore,
-        defaultServer: String,
-        wallNowMs: @escaping () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1_000) }
-    ) {
-        self.files = files
-        self.defaultServer = defaultServer
-        self.wallNowMs = wallNowMs
-        self.record = (try? files.load(Record.self, from: fileName)) ?? Record()
-        // Normalize a saved address once, so an upgrade that tightens validation
-        // cannot wedge the install on its own stored preference.
-        if case .valid(let url) = PartyServerConfig.parseAndNormalizeServerUrl(record.customServer) {
-            record.customServer = url
-        } else {
-            record.customServer = ""
-        }
-    }
-
-    public static func standard(defaultServer: String) -> PartyServerStore {
-        PartyServerStore(files: .applicationSupport("ListenTogether"), defaultServer: defaultServer)
-    }
-
-    public var customServer: String {
-        lock.withLock { record.customServer }
-    }
-
-    public func setCustomServer(_ normalizedUrl: String) {
-        lock.withLock {
-            record.customServer = normalizedUrl
-            saveLocked()
-        }
-    }
-
-    public var nickname: String {
-        lock.withLock { record.nickname }
-    }
-
-    public func setNickname(_ value: String) {
-        lock.withLock {
-            record.nickname = String(value.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
-            saveLocked()
-        }
-    }
-
-    /// This install's identity to the party, independent of who is signed in: it has to
-    /// survive sign-outs, account switches and process death (so a rejoin reclaims a slot
-    /// instead of taking a sixth), and must not survive an uninstall.
-    public var deviceId: String {
-        lock.withLock {
-            if let id = record.deviceId { return id }
-            let id = UUID().uuidString
-            record.deviceId = id
-            saveLocked()
-            return id
-        }
-    }
-
-    public func saveMembership(code: String, token: String) {
-        lock.withLock {
-            record.partyCode = code
-            record.partyToken = token
-            saveLocked()
-        }
-    }
-
-    public func clearMembership() {
-        lock.withLock {
-            record.partyCode = nil
-            record.partyToken = nil
-            saveLocked()
-        }
-    }
-
-    public func savedMembership() -> (code: String, token: String)? {
-        lock.withLock {
-            guard let code = record.partyCode, !code.isEmpty,
-                  let token = record.partyToken, !token.isEmpty
-            else { return nil }
-            return (code, token)
-        }
-    }
-
-    /// Parties this device was removed from, as code → lapse epoch ms, pruned on every read.
-    /// Held here rather than on the server, which forgets a party minutes after it empties.
-    public func recentKicks() -> [String: Int64] {
-        lock.withLock {
-            let now = wallNowMs()
-            let live = record.kickedUntil.filter { $0.value > now }
-            if live.count != record.kickedUntil.count {
-                record.kickedUntil = live
-                saveLocked()
-            }
-            return live
-        }
-    }
-
-    public func recordKick(code: String) {
-        let normalized = PartyCode.normalize(code)
-        guard !normalized.isEmpty else { return }
-        lock.withLock {
-            // Read without re-locking: NSLock is not re-entrant.
-            let now = wallNowMs()
-            let live = record.kickedUntil.filter { $0.value > now }
-            record.kickedUntil = live.merging(
-                [normalized: now + PartyLimits.kickBlockMs], uniquingKeysWith: { _, new in new })
-            saveLocked()
-        }
-    }
-
-    public func isKickedOut(of code: String) -> Bool {
-        recentKicks()[PartyCode.normalize(code)] != nil
-    }
-
-    private func saveLocked() {
-        try? files.save(record, to: fileName)
-    }
-}
-
-private extension NSLock {
-    func withLock<T>(_ body: () throws -> T) rethrows -> T {
-        lock()
-        defer { unlock() }
-        return try body()
     }
 }

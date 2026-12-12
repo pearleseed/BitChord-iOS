@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import NetworkLibrary
 
 /// RemoteSong naming and the shared artwork picker.
@@ -43,7 +44,7 @@ final class RemoteSongTests: XCTestCase {
             RemoteArtwork.pick([
                 "https://h/a/z.jpg",
                 "https://h/a/cover.jpg",
-                "https://h/a/back.jpg",
+                "https://h/a/back.jpg"
             ]),
             "https://h/a/cover.jpg"
         )

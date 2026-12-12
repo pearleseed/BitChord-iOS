@@ -6,7 +6,9 @@ import XCTest
 /// item whose asset has no asset-level audio track.
 enum HLSFixture {
     /// Serves `seconds` of audio and returns the server (stop it when done) and the playlist URL.
-    static func serve(seconds: Double, segmentSeconds: Double = 2) async throws -> (server: LocalHTTPServer, playlist: URL) {
+    static func serve(seconds: Double, segmentSeconds: Double = 2) async throws -> (
+        server: LocalHTTPServer, playlist: URL
+    ) {
         let (initialization, segments) = try await FragmentedAAC.make(seconds: seconds, segmentSeconds: segmentSeconds)
         XCTAssertGreaterThanOrEqual(segments.count, 2, "the HLS tests need a real multi-segment VOD rendition")
         let server = try LocalHTTPServer()
@@ -19,7 +21,7 @@ enum HLSFixture {
             "#EXT-X-MEDIA-SEQUENCE:0",
             "#EXT-X-PLAYLIST-TYPE:VOD",
             "#EXT-X-INDEPENDENT-SEGMENTS",
-            #"#EXT-X-MAP:URI="init.mp4""#,
+            #"#EXT-X-MAP:URI="init.mp4""#
         ]
         for (index, segment) in segments.enumerated() {
             server.serve("/hls/seg-\(index).m4s", segment.data, contentType: "audio/mp4")
@@ -27,7 +29,9 @@ enum HLSFixture {
             lines.append("seg-\(index).m4s")
         }
         lines.append("#EXT-X-ENDLIST")
-        server.serve("/hls/index.m3u8", Data((lines.joined(separator: "\n") + "\n").utf8), contentType: "application/vnd.apple.mpegurl")
+        server.serve(
+            "/hls/index.m3u8", Data((lines.joined(separator: "\n") + "\n").utf8),
+            contentType: "application/vnd.apple.mpegurl")
         return (server, server.baseURL.appending(path: "hls/index.m3u8"))
     }
 }

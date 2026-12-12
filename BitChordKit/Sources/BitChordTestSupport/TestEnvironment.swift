@@ -1,7 +1,8 @@
-import Foundation
 import BitChordCore
+import Foundation
+
 #if canImport(XCTest)
-import XCTest
+    import XCTest
 #endif
 
 /// A `UserDefaults` suite of its own, emptied when released. Hand ``defaults`` to `AppSettings`,
@@ -84,10 +85,14 @@ public struct FixtureLoader: Sendable {
     }
 
     public func string(_ name: String) throws -> String {
-        String(decoding: try data(name), as: UTF8.self)
+        try String(contentsOf: url(name), encoding: .utf8)
     }
 
-    public func decode<T: Decodable>(_ type: T.Type, from name: String, decoder: JSONDecoder = JSONDecoder()) throws -> T {
+    public func decode<T: Decodable>(
+        _ type: T.Type, from name: String, decoder: JSONDecoder = JSONDecoder()
+    ) throws
+        -> T
+    {
         try decoder.decode(T.self, from: data(name))
     }
 }
@@ -110,7 +115,7 @@ public final class FakeNetworkMonitor: NetworkStatusProviding, @unchecked Sendab
             current = status
             return Array(continuations.values)
         }
-        listeners.forEach { $0.yield(status) }
+        for listener in listeners { listener.yield(status) }
     }
 
     public func statusUpdates() -> AsyncStream<NetworkStatus> {
@@ -132,19 +137,19 @@ public final class FakeNetworkMonitor: NetworkStatusProviding, @unchecked Sendab
 }
 
 #if canImport(XCTest)
-extension XCTestCase {
-    /// An ephemeral `UserDefaults` suite, deleted when the test ends.
-    public func makeEphemeralDefaults() -> UserDefaults {
-        let suite = EphemeralDefaults()
-        addTeardownBlock { suite.removeAll() }
-        return suite.defaults
-    }
+    extension XCTestCase {
+        /// An ephemeral `UserDefaults` suite, deleted when the test ends.
+        public func makeEphemeralDefaults() -> UserDefaults {
+            let suite = EphemeralDefaults()
+            addTeardownBlock { suite.removeAll() }
+            return suite.defaults
+        }
 
-    /// A fresh temporary directory, deleted when the test ends.
-    public func makeTemporaryDirectory() throws -> URL {
-        let directory = try TemporaryDirectory()
-        addTeardownBlock { directory.remove() }
-        return directory.url
+        /// A fresh temporary directory, deleted when the test ends.
+        public func makeTemporaryDirectory() throws -> URL {
+            let directory = try TemporaryDirectory()
+            addTeardownBlock { directory.remove() }
+            return directory.url
+        }
     }
-}
 #endif

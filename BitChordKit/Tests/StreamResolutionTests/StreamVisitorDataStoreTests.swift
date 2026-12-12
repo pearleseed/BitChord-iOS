@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import StreamResolution
 
 /// Acquiring, caching and refreshing the visitor id (Android's `ensureVisitorData`).
@@ -17,7 +18,8 @@ final class StreamVisitorDataStoreTests: XCTestCase {
         super.tearDown()
     }
 
-    private let shellVisitor = firstMatch(#""VISITOR_DATA":"([^"]+)""#, in: StreamFixture.string("music_shell_signed_out.html"))!
+    private let shellVisitor = firstMatch(
+        #""VISITOR_DATA":"([^"]+)""#, in: StreamFixture.string("music_shell_signed_out.html"))!
 
     private func shellServer(shell: StreamStubResponse? = nil, worker: StreamStubResponse? = nil) -> StreamStubServer {
         StreamStubServer { request in
@@ -40,7 +42,8 @@ final class StreamVisitorDataStoreTests: XCTestCase {
 
     /// The bootstrap answers with an anti-hijacking prefix then nested arrays; found by shape.
     func testServiceWorkerDataYieldsAVisitorId() throws {
-        let found = try XCTUnwrap(StreamVisitorDataStore.visitorData(fromServiceWorkerData: StreamFixture.string("sw_js_data.txt")))
+        let found = try XCTUnwrap(
+            StreamVisitorDataStore.visitorData(fromServiceWorkerData: StreamFixture.string("sw_js_data.txt")))
         XCTAssertTrue(found.hasPrefix("Cg"))
         XCTAssertNil(StreamVisitorDataStore.visitorData(fromServiceWorkerData: ")]}'\n[[\"nothing\",1]]"))
     }
@@ -58,10 +61,10 @@ final class StreamVisitorDataStoreTests: XCTestCase {
     func testConcurrentCallersShareOneFetch() async {
         let server = shellServer()
         let store = StreamVisitorDataStore(session: server.session)
-        async let a = store.visitorData()
-        async let b = store.visitorData()
-        async let c = store.visitorData()
-        let results = await [a, b, c]
+        async let first = store.visitorData()
+        async let second = store.visitorData()
+        async let component = store.visitorData()
+        let results = await [first, second, component]
         XCTAssertEqual(Set(results.compactMap { $0 }), [shellVisitor])
         XCTAssertEqual(server.requests.count, 1)
     }
@@ -70,7 +73,8 @@ final class StreamVisitorDataStoreTests: XCTestCase {
         let server = shellServer(shell: StreamStubResponse(status: 503))
         let store = StreamVisitorDataStore(session: server.session)
         let value = await store.visitorData()
-        XCTAssertEqual(value, StreamVisitorDataStore.visitorData(fromServiceWorkerData: StreamFixture.string("sw_js_data.txt")))
+        XCTAssertEqual(
+            value, StreamVisitorDataStore.visitorData(fromServiceWorkerData: StreamFixture.string("sw_js_data.txt")))
         XCTAssertEqual(server.requests.map(\.url.host), ["music.youtube.com", "www.youtube.com"])
     }
 
@@ -84,7 +88,8 @@ final class StreamVisitorDataStoreTests: XCTestCase {
         var served = 0
         let server = StreamStubServer { _ in
             served += 1
-            return .text(#"<script>ytcfg.set({"VISITOR_DATA":"Cg\#(String(repeating: "A", count: 40))\#(served)"})</script>"#)
+            return .text(
+                #"<script>ytcfg.set({"VISITOR_DATA":"Cg\#(String(repeating: "A", count: 40))\#(served)"})</script>"#)
         }
         let store = StreamVisitorDataStore(session: server.session)
         let first = await store.visitorData()
@@ -109,13 +114,16 @@ final class StreamVisitorDataStoreTests: XCTestCase {
     func testPersistsAcrossInstancesUntilItAges() async {
         let clock = StreamTestClock()
         let server = shellServer()
-        let first = StreamVisitorDataStore(session: server.session, defaults: defaults, maxAge: 3600, now: clock.function)
+        let first = StreamVisitorDataStore(
+            session: server.session, defaults: defaults, maxAge: 3600, now: clock.function)
         _ = await first.visitorData()
-        let relaunched = StreamVisitorDataStore(session: server.session, defaults: defaults, maxAge: 3600, now: clock.function)
+        let relaunched = StreamVisitorDataStore(
+            session: server.session, defaults: defaults, maxAge: 3600, now: clock.function)
         let fromDisk = await relaunched.current
         XCTAssertEqual(fromDisk, shellVisitor)
         clock.advance(3601)
-        let aged = StreamVisitorDataStore(session: server.session, defaults: defaults, maxAge: 3600, now: clock.function)
+        let aged = StreamVisitorDataStore(
+            session: server.session, defaults: defaults, maxAge: 3600, now: clock.function)
         let nothing = await aged.current
         XCTAssertNil(nothing)
     }

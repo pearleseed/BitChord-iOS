@@ -1,3 +1,4 @@
+import BitChordCore
 import Foundation
 import Network
 import XCTest
@@ -19,10 +20,12 @@ struct RecordedHTTPRequest: Sendable {
     /// An `application/x-www-form-urlencoded` body.
     var form: [String: String] {
         var fields: [String: String] = [:]
-        for pair in String(decoding: body, as: UTF8.self).split(separator: "&") {
+        for pair in String(repairingUTF8: body).split(separator: "&") {
             let parts = pair.split(separator: "=", maxSplits: 1).map(String.init)
             guard parts.count == 2 else { continue }
-            let decode = { (text: String) in text.replacingOccurrences(of: "+", with: " ").removingPercentEncoding ?? text }
+            let decode = { (text: String) in
+                text.replacingOccurrences(of: "+", with: " ").removingPercentEncoding ?? text
+            }
             fields[decode(parts[0])] = decode(parts[1])
         }
         return fields
@@ -80,10 +83,15 @@ final class HTTPRecordingStub: @unchecked Sendable {
     func requests(toPath path: String) -> [RecordedHTTPRequest] { requests.filter { $0.path == path } }
 
     fileprivate static func answer(_ request: URLRequest) -> StubbedHTTPResponse? {
-        guard let id = request.value(forHTTPHeaderField: header), let stub = lock.withLock({ live[id]?.stub }) else { return nil }
-        var headers = (request.allHTTPHeaderFields ?? [:]).reduce(into: [String: String]()) { $0[$1.key.lowercased()] = $1.value }
+        guard let id = request.value(forHTTPHeaderField: header), let stub = lock.withLock({ live[id]?.stub }) else {
+            return nil
+        }
+        var headers = (request.allHTTPHeaderFields ?? [:]).reduce(into: [String: String]()) {
+            $0[$1.key.lowercased()] = $1.value
+        }
         headers[header.lowercased()] = nil
-        let recorded = RecordedHTTPRequest(method: request.httpMethod ?? "GET", url: request.url!, headers: headers, body: bodyData(of: request))
+        let recorded = RecordedHTTPRequest(
+            method: request.httpMethod ?? "GET", url: request.url!, headers: headers, body: bodyData(of: request))
         stub.lock.withLock { stub.seen.append(recorded) }
         return stub.respond(recorded)
     }
@@ -110,15 +118,16 @@ private final class WeakStub {
 }
 
 final class HTTPRecordingProtocol: URLProtocol {
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override static func canInit(with request: URLRequest) -> Bool { true }
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
         guard let answer = HTTPRecordingStub.answer(request), let url = request.url else {
             client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
             return
         }
-        let response = HTTPURLResponse(url: url, statusCode: answer.status, httpVersion: "HTTP/1.1", headerFields: answer.headers)!
+        let response = HTTPURLResponse(
+            url: url, statusCode: answer.status, httpVersion: "HTTP/1.1", headerFields: answer.headers)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: answer.body)
         client?.urlProtocolDidFinishLoading(self)
@@ -178,7 +187,9 @@ final class LoopbackHTTPServer: @unchecked Sendable {
     }
 
     private func receive(_ connection: NWConnection, buffer: Data) {
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { [weak self] data, _, complete, error in
+        connection.receive(
+            minimumIncompleteLength: 1, maximumLength: 64 * 1024
+        ) { [weak self] data, _, complete, error in
             guard let self else { return }
             var buffer = buffer
             if let data { buffer.append(data) }
@@ -204,13 +215,14 @@ final class LoopbackHTTPServer: @unchecked Sendable {
     /// The request once its head and its whole body have arrived.
     private static func parse(_ buffer: Data) -> RecordedHTTPRequest? {
         guard let end = buffer.range(of: Data("\r\n\r\n".utf8)) else { return nil }
-        let lines = String(decoding: buffer[..<end.lowerBound], as: UTF8.self).components(separatedBy: "\r\n")
+        let lines = String(repairingUTF8: buffer[..<end.lowerBound]).components(separatedBy: "\r\n")
         let start = lines.first?.split(separator: " ").map(String.init) ?? []
         guard start.count >= 2 else { return nil }
         var headers: [String: String] = [:]
         for line in lines.dropFirst() {
             guard let colon = line.firstIndex(of: ":") else { continue }
-            headers[line[..<colon].lowercased()] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            headers[line[..<colon].lowercased()] = line[line.index(after: colon)...].trimmingCharacters(
+                in: .whitespaces)
         }
         let length = headers["content-length"].flatMap(Int.init) ?? 0
         let body = buffer[end.upperBound...]

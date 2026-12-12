@@ -1,6 +1,6 @@
+import BitChordCore
 import Foundation
 import Observation
-import BitChordCore
 
 // Ports the per-network quality ceiling: AppSettings.effectiveAudioQuality + meteredConnection and
 // SourceResolver.requestForNow, as one value the player's threads can read without the main actor.
@@ -33,8 +33,10 @@ public final class PlaybackQualityCeiling: Observable, @unchecked Sendable {
     ///   - network: the live connection.
     ///   - wifi, cellular: the starting ceilings; ``follow(_:)`` keeps them in step with settings.
     ///   - directSource: the starting "Direct source stream" choice, likewise followed.
-    public init(network: NetworkStatusProviding, wifi: AudioQuality = .lossless, cellular: AudioQuality = .lossless,
-                directSource: DirectSourceStream = .off) {
+    public init(
+        network: NetworkStatusProviding, wifi: AudioQuality = .lossless, cellular: AudioQuality = .lossless,
+        directSource: DirectSourceStream = .off
+    ) {
         self.network = network
         self.wifi = wifi
         self.cellular = cellular
@@ -44,8 +46,9 @@ public final class PlaybackQualityCeiling: Observable, @unchecked Sendable {
     /// A ceiling that tracks `settings` for as long as it lives.
     @MainActor
     public convenience init(settings: AppSettings, network: NetworkStatusProviding) {
-        self.init(network: network, wifi: settings.audioQualityWifi, cellular: settings.audioQualityCellular,
-                  directSource: settings.directSourceStream)
+        self.init(
+            network: network, wifi: settings.audioQualityWifi, cellular: settings.audioQualityCellular,
+            directSource: settings.directSourceStream)
         follow(settings)
     }
 

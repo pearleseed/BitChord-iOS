@@ -1,5 +1,6 @@
-import XCTest
 import BitChordCore
+import XCTest
+
 @testable import PlaybackQueue
 
 /// Ports PartyAutoplayTest: the two questions AutoPlay asks before it does anything in a party —
@@ -41,8 +42,8 @@ final class PartyAutoplayTests: XCTestCase {
         let off = party([member("a", host: true)], partyAutoplay: false)
         XCTAssertFalse(AutoplayPolicy.isEnabled(party: off, localPreference: true))
         // And the other direction: tracks keep coming for a listener whose own switch is off.
-        let on = party([member("a", host: true)], partyAutoplay: true)
-        XCTAssertTrue(AutoplayPolicy.isEnabled(party: on, localPreference: false))
+        let enabled = party([member("a", host: true)], partyAutoplay: true)
+        XCTAssertTrue(AutoplayPolicy.isEnabled(party: enabled, localPreference: false))
     }
 
     // MARK: supplier
@@ -73,7 +74,8 @@ final class PartyAutoplayTests: XCTestCase {
     }
 
     func testALockedPartyStillSuppliesThroughItsOwnHost() {
-        XCTAssertEqual(AutoplayPolicy.supplierId(party: party([member("zz", host: true), member("aa")], hostOnly: true)), "zz")
+        XCTAssertEqual(
+            AutoplayPolicy.supplierId(party: party([member("zz", host: true), member("aa")], hostOnly: true)), "zz")
     }
 
     func testAPartyWithNobodyConnectedSuppliesNothing() {
@@ -109,7 +111,10 @@ final class PartyAutoplayTests: XCTestCase {
         radio.setStation("now", station("r", count: 3))
         let controller = PlaybackQueueController(settings: makeSettings(), radioSource: radio)
         var offered = 0
-        controller.partyAutoplaySupplier = { _ in offered += 1; return true }
+        controller.partyAutoplaySupplier = { _ in
+            offered += 1
+            return true
+        }
         controller.party = party([member("host", host: true), member("me")], you: member("me"))
         controller.setItems([testSong("now")], startIndex: 0)
         await controller.waitForAutoplay()
@@ -124,7 +129,10 @@ final class PartyAutoplayTests: XCTestCase {
         let controller = PlaybackQueueController(settings: makeSettings(), radioSource: radio)
         var accept = false
         var offers = 0
-        controller.partyAutoplaySupplier = { _ in offers += 1; return accept }
+        controller.partyAutoplaySupplier = { _ in
+            offers += 1
+            return accept
+        }
         controller.party = party([member("me", host: true)])
         controller.setItems([testSong("now")], startIndex: 0)
         await controller.waitForAutoplay()
@@ -143,7 +151,10 @@ final class PartyAutoplayTests: XCTestCase {
         radio.setStation("now", station("r", count: 2))
         let controller = PlaybackQueueController(settings: makeSettings(), radioSource: radio)
         var offers = 0
-        controller.partyAutoplaySupplier = { _ in offers += 1; return true }
+        controller.partyAutoplaySupplier = { _ in
+            offers += 1
+            return true
+        }
         controller.party = party([member("host", host: true), member("me")], you: member("me"))
         controller.setItems([testSong("now")], startIndex: 0)
         await controller.waitForAutoplay()
@@ -163,7 +174,10 @@ final class PartyAutoplayTests: XCTestCase {
         radio.setStation("now", station("r", count: 2))
         let controller = PlaybackQueueController(settings: makeSettings(), radioSource: radio)
         var offers = 0
-        controller.partyAutoplaySupplier = { _ in offers += 1; return true }
+        controller.partyAutoplaySupplier = { _ in
+            offers += 1
+            return true
+        }
         var nobody = party([member("host", host: true, connected: false), member("other", connected: false)])
         nobody.yourMemberId = nil
         XCTAssertNil(AutoplayPolicy.supplierId(party: nobody))

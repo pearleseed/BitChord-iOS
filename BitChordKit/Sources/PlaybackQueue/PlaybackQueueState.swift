@@ -1,5 +1,5 @@
-import Foundation
 import BitChordCore
+import Foundation
 
 /// The queue as the UI and the playback engine see it: an immutable value, republished by
 /// ``PlaybackQueueController`` after every change.
@@ -19,7 +19,9 @@ public struct PlaybackQueueState: Hashable, Sendable {
     /// Whether the queue is currently held in shuffled order.
     public var shuffleEnabled: Bool
 
-    public init(songs: [Song] = [], currentIndex: Int = 0, repeatMode: RepeatMode = .off, shuffleEnabled: Bool = false) {
+    public init(
+        songs: [Song] = [], currentIndex: Int = 0, repeatMode: RepeatMode = .off, shuffleEnabled: Bool = false
+    ) {
         self.songs = songs
         self.currentIndex = currentIndex
         self.repeatMode = repeatMode

@@ -1,6 +1,7 @@
 import AVFoundation
 import BitChordCore
 import XCTest
+
 @testable import Playback
 
 final class PlayableItemTests: XCTestCase {
@@ -28,7 +29,9 @@ final class PlayableItemTests: XCTestCase {
     }
 
     func testUnknownDurationStaysUnknown() {
-        let item = PlayableItem(id: "a", title: "a", artist: "b", duration: 0, source: .asset { AVURLAsset(url: URL(fileURLWithPath: "/tmp/a")) })
+        let item = PlayableItem(
+            id: "a", title: "a", artist: "b", duration: 0,
+            source: .asset { AVURLAsset(url: URL(fileURLWithPath: "/tmp/a")) })
         XCTAssertNil(item.duration)
         XCTAssertNil(item.fileURL)
     }
@@ -50,8 +53,9 @@ final class PlayableItemTests: XCTestCase {
 
     func testAResolvedAssetOpensItsAssetWithTheStreamsFacts() async throws {
         let asset = AVURLAsset(url: URL(string: "bitchord-cache://track/abc")!)
-        let stream = ResolvedStream(url: URL(string: "https://example.com/a")!, origin: .youtube,
-                                    format: StreamFormat(codec: "opus", kbps: 160), loudnessDb: -3)
+        let stream = ResolvedStream(
+            url: URL(string: "https://example.com/a")!, origin: .youtube,
+            format: StreamFormat(codec: "opus", kbps: 160), loudnessDb: -3)
         let opened = try await PlayableItem.Source.resolvedAsset { (asset, stream) }.open()
         XCTAssertTrue(opened.asset === asset)
         XCTAssertEqual(opened.loudnessDb, -3)

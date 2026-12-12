@@ -160,7 +160,9 @@ private struct LyricsProviderRow: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
-            .background(.white.opacity(row.current ? 0.10 : 0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(
+                .white.opacity(row.current ? 0.10 : 0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+            )
             .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(.plain)

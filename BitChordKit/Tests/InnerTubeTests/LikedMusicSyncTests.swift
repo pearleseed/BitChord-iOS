@@ -1,5 +1,6 @@
-import XCTest
 import BitChordCore
+import XCTest
+
 @testable import InnerTube
 
 /// The liked-music sync behind kushagrasinghx/BitChord#219 (Android's LikedMusicSyncTest): a liked collection
@@ -29,10 +30,10 @@ final class LikedMusicSyncTests: XCTestCase {
         let pageCount = 12
         let perPage = 100
         var pages: [String: YTMusicRepository.SongPage] = [:]
-        for p in 0..<pageCount {
-            pages["page-\(p)"] = YTMusicRepository.SongPage(
-                songs: songs(perPage, p * perPage),
-                continuation: p == pageCount - 1 ? nil : "page-\(p + 1)"
+        for point in 0..<pageCount {
+            pages["page-\(point)"] = YTMusicRepository.SongPage(
+                songs: songs(perPage, point * perPage),
+                continuation: point == pageCount - 1 ? nil : "page-\(point + 1)"
             )
         }
         let all = pages
@@ -46,7 +47,7 @@ final class LikedMusicSyncTests: XCTestCase {
     func testLikedSyncStopsWhenAContinuationPointsBackAtAPageAlreadyRead() async {
         let pages = [
             "t0": YTMusicRepository.SongPage(songs: songs(3, 0), continuation: "t1"),
-            "t1": YTMusicRepository.SongPage(songs: songs(3, 3), continuation: "t0"),
+            "t1": YTMusicRepository.SongPage(songs: songs(3, 3), continuation: "t0")
         ]
         let calls = Counter()
         // "t0" → "t1" → "t0": without the repeat guard this spins forever.
@@ -64,7 +65,7 @@ final class LikedMusicSyncTests: XCTestCase {
     func testLikedSyncStopsWhenTheContinuationRunsDry() async {
         let pages = [
             "t0": YTMusicRepository.SongPage(songs: songs(3, 0), continuation: "t1"),
-            "t1": YTMusicRepository.SongPage(songs: songs(3, 3), continuation: nil),
+            "t1": YTMusicRepository.SongPage(songs: songs(3, 3), continuation: nil)
         ]
         let calls = Counter()
         await repository.syncLikedMusic(from: "t0") { token in
@@ -131,7 +132,8 @@ final class LikedMusicSyncTests: XCTestCase {
                 signal.yield()
                 // Returns early once the sync is cancelled — with a page that must not be seeded.
                 try? await Task.sleep(for: .seconds(10))
-                return YTMusicRepository.SongPage(songs: (3..<6).map { Song(videoId: "v\($0)", title: "t", artist: "a") }, continuation: "t2")
+                return YTMusicRepository.SongPage(
+                    songs: (3..<6).map { Song(videoId: "v\($0)", title: "t", artist: "a") }, continuation: "t2")
             }
         }
         for await _ in reached { break }
@@ -152,7 +154,8 @@ final class LikedMusicSyncTests: XCTestCase {
     // MARK: - A missing like button means no stated rating
 
     func testARowWithoutALikeButtonStatesNoRating() {
-        let response = json(#"{"contents":[{"playlistPanelVideoRenderer":{"videoId":"abc123","menu":{"menuRenderer":{"items":[]}}}}]}"#)
+        let response = json(
+            #"{"contents":[{"playlistPanelVideoRenderer":{"videoId":"abc123","menu":{"menuRenderer":{"items":[]}}}}]}"#)
         // Nil, not .indifferent: a missing button and a stated "no rating" are different answers.
         XCTAssertNil(InnerTubeParser.parseSongMenu(response, videoId: "abc123")?.likeStatus)
     }
@@ -161,7 +164,8 @@ final class LikedMusicSyncTests: XCTestCase {
 
     func testAnExistingLikeSurvivesAMenuThatSaysNothing() {
         likeState.set(.like, for: "abc123")
-        let menu = InnerTubeParser.parseSongMenu(json(#"{"contents":[{"playlistPanelVideoRenderer":{"videoId":"abc123"}}]}"#), videoId: "abc123")
+        let menu = InnerTubeParser.parseSongMenu(
+            json(#"{"contents":[{"playlistPanelVideoRenderer":{"videoId":"abc123"}}]}"#), videoId: "abc123")
         XCTAssertNil(menu?.likeStatus, "a missing button is not a stated .indifferent")
         likeState.rememberStated(menu?.likeStatus, for: "abc123")
         XCTAssertEqual(likeState.status(for: "abc123"), .like)

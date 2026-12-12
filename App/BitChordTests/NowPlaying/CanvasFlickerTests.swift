@@ -1,5 +1,6 @@
 import Canvas
 import XCTest
+
 @testable import BitChord
 
 /// Regression tests for a Now Playing artwork flicker: the clip player tore
@@ -98,14 +99,16 @@ final class CanvasFlickerTests: XCTestCase {
 
     func testTheBannerStaysSettledAfterTheClipDropsOut() {
         var hero = PlayerHeroState()
-        XCTAssertFalse(hero.isHero(fullBleedArtwork: true, fillsWindow: true, artworkLoaded: false, canvasRendered: false))
+        XCTAssertFalse(
+            hero.isHero(fullBleedArtwork: true, fillsWindow: true, artworkLoaded: false, canvasRendered: false))
 
         hero.settle(artworkLoaded: false, canvasRendered: true)
         XCTAssertTrue(hero.settled)
 
         // The clip drops its frame: the banner stays for the rest of the track.
         hero.settle(artworkLoaded: false, canvasRendered: false)
-        XCTAssertTrue(hero.isHero(fullBleedArtwork: true, fillsWindow: true, artworkLoaded: false, canvasRendered: false))
+        XCTAssertTrue(
+            hero.isHero(fullBleedArtwork: true, fillsWindow: true, artworkLoaded: false, canvasRendered: false))
     }
 
     func testTheStillCoverAlsoSettlesTheBanner() {
@@ -114,7 +117,8 @@ final class CanvasFlickerTests: XCTestCase {
         XCTAssertTrue(hero.settled)
 
         hero.settle(artworkLoaded: false, canvasRendered: false)
-        XCTAssertTrue(hero.isHero(fullBleedArtwork: true, fillsWindow: true, artworkLoaded: false, canvasRendered: false))
+        XCTAssertTrue(
+            hero.isHero(fullBleedArtwork: true, fillsWindow: true, artworkLoaded: false, canvasRendered: false))
     }
 
     func testANewTrackStartsTheBannerOver() {
@@ -122,27 +126,32 @@ final class CanvasFlickerTests: XCTestCase {
         hero.settle(artworkLoaded: true, canvasRendered: false)
         hero.trackDidChange()
         XCTAssertFalse(hero.settled)
-        XCTAssertFalse(hero.isHero(fullBleedArtwork: true, fillsWindow: true, artworkLoaded: false, canvasRendered: false))
+        XCTAssertFalse(
+            hero.isHero(fullBleedArtwork: true, fillsWindow: true, artworkLoaded: false, canvasRendered: false))
     }
 
     func testFullBleedOffIsNeverHero() {
         var hero = PlayerHeroState()
         hero.settle(artworkLoaded: true, canvasRendered: true)
-        XCTAssertFalse(hero.isHero(fullBleedArtwork: false, fillsWindow: true, artworkLoaded: true, canvasRendered: true))
-        XCTAssertFalse(hero.isHero(fullBleedArtwork: false, fillsWindow: true, artworkLoaded: false, canvasRendered: false))
+        XCTAssertFalse(
+            hero.isHero(fullBleedArtwork: false, fillsWindow: true, artworkLoaded: true, canvasRendered: true))
+        XCTAssertFalse(
+            hero.isHero(fullBleedArtwork: false, fillsWindow: true, artworkLoaded: false, canvasRendered: false))
     }
 
     func testANarrowWindowIsNotHero() {
         var hero = PlayerHeroState()
         hero.settle(artworkLoaded: true, canvasRendered: true)
-        XCTAssertFalse(hero.isHero(fullBleedArtwork: true, fillsWindow: false, artworkLoaded: true, canvasRendered: true))
+        XCTAssertFalse(
+            hero.isHero(fullBleedArtwork: true, fillsWindow: false, artworkLoaded: true, canvasRendered: true))
     }
 
     // MARK: (c) The clip's first frame, under the clip
 
     func testThePosterIsTheClipsOwnFirstFrameOnceTheClipIsOnDisk() async throws {
         let fixture = URL(filePath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent()
             .appending(path: "BitChordKit/Tests/PlaybackTests/Fixtures/tall-first-frame-red.mp4")
         let canvas = CanvasArtwork(url: "https://clips.test/\(UUID().uuidString).mp4")
         let early = await PlayerCanvasPosters.load(for: canvas)
@@ -153,10 +162,11 @@ final class CanvasFlickerTests: XCTestCase {
         let frame = try XCTUnwrap(poster?.cgImage)
         var pixel = [UInt8](repeating: 0, count: 4)
         try pixel.withUnsafeMutableBytes { bytes in
-            let context = try XCTUnwrap(CGContext(
-                data: bytes.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
-                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-            ))
+            let context = try XCTUnwrap(
+                CGContext(
+                    data: bytes.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                ))
             context.draw(frame, in: CGRect(x: 0, y: 0, width: 1, height: 1))
         }
         XCTAssertGreaterThan(pixel[0], 180, "the fixture's first frame is red; a later one is blue")

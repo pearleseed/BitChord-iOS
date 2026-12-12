@@ -49,7 +49,8 @@ extension DSPChain {
             process: dspTapProcess
         )
         var tap: MTAudioProcessingTap?
-        let flags: MTAudioProcessingTapCreationFlags = placement == .postEffects
+        let flags: MTAudioProcessingTapCreationFlags =
+            placement == .postEffects
             ? kMTAudioProcessingTapCreationFlag_PostEffects
             : kMTAudioProcessingTapCreationFlag_PreEffects
         let status = MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, flags, &tap)
@@ -75,9 +76,9 @@ private let dspTapFinalize: MTAudioProcessingTapFinalizeCallback = { tap in
 
 private let dspTapPrepare: MTAudioProcessingTapPrepareCallback = { tap, _, processingFormat in
     let description = processingFormat.pointee
-    let isFloat32 = description.mFormatID == kAudioFormatLinearPCM &&
-        description.mFormatFlags & kAudioFormatFlagIsFloat != 0 &&
-        description.mBitsPerChannel == 32
+    let isFloat32 =
+        description.mFormatID == kAudioFormatLinearPCM && description.mFormatFlags & kAudioFormatFlagIsFloat != 0
+        && description.mBitsPerChannel == 32
     dspChain(tap)._withUnsafeGuaranteedRef { chain in
         if isFloat32 && description.mChannelsPerFrame > 0 {
             chain.configure(sampleRate: description.mSampleRate, channelCount: Int(description.mChannelsPerFrame))
@@ -91,9 +92,11 @@ private let dspTapUnprepare: MTAudioProcessingTapUnprepareCallback = { tap in
     dspChain(tap)._withUnsafeGuaranteedRef { $0.reset() }
 }
 
-private let dspTapProcess: MTAudioProcessingTapProcessCallback = { tap, numberFrames, _, bufferListInOut, numberFramesOut, flagsOut in
+private let dspTapProcess: MTAudioProcessingTapProcessCallback = {
+    tap, numberFrames, _, bufferListInOut, numberFramesOut, flagsOut in
     var timeRange = CMTimeRange()
-    let status = MTAudioProcessingTapGetSourceAudio(tap, numberFrames, bufferListInOut, flagsOut, &timeRange, numberFramesOut)
+    let status = MTAudioProcessingTapGetSourceAudio(
+        tap, numberFrames, bufferListInOut, flagsOut, &timeRange, numberFramesOut)
     guard status == noErr else {
         numberFramesOut.pointee = 0
         return
@@ -105,7 +108,8 @@ private let dspTapProcess: MTAudioProcessingTapProcessCallback = { tap, numberFr
         if timeRange.start.isValid && timeRange.start.isNumeric {
             position = Int64((timeRange.start.seconds * sampleRate).rounded())
         }
-        chain.process(bufferList: bufferListInOut, frameCount: Int(numberFramesOut.pointee), sourceFramePosition: position)
+        chain.process(
+            bufferList: bufferListInOut, frameCount: Int(numberFramesOut.pointee), sourceFramePosition: position)
         if flagsOut.pointee & kMTAudioProcessingTapFlag_EndOfStream != 0 {
             chain.finish()
         }

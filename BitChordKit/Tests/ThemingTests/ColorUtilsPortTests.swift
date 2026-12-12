@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import Theming
 
 /// `ColorUtils` and `ThemeColor` behave like the Android originals.
@@ -38,10 +39,10 @@ final class ColorUtilsPortTests: XCTestCase {
 
     func testHSLRoundTripsQuantisedColours() {
         // Palette swatches are always multiples of 8; they survive a round trip.
-        for r in stride(from: 0, through: 248, by: 24) {
-            for g in stride(from: 0, through: 248, by: 40) {
-                for b in stride(from: 0, through: 248, by: 56) {
-                    let color = argb(r, g, b)
+        for red in stride(from: 0, through: 248, by: 24) {
+            for gain in stride(from: 0, through: 248, by: 40) {
+                for second in stride(from: 0, through: 248, by: 56) {
+                    let color = argb(red, gain, second)
                     let back = ColorUtilsPort.hslToARGB(ColorUtilsPort.rgbToHSL(argb: color))
                     assertColor(ThemeColor(argb: back), color, tolerance: 1)
                 }
@@ -71,16 +72,24 @@ final class ColorUtilsPortTests: XCTestCase {
 
     func testMinimumAlphaIsTheLowestPassingValue() {
         for background in [argb(20, 20, 20), argb(60, 90, 160), argb(100, 100, 100)] {
-            let alpha = try? XCTUnwrap(ColorUtilsPort.calculateMinimumAlpha(foreground: 0xFFFF_FFFF, background: background, minContrastRatio: 4.5))
+            let alpha = try? XCTUnwrap(
+                ColorUtilsPort.calculateMinimumAlpha(
+                    foreground: 0xFFFF_FFFF, background: background, minContrastRatio: 4.5))
             guard let alpha else { return XCTFail("white should reach 4.5:1 on \(String(format: "%08X", background))") }
-            let passing = ColorUtilsPort.calculateContrast(foreground: ColorUtilsPort.setAlpha(0xFFFF_FFFF, alpha), background: background)
+            let passing = ColorUtilsPort.calculateContrast(
+                foreground: ColorUtilsPort.setAlpha(0xFFFF_FFFF, alpha), background: background)
             XCTAssertGreaterThanOrEqual(passing, 4.5)
-            let below = ColorUtilsPort.calculateContrast(foreground: ColorUtilsPort.setAlpha(0xFFFF_FFFF, alpha - 1), background: background)
+            let below = ColorUtilsPort.calculateContrast(
+                foreground: ColorUtilsPort.setAlpha(0xFFFF_FFFF, alpha - 1), background: background)
             XCTAssertLessThan(below, 4.5, "search should stop within one step")
         }
         // White can't reach 4.5:1 on mid grey, or on white, at all.
-        XCTAssertNil(ColorUtilsPort.calculateMinimumAlpha(foreground: 0xFFFF_FFFF, background: argb(128, 128, 128), minContrastRatio: 4.5))
-        XCTAssertNil(ColorUtilsPort.calculateMinimumAlpha(foreground: 0xFFFF_FFFF, background: 0xFFFF_FFFF, minContrastRatio: 4.5))
+        XCTAssertNil(
+            ColorUtilsPort.calculateMinimumAlpha(
+                foreground: 0xFFFF_FFFF, background: argb(128, 128, 128), minContrastRatio: 4.5))
+        XCTAssertNil(
+            ColorUtilsPort.calculateMinimumAlpha(
+                foreground: 0xFFFF_FFFF, background: 0xFFFF_FFFF, minContrastRatio: 4.5))
     }
 
     func testThemeColorArgbBridge() {

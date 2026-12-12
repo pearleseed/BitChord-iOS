@@ -1,5 +1,6 @@
-import XCTest
 import BitChordCore
+import XCTest
+
 @testable import PlaybackQueue
 
 /// Ports the queue-building half of DetailScreenQueueTest: what a tap on a playlist or album page
@@ -34,19 +35,19 @@ final class DetailPageQueueTests: XCTestCase {
         )
         XCTAssertEqual(result.startIndex, 20)
         XCTAssertEqual(result.timeline[20].videoId, "track-20")
-        for i in 0..<20 { XCTAssertEqual(result.timeline[i].videoId, "track-\(i)") }
+        for index in 0..<20 { XCTAssertEqual(result.timeline[index].videoId, "track-\(index)") }
         XCTAssertEqual(result.timeline[21].videoId, "u1")
         XCTAssertEqual(result.timeline[21].queueTier, .userQueue)
-        for i in 21..<50 { XCTAssertEqual(result.timeline[i + 1].videoId, "track-\(i)") }
+        for index in 21..<50 { XCTAssertEqual(result.timeline[index + 1].videoId, "track-\(index)") }
     }
 
     func testFilteredSearchResultsBecomeTheContextQueueNotTheWholePlaylist() {
-        let playlist: [Song] = (0..<100).map { i in
-            switch i {
+        let playlist: [Song] = (0..<100).map { index in
+            switch index {
             case 11: return testSong("track-12", title: "Love Story", artist: "Taylor Swift")
             case 46: return testSong("track-47", title: "Blank Space", artist: "Taylor Swift")
             case 82: return testSong("track-83", title: "Cardigan", artist: "Taylor Swift")
-            default: return testSong("track-\(i + 1)", title: "Other Song \(i)", artist: "Other Artist")
+            default: return testSong("track-\(index + 1)", title: "Other Song \(index)", artist: "Other Artist")
             }
         }
         let matches = matching(playlist, "Taylor")
@@ -70,7 +71,7 @@ final class DetailPageQueueTests: XCTestCase {
             testSong("1", title: "Midnight City", artist: "M83", album: "Hurry Up"),
             testSong("2", title: "City Lights", artist: "Various", album: "Soundtrack"),
             testSong("3", title: "Something Else", artist: "City High", album: "Self-Titled"),
-            testSong("4", title: "Unrelated", artist: "Unknown", album: "Unknown"),
+            testSong("4", title: "Unrelated", artist: "Unknown", album: "Unknown")
         ]
         XCTAssertEqual(matching(songs, "city").map(\.value.videoId), ["1", "2", "3"])
     }
@@ -82,7 +83,7 @@ final class DetailPageQueueTests: XCTestCase {
             source: playlistSource,
             upcomingPartyTracks: [
                 testSong("party-manual-1", tier: .userQueue, title: "Manual 1"),
-                testSong("party-manual-2", tier: .userQueue, title: "Manual 2"),
+                testSong("party-manual-2", tier: .userQueue, title: "Manual 2")
             ]
         )
         XCTAssertEqual(timeline.map(\.videoId), ["track-20", "party-manual-1", "party-manual-2"])
@@ -100,7 +101,7 @@ final class DetailPageQueueTests: XCTestCase {
             upcomingPartyTracks: [
                 testSong("manual-1", tier: .userQueue),
                 testSong("stale-auto-1", tier: .autoplay),
-                testSong("stale-auto-2", tier: .autoplay),
+                testSong("stale-auto-2", tier: .autoplay)
             ]
         )
         XCTAssertEqual(timeline.map(\.videoId), ["new-track", "manual-1"])

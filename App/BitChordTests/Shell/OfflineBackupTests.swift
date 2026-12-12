@@ -2,14 +2,20 @@ import AudioCache
 import BitChordCore
 import Playback
 import XCTest
+
 @testable import BitChord
 
 @MainActor
 final class OfflineBackupTests: XCTestCase {
+
+}
+
+extension OfflineBackupTests {
     private func song(_ id: String) -> Song { Song(videoId: id, title: "Title \(id)", artist: "Artist") }
 
     private func fill(_ cache: AudioStreamCache, _ key: AudioCacheKey, bytes: Int = 200_000) async {
-        let saved = await cache.cacheCompletely(key, source: InMemoryAudioSource(data: Data(repeating: 7, count: bytes), mimeType: "audio/mp4"))
+        let saved = await cache.cacheCompletely(
+            key, source: InMemoryAudioSource(data: Data(repeating: 7, count: bytes), mimeType: "audio/mp4"))
         XCTAssertTrue(saved)
     }
 
@@ -25,13 +31,16 @@ final class OfflineBackupTests: XCTestCase {
         await fill(cache, .youtube(videoId: "oldWhole001"))
         await fill(cache, .substitute(videoId: "newWhole001", atmosAllowed: true))
         await fill(cache, AudioCacheKey(trackID: "readAhead01", rendition: "hifi"))
-        await cache.warmRange(.youtube(videoId: "partialTrk1"), source: InMemoryAudioSource(data: Data(repeating: 7, count: 4_000_000), mimeType: "audio/mp4"),
-                              range: 0..<100_000)
+        await cache.warmRange(
+            .youtube(videoId: "partialTrk1"),
+            source: InMemoryAudioSource(data: Data(repeating: 7, count: 4_000_000), mimeType: "audio/mp4"),
+            range: 0..<100_000)
         await fill(cache, .youtube(videoId: "neverNoted1"))
 
         let listed = await backup.songs().map(\.videoId)
-        XCTAssertEqual(listed, ["newWhole001", "readAhead01", "oldWhole001"],
-                       "whole copies of any rendition, newest first; a partial track and one nobody named are left out")
+        XCTAssertEqual(
+            listed, ["newWhole001", "readAhead01", "oldWhole001"],
+            "whole copies of any rendition, newest first; a partial track and one nobody named are left out")
     }
 
     func testDownloadsAreLeftToTheDownloadsPage() async throws {
@@ -141,7 +150,9 @@ final class OfflineBackupTests: XCTestCase {
         backup.note([live], at: now.addingTimeInterval(-20))
         backup.note([album], at: now.addingTimeInterval(-10))
         backup.note([audio], at: now)
-        for id in ["sameAlbum01", "sameLive001", "pairVideo01", "pairAudio01"] { await fill(cache, .youtube(videoId: id)) }
+        for id in ["sameAlbum01", "sameLive001", "pairVideo01", "pairAudio01"] {
+            await fill(cache, .youtube(videoId: id))
+        }
 
         let listed = await backup.songs().map(\.videoId)
         XCTAssertEqual(listed, ["pairAudio01", "sameAlbum01", "sameLive001"])
@@ -157,42 +168,56 @@ final class OfflineBackupTests: XCTestCase {
         XCTAssertEqual(ids(first), ["a", "b", "c", "d"], "first load: newest first")
 
         // "c" just played: the store now lists it first.
-        XCTAssertEqual(ids(OfflineBackup.ordered(["c", "a", "b", "d"].map(song), places: &places)), ["a", "b", "c", "d"])
+        XCTAssertEqual(
+            ids(OfflineBackup.ordered(["c", "a", "b", "d"].map(song), places: &places)), ["a", "b", "c", "d"])
         // "e" became whole; "b" was evicted.
-        XCTAssertEqual(ids(OfflineBackup.ordered(["e", "c", "a", "d"].map(song), places: &places)), ["e", "a", "c", "d"])
+        XCTAssertEqual(
+            ids(OfflineBackup.ordered(["e", "c", "a", "d"].map(song), places: &places)), ["e", "a", "c", "d"])
         // "b" is back: its old place, not the top.
-        XCTAssertEqual(ids(OfflineBackup.ordered(["b", "e", "c", "a", "d"].map(song), places: &places)), ["e", "a", "b", "c", "d"])
+        XCTAssertEqual(
+            ids(OfflineBackup.ordered(["b", "e", "c", "a", "d"].map(song), places: &places)), ["e", "a", "b", "c", "d"])
 
         // The read comes back empty: the page empties, and the rows come back to their places.
         XCTAssertEqual(ids(OfflineBackup.ordered([], places: &places)), [])
-        XCTAssertEqual(ids(OfflineBackup.ordered(["c", "e", "a", "b", "d"].map(song), places: &places)), ["e", "a", "b", "c", "d"])
+        XCTAssertEqual(
+            ids(OfflineBackup.ordered(["c", "e", "a", "b", "d"].map(song), places: &places)), ["e", "a", "b", "c", "d"])
 
         // Two songs sharing a title and credit (an album cut and a live one) each hold their own
         // place: the first load is as the store gave it, and playing one doesn't swap the pair.
         var twinPlaces = OfflineBackup.Places()
         let album = Song(videoId: "albumCut001", title: "Bleed It Out", artist: "Linkin Park")
         let live = Song(videoId: "liveCut0001", title: "bleed it out", artist: "Linkin Park")
-        XCTAssertEqual(ids(OfflineBackup.ordered([live, song("y"), album, song("x")], places: &twinPlaces)), ["liveCut0001", "y", "albumCut001", "x"])
-        XCTAssertEqual(ids(OfflineBackup.ordered([album, live, song("y"), song("x")], places: &twinPlaces)), ["liveCut0001", "y", "albumCut001", "x"])
+        XCTAssertEqual(
+            ids(OfflineBackup.ordered([live, song("y"), album, song("x")], places: &twinPlaces)),
+            ["liveCut0001", "y", "albumCut001", "x"])
+        XCTAssertEqual(
+            ids(OfflineBackup.ordered([album, live, song("y"), song("x")], places: &twinPlaces)),
+            ["liveCut0001", "y", "albumCut001", "x"])
 
         // The album cut is evicted and a third same-titled song arrives: it is new (on top), not
         // heir to the album cut's place; and the album cut, back, returns to its own.
         let remix = Song(videoId: "remixCut001", title: "Bleed It Out", artist: "Linkin Park")
-        XCTAssertEqual(ids(OfflineBackup.ordered([remix, live, song("y"), song("x")], places: &twinPlaces)), ["remixCut001", "liveCut0001", "y", "x"])
-        XCTAssertEqual(ids(OfflineBackup.ordered([album, remix, live, song("y"), song("x")], places: &twinPlaces)),
-                       ["remixCut001", "liveCut0001", "y", "albumCut001", "x"])
+        XCTAssertEqual(
+            ids(OfflineBackup.ordered([remix, live, song("y"), song("x")], places: &twinPlaces)),
+            ["remixCut001", "liveCut0001", "y", "x"])
+        XCTAssertEqual(
+            ids(OfflineBackup.ordered([album, remix, live, song("y"), song("x")], places: &twinPlaces)),
+            ["remixCut001", "liveCut0001", "y", "albumCut001", "x"])
 
         // A video row whose song version became whole is now listed as the song: same place.
         var videoPlaces = OfflineBackup.Places()
         var video = Song(videoId: "videoId0001", title: "SWIM", artist: "BTS")
         video.isVideo = true
-        let audio = Song(videoId: "audioId0001", title: "SWIM", artist: "BTS", thumbnailUrl: "https://new.example/cover.jpg")
+        let audio = Song(
+            videoId: "audioId0001", title: "SWIM", artist: "BTS", thumbnailUrl: "https://new.example/cover.jpg")
         _ = OfflineBackup.ordered([song("x"), video, song("y")], places: &videoPlaces)
         let folded = OfflineBackup.ordered([audio, song("x"), song("y")], places: &videoPlaces)
         XCTAssertEqual(ids(folded), ["x", "audioId0001", "y"])
-        XCTAssertEqual(folded[1].thumbnailUrl, "https://new.example/cover.jpg", "the latest details, not the first load's")
+        XCTAssertEqual(
+            folded[1].thumbnailUrl, "https://new.example/cover.jpg", "the latest details, not the first load's")
         // And back again: the video, when it is the one listed, has the same place.
-        XCTAssertEqual(ids(OfflineBackup.ordered([video, song("x"), song("y")], places: &videoPlaces)), ["x", "videoId0001", "y"])
+        XCTAssertEqual(
+            ids(OfflineBackup.ordered([video, song("x"), song("y")], places: &videoPlaces)), ["x", "videoId0001", "y"])
     }
 
     func testTheListOfTracksOutlivesTheProcess() async throws {
@@ -230,8 +255,9 @@ final class OfflineBackupTests: XCTestCase {
         harness.factory.isOffline = { true }
         // The audio exists only in the cache: the resolver has nothing for this id.
         let audio = try TestAudio.tone(seconds: 8, format: .m4a, in: harness.directory, name: "offlineOnly")
-        let saved = await cache.cacheCompletely(AudioCacheKey(trackID: "offlineOnly", rendition: "hifi"),
-                                                source: InMemoryAudioSource(data: try Data(contentsOf: audio), mimeType: "audio/mp4"))
+        let saved = await cache.cacheCompletely(
+            AudioCacheKey(trackID: "offlineOnly", rendition: "hifi"),
+            source: InMemoryAudioSource(data: try Data(contentsOf: audio), mimeType: "audio/mp4"))
         XCTAssertTrue(saved)
         let song = Song(videoId: "offlineOnly", title: "Offline only", artist: "Artist", durationText: "0:08")
 
@@ -239,84 +265,5 @@ final class OfflineBackupTests: XCTestCase {
 
         await waitUntil("the track plays from disk") { harness.engine.isPlaying && harness.player.position > 0.5 }
         XCTAssertEqual(harness.player.currentSong?.videoId, "offlineOnly")
-    }
-
-    // MARK: Which whole copy plays
-
-    private func rendition(_ key: AudioCacheKey, whole: Bool = true, bytes: Int64 = 1_000) -> AudioCacheRendition {
-        AudioCacheRendition(key: key, contentLength: bytes, cachedPrefix: whole ? bytes : bytes / 2)
-    }
-
-    func testAnUpgradesCopyOnDiskIsPlayedInsteadOfUpgradingAgain() {
-        let known = [rendition(.youtube(videoId: "v")), rendition(AudioCacheKey(trackID: "v", rendition: "hifi"), bytes: 9_000)]
-        XCTAssertEqual(PlaybackSourceFactory.cachedCopy(among: known, videoId: "v", pinned: false, wantsLossless: true, atmosAllowed: true, offline: false),
-                       AudioCacheKey(trackID: "v", rendition: "hifi"))
-        XCTAssertEqual(PlaybackSourceFactory.cachedCopy(among: known, videoId: "v", pinned: true, wantsLossless: true, atmosAllowed: true, offline: false),
-                       .youtube(videoId: "v"), "pinned to the original: YouTube's own")
-        XCTAssertEqual(PlaybackSourceFactory.cachedCopy(among: known, videoId: "v", pinned: false, wantsLossless: false, atmosAllowed: true, offline: false),
-                       .youtube(videoId: "v"), "lossless not asked for: YouTube's own")
-    }
-
-    func testAHalfCachedUpgradeIsNotPlayedFromDisk() {
-        let known = [rendition(AudioCacheKey(trackID: "v", rendition: "hifi"), whole: false)]
-        XCTAssertNil(PlaybackSourceFactory.cachedCopy(among: known, videoId: "v", pinned: false, wantsLossless: true, atmosAllowed: true, offline: true))
-    }
-
-    func testWithNoConnectionAPinnedRowNeverBorrowsASubstitute() {
-        let substitute = AudioCacheKey.substitute(videoId: "v", atmosAllowed: true)
-        let known = [rendition(AudioCacheKey(trackID: "v", rendition: "original"), bytes: 500), rendition(substitute, bytes: 9_000)]
-        XCTAssertEqual(PlaybackSourceFactory.cachedCopy(among: known, videoId: "v", pinned: true, wantsLossless: true, atmosAllowed: true, offline: true),
-                       AudioCacheKey(trackID: "v", rendition: "original"), "the smaller copy, not the substitute it was pinned away from")
-        XCTAssertNil(PlaybackSourceFactory.cachedCopy(among: [rendition(substitute)], videoId: "v", pinned: true, wantsLossless: true,
-                                                      atmosAllowed: true, offline: true))
-        // Unsorted input: the largest is picked by size, not by position.
-        let unsorted = [rendition(AudioCacheKey(trackID: "v", rendition: "big"), bytes: 9_000), rendition(AudioCacheKey(trackID: "v", rendition: "small"), bytes: 500)]
-        XCTAssertEqual(PlaybackSourceFactory.cachedCopy(among: unsorted, videoId: "v", pinned: false, wantsLossless: false, atmosAllowed: true, offline: true),
-                       AudioCacheKey(trackID: "v", rendition: "big"))
-    }
-
-    func testWithNoConnectionAnyWholeCopyPlays() {
-        // Online this row would resolve (the request doesn't pick an upgrade's copy); offline it can't.
-        let known = [rendition(AudioCacheKey(trackID: "v", rendition: "hifi"), bytes: 9_000)]
-        XCTAssertNil(PlaybackSourceFactory.cachedCopy(among: known, videoId: "v", pinned: false, wantsLossless: false, atmosAllowed: true, offline: false))
-        XCTAssertEqual(PlaybackSourceFactory.cachedCopy(among: known, videoId: "v", pinned: false, wantsLossless: false, atmosAllowed: true, offline: true),
-                       AudioCacheKey(trackID: "v", rendition: "hifi"))
-    }
-
-    /// An upgrade's copy is a ranked source's, like a substitute: a row pinned to YouTube's own
-    /// ("Revert to original") doesn't play it with no connection either, but YouTube's smaller one.
-    func testWithNoConnectionAPinnedRowNeverPlaysAnUpgradesCopy() {
-        let original = AudioCacheKey(trackID: "v", rendition: "original")
-        for tag in ["hifi", "hifi-2"] {
-            let known = [rendition(original, bytes: 500), rendition(AudioCacheKey(trackID: "v", rendition: tag), bytes: 9_000)]
-            XCTAssertEqual(PlaybackSourceFactory.cachedCopy(among: known, videoId: "v", pinned: true, wantsLossless: true, atmosAllowed: true, offline: true),
-                           original, tag)
-            XCTAssertNil(PlaybackSourceFactory.cachedCopy(among: [rendition(AudioCacheKey(trackID: "v", rendition: tag))], videoId: "v", pinned: true,
-                                                          wantsLossless: true, atmosAllowed: true, offline: true), tag)
-        }
-    }
-
-    /// An upgrade's entry doesn't record its format, so with Atmos off (the switch, or a device that
-    /// can't decode it) it never plays off the disk: it may be the add-on's Atmos mix. Nor does the
-    /// substitute fetched while Atmos was on.
-    func testWithAtmosOffAnUpgradesCopyIsNotPlayedFromDisk() {
-        for tag in ["hifi", "hifi-2"] {
-            let upgrade = rendition(AudioCacheKey(trackID: "v", rendition: tag), bytes: 9_000)
-            XCTAssertEqual(PlaybackSourceFactory.cachedCopy(among: [rendition(.youtube(videoId: "v")), upgrade], videoId: "v", pinned: false,
-                                                            wantsLossless: true, atmosAllowed: false, offline: false),
-                           .youtube(videoId: "v"), "\(tag): YouTube's own instead")
-            XCTAssertNil(PlaybackSourceFactory.cachedCopy(among: [upgrade], videoId: "v", pinned: false, wantsLossless: true, atmosAllowed: false, offline: false),
-                         "\(tag): online, the row resolves under the switch")
-            XCTAssertNil(PlaybackSourceFactory.cachedCopy(among: [upgrade], videoId: "v", pinned: false, wantsLossless: true, atmosAllowed: false, offline: true),
-                         "\(tag): offline too")
-        }
-        // The substitute's entry is split by the switch: the copy fetched with Atmos on doesn't play
-        // even offline, the Atmos-free one does.
-        let free = AudioCacheKey.substitute(videoId: "v", atmosAllowed: false)
-        let fetchedWithAtmos = rendition(.substitute(videoId: "v", atmosAllowed: true), bytes: 9_000)
-        XCTAssertNil(PlaybackSourceFactory.cachedCopy(among: [fetchedWithAtmos], videoId: "v", pinned: false, wantsLossless: false, atmosAllowed: false, offline: true))
-        XCTAssertEqual(PlaybackSourceFactory.cachedCopy(among: [fetchedWithAtmos, rendition(free)], videoId: "v", pinned: false, wantsLossless: true,
-                                                        atmosAllowed: false, offline: true),
-                       free)
     }
 }

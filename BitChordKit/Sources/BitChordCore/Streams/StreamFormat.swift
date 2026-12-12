@@ -18,7 +18,9 @@ public struct StreamFormat: Codable, Hashable, Sendable {
     public var bitDepth: Int?
     public var channels: Int?
 
-    public init(codec: String? = nil, kbps: Int? = nil, sampleRateHz: Int? = nil, bitDepth: Int? = nil, channels: Int? = nil) {
+    public init(
+        codec: String? = nil, kbps: Int? = nil, sampleRateHz: Int? = nil, bitDepth: Int? = nil, channels: Int? = nil
+    ) {
         self.codec = codec?.lowercased()
         self.kbps = kbps
         self.sampleRateHz = sampleRateHz
@@ -58,8 +60,8 @@ public struct StreamFormat: Codable, Hashable, Sendable {
         return parts.isEmpty ? "Unknown format" : parts.joined(separator: " · ")
     }
 
-    static func kilohertz(_ hz: Int) -> String {
-        let text = String(format: "%.1f", Double(hz) / 1_000)
+    static func kilohertz(_ frequencyHz: Int) -> String {
+        let text = String(format: "%.1f", Double(frequencyHz) / 1_000)
         return text.hasSuffix(".0") ? String(text.dropLast(2)) : text
     }
 

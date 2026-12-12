@@ -24,14 +24,17 @@ struct LibraryScreen: View {
         let store = store
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                ReplayEntry(cards: store.replayCards, holder: store.service.accountName,
-                            memberSince: store.replayMemberSince) { _ in
+                ReplayEntry(
+                    cards: store.replayCards, holder: store.service.accountName,
+                    memberSince: store.replayMemberSince
+                ) { _ in
                     // Android opens Replay at the tapped card's chart (the banner: the intro). The
                     // shell's route carries no landing page yet — requested change in the
                     // Collections report: `.replay(landing: page)`.
                     model.router.open(.replay)
                 }
-                let onDevice = LibraryShelves.onDevice(settings: settings, downloadedPlaylists: store.service.downloadedPlaylists)
+                let onDevice = LibraryShelves.onDevice(
+                    settings: settings, downloadedPlaylists: store.service.downloadedPlaylists)
                 LibraryGridShelf(shelf: onDevice, onOpen: open, onLongPress: longPress) {
                     showAll(onDevice)
                 }
@@ -91,11 +94,13 @@ struct LibraryScreen: View {
 
     /// The one shelf that can be written to: it leads with the tile that creates a playlist.
     private func playlistShelf(_ shelf: HomeShelf, pinned: [String]) -> some View {
-        LibraryGridShelf(shelf: shelf, pinned: pinned, onOpen: open, onLongPress: longPress, leading: {
-            NewShelfCard(label: L10n.newPlaylist, subtitle: L10n.savedToYoutubeMusic) {
-                model.router.present(.playlistPicker([]))
-            }
-        }, onShowAll: { showAll(shelf) })
+        LibraryGridShelf(
+            shelf: shelf, pinned: pinned, onOpen: open, onLongPress: longPress,
+            leading: {
+                NewShelfCard(label: L10n.newPlaylist, subtitle: L10n.savedToYoutubeMusic) {
+                    model.router.present(.playlistPicker([]))
+                }
+            }, onShowAll: { showAll(shelf) })
     }
 
     private func open(_ item: ShelfItem) {
@@ -106,13 +111,15 @@ struct LibraryScreen: View {
     /// Holding a card (MainActivity's `onBrowseLongPress`): the album or playlist menu. An artist is a
     /// selection of work rather than a running order, so holding one does nothing.
     private func longPress(_ item: ShelfItem) {
-        guard let browse = item.asBrowseItem(), browse.type != .artist, browse.browseId != LocalBrowseID.offlineBackup else { return }
+        guard let browse = item.asBrowseItem(), browse.type != .artist, browse.browseId != LocalBrowseID.offlineBackup
+        else { return }
         Haptics.shared.play(.tap)
         model.router.present(.browseActions(browse))
     }
 
     private func showAll(_ shelf: HomeShelf) {
-        model.router.open(.libraryShowAll(browseId: LibraryShelves.key(for: shelf), title: localizedLibraryShelfTitle(shelf.title)))
+        model.router.open(
+            .libraryShowAll(browseId: LibraryShelves.key(for: shelf), title: localizedLibraryShelfTitle(shelf.title)))
     }
 }
 
@@ -130,21 +137,36 @@ enum LibraryShelves {
     @MainActor
     static func onDevice(settings: AppSettings, downloadedPlaylists: [SavedCollection]) -> HomeShelf {
         let remotes: [ShelfItem] = [
-            ShelfItem(title: L10n.webdav, subtitle: settings.webdavUrl.isEmpty ? L10n.webdavNotConfigured : L10n.webdavSubtitle,
-                      thumbnailUrl: nil, videoId: nil, browseId: LocalBrowseID.webDAV),
-            ShelfItem(title: L10n.smb, subtitle: settings.smbHost.isEmpty || settings.smbShare.isEmpty ? L10n.smbNotConfigured : L10n.smbSubtitle,
-                      thumbnailUrl: nil, videoId: nil, browseId: LocalBrowseID.smb),
+            ShelfItem(
+                title: L10n.webdav,
+                subtitle: settings.webdavUrl.isEmpty ? L10n.webdavNotConfigured : L10n.webdavSubtitle,
+                thumbnailUrl: nil, videoId: nil, browseId: LocalBrowseID.webDAV),
+            ShelfItem(
+                title: L10n.smb,
+                subtitle: settings.smbHost.isEmpty || settings.smbShare.isEmpty
+                    ? L10n.smbNotConfigured : L10n.smbSubtitle,
+                thumbnailUrl: nil, videoId: nil, browseId: LocalBrowseID.smb)
         ]
         let playlists = downloadedPlaylists.map { playlist in
-            ShelfItem(title: playlist.title, subtitle: playlist.subtitle.isEmpty ? L10n.downloadedPlaylist : playlist.subtitle,
-                      thumbnailUrl: playlist.thumbnailUrl, videoId: nil, browseId: LocalBrowseID.playlistPrefix + playlist.id)
+            ShelfItem(
+                title: playlist.title,
+                subtitle: playlist.subtitle.isEmpty ? L10n.downloadedPlaylist : playlist.subtitle,
+                thumbnailUrl: playlist.thumbnailUrl, videoId: nil, browseId: LocalBrowseID.playlistPrefix + playlist.id)
         }
-        return HomeShelf(title: L10n.onDevice, items: [
-            ShelfItem(title: L10n.downloads, subtitle: L10n.downloadedSongs, thumbnailUrl: nil, videoId: nil, browseId: LocalBrowseID.downloads),
-            ShelfItem(title: L10n.localMusic, subtitle: L10n.audioFilesOnDevice, thumbnailUrl: nil, videoId: nil, browseId: LocalBrowseID.all),
-            ShelfItem(title: DownloadsText.offlineBackup, subtitle: DownloadsText.offlineBackupSubtitle, thumbnailUrl: nil, videoId: nil,
-                      browseId: LocalBrowseID.offlineBackup),
-        ] + remotes + playlists)
+        return HomeShelf(
+            title: L10n.onDevice,
+            items: [
+                ShelfItem(
+                    title: L10n.downloads, subtitle: L10n.downloadedSongs, thumbnailUrl: nil, videoId: nil,
+                    browseId: LocalBrowseID.downloads),
+                ShelfItem(
+                    title: L10n.localMusic, subtitle: L10n.audioFilesOnDevice, thumbnailUrl: nil, videoId: nil,
+                    browseId: LocalBrowseID.all),
+                ShelfItem(
+                    title: DownloadsText.offlineBackup, subtitle: DownloadsText.offlineBackupSubtitle,
+                    thumbnailUrl: nil, videoId: nil,
+                    browseId: LocalBrowseID.offlineBackup)
+            ] + remotes + playlists)
     }
 }
 
@@ -159,8 +181,11 @@ struct LibraryGridShelf<Leading: View>: View {
     let leading: Leading?
     let onShowAll: () -> Void
 
-    init(shelf: HomeShelf, pinned: [String] = [], onOpen: @escaping (ShelfItem) -> Void, onLongPress: @escaping (ShelfItem) -> Void,
-         @ViewBuilder leading: () -> Leading, onShowAll: @escaping () -> Void) {
+    init(
+        shelf: HomeShelf, pinned: [String] = [], onOpen: @escaping (ShelfItem) -> Void,
+        onLongPress: @escaping (ShelfItem) -> Void,
+        @ViewBuilder leading: () -> Leading, onShowAll: @escaping () -> Void
+    ) {
         self.shelf = shelf
         self.pinned = pinned
         self.onOpen = onOpen
@@ -172,8 +197,9 @@ struct LibraryGridShelf<Leading: View>: View {
     var body: some View {
         let row = shelf.libraryRow(hasLeadingCard: leading != nil)
         VStack(alignment: .leading, spacing: 0) {
-            CollectionsSectionHeader(title: localizedLibraryShelfTitle(shelf.title), subtitle: shelf.subtitle,
-                                     onShowAll: row.showsShowAll ? onShowAll : nil)
+            CollectionsSectionHeader(
+                title: localizedLibraryShelfTitle(shelf.title), subtitle: shelf.subtitle,
+                onShowAll: row.showsShowAll ? onShowAll : nil)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: CollectionsMetrics.gridSpacing) {
                     if let leading { leading }
@@ -197,8 +223,11 @@ struct LibraryGridShelf<Leading: View>: View {
 }
 
 extension LibraryGridShelf where Leading == EmptyView {
-    init(shelf: HomeShelf, pinned: [String] = [], onOpen: @escaping (ShelfItem) -> Void, onLongPress: @escaping (ShelfItem) -> Void,
-         onShowAll: @escaping () -> Void) {
+    init(
+        shelf: HomeShelf, pinned: [String] = [], onOpen: @escaping (ShelfItem) -> Void,
+        onLongPress: @escaping (ShelfItem) -> Void,
+        onShowAll: @escaping () -> Void
+    ) {
         self.shelf = shelf
         self.pinned = pinned
         self.onOpen = onOpen

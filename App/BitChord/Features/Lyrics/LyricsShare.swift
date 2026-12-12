@@ -190,7 +190,9 @@ final class LyricsShareController {
         }
         // Blank picks are dropped before the gaps are worked out, so a gap is only ever marked
         // between two lines that are on the card, never ahead of the first one.
-        let chosen = picks.sorted().filter { !(line(at: $0)?.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true) }
+        let chosen = picks.sorted().filter {
+            !(line(at: $0)?.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+        }
         var shared: [LyricsShareLine] = []
         var previous: Int?
         for index in chosen {
@@ -256,8 +258,10 @@ struct LyricsPickBar: View {
             .accessibilityIdentifier("lyrics.pick.share")
         }
         .padding(12)
-        .background(Color(red: 0x14 / 255, green: 0x14 / 255, blue: 0x14 / 255).opacity(0.92),
-                    in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(
+            Color(red: 0x14 / 255, green: 0x14 / 255, blue: 0x14 / 255).opacity(0.92),
+            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+        )
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .accessibilityElement(children: .contain)

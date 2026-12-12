@@ -1,3 +1,4 @@
+import BitChordCore
 import Foundation
 
 /// How Spotify's web player asks for a track's Canvas today: the `canvas` GraphQL query on
@@ -31,7 +32,7 @@ enum SpotifyCanvasQuery {
         let body: [String: Any] = [
             "operationName": operation,
             "variables": ["trackUri": trackURI],
-            "extensions": ["persistedQuery": ["version": 1, "sha256Hash": hash]],
+            "extensions": ["persistedQuery": ["version": 1, "sha256Hash": hash]]
         ]
         return (try? JSONSerialization.data(withJSONObject: body)) ?? Data()
     }
@@ -54,7 +55,8 @@ enum SpotifyCanvasQuery {
         // The web player plays video canvases from `fileId` through its own player and only reads
         // `url` for images and GIFs, so a video canvas can come back without a plain MP4 URL.
         // Describe it rather than collapse it into "none".
-        let detail = "type=\(canvas["type"]?.string ?? "null") fileId=\(canvas["fileId"]?.string ?? "null") "
+        let detail =
+            "type=\(canvas["type"]?.string ?? "null") fileId=\(canvas["fileId"]?.string ?? "null") "
             + "url=\(canvas["url"]?.string ?? "null")"
         guard let url = canvas["url"]?.string, url.hasPrefix("https://") else { return .noCanvas(detail: detail) }
         // Some canvases are still images; this plays video only.
@@ -67,10 +69,10 @@ enum SpotifyCanvasQuery {
     // MARK: - The live hash
 
     /// `"canvas","query","<64 hex>"`, the way the web player's bundle declares its operations.
-    private static let operationDeclaration = try! NSRegularExpression(
+    private static let operationDeclaration = compiledPattern(
         pattern: #"["'](\w+)["']\s*,\s*["']query["']\s*,\s*["']([0-9a-f]{64})["']"#)
 
-    private static let webPlayerScript = try! NSRegularExpression(
+    private static let webPlayerScript = compiledPattern(
         pattern: #"https://open\.spotifycdn\.com/cdn/build/web-player/[A-Za-z0-9._~-]+\.js"#)
 
     /// `operation`'s hash as declared in a piece of the web player's JavaScript, if it's there.
@@ -78,8 +80,9 @@ enum SpotifyCanvasQuery {
         let range = NSRange(script.startIndex..., in: script)
         for match in operationDeclaration.matches(in: script, range: range) {
             guard let name = Range(match.range(at: 1), in: script),
-                  let hash = Range(match.range(at: 2), in: script),
-                  script[name] == operation else { continue }
+                let hash = Range(match.range(at: 2), in: script),
+                script[name] == operation
+            else { continue }
             return String(script[hash])
         }
         return nil
@@ -114,7 +117,8 @@ actor CanvasQueryHashes {
 
     func canvasHash(forceRefresh: Bool = false) async -> String {
         if !forceRefresh, let checkedAt,
-           Date().timeIntervalSince(checkedAt) < (hash != nil ? Self.foundTTL : Self.missedTTL) {
+            Date().timeIntervalSince(checkedAt) < (hash != nil ? Self.foundTTL : Self.missedTTL)
+        {
             return hash ?? SpotifyCanvasQuery.knownCanvasHash
         }
         checkedAt = Date()

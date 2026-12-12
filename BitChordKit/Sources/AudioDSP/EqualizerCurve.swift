@@ -50,14 +50,14 @@ public enum EqualizerLayout {
     public static let slotCount = 10
 
     public static let slots: [EqualizerFilterSlot] = {
-        var slots = manualBandsHz.enumerated().map { index, hz in
+        var slots = manualBandsHz.enumerated().map { index, bandFrequency in
             let kind: EqualizerFilterKind
             switch index {
             case 0: kind = .lowShelf
             case manualBandsHz.count - 1: kind = .highShelf
             default: kind = .bell
             }
-            return EqualizerFilterSlot(kind: kind, frequencyHz: hz)
+            return EqualizerFilterSlot(kind: kind, frequencyHz: bandFrequency)
         }
         slots.append(EqualizerFilterSlot(kind: .lowShelf, frequencyHz: 250))
         slots.append(EqualizerFilterSlot(kind: .bell, frequencyHz: 1_000))
@@ -90,7 +90,7 @@ public struct EqualizerCurve: Equatable, Sendable {
     public let gainsDb: [Float]
 
     /// One Q per slot.
-    public let qs: [Float]
+    public let qualityFactors: [Float]
 
     /// Make-up attenuation, at or below zero for every curve `of`, `manual` and
     /// `tone` build. Boosting a band raises the peak of the signal with it, and
@@ -100,19 +100,21 @@ public struct EqualizerCurve: Equatable, Sendable {
 
     /// A curve with an explicit make-up gain. Most callers want `of(gainsDb:qs:)`,
     /// which works the make-up out.
-    public init(gainsDb: [Float], qs: [Float], preampDb: Float) {
-        precondition(gainsDb.count == EqualizerLayout.slotCount,
-                     "gainsDb needs \(EqualizerLayout.slotCount) values, got \(gainsDb.count)")
-        precondition(qs.count == EqualizerLayout.slotCount,
-                     "qs needs \(EqualizerLayout.slotCount) values, got \(qs.count)")
+    public init(gainsDb: [Float], qs qualityFactors: [Float], preampDb: Float) {
+        precondition(
+            gainsDb.count == EqualizerLayout.slotCount,
+            "gainsDb needs \(EqualizerLayout.slotCount) values, got \(gainsDb.count)")
+        precondition(
+            qualityFactors.count == EqualizerLayout.slotCount,
+            "qs needs \(EqualizerLayout.slotCount) values, got \(qualityFactors.count)")
         self.gainsDb = gainsDb
-        self.qs = qs
+        self.qualityFactors = qualityFactors
         self.preampDb = preampDb
     }
 
     /// Builds a curve and works out the attenuation it needs.
-    public static func of(gainsDb: [Float], qs: [Float]) -> EqualizerCurve {
-        EqualizerCurve(gainsDb: gainsDb, qs: qs, preampDb: preamp(gainsDb: gainsDb, qs: qs))
+    public static func of(gainsDb: [Float], qs qualityFactors: [Float]) -> EqualizerCurve {
+        EqualizerCurve(gainsDb: gainsDb, qs: qualityFactors, preampDb: preamp(gainsDb: gainsDb, qs: qualityFactors))
     }
 
     public static let flat = EqualizerCurve.of(
@@ -126,14 +128,14 @@ public struct EqualizerCurve: Equatable, Sendable {
     /// and every band is held to ±`manualRangeDb`.
     public static func manual(bandsDb: [Float]) -> EqualizerCurve {
         var gains = Array(repeating: Float(0), count: EqualizerLayout.slotCount)
-        var qs = Array(repeating: EqualizerLayout.restingQ, count: EqualizerLayout.slotCount)
+        var qualityFactors = Array(repeating: EqualizerLayout.restingQ, count: EqualizerLayout.slotCount)
         let range = EqualizerLayout.manualRangeDb
         for band in 0..<EqualizerLayout.manualCount {
             let value = band < bandsDb.count && !bandsDb[band].isNaN ? bandsDb[band] : 0
             gains[EqualizerLayout.manualFirst + band] = min(max(value, -range), range)
-            qs[EqualizerLayout.manualFirst + band] = EqualizerLayout.manualQ
+            qualityFactors[EqualizerLayout.manualFirst + band] = EqualizerLayout.manualQ
         }
-        return .of(gainsDb: gains, qs: qs)
+        return .of(gainsDb: gains, qs: qualityFactors)
     }
 
     /// The tone pad, as a curve. Slots the manual tab owns stay flat.
@@ -148,12 +150,12 @@ public struct EqualizerCurve: Equatable, Sendable {
     /// ranges with a richer sound against specific ranges with less distraction,
     /// which is a description of bandwidth and nothing else, so that is the only
     /// thing it changes.
-    public static func tone(x: Int, y: Int, focused: Bool) -> EqualizerCurve {
+    public static func tone(x frequencyRatio: Int, y vertical: Int, focused: Bool) -> EqualizerCurve {
         var gains = Array(repeating: Float(0), count: EqualizerLayout.slotCount)
-        var qs = Array(repeating: EqualizerLayout.restingQ, count: EqualizerLayout.slotCount)
+        var qualityFactors = Array(repeating: EqualizerLayout.restingQ, count: EqualizerLayout.slotCount)
         let steps = EqualizerLayout.toneSteps
-        let tilt = Float(min(max(x, -steps), steps)) * EqualizerLayout.toneDbPerStep
-        let contour = Float(min(max(y, -steps), steps)) * EqualizerLayout.toneDbPerStep
+        let tilt = Float(min(max(frequencyRatio, -steps), steps)) * EqualizerLayout.toneDbPerStep
+        let contour = Float(min(max(vertical, -steps), steps)) * EqualizerLayout.toneDbPerStep
 
         gains[EqualizerLayout.toneLow] = -tilt
         gains[EqualizerLayout.toneHigh] = tilt
@@ -161,19 +163,20 @@ public struct EqualizerCurve: Equatable, Sendable {
 
         let shelfQ: Float = focused ? 0.9 : 0.5
         let bellQ: Float = focused ? 2.2 : 0.7
-        qs[EqualizerLayout.toneLow] = shelfQ
-        qs[EqualizerLayout.toneHigh] = shelfQ
-        qs[EqualizerLayout.toneMid] = bellQ
-        return .of(gainsDb: gains, qs: qs)
+        qualityFactors[EqualizerLayout.toneLow] = shelfQ
+        qualityFactors[EqualizerLayout.toneHigh] = shelfQ
+        qualityFactors[EqualizerLayout.toneMid] = bellQ
+        return .of(gainsDb: gains, qs: qualityFactors)
     }
 
     /// The curve's predicted gain at [hz] in decibels, before make-up — what the
     /// equaliser screen draws. The cascade's magnitudes multiply, so the
     /// sections' decibels add.
-    public func responseDb(atHz hz: Float) -> Float {
+    public func responseDb(atHz frequencyHz: Float) -> Float {
         var sum: Float = 0
         for slot in 0..<EqualizerLayout.slotCount {
-            sum += Self.sectionGainDb(EqualizerLayout.slots[slot], gainDb: gainsDb[slot], q: qs[slot], hz: hz)
+            sum += Self.sectionGainDb(
+                EqualizerLayout.slots[slot], gainDb: gainsDb[slot], q: qualityFactors[slot], hz: frequencyHz)
         }
         return sum
     }
@@ -186,13 +189,14 @@ public struct EqualizerCurve: Equatable, Sendable {
     /// overlap, so two neighbours at +6 dB are worth more than +6 dB between
     /// them. This walks the summed response instead and takes its actual peak.
     /// Runs on whoever changed the setting, never on the audio thread.
-    static func preamp(gainsDb: [Float], qs: [Float]) -> Float {
+    static func preamp(gainsDb: [Float], qs qualityFactors: [Float]) -> Float {
         var peak: Float = 0
         for point in 0..<responsePoints {
-            let hz = responseFrequency(point)
+            let frequencyHz = responseFrequency(point)
             var sum: Float = 0
             for slot in 0..<EqualizerLayout.slotCount {
-                sum += sectionGainDb(EqualizerLayout.slots[slot], gainDb: gainsDb[slot], q: qs[slot], hz: hz)
+                sum += sectionGainDb(
+                    EqualizerLayout.slots[slot], gainDb: gainsDb[slot], q: qualityFactors[slot], hz: frequencyHz)
             }
             if sum > peak { peak = sum }
         }
@@ -214,24 +218,36 @@ public struct EqualizerCurve: Equatable, Sendable {
     /// `EqualizerProcessor`'s state-variable mixes realise — the bilinear
     /// transform only bends the frequency axis near Nyquist, which is nowhere
     /// near where a peak worth attenuating for lands.
-    static func sectionGainDb(_ slot: EqualizerFilterSlot, gainDb: Float, q: Float, hz: Float) -> Float {
+    static func sectionGainDb(
+        _ slot: EqualizerFilterSlot, gainDb: Float, q qualityFactor: Float, hz bandFrequency: Float
+    ) -> Float {
         if abs(gainDb) < 0.01 { return 0 }
-        let a = pow(10.0, Double(gainDb) / 40.0)
-        let a2 = a * a
-        let x = Double(hz / slot.frequencyHz)
-        let x2 = x * x
-        let qq = Double(q * q)
+        let amplitude = pow(10.0, Double(gainDb) / 40.0)
+        let amplitudeSquared = amplitude * amplitude
+        let frequencyRatio = Double(bandFrequency / slot.frequencyHz)
+        let ratioSquared = frequencyRatio * frequencyRatio
+        let qualitySquared = Double(qualityFactor * qualityFactor)
         let magnitude: Double
         switch slot.kind {
         case .bell:
-            let flat = (1 - x2) * (1 - x2)
-            magnitude = sqrt((flat + x2 * a2 / qq) / (flat + x2 / (a2 * qq)))
+            let flat = (1 - ratioSquared) * (1 - ratioSquared)
+            magnitude = sqrt(
+                (flat + ratioSquared * amplitudeSquared / qualitySquared)
+                    / (flat + ratioSquared / (amplitudeSquared * qualitySquared)))
         case .lowShelf:
-            let common = x2 * a / qq
-            magnitude = a * sqrt(((a - x2) * (a - x2) + common) / ((1 - a * x2) * (1 - a * x2) + common))
+            let common = ratioSquared * amplitude / qualitySquared
+            magnitude =
+                amplitude
+                * sqrt(
+                    ((amplitude - ratioSquared) * (amplitude - ratioSquared) + common)
+                        / ((1 - amplitude * ratioSquared) * (1 - amplitude * ratioSquared) + common))
         case .highShelf:
-            let common = x2 * a / qq
-            magnitude = a * sqrt(((1 - a * x2) * (1 - a * x2) + common) / ((a - x2) * (a - x2) + common))
+            let common = ratioSquared * amplitude / qualitySquared
+            magnitude =
+                amplitude
+                * sqrt(
+                    ((1 - amplitude * ratioSquared) * (1 - amplitude * ratioSquared) + common)
+                        / ((amplitude - ratioSquared) * (amplitude - ratioSquared) + common))
         }
         return Float(20.0 * log10(magnitude))
     }

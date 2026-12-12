@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import NetworkLibrary
 
 /// Ports the WebDavCoilAuth cases: the credential attaches only to the
@@ -13,7 +14,8 @@ final class WebDavArtworkAuthTests: XCTestCase {
 
     func testAttachesCredentialOnlyForTheServer() {
         XCTAssertEqual(
-            WebDavArtworkAuth.authHeaderFor("https://cloud.example.com/Music/Album/cover.jpg", credentials: credentials),
+            WebDavArtworkAuth.authHeaderFor(
+                "https://cloud.example.com/Music/Album/cover.jpg", credentials: credentials),
             "Basic dXNlcjpwYXNz"
         )
         XCTAssertNil(WebDavArtworkAuth.authHeaderFor("https://other.example.com/cover.jpg", credentials: credentials))
@@ -36,9 +38,11 @@ final class WebDavArtworkAuthTests: XCTestCase {
     }
 
     func testAuthorizedRequest() {
-        let request = WebDavArtworkAuth.authorizedRequest(for: "https://cloud.example.com/Music/cover.jpg", credentials: credentials)
+        let request = WebDavArtworkAuth.authorizedRequest(
+            for: "https://cloud.example.com/Music/cover.jpg", credentials: credentials)
         XCTAssertEqual(request?.value(forHTTPHeaderField: "Authorization"), "Basic dXNlcjpwYXNz")
-        let foreign = WebDavArtworkAuth.authorizedRequest(for: "https://other.example.com/cover.jpg", credentials: credentials)
+        let foreign = WebDavArtworkAuth.authorizedRequest(
+            for: "https://other.example.com/cover.jpg", credentials: credentials)
         XCTAssertNil(foreign?.value(forHTTPHeaderField: "Authorization"))
         XCTAssertNil(WebDavArtworkAuth.authorizedRequest(for: "://bad", credentials: credentials))
     }

@@ -68,8 +68,9 @@ final class PlaylistsVerifyTests: XCTestCase {
         XCTAssertTrue(
             ["Added to 2 playlists", "Added to playlist", "Already in playlist"].contains(message),
             "unexpected notice for a two-playlist batch: \(message)")
-        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "sheet.playlistPicker").firstMatch.exists,
-                       "the batch left the picker up")
+        XCTAssertFalse(
+            app.descendants(matching: .any).matching(identifier: "sheet.playlistPicker").firstMatch.exists,
+            "the batch left the picker up")
     }
 
     /// DetailScreen.kt's `playtime` (same commit): a page's header shows the rows' lengths summed,
@@ -81,8 +82,9 @@ final class PlaylistsVerifyTests: XCTestCase {
         let libraryTab = app.tabBars.buttons.element(boundBy: 2)
         XCTAssertTrue(libraryTab.waitForExistence(timeout: 15), "no Library tab")
         libraryTab.tap()
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "screen.library").firstMatch
-            .waitForExistence(timeout: 20), "the Library did not open")
+        XCTAssertTrue(
+            app.descendants(matching: .any).matching(identifier: "screen.library").firstMatch
+                .waitForExistence(timeout: 20), "the Library did not open")
         capture(app, "1-library")
 
         // An album from Search rather than a Library card: the On device shelf's cards carry the
@@ -102,12 +104,16 @@ final class PlaylistsVerifyTests: XCTestCase {
         capture(app, "2-albums")
         album.tap()
 
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "screen.detail").firstMatch
-            .waitForExistence(timeout: 25), "the album page did not open")
+        XCTAssertTrue(
+            app.descendants(matching: .any).matching(identifier: "screen.detail").firstMatch
+                .waitForExistence(timeout: 25), "the album page did not open")
         // The metadata line is uppercased: "ALBUM • 2001 • 14 TRACKS • 41 MIN", or "1H 25M".
-        let meta = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@",
-                                                        ".*([0-9]+ MIN|[0-9]+H [0-9]+M).*"))
-            .firstMatch
+        let meta = app.staticTexts.matching(
+            NSPredicate(
+                format: "label MATCHES %@",
+                ".*([0-9]+ MIN|[0-9]+H [0-9]+M).*")
+        )
+        .firstMatch
         XCTAssertTrue(meta.waitForExistence(timeout: 30), "the header shows no play time next to the track count")
         capture(app, "3-page-header-play-time")
     }

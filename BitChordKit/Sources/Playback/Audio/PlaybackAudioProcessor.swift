@@ -1,12 +1,12 @@
-import AudioDSP
 import AVFoundation
+import AudioDSP
 
 /// The two players the engine plays through. Each has its own audio processor, because the DSP
 /// chain carries per-stream state (filter memory, a delay line) that two simultaneous streams
 /// cannot share — during a crossfade both decks render at once.
 public enum PlaybackDeckID: String, Hashable, Sendable, CaseIterable {
-    case a
-    case b
+    case deckA = "a"
+    case deckB = "b"
 }
 
 /// The PCM format a tap delivers. On Apple platforms this is almost always 32-bit float,
@@ -18,7 +18,10 @@ public struct AudioTapFormat: Hashable, Sendable {
     public var isNonInterleaved: Bool
     public var bitsPerChannel: Int
 
-    public init(sampleRate: Double, channelCount: Int, isFloat: Bool = true, isNonInterleaved: Bool = true, bitsPerChannel: Int = 32) {
+    public init(
+        sampleRate: Double, channelCount: Int, isFloat: Bool = true, isNonInterleaved: Bool = true,
+        bitsPerChannel: Int = 32
+    ) {
         self.sampleRate = sampleRate
         self.channelCount = channelCount
         self.isFloat = isFloat
@@ -95,7 +98,8 @@ public protocol PlaybackAudioProcessor: AnyObject, Sendable {
     /// `timing` places the buffer in the item's timeline (AudioDSP's
     /// `DSPChain.process(bufferList:frameCount:sourceFramePosition:)` takes it as is, and wants
     /// `finish()` at the end of the stream).
-    func process(_ buffers: UnsafeMutableAudioBufferListPointer, frameCount: Int, format: AudioTapFormat, timing: AudioTapTiming)
+    func process(
+        _ buffers: UnsafeMutableAudioBufferListPointer, frameCount: Int, format: AudioTapFormat, timing: AudioTapTiming)
     /// Main actor. Where this deck's transition filter should head; glide there rather than jump
     /// (a 24 dB/octave filter appearing in one buffer clicks). ``TransitionFilterCutoffs/open`` parks it.
     func setTransitionFilter(_ cutoffs: TransitionFilterCutoffs)

@@ -1,6 +1,7 @@
 import BitChordCore
 import Replay
 import XCTest
+
 @testable import BitChord
 
 /// What the app does around Replay's numbers so they fill in: the album a track belongs to, and each
@@ -27,7 +28,8 @@ final class ReplayEnrichmentTests: XCTestCase {
         card: ReplayArtistCard? = nil,
         tags: [String] = []
     ) -> (ReplayEnrichment, ReplayListeningStats, ReplayArtistFacts) {
-        let facts = ReplayArtistFacts(store: JSONFileStore(directory: makeTemporaryDirectory(self)), genresEnabled: genres)
+        let facts = ReplayArtistFacts(
+            store: JSONFileStore(directory: makeTemporaryDirectory(self)), genresEnabled: genres)
         let stats = ReplayListeningStats(store: JSONFileStore(directory: makeTemporaryDirectory(self)), facts: facts)
         let enrichment = ReplayEnrichment(
             stats: stats, facts: facts, spacing: .zero,
@@ -57,7 +59,7 @@ final class ReplayEnrichmentTests: XCTestCase {
 
         XCTAssertEqual(enrichment.enriched(song), song, "the sample isn't held back for the lookup")
         await waitUntil("the album is credited") { stats.summary(for: .allTime).albums.first?.title == "Late Album" }
-        XCTAssertEqual(stats.summary(for: .allTime).albums.first?.ms, 100_000)
+        XCTAssertEqual(stats.summary(for: .allTime).albums.first?.milliseconds, 100_000)
 
         // Later samples carry what was found, so their minutes land on the album too.
         let later = enrichment.enriched(song)
@@ -69,7 +71,8 @@ final class ReplayEnrichmentTests: XCTestCase {
     }
 
     private func makeFailingOnce(calls: Calls, found: Song, retryGap: Duration) -> ReplayEnrichment {
-        let facts = ReplayArtistFacts(store: JSONFileStore(directory: makeTemporaryDirectory(self)), genresEnabled: false)
+        let facts = ReplayArtistFacts(
+            store: JSONFileStore(directory: makeTemporaryDirectory(self)), genresEnabled: false)
         let stats = ReplayListeningStats(store: JSONFileStore(directory: makeTemporaryDirectory(self)), facts: facts)
         return ReplayEnrichment(
             stats: stats, facts: facts, spacing: .zero, retryGap: retryGap,
@@ -92,7 +95,9 @@ final class ReplayEnrichmentTests: XCTestCase {
         _ = enrichment.enriched(bareSong())
         await waitUntil("the first lookup is made") { !calls.all.isEmpty }
         // Each call after the failure lands asks again, until an answer is kept.
-        await waitUntil("the second ask finds the album") { enrichment.enriched(self.bareSong()).albumName == "Late Album" }
+        await waitUntil("the second ask finds the album") {
+            enrichment.enriched(self.bareSong()).albumName == "Late Album"
+        }
         XCTAssertEqual(calls.all, [id, id])
     }
 
@@ -103,7 +108,7 @@ final class ReplayEnrichmentTests: XCTestCase {
         let enrichment = makeFailingOnce(calls: calls, found: bareSong(), retryGap: .seconds(60))
         _ = enrichment.enriched(bareSong())
         await waitUntil("the first lookup is made") { !calls.all.isEmpty }
-        try? await Task.sleep(for: .milliseconds(100))      // the failure lands and arms the gap
+        try? await Task.sleep(for: .milliseconds(100)) // the failure lands and arms the gap
         for _ in 0..<5 { _ = enrichment.enriched(bareSong()) }
         try? await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(calls.all, [id])
@@ -133,7 +138,9 @@ final class ReplayEnrichmentTests: XCTestCase {
         XCTAssertEqual(facts.pendingArtists, ["Some Band"], "playing queues the artist")
 
         enrichment.drainArtistsIfNeeded()
-        await waitUntil("the artist is looked up") { facts.replayBrowseId(for: "Some Band") != nil && !facts.replayGenres(for: "Some Band").isEmpty }
+        await waitUntil("the artist is looked up") {
+            facts.replayBrowseId(for: "Some Band") != nil && !facts.replayGenres(for: "Some Band").isEmpty
+        }
 
         let summary = stats.summary(for: .allTime)
         XCTAssertEqual(summary.artists.first?.artworkUrl, "https://example.test/face.jpg")
@@ -142,7 +149,8 @@ final class ReplayEnrichmentTests: XCTestCase {
     }
 
     func testOpeningTheReplayLooksUpTheArtistsOnIt() async {
-        let (enrichment, stats, facts) = make(card: ReplayArtistCard(title: "Some Band", imageUrl: "https://example.test/face.jpg", browseId: "UCband"))
+        let (enrichment, stats, facts) = make(
+            card: ReplayArtistCard(title: "Some Band", imageUrl: "https://example.test/face.jpg", browseId: "UCband"))
         stats.record(bareSong(), playedMs: 60_000, countsAsPlay: true)
         let source = LiveReplayDataSource(stats: stats, onSummary: { enrichment.drainArtistsIfNeeded() })
         _ = await source.summary(for: .allTime)
@@ -160,7 +168,11 @@ final class ReplayEnrichmentTests: XCTestCase {
     }
 
     func testLastFMTopTagsAreReadFromTheAnswerAndAskedByName() throws {
-        let answer = #"{"toptags":{"tag":[{"name":"shoegaze","count":100},{"name":"seen live","count":50}],"@attr":{"artist":"Slowdive"}}}"#
+        let answer =
+            #"""
+            {"toptags":{"tag":[{"name":"shoegaze","count":100},{"name":"seen live","count":50}],\#
+            "@attr":{"artist":"Slowdive"}}}
+            """#
         XCTAssertEqual(LastFMArtistTags.names(in: Data(answer.utf8)), ["shoegaze", "seen live"])
         XCTAssertEqual(LastFMArtistTags.names(in: Data(#"{"error":6,"message":"Artist not found"}"#.utf8)), [])
         let url = try XCTUnwrap(LastFMArtistTags.url(artist: "Simon & Garfunkel", apiKey: "k"))

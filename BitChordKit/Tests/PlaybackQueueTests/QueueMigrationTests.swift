@@ -1,6 +1,7 @@
-import XCTest
 import BitChordCore
 import BitChordTestSupport
+import XCTest
+
 @testable import PlaybackQueue
 
 /// Ports QueueMigrationTest: snapshots written before queue tiers existed still restore with the
@@ -15,33 +16,45 @@ final class QueueMigrationTests: XCTestCase {
     }
 
     func testALegacySnapshotWithAutoplayOffRestoresAsContext() throws {
-        let snapshot = try XCTUnwrap(restore(#"{"tracks":[{"videoId":"v1","title":"Song 1","artist":"Artist 1","fromAutoplay":false}]}"#))
+        let snapshot = try XCTUnwrap(
+            restore(#"{"tracks":[{"videoId":"v1","title":"Song 1","artist":"Artist 1","fromAutoplay":false}]}"#))
         XCTAssertEqual(snapshot.songs.first?.queueTier, .context)
     }
 
     func testALegacySnapshotWithAutoplayOnRestoresAsAutoplay() throws {
-        let snapshot = try XCTUnwrap(restore(#"{"tracks":[{"videoId":"v2","title":"Song 2","artist":"Artist 2","fromAutoplay":true}]}"#))
+        let snapshot = try XCTUnwrap(
+            restore(#"{"tracks":[{"videoId":"v2","title":"Song 2","artist":"Artist 2","fromAutoplay":true}]}"#))
         XCTAssertEqual(snapshot.songs.first?.queueTier, .autoplay)
     }
 
     func testAUserQueueEntryAndItsEntryIdRoundTrip() throws {
         let directory = try makeTemporaryDirectory()
-        let song = Song(videoId: "v3", title: "Song 3", artist: "Artist 3", queueTier: .userQueue, queueEntryId: "uuid-entry-3")
-        LastPlayedStore(store: JSONFileStore(directory: directory)).saveQueueImmediately([song], index: 0, positionMs: 0)
+        let song = Song(
+            videoId: "v3", title: "Song 3", artist: "Artist 3", queueTier: .userQueue, queueEntryId: "uuid-entry-3")
+        LastPlayedStore(store: JSONFileStore(directory: directory)).saveQueueImmediately(
+            [song], index: 0, positionMs: 0)
         let decoded = try XCTUnwrap(LastPlayedStore(store: JSONFileStore(directory: directory)).load()).songs[0]
         XCTAssertEqual(decoded.queueTier, .userQueue)
         XCTAssertEqual(decoded.queueEntryId, "uuid-entry-3")
     }
 
     func testIndexAndPositionFromBeforeTheyMovedToTheirOwnFileStillRestore() throws {
-        let json = #"{"tracks":[{"videoId":"a","title":"A","artist":"X"},{"videoId":"b","title":"B","artist":"X"}],"index":1,"positionMs":61000}"#
+        let json =
+            #"""
+            {"tracks":[{"videoId":"a","title":"A","artist":"X"},{"videoId":"b","title":"B","artist":\#
+            "X"}],"index":1,"positionMs":61000}
+            """#
         let snapshot = try XCTUnwrap(restore(json))
         XCTAssertEqual(snapshot.index, 1)
         XCTAssertEqual(snapshot.positionMs, 61_000)
     }
 
     func testUnknownTiersKeysAndAnOutOfRangeIndexStillRestore() throws {
-        let json = #"{"tracks":[{"videoId":"a","title":"A","artist":"X","queueTier":"SOMETHING_NEW","future":1}],"index":9,"extra":true}"#
+        let json =
+            #"""
+            {"tracks":[{"videoId":"a","title":"A","artist":"X","queueTier":"SOMETHING_NEW","future":\#
+            1}],"index":9,"extra":true}
+            """#
         let snapshot = try XCTUnwrap(restore(json))
         XCTAssertEqual(snapshot.songs.first?.queueTier, .context)
         XCTAssertEqual(snapshot.index, 0)

@@ -1,6 +1,7 @@
-import XCTest
 import BitChordCore
 import BitChordTestSupport
+import XCTest
+
 @testable import Downloads
 
 /// Ports DownloadSessionTest's first half: whether the user has been told how a batch went. A
@@ -97,11 +98,11 @@ final class DownloadSessionIndicatorTests: XCTestCase {
         XCTAssertEqual(session.state.fraction, 0.625, accuracy: 0.001)
     }
 
-    func testTheCatalogueSwapCorrectsTheRowRatherThanAddingAnother() {
+    func testTheCatalogueSwapCorrectsTheRowRatherThanAddingAnother() throws {
         session.queued(song("vid", title: "Kesariya (Official Video)"))
         session.retitle("vid", song: song("audio", title: "Kesariya"))
 
-        let item = try! XCTUnwrap(session.state.items.first)
+        let item = try XCTUnwrap(session.state.items.first)
         XCTAssertEqual(session.state.items.count, 1)
         // Keyed by what was tapped, titled by what is being fetched.
         XCTAssertEqual(item.videoId, "vid")
@@ -143,7 +144,8 @@ final class DownloadCollectionTests: XCTestCase {
     /// A playlist's tracks are off different releases, and two of these name no release at all —
     /// which is why tag grouping could never put this back together.
     func testAPlaylistIsGroupedByWhatWasTappedNotByAnyTagOnItsTracks() throws {
-        let target = DownloadTarget(id: "VLPL123", title: "Late night drive", thumbnailUrl: "https://example/cover.jpg", playlist: true)
+        let target = DownloadTarget(
+            id: "VLPL123", title: "Late night drive", thumbnailUrl: "https://example/cover.jpg", playlist: true)
         let tracks = [onDisk("a", album: "One"), onDisk("b"), onDisk("c")]
         library.rememberCollection(target, songs: tracks)
 
@@ -157,8 +159,9 @@ final class DownloadCollectionTests: XCTestCase {
 
     /// A release is worth exactly the tracks that came back, and one with none left is not worth a row.
     func testAReleaseIsOnlyDrawnForTheFilesThatAreStillThere() {
-        library.rememberCollection(DownloadTarget(id: "MPREb1", title: "Motion", subtitle: "Calvin Harris"),
-                                   songs: [onDisk("a"), onDisk("b"), onDisk("c")])
+        library.rememberCollection(
+            DownloadTarget(id: "MPREb1", title: "Motion", subtitle: "Calvin Harris"),
+            songs: [onDisk("a"), onDisk("b"), onDisk("c")])
         XCTAssertEqual(library.collectionsAmong([onDisk("a"), onDisk("c")]).first?.songs.map(\.videoId), ["a", "c"])
         XCTAssertTrue(library.collectionsAmong([onDisk("z")]).isEmpty)
     }
@@ -175,7 +178,8 @@ final class DownloadCollectionTests: XCTestCase {
     }
 
     func testACachedCollectionCoverIsRetainedWhenTheReleaseIsDownloadedAgain() throws {
-        let target = DownloadTarget(id: "VLPL1", title: "Late night drive", thumbnailUrl: "https://example/cover.jpg", playlist: true)
+        let target = DownloadTarget(
+            id: "VLPL1", title: "Late night drive", thumbnailUrl: "https://example/cover.jpg", playlist: true)
         library.rememberCollection(target, songs: [onDisk("a")])
         try library.store.prepare()
         try Data([0xFF, 0xD8, 0xFF]).write(to: library.store.url(forRelativePath: "Artwork/cover.jpg"))
@@ -183,9 +187,10 @@ final class DownloadCollectionTests: XCTestCase {
         library.rememberCollection(target, songs: [onDisk("a"), onDisk("b")])
 
         XCTAssertEqual(library.collections["VLPL1"]?.artworkPath, "Artwork/cover.jpg")
-        XCTAssertEqual(library.collectionsAmong([onDisk("a")]).first?.thumbnailUrl,
-                       library.store.url(forRelativePath: "Artwork/cover.jpg").absoluteString,
-                       "the offline copy is what the card draws")
+        XCTAssertEqual(
+            library.collectionsAmong([onDisk("a")]).first?.thumbnailUrl,
+            library.store.url(forRelativePath: "Artwork/cover.jpg").absoluteString,
+            "the offline copy is what the card draws")
     }
 
     func testAnEmptyAskRecordsNothing() {
@@ -196,30 +201,36 @@ final class DownloadCollectionTests: XCTestCase {
     /// An album can be grouped back up off its tracks' own tags; a playlist can't, so it is the one
     /// that needs a card of its own.
     func testOnlyPlaylistsGetACardBecauseOnlyPlaylistsCannotBeInferred() {
-        library.rememberCollection(DownloadTarget(id: "VLPL1", title: "Late night drive", playlist: true), songs: [onDisk("a"), onDisk("b")])
+        library.rememberCollection(
+            DownloadTarget(id: "VLPL1", title: "Late night drive", playlist: true), songs: [onDisk("a"), onDisk("b")])
         library.rememberCollection(DownloadTarget(id: "MPREb1", title: "Motion", playlist: false), songs: [onDisk("c")])
         XCTAssertEqual(library.savedPlaylists(onDisk: onDiskMap("a", "b", "c")).map(\.title), ["Late night drive"])
     }
 
     /// The record is written at the tap, before a byte has been fetched.
     func testAPlaylistWithNothingDownloadedYetIsNotOnTheDevice() {
-        library.rememberCollection(DownloadTarget(id: "VLPL1", title: "Late night drive", playlist: true), songs: [onDisk("a"), onDisk("b")])
+        library.rememberCollection(
+            DownloadTarget(id: "VLPL1", title: "Late night drive", playlist: true), songs: [onDisk("a"), onDisk("b")])
         XCTAssertTrue(library.savedPlaylists(onDisk: [:]).isEmpty)
         // One track in is enough to be worth opening.
         XCTAssertEqual(library.savedPlaylists(onDisk: onDiskMap("b")).count, 1)
     }
 
     func testAPlaylistWhoseLastFileIsGoneLosesItsCard() {
-        library.rememberCollection(DownloadTarget(id: "VLPL1", title: "Late night drive", playlist: true), songs: [onDisk("a"), onDisk("b")])
+        library.rememberCollection(
+            DownloadTarget(id: "VLPL1", title: "Late night drive", playlist: true), songs: [onDisk("a"), onDisk("b")])
         XCTAssertEqual(library.savedPlaylists(onDisk: onDiskMap("a")).count, 1)
         XCTAssertTrue(library.savedPlaylists(onDisk: onDiskMap("unrelated")).isEmpty)
     }
 
     func testCardsAreInNameOrderWhateverOrderTheyWereDownloadedIn() {
         for title in ["Zephyr", "anthems", "Morning"] {
-            library.rememberCollection(DownloadTarget(id: "VL\(title)", title: title, playlist: true), songs: [onDisk(title)])
+            library.rememberCollection(
+                DownloadTarget(id: "VL\(title)", title: title, playlist: true), songs: [onDisk(title)])
         }
-        XCTAssertEqual(library.savedPlaylists(onDisk: onDiskMap("Zephyr", "anthems", "Morning")).map(\.title), ["anthems", "Morning", "Zephyr"])
+        XCTAssertEqual(
+            library.savedPlaylists(onDisk: onDiskMap("Zephyr", "anthems", "Morning")).map(\.title),
+            ["anthems", "Morning", "Zephyr"])
     }
 
     /// The id a downloaded playlist opens under has to survive the round trip, and the two device
@@ -233,7 +244,8 @@ final class DownloadCollectionTests: XCTestCase {
     }
 
     func testCollectionsSurviveARelaunch() {
-        library.rememberCollection(DownloadTarget(id: "VLPL1", title: "Late night drive", playlist: true), songs: [onDisk("a")])
+        library.rememberCollection(
+            DownloadTarget(id: "VLPL1", title: "Late night drive", playlist: true), songs: [onDisk("a")])
         let reopened = DownloadLibrary(store: DownloadStore(root: root))
         XCTAssertEqual(reopened.collections["VLPL1"]?.videoIds, ["a"])
     }

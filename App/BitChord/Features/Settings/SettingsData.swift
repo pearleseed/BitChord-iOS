@@ -24,21 +24,22 @@ enum SongCacheLimit {
 
     static func megabytes(ofBytes bytes: Int64) -> Int { Int(bytes / bytesPerMB) }
 
-    static func bytes(ofMegabytes mb: Int) -> Int64 {
-        Int64(min(max(mb, minMB), maxMB)) * bytesPerMB
+    static func bytes(ofMegabytes megabytes: Int) -> Int64 {
+        Int64(min(max(megabytes, minMB), maxMB)) * bytesPerMB
     }
 
     /// "512 MB", "2 GB", "2.5 GB" — whichever reads more naturally at that size.
-    static func format(megabytes mb: Int) -> String {
-        if mb < 1_024 { return "\(mb) MB" }
-        let gb = Double(mb) / 1_024
-        if gb == gb.rounded() { return "\(Int(gb)) GB" }
-        return String(format: "%.1f GB", locale: Locale(identifier: "en_US_POSIX"), gb)
+    static func format(megabytes localMegabytes: Int) -> String {
+        if localMegabytes < 1_024 { return "\(localMegabytes) MB" }
+        let gigabytes = Double(localMegabytes) / 1_024
+        if gigabytes == gigabytes.rounded() { return "\(Int(gigabytes)) GB" }
+        return String(format: "%.1f GB", locale: Locale(identifier: "en_US_POSIX"), gigabytes)
     }
 
     /// The row's subtitle: a warning once the limit is large enough to crowd a phone.
-    static func subtitle(megabytes mb: Int) -> String {
-        mb > warningMB ? L10n.songCacheLargeSubtitle(format(megabytes: mb)) : L10n.songCacheLimitSubtitle
+    static func subtitle(megabytes localMegabytes: Int) -> String {
+        localMegabytes > warningMB
+            ? L10n.songCacheLargeSubtitle(format(megabytes: localMegabytes)) : L10n.songCacheLimitSubtitle
     }
 }
 
@@ -98,7 +99,8 @@ struct SettingsBackup {
     /// The file's bytes, and how many months of listening it carries.
     func export() throws -> (data: Data, months: Int) {
         let listening = stats.exportAll()
-        let data = try ReplayBackup.encode(versionName: versionName, settings: settings.exportPrefs(), listening: listening)
+        let data = try ReplayBackup.encode(
+            versionName: versionName, settings: settings.exportPrefs(), listening: listening)
         return (data, listening.count)
     }
 

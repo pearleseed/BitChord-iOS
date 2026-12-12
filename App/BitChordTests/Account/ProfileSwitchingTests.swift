@@ -2,6 +2,7 @@ import BitChordCore
 import InnerTube
 import SwiftUI
 import XCTest
+
 @testable import BitChord
 
 /// PORTING §2.2 "Multiple accounts and profiles": the selector lists every login's Personal and
@@ -57,7 +58,8 @@ final class ProfileSwitchingTests: XCTestCase {
         let sessions = makeAccountTestSessions()
         XCTAssertEqual(ProfileSelectorText.accountHeading(sessions[0]), "maya@example.com")
         XCTAssertEqual(ProfileSelectorText.accountHeading(sessions[1]), "Maya Work", "no email: the name")
-        XCTAssertEqual(ProfileSelectorText.accountHeading(GoogleAccountSession(accountId: "x", cookie: "")), L10n.accounts)
+        XCTAssertEqual(
+            ProfileSelectorText.accountHeading(GoogleAccountSession(accountId: "x", cookie: "")), L10n.accounts)
         XCTAssertEqual(ProfileSelectorText.profileSubtitle(sessions[0].profiles[0]), "@maya")
         XCTAssertEqual(ProfileSelectorText.profileSubtitle(sessions[0].profiles[1]), L10n.brandAccount)
         XCTAssertEqual(ProfileSelectorText.profileSubtitle(sessions[1].profiles[0]), L10n.personal)
@@ -110,14 +112,16 @@ final class ProfileSwitchingTests: XCTestCase {
 
     func testTheSelectorRendersInBothModes() {
         let sessions = makeAccountTestSessions()
-        let selector = AccountProfileSelector(accounts: sessions, activeAccountId: "acct-a", activeProfileId: "p-personal",
-                                              onSelect: { _, _ in }, onAddAccount: {}, onRemoveAccount: { _ in },
-                                              onOpenSettings: {})
+        let selector = AccountProfileSelector(
+            accounts: sessions, activeAccountId: "acct-a", activeProfileId: "p-personal",
+            onSelect: { _, _ in }, onAddAccount: {}, onRemoveAccount: { _ in },
+            onOpenSettings: {})
         accountHostAndLayOut(selector)
         let app = makeAccountTestApp()
         accountHostAndLayOut(ProfileSwitcher().accountTestEnvironment(app))
-        accountHostAndLayOut(NavigationStack {
-            Text("Library").appTopBar(TopBarPlacement(tab: .library, route: nil, path: []))
-        }.accountTestEnvironment(app))
+        accountHostAndLayOut(
+            NavigationStack {
+                Text("Library").appTopBar(TopBarPlacement(tab: .library, route: nil, path: []))
+            }.accountTestEnvironment(app))
     }
 }

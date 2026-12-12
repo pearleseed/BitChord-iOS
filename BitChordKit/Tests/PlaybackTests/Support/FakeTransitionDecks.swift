@@ -1,5 +1,6 @@
 import BitChordCore
 import Foundation
+
 @testable import Playback
 
 /// A deck whose position, readiness and end state the test sets by hand.
@@ -122,7 +123,9 @@ final class FakeCrossfadeHost: CrossfadeHost {
     }
 
     static func item(_ id: String, duration: TimeInterval? = nil, videoOrigin: Bool = false) -> PlayableItem {
-        PlayableItem(id: id, title: id, artist: "Artist", duration: duration, source: .file(URL(fileURLWithPath: "/tmp/\(id).caf")), isVideoOrigin: videoOrigin)
+        PlayableItem(
+            id: id, title: id, artist: "Artist", duration: duration,
+            source: .file(URL(fileURLWithPath: "/tmp/\(id).caf")), isVideoOrigin: videoOrigin)
     }
 
     /// A host mid-way through a 30 s track, playing, with a 30 s track queued after it.

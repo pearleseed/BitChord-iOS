@@ -2,6 +2,7 @@ import BitChordCore
 import NetworkLibrary
 import SwiftUI
 import XCTest
+
 @testable import BitChord
 
 /// A WebDAV track's cover, which the loader fetches with the server's login and keeps on disk.
@@ -13,11 +14,13 @@ final class RemoteCoverLoaderTests: XCTestCase {
     func testARowThatScrollsAwayLeavesTheTrackItsCover() async throws {
         let cover = "https://dav.test/\(UUID().uuidString)/cover.jpg"
         let loader = RemoteCoverLoader(directory: makeTemporaryDirectory(self), session: CoverServer.session())
-        let song = Song(videoId: WebDavConfig.idFor(fileUrl: "https://dav.test/music/a.flac"), title: "A", artist: "",
-                        thumbnailUrl: cover)
-        let access = RemoteLibraryAccess(smbClient: nil, smbShare: "",
-                                         webdav: WebDavCredentials(url: "https://dav.test", username: "me", password: "pw"),
-                                         settingsKey: "dav")
+        let song = Song(
+            videoId: WebDavConfig.idFor(fileUrl: "https://dav.test/music/a.flac"), title: "A", artist: "",
+            thumbnailUrl: cover)
+        let access = RemoteLibraryAccess(
+            smbClient: nil, smbShare: "",
+            webdav: WebDavCredentials(url: "https://dav.test", username: "me", password: "pw"),
+            settingsKey: "dav")
 
         // Cancelled before it runs: the row scrolled away before its cover arrived.
         let row = Task { await loader.coverURL(for: song, access: access) }
@@ -35,15 +38,17 @@ final class RemoteCoverLoaderTests: XCTestCase {
     func testACoverMissedUnderOldSettingsIsFetchedUnderNewOnes() async throws {
         let cover = "https://dav.test/\(UUID().uuidString)/later.jpg"
         let loader = RemoteCoverLoader(directory: makeTemporaryDirectory(self), session: CoverServer.session())
-        let song = Song(videoId: WebDavConfig.idFor(fileUrl: "https://dav.test/music/c.flac"), title: "C", artist: "",
-                        thumbnailUrl: cover)
+        let song = Song(
+            videoId: WebDavConfig.idFor(fileUrl: "https://dav.test/music/c.flac"), title: "C", artist: "",
+            thumbnailUrl: cover)
         let unset = RemoteLibraryAccess(smbClient: nil, smbShare: "", webdav: nil, settingsKey: "")
         let unfetched = await loader.coverURL(for: song, access: unset)
         XCTAssertEqual(unfetched?.isFileURL, false, "without the login nothing is fetched")
 
-        let configured = RemoteLibraryAccess(smbClient: nil, smbShare: "",
-                                             webdav: WebDavCredentials(url: "https://dav.test", username: "me", password: "pw"),
-                                             settingsKey: "dav")
+        let configured = RemoteLibraryAccess(
+            smbClient: nil, smbShare: "",
+            webdav: WebDavCredentials(url: "https://dav.test", username: "me", password: "pw"),
+            settingsKey: "dav")
         let found = await loader.coverURL(for: song, access: configured)
         XCTAssertEqual(found?.isFileURL, true, "the new settings fetch the cover")
     }
@@ -54,15 +59,18 @@ final class RemoteCoverLoaderTests: XCTestCase {
         let cover = "https://dav.test/\(UUID().uuidString)/portal.jpg"
         let directory = makeTemporaryDirectory(self)
         let loader = RemoteCoverLoader(directory: directory, session: CoverServer.session())
-        let song = Song(videoId: WebDavConfig.idFor(fileUrl: "https://dav.test/music/b.flac"), title: "B", artist: "",
-                        thumbnailUrl: cover)
-        let access = RemoteLibraryAccess(smbClient: nil, smbShare: "",
-                                         webdav: WebDavCredentials(url: "https://dav.test", username: "me", password: "pw"),
-                                         settingsKey: "dav")
+        let song = Song(
+            videoId: WebDavConfig.idFor(fileUrl: "https://dav.test/music/b.flac"), title: "B", artist: "",
+            thumbnailUrl: cover)
+        let access = RemoteLibraryAccess(
+            smbClient: nil, smbShare: "",
+            webdav: WebDavCredentials(url: "https://dav.test", username: "me", password: "pw"),
+            settingsKey: "dav")
         let found = await loader.coverURL(for: song, access: access)
         XCTAssertNil(found, "a web page is no cover")
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path), [],
-                       "a refused cover leaves no file behind")
+        XCTAssertEqual(
+            try FileManager.default.contentsOfDirectory(atPath: directory.path), [],
+            "a refused cover leaves no file behind")
     }
 
     /// Signing in to a captive portal changes its reply without changing the server settings. A
@@ -70,11 +78,13 @@ final class RemoteCoverLoaderTests: XCTestCase {
     func testACaptivePortalMissIsFetchedAgainAfterSigningIn() async throws {
         let cover = "https://dav.test/\(UUID().uuidString)/portal-then-cover.jpg"
         let loader = RemoteCoverLoader(directory: makeTemporaryDirectory(self), session: CoverServer.session())
-        let song = Song(videoId: WebDavConfig.idFor(fileUrl: "https://dav.test/music/d.flac"), title: "D", artist: "",
-                        thumbnailUrl: cover)
-        let access = RemoteLibraryAccess(smbClient: nil, smbShare: "",
-                                         webdav: WebDavCredentials(url: "https://dav.test", username: "me", password: "pw"),
-                                         settingsKey: "dav")
+        let song = Song(
+            videoId: WebDavConfig.idFor(fileUrl: "https://dav.test/music/d.flac"), title: "D", artist: "",
+            thumbnailUrl: cover)
+        let access = RemoteLibraryAccess(
+            smbClient: nil, smbShare: "",
+            webdav: WebDavCredentials(url: "https://dav.test", username: "me", password: "pw"),
+            settingsKey: "dav")
 
         let refused = await loader.coverURL(for: song, access: access)
         XCTAssertNil(refused, "the portal page is refused")
@@ -89,15 +99,18 @@ final class RemoteCoverLoaderTests: XCTestCase {
         let cover = "https://dav.test/\(UUID().uuidString)/broken.jpg"
         let directory = makeTemporaryDirectory(self)
         let loader = RemoteCoverLoader(directory: directory, session: CoverServer.session())
-        let song = Song(videoId: WebDavConfig.idFor(fileUrl: "https://dav.test/music/e.flac"), title: "E", artist: "",
-                        thumbnailUrl: cover)
-        let access = RemoteLibraryAccess(smbClient: nil, smbShare: "",
-                                         webdav: WebDavCredentials(url: "https://dav.test", username: "me", password: "pw"),
-                                         settingsKey: "dav")
+        let song = Song(
+            videoId: WebDavConfig.idFor(fileUrl: "https://dav.test/music/e.flac"), title: "E", artist: "",
+            thumbnailUrl: cover)
+        let access = RemoteLibraryAccess(
+            smbClient: nil, smbShare: "",
+            webdav: WebDavCredentials(url: "https://dav.test", username: "me", password: "pw"),
+            settingsKey: "dav")
         let found = await loader.coverURL(for: song, access: access)
         XCTAssertNil(found, "a damaged picture is no cover")
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path), [],
-                       "nothing damaged is left on disk")
+        XCTAssertEqual(
+            try FileManager.default.contentsOfDirectory(atPath: directory.path), [],
+            "nothing damaged is left on disk")
     }
 
     /// A remote track's row scrolled back into view is a new view. Its first frame draws the cover
@@ -110,10 +123,13 @@ final class RemoteCoverLoaderTests: XCTestCase {
             context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
         }
         try XCTUnwrap(red.pngData()).write(to: file)
-        let song = Song(videoId: WebDavConfig.idFor(fileUrl: "https://dav.test/music/\(UUID().uuidString).flac"), title: "A", artist: "")
+        let song = Song(
+            videoId: WebDavConfig.idFor(fileUrl: "https://dav.test/music/\(UUID().uuidString).flac"), title: "A",
+            artist: "")
 
-        _ = hostInScene(LocalArtwork(song: song).frame(width: 52, height: 52)
-            .environment(\.remoteArtworkResolver, { _ in file }), test: self)
+        _ = hostInScene(
+            LocalArtwork(song: song).frame(width: 52, height: 52)
+                .environment(\.remoteArtworkResolver, { _ in file }), test: self)
         await waitUntil("the row resolves and draws its cover") {
             ArtworkImageCache.shared.memoryImage(for: file, pixels: ArtworkSize.row) != nil
         }

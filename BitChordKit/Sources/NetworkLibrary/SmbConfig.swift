@@ -18,7 +18,7 @@ public enum SmbConfig {
     public static let defaultPort = 445
 
     public static let audioExtensions: Set<String> = [
-        "mp3", "m4a", "flac", "ogg", "opus", "aac", "wav", "wma", "aif", "aiff", "webm",
+        "mp3", "m4a", "flac", "ogg", "opus", "aac", "wav", "wma", "aif", "aiff", "webm"
     ]
 
     public static let imageExtensions: Set<String> = ["jpg", "jpeg", "png", "webp"]
@@ -31,8 +31,11 @@ public enum SmbConfig {
     /// Bracketed IPv6 (`[::1]:445`) keeps its colons.
     public static func splitHostPort(_ raw: String) -> (host: String, port: Int) {
         var authority = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if authority.hasPrefix("smb://") { authority = String(authority.dropFirst("smb://".count)) }
-        else if authority.hasPrefix("\\\\") { authority = String(authority.dropFirst(2)) }
+        if authority.hasPrefix("smb://") {
+            authority = String(authority.dropFirst("smb://".count))
+        } else if authority.hasPrefix("\\\\") {
+            authority = String(authority.dropFirst(2))
+        }
         authority = String(authority.split(separator: "/", maxSplits: 1).first ?? Substring(authority))
         authority = String(authority.split(separator: "\\", maxSplits: 1).first ?? Substring(authority))
         if authority.hasPrefix("[") {
@@ -40,7 +43,8 @@ public enum SmbConfig {
             let port = authority.split(separator: ":", maxSplits: .max).last.flatMap { Int($0) }
             return (host, validPort(port))
         }
-        let port: Int? = authority.contains(":")
+        let port: Int? =
+            authority.contains(":")
             ? Int(authority.split(separator: ":").last.map(String.init) ?? "")
             : nil
         let host: String
@@ -73,8 +77,12 @@ public enum SmbConfig {
     /// Stable track id. Prefixed so it never collides with a YouTube id, a
     /// local URI, a module key or a WebDAV id.
     public static func idFor(host: String, share: String, path: String) -> String {
-        "smb:\(normalizeHost(host))/\(share.trimmingCharacters(in: CharacterSet(charactersIn: "/")))/\(path.trimmingCharacters(in: CharacterSet(charactersIn: "/")))"
-            .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        """
+        smb:\(normalizeHost(host))\
+        /\(share.trimmingCharacters(in: CharacterSet(charactersIn: "/")))\
+        /\(path.trimmingCharacters(in: CharacterSet(charactersIn: "/")))
+        """
+        .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
     }
 
     public static func isSmbId(_ videoId: String) -> Bool {
@@ -94,10 +102,12 @@ public enum SmbConfig {
         guard streamUrl.hasPrefix("smb://") else { return nil }
         let segments = streamUrl.dropFirst("smb://".count).split(separator: "/").filter { !$0.isEmpty }
         guard segments.count >= 3 else { return nil }
-        guard segments[1].lowercased() == share.trimmingCharacters(in: CharacterSet(charactersIn: "/")).lowercased() else {
+        guard segments[1].lowercased() == share.trimmingCharacters(in: CharacterSet(charactersIn: "/")).lowercased()
+        else {
             return nil
         }
-        let path = segments.dropFirst(2).joined(separator: "/")
+        let path =
+            segments.dropFirst(2).joined(separator: "/")
             .split(separator: "?", maxSplits: 1).first.map(String.init) ?? ""
         let clean = String(path.split(separator: "#", maxSplits: 1).first ?? Substring(path))
         return clean.isEmpty ? nil : clean
@@ -106,7 +116,12 @@ public enum SmbConfig {
     public static func songFor(host: String, share: String, path: String, albumName: String? = nil) -> Song {
         let fileName = String(path.split(separator: "/").last ?? Substring(path))
         let fileNameBackslash = String(fileName.split(separator: "\\").last ?? Substring(fileName))
-        let streamUrl = "smb://\(normalizeHost(host))/\(share.trimmingCharacters(in: CharacterSet(charactersIn: "/")))/\(path.trimmingCharacters(in: CharacterSet(charactersIn: "/")))"
+        let streamUrl =
+            """
+            smb://\(normalizeHost(host))\
+            /\(share.trimmingCharacters(in: CharacterSet(charactersIn: "/")))\
+            /\(path.trimmingCharacters(in: CharacterSet(charactersIn: "/")))
+            """
         return RemoteSong.build(
             videoId: idFor(host: host, share: share, path: path),
             streamUrl: streamUrl,
@@ -139,7 +154,8 @@ public struct SmbCredentials: Hashable, Sendable {
         self.host = parsed.host
         self.port = parsed.port
         self.share = share.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        self.basePath = basePath.trimmingCharacters(in: CharacterSet(charactersIn: "/")).replacingOccurrences(of: "\\", with: "/")
+        self.basePath = basePath.trimmingCharacters(in: CharacterSet(charactersIn: "/")).replacingOccurrences(
+            of: "\\", with: "/")
         self.username = username.trimmingCharacters(in: .whitespacesAndNewlines)
         self.password = password
     }

@@ -33,9 +33,9 @@ struct ExploreScreen: View {
         }
         .refreshable { await explore.refresh(model.repository) }
         #if DEBUG
-        .onChange(of: explore.state.value?.first?.items.first) { _, first in
-            if let first, BrowseDebugLaunch.take("moodGenre") != nil { model.router.open(.moodGenre(first)) }
-        }
+            .onChange(of: explore.state.value?.first?.items.first) { _, first in
+                if let first, BrowseDebugLaunch.take("moodGenre") != nil { model.router.open(.moodGenre(first)) }
+            }
         #endif
         .navigationTitle(L10n.explore)
         .navigationBarTitleDisplayMode(.large)
@@ -91,7 +91,8 @@ struct MoodGenreTile: View {
         let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
         Button(action: onTap) {
             ZStack(alignment: .topLeading) {
-                LinearGradient(colors: [color, color.darkened(0.68)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                LinearGradient(
+                    colors: [color, color.darkened(0.68)], startPoint: .topLeading, endPoint: .bottomTrailing)
                 Color.white.opacity(0.22)
                     .frame(width: 82, height: 82)
                     .overlay {
@@ -99,11 +100,11 @@ struct MoodGenreTile: View {
                             ArtworkImage(artwork, pixels: ArtworkSize.row, cornerRadius: 0)
                         }
                     }
-                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .rotationEffect(.degrees(layoutDirection == .rightToLeft ? -16 : 16))
-                .offset(x: 10, y: 12)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                .padding(12)
+                    .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    .rotationEffect(.degrees(layoutDirection == .rightToLeft ? -16 : 16))
+                    .offset(x: 10, y: 12)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    .padding(12)
                 Text(item.title)
                     .font(BrowseFont.title.weight(.bold))
                     .foregroundStyle(.white)
@@ -134,7 +135,9 @@ enum MoodColor {
 
     static func color(for title: String) -> Color {
         let rgb = palette[index(for: title)]
-        return Color(red: Double((rgb >> 16) & 0xFF) / 255, green: Double((rgb >> 8) & 0xFF) / 255, blue: Double(rgb & 0xFF) / 255)
+        return Color(
+            red: Double((rgb >> 16) & 0xFF) / 255, green: Double((rgb >> 8) & 0xFF) / 255,
+            blue: Double(rgb & 0xFF) / 255)
     }
 
     /// `String.hashCode()`: s[0]·31^(n-1) + … + s[n-1] over UTF-16 units, wrapping at 32 bits.
@@ -143,12 +146,15 @@ enum MoodColor {
     }
 }
 
-private extension Color {
+extension Color {
     /// The colour with each channel scaled by `factor` (the tile gradient's darker end).
-    func darkened(_ factor: Double) -> Color {
-        let ui = UIColor(self)
-        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
-        ui.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+    fileprivate func darkened(_ factor: Double) -> Color {
+        let interface = UIColor(self)
+        var red: CGFloat = 0
+        var green: CGFloat = 0
+        var blue: CGFloat = 0
+        var alpha: CGFloat = 0
+        interface.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
         return Color(red: red * factor, green: green * factor, blue: blue * factor, opacity: alpha)
     }
 }

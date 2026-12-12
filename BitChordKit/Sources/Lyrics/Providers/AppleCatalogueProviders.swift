@@ -29,7 +29,8 @@ public struct BetterLyricsProvider: LyricsProvider {
     }
 
     public func lyrics(for request: LyricsProviderRequest) async throws -> LyricsProviderAnswer? {
-        await lyrics(title: request.title, artist: request.artist, durationMs: request.durationMs, album: request.album)?.answer
+        await lyrics(
+            title: request.title, artist: request.artist, durationMs: request.durationMs, album: request.album)?.answer
     }
 
     public func lyrics(title: String, artist: String, durationMs: Int, album: String? = nil) async -> [LyricLine]? {
@@ -123,14 +124,16 @@ public final class BiniLyricsProvider: LyricsProvider, LyricsRecordingIdentifier
     /// The document a search already found, fetched and parsed.
     private func lyrics(for hit: Hit) async -> LyricsProviderAnswer? {
         guard let document = hit.lyricsURL, !document.kIsBlank,
-              let ttml = await http.get(URL(string: document)),
-              let lines = TTMLLyrics.parse(ttml).nonEmpty
+            let ttml = await http.get(URL(string: document)),
+            let lines = TTMLLyrics.parse(ttml).nonEmpty
         else { return nil }
         return LyricsProviderAnswer(lines: lines, isrc: hit.isrc.flatMap { $0.kIsBlank ? nil : $0 })
     }
 
     static func firstHit(_ body: String) -> Hit? {
-        guard let root = LyricsJSON.parse(body)?.object, let first = root["results"]?.array?.first?.object else { return nil }
+        guard let root = LyricsJSON.parse(body)?.object, let first = root["results"]?.array?.first?.object else {
+            return nil
+        }
         return Hit(
             trackName: first["track_name"]?.content,
             artistName: first["artist_name"]?.content,
@@ -170,7 +173,7 @@ public final class LyricsPlusProvider: LyricsProvider, Sendable {
         "https://lyricsplus.binimum.org",
         "https://lyricsplus.prjktla.workers.dev",
         "https://lyricsplus-seven.vercel.app",
-        "https://lyrics-plus-backend.vercel.app",
+        "https://lyrics-plus-backend.vercel.app"
     ]
 
     private let http: LyricsHTTP
@@ -181,10 +184,16 @@ public final class LyricsPlusProvider: LyricsProvider, Sendable {
     }
 
     public func lyrics(for request: LyricsProviderRequest) async throws -> LyricsProviderAnswer? {
-        await lyrics(title: request.title, artist: request.artist, durationMs: request.durationMs, album: request.album, isrc: request.isrc)?.answer
+        await lyrics(
+            title: request.title, artist: request.artist, durationMs: request.durationMs, album: request.album,
+            isrc: request.isrc)?.answer
     }
 
-    public func lyrics(title: String, artist: String, durationMs: Int, album: String? = nil, isrc: String? = nil) async -> [LyricLine]? {
+    public func lyrics(
+        title: String, artist: String, durationMs: Int, album: String? = nil, isrc: String? = nil
+    ) async
+        -> [LyricLine]?
+    {
         let hosts: [String]
         if let good = lastGood.withLock({ $0 }) {
             hosts = [good] + Self.mirrors.filter { $0 != good }
@@ -196,7 +205,13 @@ public final class LyricsPlusProvider: LyricsProvider, Sendable {
         // answer at all — a mirror that 404s this track shouldn't beat one that has it.
         return await withTaskGroup(of: (String, [LyricLine]?).self) { group in
             for host in hosts {
-                group.addTask { (host, await self.fetch(host: host, title: title, artist: artist, durationMs: durationMs, album: album, isrc: isrc)) }
+                group.addTask {
+                    (
+                        host,
+                        await self.fetch(
+                            host: host, title: title, artist: artist, durationMs: durationMs, album: album, isrc: isrc)
+                    )
+                }
             }
             for await (host, lines) in group {
                 if let lines, !lines.isEmpty {
@@ -209,7 +224,9 @@ public final class LyricsPlusProvider: LyricsProvider, Sendable {
         }
     }
 
-    private func fetch(host: String, title: String, artist: String, durationMs: Int, album: String?, isrc: String?) async -> [LyricLine]? {
+    private func fetch(
+        host: String, title: String, artist: String, durationMs: Int, album: String?, isrc: String?
+    ) async -> [LyricLine]? {
         var query = [("title", title), ("artist", artist)]
         let seconds = durationMs / 1000
         if seconds > 0 { query.append(("duration", String(seconds))) }
@@ -219,7 +236,7 @@ public final class LyricsPlusProvider: LyricsProvider, Sendable {
         // to match on.
         if let isrc, !isrc.kIsBlank { query.append(("isrc", isrc)) }
         guard let body = await http.get(LyricsURL.make(host + "/v2/lyrics/get", query)),
-              let response = Response(json: body)
+            let response = Response(json: body)
         else { return nil }
         return Self.parse(response).nonEmpty
     }
@@ -254,17 +271,20 @@ public final class LyricsPlusProvider: LyricsProvider, Sendable {
                 var lines = [Line]()
                 for entry in array {
                     guard let line = entry.object else { return nil }
-                    lines.append(Line(
-                        time: line["time"]?.long,
-                        duration: line["duration"]?.long,
-                        text: line["text"]?.content,
-                        syllabus: line["syllabus"]?.array?.compactMap { syllable in
-                            syllable.object.map {
-                                Syllable(time: $0["time"]?.long, duration: $0["duration"]?.long, text: $0["text"]?.content)
-                            }
-                        },
-                        element: line["element"]
-                    ))
+                    lines.append(
+                        Line(
+                            time: line["time"]?.long,
+                            duration: line["duration"]?.long,
+                            text: line["text"]?.content,
+                            syllabus: line["syllabus"]?.array?.compactMap { syllable in
+                                syllable.object.map {
+                                    Syllable(
+                                        time: $0["time"]?.long, duration: $0["duration"]?.long,
+                                        text: $0["text"]?.content)
+                                }
+                            },
+                            element: line["element"]
+                        ))
                 }
                 self.lines = lines
             }
@@ -297,7 +317,12 @@ public final class LyricsPlusProvider: LyricsProvider, Sendable {
             guard let start = line.time else { return nil }
             let words = mergeSyllables(line.syllabus ?? [])
             if let first = words.first {
-                return (LyricLine(timeMs: min(start, first.startMs), text: words.map(\.text).joined(separator: " "), words: words), line.element)
+                return (
+                    LyricLine(
+                        timeMs: min(start, first.startMs), text: words.map(\.text).joined(separator: " "),
+                        words: words),
+                    line.element
+                )
             }
             // Some sources are only line-synced; still worth showing. The line's duration is
             // the only end it gets, and without it an interlude can't be told from a slowly

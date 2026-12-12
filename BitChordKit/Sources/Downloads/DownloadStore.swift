@@ -1,5 +1,5 @@
-import Foundation
 import BitChordCore
+import Foundation
 
 // Ports download/DownloadStore.kt.
 
@@ -34,9 +34,10 @@ public struct DownloadStore: Sendable {
 
     /// The app's store: `Application Support/BitChord/Downloads`.
     public static func applicationSupport() -> DownloadStore {
-        DownloadStore(root: URL.applicationSupportDirectory
-            .appending(path: "BitChord", directoryHint: .isDirectory)
-            .appending(path: "Downloads", directoryHint: .isDirectory))
+        DownloadStore(
+            root: URL.applicationSupportDirectory
+                .appending(path: "BitChord", directoryHint: .isDirectory)
+                .appending(path: "Downloads", directoryHint: .isDirectory))
     }
 
     public static let tracksFolder = "Tracks"
@@ -59,8 +60,10 @@ public struct DownloadStore: Sendable {
     /// Creates the folders and marks the re-fetchable ones as excluded from backup. Idempotent.
     public func prepare() throws {
         let fileManager = FileManager.default
-        for (name, excluded) in [(Self.tracksFolder, true), (Self.importedFolder, false),
-                                 (Self.artworkFolder, true), (Self.stagingFolder, true)] {
+        for (name, excluded) in [
+            (Self.tracksFolder, true), (Self.importedFolder, false),
+            (Self.artworkFolder, true), (Self.stagingFolder, true)
+        ] {
             var url = directory(name)
             try fileManager.createDirectory(at: url, withIntermediateDirectories: true)
             var values = URLResourceValues()
@@ -136,7 +139,8 @@ public struct DownloadStore: Sendable {
         switch codec?.lowercased().trimmingCharacters(in: .whitespaces) {
         case "flac", "x-flac": return Storable(fileExtension: "flac", mimeType: "audio/flac")
         case "wav", "x-wav", "wave": return Storable(fileExtension: "wav", mimeType: "audio/x-wav")
-        case "alac", "m4a", "mp4", "eac3-joc", "ec3-joc", "dolby-atmos": return Storable(fileExtension: "m4a", mimeType: "audio/mp4")
+        case "alac", "m4a", "mp4", "eac3-joc", "ec3-joc", "dolby-atmos":
+            return Storable(fileExtension: "m4a", mimeType: "audio/mp4")
         default: return nil
         }
     }
@@ -263,11 +267,13 @@ public struct DownloadStore: Sendable {
         let cleaned = Self.sanitise((originalName as NSString).deletingPathExtension)
         let ext = (originalName as NSString).pathExtension.lowercased()
         let stem = cleaned.isEmpty ? "Track" : String(cleaned.prefix(Self.maxStemCharacters))
-        var candidate = importedDirectory.appending(path: ext.isEmpty ? stem : "\(stem).\(ext)", directoryHint: .notDirectory)
+        var candidate = importedDirectory.appending(
+            path: ext.isEmpty ? stem : "\(stem).\(ext)", directoryHint: .notDirectory)
         var counter = 2
         while FileManager.default.fileExists(atPath: candidate.path(percentEncoded: false)) {
             let name = "\(stem) (\(counter))"
-            candidate = importedDirectory.appending(path: ext.isEmpty ? name : "\(name).\(ext)", directoryHint: .notDirectory)
+            candidate = importedDirectory.appending(
+                path: ext.isEmpty ? name : "\(name).\(ext)", directoryHint: .notDirectory)
             counter += 1
         }
         return candidate

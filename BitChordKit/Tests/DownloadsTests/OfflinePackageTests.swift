@@ -1,7 +1,8 @@
 import AVFoundation
-import XCTest
 import BitChordCore
 import BitChordTestSupport
+import XCTest
+
 @testable import Downloads
 
 /// Ports OfflineDashTest: the MPD reader, against a real Tidal manifest rather than a made-up one,
@@ -19,7 +20,8 @@ final class OfflineDashManifestTests: XCTestCase {
         XCTAssertTrue(OfflineDash.handles("https://host/a.MPD"))
         XCTAssertFalse(OfflineDash.handles("https://im-cf.manifest.tidal.com/1/manifests/AbC.m3u8?Expires=1"))
         XCTAssertFalse(OfflineDash.handles("https://aac.saavncdn.com/820/abc_320.mp4"))
-        XCTAssertTrue(OfflineDash.handles(URL(string: "https://im-cf.manifest.tidal.com/1/manifests/AbC.mpd?Expires=1")!))
+        XCTAssertTrue(
+            OfflineDash.handles(URL(string: "https://im-cf.manifest.tidal.com/1/manifests/AbC.mpd?Expires=1")!))
     }
 
     /// `r` counts *repeats*, not segments, so `r="56"` is 57 of them. Read as a count it silently
@@ -40,7 +42,8 @@ final class OfflineDashManifestTests: XCTestCase {
     /// zero — getting that wrong fetches the init segment twice and loses the last one.
     func testSegmentUrlsComeOffTheTemplateUnescaped() throws {
         let plan = try OfflineDash.parse(starboy())
-        XCTAssertEqual(plan.initialization, "https://sp-ad-cf.audio.tidal.com/mediatracks/BLOB/0.mp4?Policy=P&Signature=S")
+        XCTAssertEqual(
+            plan.initialization, "https://sp-ad-cf.audio.tidal.com/mediatracks/BLOB/0.mp4?Policy=P&Signature=S")
         XCTAssertEqual(plan.media.first, "https://sp-ad-cf.audio.tidal.com/mediatracks/BLOB/1.mp4?Policy=P&Signature=S")
         XCTAssertEqual(plan.media.last, "https://sp-ad-cf.audio.tidal.com/mediatracks/BLOB/58.mp4?Policy=P&Signature=S")
     }
@@ -48,10 +51,11 @@ final class OfflineDashManifestTests: XCTestCase {
     /// No timeline: a fixed segment duration across the stated presentation length.
     func testAFixedDurationManifestCoversThePresentation() throws {
         let manifest = """
-        <MPD mediaPresentationDuration="PT1M0.5S"><Period><AdaptationSet><Representation>
-        <SegmentTemplate timescale="1000" duration="4000" initialization="init.mp4" media="seg-$Number$.m4s" startNumber="0"/>
-        </Representation></AdaptationSet></Period></MPD>
-        """
+            <MPD mediaPresentationDuration="PT1M0.5S"><Period><AdaptationSet><Representation>
+            <SegmentTemplate timescale="1000" duration="4000" initialization="init.mp4" media="seg-$Number$.m4s"\
+             startNumber="0"/>
+            </Representation></AdaptationSet></Period></MPD>
+            """
         let plan = try OfflineDash.parse(manifest)
         XCTAssertEqual(plan.media.count, 16, "60.5 s in 4 s segments, rounded up")
         XCTAssertEqual(plan.media.first, "seg-0.m4s")
@@ -72,12 +76,17 @@ final class OfflineDashManifestTests: XCTestCase {
                 return (error as? OfflinePackageError)?.message
             }
         }
-        XCTAssertEqual(refusal(manifest.replacingOccurrences(of: "<SegmentTemplate", with: #"<ContentProtection schemeIdUri="urn:x"/><SegmentTemplate"#)),
-                       "Encrypted DASH cannot be saved")
-        XCTAssertEqual(refusal(manifest.replacingOccurrences(of: "</MPD>", with: #"<Period id="1"></Period></MPD>"#)),
-                       "Multi-period DASH cannot be saved")
-        XCTAssertEqual(refusal(manifest.replacingOccurrences(of: "$Number$", with: "$Time$")),
-                       "Unsupported DASH media template")
+        XCTAssertEqual(
+            refusal(
+                manifest.replacingOccurrences(
+                    of: "<SegmentTemplate", with: #"<ContentProtection schemeIdUri="urn:x"/><SegmentTemplate"#)),
+            "Encrypted DASH cannot be saved")
+        XCTAssertEqual(
+            refusal(manifest.replacingOccurrences(of: "</MPD>", with: #"<Period id="1"></Period></MPD>"#)),
+            "Multi-period DASH cannot be saved")
+        XCTAssertEqual(
+            refusal(manifest.replacingOccurrences(of: "$Number$", with: "$Time$")),
+            "Unsupported DASH media template")
         XCTAssertEqual(refusal("<MPD><Period></Period></MPD>"), "DASH manifest has no segment template")
     }
 }
@@ -87,36 +96,39 @@ final class OfflineHlsPlaylistTests: XCTestCase {
 
     func testAnFmp4PlaylistListsTheMapFirstThenEachSegmentOnce() throws {
         let playlist = """
-        #EXTM3U
-        #EXT-X-VERSION:7
-        #EXT-X-TARGETDURATION:4
-        #EXT-X-MAP:URI="init.mp4"
-        #EXTINF:4.0,
-        seg-1.m4s
-        #EXTINF:4.0,
-        seg-2.m4s
-        #EXTINF:4.0,
-        seg-2.m4s
-        #EXT-X-ENDLIST
-        """
-        XCTAssertEqual(try OfflineHls.parse(playlist, base: base), .segments([
-            URL(string: "https://cdn.example/track/init.mp4")!,
-            URL(string: "https://cdn.example/track/seg-1.m4s")!,
-            URL(string: "https://cdn.example/track/seg-2.m4s")!,
-        ]))
+            #EXTM3U
+            #EXT-X-VERSION:7
+            #EXT-X-TARGETDURATION:4
+            #EXT-X-MAP:URI="init.mp4"
+            #EXTINF:4.0,
+            seg-1.m4s
+            #EXTINF:4.0,
+            seg-2.m4s
+            #EXTINF:4.0,
+            seg-2.m4s
+            #EXT-X-ENDLIST
+            """
+        XCTAssertEqual(
+            try OfflineHls.parse(playlist, base: base),
+            .segments([
+                URL(string: "https://cdn.example/track/init.mp4")!,
+                URL(string: "https://cdn.example/track/seg-1.m4s")!,
+                URL(string: "https://cdn.example/track/seg-2.m4s")!
+            ]))
     }
 
     /// Android saved a master playlist's variant URLs as if they were audio; iOS follows the
     /// highest-bandwidth variant.
-    func testAMasterPlaylistPointsAtItsBestVariant() throws {
-        let master = """
-        #EXTM3U
-        #EXT-X-STREAM-INF:BANDWIDTH=128000,CODECS="mp4a.40.2"
-        low/media.m3u8
-        #EXT-X-STREAM-INF:BANDWIDTH=1411000,CODECS="flac"
-        https://other.example/high/media.m3u8
-        """
-        XCTAssertEqual(try OfflineHls.parse(master, base: base), .variant(URL(string: "https://other.example/high/media.m3u8")!))
+    func testAMultivariantPlaylistPointsAtItsBestVariant() throws {
+        let playlist = """
+            #EXTM3U
+            #EXT-X-STREAM-INF:BANDWIDTH=128000,CODECS="mp4a.40.2"
+            low/media.m3u8
+            #EXT-X-STREAM-INF:BANDWIDTH=1411000,CODECS="flac"
+            https://other.example/high/media.m3u8
+            """
+        XCTAssertEqual(
+            try OfflineHls.parse(playlist, base: base), .variant(URL(string: "https://other.example/high/media.m3u8")!))
     }
 
     func testPlaylistsThatCantBeSavedAreRefusedWithASentence() {
@@ -128,7 +140,9 @@ final class OfflineHlsPlaylistTests: XCTestCase {
                 return (error as? OfflinePackageError)?.message
             }
         }
-        XCTAssertEqual(refusal("#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"k\"\n#EXT-X-MAP:URI=\"i.mp4\"\na.m4s"), "Encrypted HLS cannot be saved")
+        XCTAssertEqual(
+            refusal("#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"k\"\n#EXT-X-MAP:URI=\"i.mp4\"\na.m4s"),
+            "Encrypted HLS cannot be saved")
         XCTAssertEqual(refusal("<html>"), "Invalid HLS playlist")
         XCTAssertEqual(refusal("#EXTM3U\n#EXTINF:4,\na.ts\n"), "This stream's format can't be saved on this device")
         XCTAssertEqual(refusal("#EXTM3U\n#EXT-X-ENDLIST"), "HLS playlist has no fragments")
@@ -141,13 +155,18 @@ final class OfflinePackageFlattenTests: XCTestCase {
     func testMediaSegmentsKeepOnlyTheirFragments() throws {
         func box(_ type: String, _ size: Int) -> [UInt8] {
             let total = size + 8
-            return [0, 0, UInt8(total >> 8), UInt8(total & 0xFF)] + Array(type.utf8) + [UInt8](repeating: 1, count: size)
+            return [0, 0, UInt8(total >> 8), UInt8(total & 0xFF)] + Array(type.utf8)
+                + [UInt8](repeating: 1, count: size)
         }
-        let segment = box("styp", 8) + box("sidx", 24) + box("moof", 16) + box("mdat", 32) + box("moof", 16) + box("mdat", 4)
+        let segment =
+            box("styp", 8) + box("sidx", 24) + box("moof", 16) + box("mdat", 32) + box("moof", 16) + box("mdat", 4)
         let flat = [UInt8](try Downloader.flatten(Data(segment), isInitialization: false))
         XCTAssertEqual(flat, box("moof", 16) + box("mdat", 32) + box("moof", 16) + box("mdat", 4))
-        XCTAssertThrowsError(try Downloader.flatten(Data([0x47, 0x40, 0x11, 0x10] + [UInt8](repeating: 0, count: 184)), isInitialization: true))
-        XCTAssertThrowsError(try Downloader.flatten(Data(box("ftyp", 8)), isInitialization: true), "an init segment needs a moov")
+        XCTAssertThrowsError(
+            try Downloader.flatten(
+                Data([0x47, 0x40, 0x11, 0x10] + [UInt8](repeating: 0, count: 184)), isInitialization: true))
+        XCTAssertThrowsError(
+            try Downloader.flatten(Data(box("ftyp", 8)), isInitialization: true), "an init segment needs a moov")
     }
 
     /// The whole DASH route through the queue: manifest, init + media segments, flattened, tagged,
@@ -162,17 +181,21 @@ final class OfflinePackageFlattenTests: XCTestCase {
         let timescale = 1000
         let timeline = segments.durations.map { #"<S d="\#(Int(($0 * Double(timescale)).rounded()))"/>"# }.joined()
         let manifest = """
-        <?xml version='1.0' encoding='UTF-8'?><MPD type="static" mediaPresentationDuration="PT5S"><Period id="0">\
-        <AdaptationSet contentType="audio"><Representation id="AAC" codecs="mp4a.40.2">\
-        <SegmentTemplate timescale="\(timescale)" initialization="init.mp4?sig=a&amp;x=1" media="seg-$Number$.m4s?sig=a&amp;x=1" startNumber="1">\
-        <SegmentTimeline>\(timeline)</SegmentTimeline></SegmentTemplate></Representation></AdaptationSet></Period></MPD>
-        """
-        let harness = DownloadHarness(root: dir.appending(path: "store"),
-                                      lyrics: { _ in DownloadLyrics(plain: "[00:01.00]offline words") },
-                                      resolver: FakeResolver { _, _ in
-            ResolvedStream(url: URL(string: "https://sp-ad-cf.audio.tidal.com/manifests/abc.mpd?Expires=1")!, origin: .addon,
-                           mimeType: "application/dash+xml", format: StreamFormat(codec: "flac", bitDepth: 16))
-        })
+            <?xml version='1.0' encoding='UTF-8'?><MPD type="static" mediaPresentationDuration="PT5S"><Period id="0">\
+            <AdaptationSet contentType="audio"><Representation id="AAC" codecs="mp4a.40.2">\
+            <SegmentTemplate timescale="\(timescale)" initialization="init.mp4?sig=a&amp;x=1"\
+             media="seg-$Number$.m4s?sig=a&amp;x=1" startNumber="1">\
+            <SegmentTimeline>\(timeline)</SegmentTimeline></SegmentTemplate></Representation></AdaptationSet></\
+            Period></MPD>
+            """
+        let harness = DownloadHarness(
+            root: dir.appending(path: "store"),
+            lyrics: { _ in DownloadLyrics(plain: "[00:01.00]offline words") },
+            resolver: FakeResolver { _, _ in
+                ResolvedStream(
+                    url: URL(string: "https://sp-ad-cf.audio.tidal.com/manifests/abc.mpd?Expires=1")!, origin: .addon,
+                    mimeType: "application/dash+xml", format: StreamFormat(codec: "flac", bitDepth: 16))
+            })
         harness.stub.register(host: "sp-ad-cf.audio.tidal.com") { request in
             let path = request.url!.path(percentEncoded: false)
             XCTAssertEqual(request.url?.query(), path.hasSuffix(".mpd") ? "Expires=1" : "sig=a&x=1")
@@ -211,10 +234,13 @@ final class OfflinePackageFlattenTests: XCTestCase {
         }
         playlist += "#EXT-X-ENDLIST\n"
         let served = playlist
-        let harness = DownloadHarness(root: dir.appending(path: "store"), resolver: FakeResolver { _, _ in
-            ResolvedStream(url: URL(string: "https://module.example/stream/track.flac")!, origin: .module,
-                           mimeType: "audio/flac", format: StreamFormat(codec: "flac"))
-        })
+        let harness = DownloadHarness(
+            root: dir.appending(path: "store"),
+            resolver: FakeResolver { _, _ in
+                ResolvedStream(
+                    url: URL(string: "https://module.example/stream/track.flac")!, origin: .module,
+                    mimeType: "audio/flac", format: StreamFormat(codec: "flac"))
+            })
         harness.stub.register(host: "module.example") { request in
             let name = request.url!.lastPathComponent
             if name == "track.flac" { return .text(served) }
@@ -241,16 +267,21 @@ final class OfflinePackageFlattenTests: XCTestCase {
         let dir = try makeTemporaryDirectory()
         let source = try TestAudio.m4a(seconds: 3, at: dir.appending(path: "source.m4a"))
         let segments = try await TestAudio.fmp4Segments(from: source)
-        var playlist = "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:2\n#EXT-X-MAP:URI=\"https://cdn.example/init.mp4\"\n"
+        var playlist =
+            "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:2\n#EXT-X-MAP:URI=\"https://cdn.example/init.mp4\"\n"
         for (index, duration) in segments.durations.enumerated() {
             playlist += "#EXTINF:\(duration),\nhttps://cdn.example/seg\(index).m4s\n"
         }
         playlist += "#EXT-X-ENDLIST\n"
         let converted = playlist
         let playlistURL = URL(string: "bitchord-hls://playlist/abc123.m3u8")!
-        let harness = DownloadHarness(root: dir.appending(path: "store"), resolver: FakeResolver { _, _ in
-            ResolvedStream(url: playlistURL, origin: .addon, mimeType: "application/vnd.apple.mpegurl", format: StreamFormat(codec: "flac"))
-        })
+        let harness = DownloadHarness(
+            root: dir.appending(path: "store"),
+            resolver: FakeResolver { _, _ in
+                ResolvedStream(
+                    url: playlistURL, origin: .addon, mimeType: "application/vnd.apple.mpegurl",
+                    format: StreamFormat(codec: "flac"))
+            })
         harness.manager.localPlaylist = { $0 == playlistURL ? converted : nil }
         harness.stub.register(host: "cdn.example") { request in
             let name = request.url!.lastPathComponent
@@ -272,15 +303,20 @@ final class OfflinePackageFlattenTests: XCTestCase {
     @MainActor
     func testAConvertedPlaylistThatIsGoneFailsInWords() async throws {
         let dir = try makeTemporaryDirectory()
-        let harness = DownloadHarness(root: dir.appending(path: "store"), resolver: FakeResolver { _, _ in
-            ResolvedStream(url: URL(string: "bitchord-hls://playlist/gone.m3u8")!, origin: .addon,
-                           mimeType: "application/vnd.apple.mpegurl", format: StreamFormat(codec: "flac"))
-        })
+        let harness = DownloadHarness(
+            root: dir.appending(path: "store"),
+            resolver: FakeResolver { _, _ in
+                ResolvedStream(
+                    url: URL(string: "bitchord-hls://playlist/gone.m3u8")!, origin: .addon,
+                    mimeType: "application/vnd.apple.mpegurl", format: StreamFormat(codec: "flac"))
+            })
         harness.manager.enqueue(song("gone1", title: "Gone"))
         await harness.manager.waitUntilIdle()
 
         XCTAssertNil(harness.library.savedFileURL(for: "gone1"))
-        guard case .failed(let reason)? = harness.manager.active["gone1"] else { return XCTFail("the download failed, visibly") }
+        guard case .failed(let reason)? = harness.manager.active["gone1"] else {
+            return XCTFail("the download failed, visibly")
+        }
         XCTAssertTrue(reason.contains("can't be read on this device"), "said in words, not as -1002: \(reason)")
     }
 }

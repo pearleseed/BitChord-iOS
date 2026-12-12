@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import PlaybackPolicy
 
 /// Whether a stream URL is audio or an index of it (ports StreamContainerTest, plus the declared and
@@ -38,7 +39,8 @@ final class StreamContainerTests: XCTestCase {
     /// Judged on the extension, never on the query or the codec a module named.
     func testTheExtensionDecidesWhenNothingWasDeclared() {
         let container = StreamContainer()
-        XCTAssertEqual(container.manifestMime(of: "https://cdn.example/t/master.m3u8?token=a.b"), StreamContainer.hlsMimeType)
+        XCTAssertEqual(
+            container.manifestMime(of: "https://cdn.example/t/master.m3u8?token=a.b"), StreamContainer.hlsMimeType)
         XCTAssertEqual(container.manifestMime(of: "https://cdn.example/t/manifest.MPD"), StreamContainer.dashMimeType)
         XCTAssertNil(container.manifestMime(of: "https://cdn.example/t/track.flac?format=m3u8"))
         XCTAssertNil(container.manifestMime(of: "https://cdn.example/dash/123"))

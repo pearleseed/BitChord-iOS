@@ -1,5 +1,6 @@
-import XCTest
 import BitChordCore
+import XCTest
+
 @testable import PlaybackQueue
 
 /// Ports QueueShuffleTest: getting the queue into the order it should play in, and back.
@@ -74,7 +75,7 @@ final class QueueShuffleTests: XCTestCase {
     func testTheShuffledOrderKeepsSectionsAndNeverReturnsAnUnchangedSection() {
         let upcoming = [
             testSong("c1"), testSong("u1", tier: .userQueue), testSong("c2"),
-            testSong("a1", tier: .autoplay), testSong("u2", tier: .userQueue), testSong("a2", tier: .autoplay),
+            testSong("a1", tier: .autoplay), testSong("u2", tier: .userQueue), testSong("a2", tier: .autoplay)
         ]
         let identity: QueueShuffle.Shuffler = { $0 }
         let order = QueueShuffle.shuffledOrder(upcoming: upcoming, shuffler: identity)
@@ -101,7 +102,8 @@ final class QueueShuffleToggleTests: XCTestCase {
         controller.toggleShuffle()
         XCTAssertTrue(controller.state.shuffleEnabled)
         XCTAssertTrue(settings.shuffleEnabled, "persisted")
-        XCTAssertEqual(Array(controller.state.songs[...2]), Array(before[...2]), "the playing track and what's above it stay")
+        XCTAssertEqual(
+            Array(controller.state.songs[...2]), Array(before[...2]), "the playing track and what's above it stay")
         XCTAssertNotEqual(controller.state.songs, before, "the first tap always moves something")
         XCTAssertEqual(Set(controller.state.songs.map(\.queueEntryId)), Set(before.map(\.queueEntryId)))
 
@@ -136,7 +138,8 @@ final class QueueShuffleToggleTests: XCTestCase {
         controller.toggleShuffle()
         XCTAssertEqual(Array(controller.state.upcomingIds.prefix(2)), ["mine-1", "mine-2"])
         controller.toggleShuffle()
-        XCTAssertEqual(controller.state.upcomingIds, ["mine-1", "mine-2", "track-2", "track-3", "track-4", "track-5", "track-6"])
+        XCTAssertEqual(
+            controller.state.upcomingIds, ["mine-1", "mine-2", "track-2", "track-3", "track-4", "track-5", "track-6"])
     }
 
     func testShufflingAnEmptyTailJustFlipsTheState() {

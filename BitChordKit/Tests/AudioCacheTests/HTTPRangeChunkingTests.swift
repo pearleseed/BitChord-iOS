@@ -1,6 +1,7 @@
-import XCTest
 import BitChordCore
 import BitChordTestSupport
+import XCTest
+
 @testable import AudioCache
 
 /// ChunkedDataSource and PlayerClient.rangeBytesFor: bounded ranges, per-client limits, headers,
@@ -37,9 +38,11 @@ final class HTTPRangeChunkingTests: XCTestCase {
     // The captured live exchange.
 
     func testCapturedGooglevideoExchangeParses() throws {
-        let fixture = try FixtureLoader(bundle: .module).decode(CapturedRange.self, from: "googlevideo_android_vr_range.json")
+        let fixture = try FixtureLoader(bundle: .module).decode(
+            CapturedRange.self, from: "googlevideo_android_vr_range.json")
         let url = try XCTUnwrap(URL(string: fixture.url))
-        XCTAssertEqual(HTTPAudioSource.rangeBytes(for: url), 512 * 1_024, "ANDROID_VR URLs must be fetched in 512 KB ranges")
+        XCTAssertEqual(
+            HTTPAudioSource.rangeBytes(for: url), 512 * 1_024, "ANDROID_VR URLs must be fetched in 512 KB ranges")
         XCTAssertEqual(HTTPAudioSource.declaredLength(of: url), Int64(fixture.contentLength))
         let parsed = try XCTUnwrap(HTTPAudioSource.parseContentRange(fixture.rangeResponse.headers["Content-Range"]!))
         XCTAssertEqual(parsed.start, 0)
@@ -48,7 +51,8 @@ final class HTTPRangeChunkingTests: XCTestCase {
         XCTAssertEqual(fixture.oversizedRange.status, 403, "googlevideo refuses ANDROID_VR ranges past 512 KB")
         XCTAssertTrue(HTTPAudioSource.refusalCodes.contains(fixture.oversizedRange.status))
         XCTAssertEqual(AudioContentType.uti(mimeType: fixture.mimeType), AudioContentType.mpeg4Audio)
-        XCTAssertEqual(AudioContentType.uti(mimeType: fixture.rangeResponse.headers["Content-Type"]), AudioContentType.mpeg4Audio)
+        XCTAssertEqual(
+            AudioContentType.uti(mimeType: fixture.rangeResponse.headers["Content-Type"]), AudioContentType.mpeg4Audio)
         let prefix = Data(hex: fixture.prefixHex)
         XCTAssertEqual(AudioContentType.sniff(prefix), AudioContentType.mpeg4Audio, "YouTube's DASH-branded m4a")
         XCTAssertNotNil(ResolvedStream.expiry(in: url))
@@ -96,7 +100,8 @@ final class HTTPRangeChunkingTests: XCTestCase {
         let body = patternData(count: 300_000)
         let url = googlevideoURL(client: "IOS", length: body.count)
         server.host(body, at: url)
-        let source = HTTPAudioSource(stream: stream(url, length: body.count), session: server.session, chunkBytes: 100_000)
+        let source = HTTPAudioSource(
+            stream: stream(url, length: body.count), session: server.session, chunkBytes: 100_000)
 
         _ = try await source.read(0..<300_000)
 
@@ -108,7 +113,8 @@ final class HTTPRangeChunkingTests: XCTestCase {
         let body = patternData(count: 3_000_000)
         let url = URL(string: "https://cdn.example.com/track.flac")!
         server.host(body, at: url, mimeType: "audio/flac")
-        let source = HTTPAudioSource(stream: stream(url, length: body.count, mimeType: "audio/flac"), session: server.session)
+        let source = HTTPAudioSource(
+            stream: stream(url, length: body.count, mimeType: "audio/flac"), session: server.session)
 
         let data = try await source.read(0..<3_000_000)
 
@@ -122,8 +128,12 @@ final class HTTPRangeChunkingTests: XCTestCase {
         let url = googlevideoURL(client: "ANDROID_VR", length: body.count)
         server.host(body, at: url)
         let headers = [
-            "User-Agent": "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
-            "Origin": "https://www.youtube.com",
+            "User-Agent":
+                """
+            com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user\
+             Build/SQ3A.220605.009.A1) gzip
+            """,
+            "Origin": "https://www.youtube.com"
         ]
         let source = HTTPAudioSource(stream: stream(url, length: body.count, headers: headers), session: server.session)
 
@@ -171,7 +181,8 @@ final class HTTPRangeChunkingTests: XCTestCase {
         let body = patternData(count: 2_000_000)
         let url = URL(string: "https://files.example.com/song.m4a")!
         server.host(body, at: url)
-        let source = HTTPAudioSource(stream: stream(url, length: body.count), session: server.session, chunkBytes: 256 * 1_024)
+        let source = HTTPAudioSource(
+            stream: stream(url, length: body.count), session: server.session, chunkBytes: 256 * 1_024)
 
         let data = try await source.read(700_000..<1_500_000)
 
@@ -182,7 +193,8 @@ final class HTTPRangeChunkingTests: XCTestCase {
     func testContentInfoComesFromTheResolvedStreamWithoutARequest() async throws {
         let server = RangeServer()
         let url = googlevideoURL(client: "IOS", length: 4_025_466)
-        let source = HTTPAudioSource(stream: stream(url, length: nil, mimeType: "audio/mp4; codecs=\"mp4a.40.2\""), session: server.session)
+        let source = HTTPAudioSource(
+            stream: stream(url, length: nil, mimeType: "audio/mp4; codecs=\"mp4a.40.2\""), session: server.session)
 
         let info = try await source.contentInfo()
 
@@ -210,7 +222,9 @@ final class HTTPRangeChunkingTests: XCTestCase {
 
     func testHLSIsRefused() async throws {
         let server = RangeServer()
-        let hls = ResolvedStream(url: URL(string: "https://manifest.googlevideo.com/api/manifest/hls_playlist/x/index.m3u8")!, origin: .youtube, mimeType: "application/x-mpegURL")
+        let hls = ResolvedStream(
+            url: URL(string: "https://manifest.googlevideo.com/api/manifest/hls_playlist/x/index.m3u8")!,
+            origin: .youtube, mimeType: "application/x-mpegURL")
         let source = HTTPAudioSource(stream: hls, session: server.session)
         do {
             _ = try await source.contentInfo()

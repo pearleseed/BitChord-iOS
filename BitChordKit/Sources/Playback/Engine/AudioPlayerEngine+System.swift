@@ -20,25 +20,27 @@ extension AudioPlayerEngine {
         // No real cover at all (no URL, or the fetch settled as a failure) is still a full tile
         // on the lock screen — a generated one — rather than the system's blank music-note.
         let hasNoRealCover = item.artworkURL == nil || artwork.failedURL == item.artworkURL
-        let placeholder = (art == nil && hasNoRealCover)
+        let placeholder =
+            (art == nil && hasNoRealCover)
             ? NowPlayingPlaceholderArtwork.artwork(seed: item.id) : nil
-        let info = NowPlayingInfoBuilder.info(.init(
-            item: item,
-            position: position,
-            duration: duration,
-            isPlaying: isPlaying,
-            rate: rate,
-            subtitleOverride: nowPlayingSubtitle,
-            artwork: art ?? placeholder,
-            // The system re-reads the preview only behind a changed artworkID, and the id
-            // already counted the cover it was resolved with — so the first offer to the system
-            // must not go out while the still cover is still loading: that would lock a nil
-            // preview behind an id that never changes. The load's own re-publish below lands it
-            // the moment the still is there. A track with no cover, or whose cover failed to load,
-            // has no still left to wait for.
-            animatedArtworks: (art != nil || hasNoRealCover)
-                ? storedAnimatedArtworks.filter { $0.itemID == nil || $0.itemID == item.id } : []
-        ))
+        let info = NowPlayingInfoBuilder.info(
+            .init(
+                item: item,
+                position: position,
+                duration: duration,
+                isPlaying: isPlaying,
+                rate: rate,
+                subtitleOverride: nowPlayingSubtitle,
+                artwork: art ?? placeholder,
+                // The system re-reads the preview only behind a changed artworkID, and the id
+                // already counted the cover it was resolved with — so the first offer to the system
+                // must not go out while the still cover is still loading: that would lock a nil
+                // preview behind an id that never changes. The load's own re-publish below lands it
+                // the moment the still is there. A track with no cover, or whose cover failed to load,
+                // has no still left to wait for.
+                animatedArtworks: (art != nil || hasNoRealCover)
+                    ? storedAnimatedArtworks.filter { $0.itemID == nil || $0.itemID == item.id } : []
+            ))
         publisher.publish(info)
         publisher.publishPlaybackState(isPlaying: playWhenReady, hasItem: true)
     }
@@ -120,11 +122,11 @@ extension AudioPlayerEngine {
         cancelSwap()
         endLiveSkip()
         crossfade.release()
-        [loadTask, preloadTask, armTask, statsTask].forEach { $0?.cancel() }
+        for task in [loadTask, preloadTask, armTask, statsTask] { task?.cancel() }
         deckA.invalidate()
         deckB.invalidate()
-        deckA = PlaybackDeck(id: .a, processor: processors[.a])
-        deckB = PlaybackDeck(id: .b, processor: processors[.b])
+        deckA = PlaybackDeck(id: .deckA, processor: processors[.deckA])
+        deckB = PlaybackDeck(id: .deckB, processor: processors[.deckB])
         wire(deckA)
         wire(deckB)
         active = deckA
@@ -138,7 +140,7 @@ extension AudioPlayerEngine {
         openingAudio.removeAll()
         updateAdvancePolicy()
         #if os(iOS)
-        audioSession?.mediaServicesWereReset()
+            audioSession?.mediaServicesWereReset()
         #endif
         guard let item else { return }
         setPlayWhenReady(wasPlaying)

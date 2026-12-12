@@ -43,6 +43,7 @@ scripts/kit-test.sh                       # BitChordKit tests on the Mac host, n
 scripts/kit-test.sh --filter LyricsTests  # one module's tests
 scripts/kit-build-ios.sh                  # compile BitChordKit for the iOS Simulator
 scripts/app-build.sh                      # compile the app, extensions and every test bundle
+scripts/logs.sh                           # stream the Simulator's BitChord log (-l debug, -e errors, -s 10m, category)
 scripts/sim-test.sh                       # the BitChord test plan on the "iPhone 16" simulator
 scripts/sim-test.sh -only-testing:BitChordTests
 ```
@@ -60,7 +61,9 @@ Every pull request runs the `Tests` workflow in `.github/workflows/tests.yml` on
 
 ## Code style
 
-The repository has an `.editorconfig` for indentation and line endings: 4 spaces in Swift, 2 in C++ and shell scripts, LF line endings. There is no linter or formatter configuration. Match the code around you, do not reformat code you are not changing, and follow these conventions.
+The repository has an `.editorconfig` for indentation and line endings: 4 spaces in Swift, 2 in C++ and shell scripts, LF line endings. Run `scripts/lint.sh` with Xcode and SwiftLint installed. Pass `--format` to apply the Xcode formatter before checking the app, package and tests. To format just one file, run `xcrun swift-format format -i path/to/file.swift`.
+
+The project uses Xcode swift-format for layout and SwiftLint for additional checks. The SwiftLint profile allows short mathematical identifiers and intentional UTF-8 repair. Run `scripts/lint.sh --audit` to see all SwiftLint defaults, including size and complexity metrics. This separate audit reports existing findings and exits nonzero when it finds any.
 
 ### Porting
 
@@ -83,7 +86,7 @@ The repository has an `.editorconfig` for indentation and line endings: 4 spaces
 - Swift 5 language mode. Use Swift concurrency (`async`/`await`, actors). UI-facing state is `@Observable` and `@MainActor`.
 - Networking goes through a `URLSession` passed into the initializer (default `.shared`), so tests can inject the `URLProtocol` stubs in `BitChordTestSupport`.
 - Store settings in `UserDefaults` (injectable suite), data as JSON under Application Support (injectable directory), and credentials in the Keychain.
-- Log with `os.Logger`, subsystem `com.music.bitchord`, category set to the module name.
+- Log with `BitChordLogging.logger("<Module>")` (`os.Logger`, subsystem `com.music.bitchord`, category set to the module name), not a hand-built `Logger(subsystem:category:)`. Use `DebugLog` outside the playback path and `TrackLog` inside it. Log decisions and failures, not per-frame or per-item progress. Watch the output with `scripts/logs.sh [-l debug] [-e] [category]`.
 - Comment why the code does something, not what it does. No commented-out code. No TODO without an explanation.
 - The app project uses synchronized folders. A new `.swift` file in a target's folder is compiled without editing the project file.
 

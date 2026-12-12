@@ -204,5 +204,7 @@ public struct StreamClientProfile: Sendable, Hashable, Identifiable {
     )
 
     /// The default walk: direct-URL clients first, then the cipher tier.
-    public static let defaultCatalog: [StreamClientProfile] = [.visionOS, .webEmbedded, .androidVR, .webRemix, .tvSimply, .mweb]
+    public static let defaultCatalog: [StreamClientProfile] = [
+        .visionOS, .webEmbedded, .androidVR, .webRemix, .tvSimply, .mweb
+    ]
 }

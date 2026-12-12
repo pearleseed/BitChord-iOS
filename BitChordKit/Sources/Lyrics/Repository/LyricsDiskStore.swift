@@ -17,8 +17,9 @@ public final class LyricsDiskStore: Sendable {
     /// `Application Support/BitChord/Lyrics`, kept out of device backups: everything in it can be
     /// fetched again.
     public static var standard: LyricsDiskStore {
-        LyricsDiskStore(directory: URL.applicationSupportDirectory.appending(path: "BitChord", directoryHint: .isDirectory)
-            .appending(path: "Lyrics", directoryHint: .isDirectory))
+        LyricsDiskStore(
+            directory: URL.applicationSupportDirectory.appending(path: "BitChord", directoryHint: .isDirectory)
+                .appending(path: "Lyrics", directoryHint: .isDirectory))
     }
 
     /// Bumped when the saved shape changes; a file of another version is treated as not saved.
@@ -39,7 +40,9 @@ public final class LyricsDiskStore: Sendable {
 
     public func save(_ result: LyricsResult, for videoId: String) {
         guard result.source.allowsExport, let file = file(for: videoId),
-              let data = try? JSONEncoder().encode(Saved(version: Self.version, source: result.source.rawValue, lines: result.lines)) else { return }
+            let data = try? JSONEncoder().encode(
+                Saved(version: Self.version, source: result.source.rawValue, lines: result.lines))
+        else { return }
         if !FileManager.default.fileExists(atPath: directory.path) {
             try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             var values = URLResourceValues()
@@ -55,16 +58,23 @@ public final class LyricsDiskStore: Sendable {
 
     public func load(_ videoId: String) -> LyricsResult? {
         guard let file = file(for: videoId), let data = try? Data(contentsOf: file),
-              let saved = try? JSONDecoder().decode(Saved.self, from: data), saved.version == Self.version,
+            let saved = try? JSONDecoder().decode(Saved.self, from: data), saved.version == Self.version,
             let source = LyricsSource(rawValue: saved.source), source.allowsExport, !saved.lines.isEmpty
         else { return nil }
         return LyricsResult(source: source, lines: saved.lines)
     }
 
     func prune() {
-        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        let files =
+            (try? FileManager.default.contentsOfDirectory(
+                at: directory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
         guard files.count > Self.limit else { return }
-        let dated = files.map { ($0, (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast) }
+        let dated = files.map {
+            (
+                $0,
+                (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            )
+        }
         for (file, _) in dated.sorted(by: { $0.1 < $1.1 }).prefix(files.count - Self.limit) {
             try? FileManager.default.removeItem(at: file)
         }

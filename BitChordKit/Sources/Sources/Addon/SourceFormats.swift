@@ -1,5 +1,5 @@
-import Foundation
 import BitChordCore
+import Foundation
 
 // Ports data/sources/addon/SourceFormats.kt.
 
@@ -24,10 +24,13 @@ public enum SourceFormats {
     ///
     /// Three passes, cheapest first: the link as given when it names a `.json` document; then
     /// `{base}/manifest.json`; then `{base}/search`, which makes a manifest optional.
-    public static func identify(_ rawUrl: String, session: URLSession, atmosWanted: @escaping @Sendable () async -> Bool = { false }) async throws -> DetectedSourceFormat {
+    public static func identify(
+        _ rawUrl: String, session: URLSession, atmosWanted: @escaping @Sendable () async -> Bool = { false }
+    ) async throws -> DetectedSourceFormat {
         let url = rawUrl.trimmingCharacters(in: .whitespacesAndNewlines).trimmingTrailing("/")
         guard let parsed = URL(string: url), let scheme = parsed.scheme?.lowercased(),
-              scheme == "http" || scheme == "https", parsed.host()?.isEmpty == false else {
+            scheme == "http" || scheme == "https", parsed.host()?.isEmpty == false
+        else {
             return .unsupported(reason: "That is not a web address BitChord can open")
         }
 
@@ -86,7 +89,8 @@ public enum SourceFormats {
 
         // 2. An addon manifest, by `resources` or by the id/name/version trio. A manifest without
         //    `resources` is under-described, not disqualified.
-        let looksLikeManifest = object["resources"]?.arrayValue != nil
+        let looksLikeManifest =
+            object["resources"]?.arrayValue != nil
             || (object["id"] != nil && (object["name"] != nil || object["version"] != nil))
         if looksLikeManifest {
             guard let manifest = try? JSONDecoder().decode(AddonManifest.self, from: body) else {
@@ -135,7 +139,9 @@ public enum SourceFormats {
             guard (200..<300).contains(status) else {
                 throw status >= 500 ? AddonError.unavailable("HTTP \(status)") : AddonError.rejected("HTTP \(status)")
             }
-            guard String(data: data, encoding: .utf8)?.nonBlank != nil else { throw AddonError.rejected("Empty response") }
+            guard String(data: data, encoding: .utf8)?.nonBlank != nil else {
+                throw AddonError.rejected("Empty response")
+            }
             return data
         } catch {
             SourcesLog.d("identify(\(AddonClient.redact(url.absoluteString))) failed: \(error.localizedDescription)")

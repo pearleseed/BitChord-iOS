@@ -99,8 +99,8 @@ public final class PartyServerClock: @unchecked Sendable {
     private static let sampleTTLMs: Int64 = 120_000
 }
 
-private extension NSLock {
-    func withLock<T>(_ body: () throws -> T) rethrows -> T {
+extension NSLock {
+    fileprivate func withLock<T>(_ body: () throws -> T) rethrows -> T {
         lock()
         defer { unlock() }
         return try body()

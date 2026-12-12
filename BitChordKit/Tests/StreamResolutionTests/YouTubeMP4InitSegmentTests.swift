@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import StreamResolution
 
 /// The init-segment duration fix AVFoundation needs for YouTube's fragmented AAC. The fixture is
@@ -62,10 +63,17 @@ final class YouTubeMP4InitSegmentTests: XCTestCase {
         }
         let duration: [UInt8] = [0, 0, 0, 0, 0, 0x8F, 0x64, 0]
         // mvhd v1: version/flags 4, created 8, modified 8, timescale 4, duration 8, then the rest.
-        let mvhd = box("mvhd", [1, 0, 0, 0] + Array(repeating: 0, count: 16) + [0, 0, 0xAC, 0x44] + duration + Array(repeating: 1, count: 80))
+        let mvhd = box(
+            "mvhd",
+            [1, 0, 0, 0] + Array(repeating: 0, count: 16) + [0, 0, 0xAC, 0x44] + duration
+                + Array(repeating: 1, count: 80))
         // tkhd v1: version/flags 4, created 8, modified 8, track id 4, reserved 4, duration 8.
-        let tkhd = box("tkhd", [1, 0, 0, 3] + Array(repeating: 0, count: 16) + [0, 0, 0, 1, 0, 0, 0, 0] + duration + Array(repeating: 1, count: 60))
-        let mdhd = box("mdhd", [1, 0, 0, 0] + Array(repeating: 0, count: 16) + [0, 0, 0xAC, 0x44] + duration + [0x55, 0xC4, 0, 0])
+        let tkhd = box(
+            "tkhd",
+            [1, 0, 0, 3] + Array(repeating: 0, count: 16) + [0, 0, 0, 1, 0, 0, 0, 0] + duration
+                + Array(repeating: 1, count: 60))
+        let mdhd = box(
+            "mdhd", [1, 0, 0, 0] + Array(repeating: 0, count: 16) + [0, 0, 0xAC, 0x44] + duration + [0x55, 0xC4, 0, 0])
         // Fragmented marker: without it the file is progressive and must be left alone.
         let moov = box("moov", mvhd + box("mvex", [0, 0, 0, 0]) + box("trak", tkhd + box("mdia", mdhd)))
         var file = Data(box("ftyp", Array("dashiso6".utf8)) + moov)
@@ -91,7 +99,8 @@ final class YouTubeMP4InitSegmentTests: XCTestCase {
     /// A 64-bit box size near `Int.max` past the first box ends the scan instead of overflowing.
     func testHugeLargeSizeBoxIsIgnored() {
         let ftyp: [UInt8] = [0, 0, 0, 12] + Array("ftypisom".utf8)
-        let huge: [UInt8] = [0, 0, 0, 1] + Array("moov".utf8) + withUnsafeBytes(of: UInt64(Int.max).bigEndian, Array.init)
+        let huge: [UInt8] =
+            [0, 0, 0, 1] + Array("moov".utf8) + withUnsafeBytes(of: UInt64(Int.max).bigEndian, Array.init)
         var file = Data(ftyp + huge)
         XCTAssertEqual(YouTubeMP4InitSegment.patchDurations(in: &file), 0)
     }

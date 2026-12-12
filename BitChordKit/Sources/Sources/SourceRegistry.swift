@@ -1,6 +1,6 @@
+import BitChordCore
 import Foundation
 import Observation
-import BitChordCore
 
 // Ports data/sources/SourceRegistry.kt. Android kept the list in EncryptedSharedPreferences; here it
 // is a JSON file (``SourceConfigStore``), file-protected and excluded from backups, since an addon
@@ -22,18 +22,13 @@ public final class SourceRegistry {
     public private(set) var configs: [SourceConfig] = []
 
     @ObservationIgnored nonisolated let environment: SourceEnvironment
-    @ObservationIgnored private let store: SourceConfigStore?
+    @ObservationIgnored let store: SourceConfigStore?
     @ObservationIgnored private let factory: @Sendable (SourceConfig, SourceEnvironment) -> MusicSource
     @ObservationIgnored nonisolated private let snapshot = LockedBox(Snapshot())
     /// False when the stored file exists but could not be read (a transient filesystem error, or
     /// file protection before the first unlock). Nothing is written then: the seeded list would
     /// replace every source the user configured, addon tokens included.
     @ObservationIgnored private var storeIsReadable = true
-
-    private struct Snapshot {
-        var configs: [SourceConfig] = []
-        var instances: [String: MusicSource] = [:]
-    }
 
     /// Loads the stored list (seeding the built-in kinds and running the one-time JioSaavn opt-in
     /// migration). `store` nil keeps everything in memory (tests, previews).
@@ -64,6 +59,20 @@ public final class SourceRegistry {
         }
     }
 
+    private nonisolated static let builtInKinds: [SourceKind] = [.jioSaavn, .youtube]
+
+    nonisolated static let trackKeyPrefix = "src:"
+    nonisolated static let trackKeySeparator = "::"
+
+}
+
+extension SourceRegistry {
+
+    private struct Snapshot {
+        var configs: [SourceConfig] = []
+        var instances: [String: MusicSource] = [:]
+    }
+
     /// Built-in seeding and one-time migrations, pure for tests.
     ///
     /// `forceJioSaavnOff` is true exactly once per install (the first run of this version): existing
@@ -71,7 +80,8 @@ public final class SourceRegistry {
     public nonisolated static func sourcesForInit(_ stored: [SourceConfig], forceJioSaavnOff: Bool) -> [SourceConfig] {
         // Seeded rather than persisted-on-first-write, so a new built-in kind reaches existing
         // installs too. SourceConfig's default is the policy: JioSaavn off, YouTube on.
-        let seeded = stored + builtInKinds.filter { kind in !stored.contains { $0.kind == kind } }.map { SourceConfig(kind: $0) }
+        let seeded =
+            stored + builtInKinds.filter { kind in !stored.contains { $0.kind == kind } }.map { SourceConfig(kind: $0) }
         // The retired built-in module is removed; a custom module the user entered is kept.
         return seeded.filter { $0.kind != .module }.map { config in
             var config = config
@@ -89,7 +99,10 @@ public final class SourceRegistry {
         let current = snapshot.value
         return Self.enabledConfigs(current.configs)
             .enumerated()
-            .sorted { $0.element.kind.rank != $1.element.kind.rank ? $0.element.kind.rank < $1.element.kind.rank : $0.offset < $1.offset }
+            .sorted {
+                $0.element.kind.rank != $1.element.kind.rank
+                    ? $0.element.kind.rank < $1.element.kind.rank : $0.offset < $1.offset
+            }
             .compactMap { current.instances[$0.element.id] }
     }
 
@@ -134,7 +147,9 @@ public final class SourceRegistry {
 
     /// Removes a user-added source. The built-in kinds can't be removed.
     public func remove(_ configId: String) {
-        guard let target = configs.first(where: { $0.id == configId }), !Self.builtInKinds.contains(target.kind) else { return }
+        guard let target = configs.first(where: { $0.id == configId }), !Self.builtInKinds.contains(target.kind) else {
+            return
+        }
         publish(configs.filter { $0.id != configId })
     }
 
@@ -142,12 +157,13 @@ public final class SourceRegistry {
     /// own off position is worse than no switch, so the screen shouldn't offer one.
     public func setEnabled(_ configId: String, _ enabled: Bool) {
         if !enabled, configs.first(where: { $0.id == configId })?.kind == .youtube { return }
-        publish(configs.map { config in
-            guard config.id == configId else { return config }
-            var changed = config
-            changed.enabled = enabled
-            return changed
-        })
+        publish(
+            configs.map { config in
+                guard config.id == configId else { return config }
+                var changed = config
+                changed.enabled = enabled
+                return changed
+            })
     }
 
     /// Puts the user-added sources in `orderedIds`, the order they will be asked in. The stored
@@ -206,11 +222,15 @@ public final class SourceRegistry {
     ///
     /// iOS difference (PORTING Q4): a module index is accepted only when editing a source that is
     /// already a custom module. Legacy configs keep running; new ones can't be added.
-    public nonisolated func identify(_ url: String, editing existing: SourceConfig? = nil) async throws -> SourceConfig {
+    public nonisolated func identify(
+        _ url: String, editing existing: SourceConfig? = nil
+    ) async throws -> SourceConfig {
         let environment = environment
-        let detected = try await SourceFormats.identify(url, session: environment.session, atmosWanted: {
-            await environment.atmosWanted()
-        })
+        let detected = try await SourceFormats.identify(
+            url, session: environment.session,
+            atmosWanted: {
+                await environment.atmosWanted()
+            })
         switch detected {
         case .addon(let manifest, let baseUrl):
             var config = existing ?? SourceConfig(kind: .addon)
@@ -221,7 +241,10 @@ public final class SourceRegistry {
         case .moduleIndex(_, let indexUrl):
             guard var config = existing, config.kind == .customModule else {
                 throw AddonError.rejected(
-                    "That is a module index. Module sources are no longer supported — existing ones keep working, but new ones can't be added. Ask for an addon link instead."
+                    """
+                    That is a module index. Module sources are no longer supported — existing ones keep\
+                     working, but new ones can't be added. Ask for an addon link instead.
+                    """
                 )
             }
             // The index URL itself, not a base: a module index is the document.
@@ -244,7 +267,8 @@ public final class SourceRegistry {
     nonisolated static func canonicalUrl(_ raw: String) -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines).trimmingTrailing("/")
         guard let components = URLComponents(string: trimmed), let scheme = components.scheme?.lowercased(),
-              scheme == "http" || scheme == "https", let host = components.host?.lowercased(), !host.isEmpty else {
+            scheme == "http" || scheme == "https", let host = components.host?.lowercased(), !host.isEmpty
+        else {
             return trimmed
         }
         let defaultPort = scheme == "https" ? 443 : 80
@@ -270,10 +294,13 @@ public final class SourceRegistry {
         do {
             found = try await identify(url, editing: existing)
         } catch {
-            return SourceCheck(config: nil, health: nil, message: error.localizedDescription, isGood: false, saved: false)
+            return SourceCheck(
+                config: nil, health: nil, message: error.localizedDescription, isGood: false, saved: false)
         }
         if let duplicate = duplicateOf(found.baseUrl, exceptId: existing?.id) {
-            return SourceCheck(config: found, health: nil, message: "\(duplicate.displayName) is already added", isGood: false, saved: false)
+            return SourceCheck(
+                config: found, health: nil, message: "\(duplicate.displayName) is already added", isGood: false,
+                saved: false)
         }
         let health = await probeCandidate(found)
         guard !Task.isCancelled, existing.map({ config($0.id) != nil }) ?? true else {
@@ -286,7 +313,8 @@ public final class SourceRegistry {
         }
         let message: String
         switch health {
-        case .ok(let detail): message = (["Connected", found.kind.label] + [detail].compactMap { $0 }).joined(separator: " · ")
+        case .available(let detail):
+            message = (["Connected", found.kind.label] + [detail].compactMap { $0 }).joined(separator: " · ")
         case .rejected(let reason), .unreachable(let reason): message = reason
         }
         if save {
@@ -314,7 +342,7 @@ public final class SourceRegistry {
         return results
     }
 
-    private nonisolated static func build(_ config: SourceConfig, _ environment: SourceEnvironment) -> MusicSource {
+    nonisolated static func build(_ config: SourceConfig, _ environment: SourceEnvironment) -> MusicSource {
         switch config.kind {
         case .addon:
             return AddonSource(config: config, environment: environment)
@@ -325,114 +353,6 @@ public final class SourceRegistry {
             return JioSaavnSource(config: config, service: JioSaavnService(session: environment.session))
         case .youtube:
             return YouTubeSource(config: config, search: environment.youTubeSearch, streams: environment.youTubeStreams)
-        }
-    }
-
-    private nonisolated static let builtInKinds: [SourceKind] = [.jioSaavn, .youtube]
-
-    // MARK: Track identity
-
-    /// A source-backed track's id as it travels through the queue, packed into ``Song/videoId`` —
-    /// the app's media id everywhere — rather than beside it, where every place that forgot a second
-    /// field would silently treat the track as YouTube's.
-    public nonisolated static func trackKey(configId: String, trackId: String) -> String {
-        "\(trackKeyPrefix)\(configId)\(trackKeySeparator)\(trackId)"
-    }
-
-    /// The `(configId, trackId)` inside a ``trackKey(configId:trackId:)``, or nil for a YouTube id.
-    /// The first separator splits, so track ids may themselves contain `::`.
-    public nonisolated static func parseTrackKey(_ key: String) -> (configId: String, trackId: String)? {
-        guard key.hasPrefix(trackKeyPrefix) else { return nil }
-        let body = key.dropFirst(trackKeyPrefix.count)
-        guard let cut = body.range(of: trackKeySeparator), cut.lowerBound > body.startIndex else { return nil }
-        return (String(body[..<cut.lowerBound]), String(body[cut.upperBound...]))
-    }
-
-    /// `bitchord://source?s=…&t=…` for a source-backed track (the same URI PlaybackPolicy's
-    /// `PlaybackURI.source` builds, minus the match tail).
-    public nonisolated static func trackURI(configId: String, trackId: String) -> String {
-        var components = URLComponents()
-        components.scheme = "bitchord"
-        components.host = "source"
-        components.queryItems = [URLQueryItem(name: "s", value: configId), URLQueryItem(name: "t", value: trackId)]
-        return components.string ?? "bitchord://source"
-    }
-
-    nonisolated static let trackKeyPrefix = "src:"
-    nonisolated static let trackKeySeparator = "::"
-}
-
-/// The outcome of the editor's Test/Save.
-public struct SourceCheck: Hashable, Sendable {
-    /// What the URL was identified as; nil when it couldn't be.
-    public var config: SourceConfig?
-    public var health: SourceHealth?
-    /// The status line to show.
-    public var message: String
-    public var isGood: Bool
-    public var saved: Bool
-}
-
-/// Where the source list lives: one JSON file, written atomically, file-protected until first
-/// unlock and excluded from backups (it can hold a private addon token).
-public struct SourceConfigStore: Sendable {
-    public struct Contents: Codable, Hashable, Sendable {
-        public var sources: [SourceConfig]
-        /// The one-shot migration marker: existing users must opt in to JioSaavn again.
-        public var jioSaavnOptInV1: Bool
-
-        public init(sources: [SourceConfig] = [], jioSaavnOptInV1: Bool = false) {
-            self.sources = sources
-            self.jioSaavnOptInV1 = jioSaavnOptInV1
-        }
-
-        /// One entry at a time: an entry naming a kind this build no longer has must not take every
-        /// other entry — the user's working addon among them — down with it.
-        public init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: AnyCodingKey.self)
-            let entries = (try? c.decodeIfPresent([LossyElement<SourceConfig>].self, forKey: AnyCodingKey("sources"))) ?? []
-            let dropped = entries.filter { $0.value == nil }.count
-            if dropped > 0 { SourcesLog.w("dropping \(dropped) unreadable stored source(s)") }
-            sources = entries.compactMap(\.value)
-            jioSaavnOptInV1 = c.lenientBool("jioSaavnOptInV1") ?? false
-        }
-
-        public func encode(to encoder: Encoder) throws {
-            var c = encoder.container(keyedBy: AnyCodingKey.self)
-            try c.encode(sources, forKey: AnyCodingKey("sources"))
-            try c.encode(jioSaavnOptInV1, forKey: AnyCodingKey("jioSaavnOptInV1"))
-        }
-    }
-
-    public let store: JSONFileStore
-    public static let fileName = "sources.json"
-
-    public init(store: JSONFileStore) {
-        self.store = store
-    }
-
-    public static var standard: SourceConfigStore {
-        SourceConfigStore(store: .applicationSupport("Sources", excludedFromBackup: true))
-    }
-
-    /// What is stored; nil when nothing is yet. Throws a `DecodingError` when the file is corrupt
-    /// and any other error when it exists but can't be read, which a caller must not mistake for a
-    /// first run.
-    public func load() throws -> Contents? {
-        try store.load(Contents.self, from: Self.fileName)
-    }
-
-    public func save(_ contents: Contents) {
-        do {
-            let data = try JSONFileStore.makeEncoder().encode(contents)
-            try FileManager.default.createDirectory(at: store.directory, withIntermediateDirectories: true)
-            var options: Data.WritingOptions = [.atomic]
-            #if os(iOS)
-            options.insert(.completeFileProtectionUntilFirstUserAuthentication)
-            #endif
-            try data.write(to: store.url(for: Self.fileName), options: options)
-        } catch {
-            SourcesLog.e("could not save sources", error: error)
         }
     }
 }

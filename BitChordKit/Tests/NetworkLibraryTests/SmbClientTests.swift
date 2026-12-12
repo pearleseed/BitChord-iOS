@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import NetworkLibrary
 
 /// The SmbClient walk, reads and pool behaviour against the in-memory share.
@@ -8,17 +9,17 @@ final class SmbClientTests: XCTestCase {
         factory.share.directories = [
             "": [
                 SmbDirectoryEntry(name: "Album", isDirectory: true, size: 0),
-                SmbDirectoryEntry(name: "notes.txt", isDirectory: false, size: 10),
+                SmbDirectoryEntry(name: "notes.txt", isDirectory: false, size: 10)
             ],
             "Album": [
                 SmbDirectoryEntry(name: "Artist - Title.flac", isDirectory: true, size: 0),
                 SmbDirectoryEntry(name: "Artist - Title.flac", isDirectory: false, size: 100),
                 SmbDirectoryEntry(name: "cover.jpg", isDirectory: false, size: 20),
-                SmbDirectoryEntry(name: "Live", isDirectory: true, size: 0),
+                SmbDirectoryEntry(name: "Live", isDirectory: true, size: 0)
             ],
             "Album/Live": [
-                SmbDirectoryEntry(name: "take.mp3", isDirectory: false, size: 50),
-            ],
+                SmbDirectoryEntry(name: "take.mp3", isDirectory: false, size: 50)
+            ]
         ]
         return factory
     }
@@ -56,10 +57,10 @@ final class SmbClientTests: XCTestCase {
         factory.share.directories = [
             "": [
                 SmbDirectoryEntry(name: "Album", isDirectory: true, size: 0),
-                SmbDirectoryEntry(name: "ALBUM", isDirectory: true, size: 0),
+                SmbDirectoryEntry(name: "ALBUM", isDirectory: true, size: 0)
             ],
             "Album": [SmbDirectoryEntry(name: "a.mp3", isDirectory: false, size: 5)],
-            "ALBUM": [SmbDirectoryEntry(name: "b.mp3", isDirectory: false, size: 5)],
+            "ALBUM": [SmbDirectoryEntry(name: "b.mp3", isDirectory: false, size: 5)]
         ]
         let (client, _) = self.client(factory: factory)
         let listing = try await client.listLibrary()

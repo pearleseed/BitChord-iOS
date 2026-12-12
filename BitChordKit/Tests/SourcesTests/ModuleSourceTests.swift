@@ -1,6 +1,7 @@
-import XCTest
 import BitChordCore
 import BitChordTestSupport
+import XCTest
+
 @testable import Sources
 
 /// Legacy JS module sources, executed in JavaScriptCore against a stubbed network: the index, the
@@ -8,34 +9,55 @@ import BitChordTestSupport
 /// the fan-out and the stream answer rules.
 final class ModuleSourceTests: XCTestCase {
     private let fixtures = FixtureLoader(bundle: .module)
-    private var stub: URLProtocolStub!
+    var stub: URLProtocolStub!
 
     override func setUpWithError() throws {
         stub = URLProtocolStub()
-        stub.register(matching: { _ in true }) { _ in .status(404) }
-        stub.register(url: URL(string: "https://modules.example.com/index.json")!, response: .data(try fixtures.data("module_index.json")))
-        stub.register(url: URL(string: "https://modules.example.com/echo.js")!, response: .data(try fixtures.data("module_echo.js")))
-        stub.register(url: URL(string: "https://modules.example.com/lib/template.js")!, response: .data(try fixtures.data("module_template.js")))
+        stub.register(matching: { _ in true }, { _ in .status(404) })
+        stub.register(
+            url: URL(string: "https://modules.example.com/index.json")!,
+            response: .data(try fixtures.data("module_index.json")))
+        stub.register(
+            url: URL(string: "https://modules.example.com/echo.js")!,
+            response: .data(try fixtures.data("module_echo.js")))
+        stub.register(
+            url: URL(string: "https://modules.example.com/lib/template.js")!,
+            response: .data(try fixtures.data("module_template.js")))
         // echo.js's relative `fetch('/session')` resolves against the directory it was downloaded from.
-        stub.register(url: URL(string: "https://modules.example.com/session")!, response: .json(#"{"token":"tok-123"}"#))
+        stub.register(
+            url: URL(string: "https://modules.example.com/session")!, response: .json(#"{"token":"tok-123"}"#))
         stub.register(host: "api.example.com", path: "/search") { request in
             let auth = request.value(forHTTPHeaderField: "Authorization") ?? ""
-            let query = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "q" }?.value ?? ""
-            let body: [String: Any] = ["items": [
-                ["id": "e1", "title": query, "artist": auth, "album": "Echoes", "seconds": 245, "quality": "LOSSLESS"],
-                ["id": "e2", "title": "Second", "artist": "B", "album": "", "seconds": 61, "quality": "320kbps"],
-            ]]
-            return .data(try JSONSerialization.data(withJSONObject: body), headers: ["Content-Type": "application/json"])
+            let query =
+                URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "q" }?
+                .value ?? ""
+            let body: [String: Any] = [
+                "items": [
+                    [
+                        "id": "e1", "title": query, "artist": auth, "album": "Echoes", "seconds": 245,
+                        "quality": "LOSSLESS"
+                    ],
+                    ["id": "e2", "title": "Second", "artist": "B", "album": "", "seconds": 61, "quality": "320kbps"]
+                ]
+            ]
+            return .data(
+                try JSONSerialization.data(withJSONObject: body), headers: ["Content-Type": "application/json"])
         }
     }
+
+}
+
+extension ModuleSourceTests {
 
     private func environment(atmos: Bool = false) -> SourceEnvironment {
         SourceEnvironment(session: stub.makeSession(), deviceCodecs: .fixed(true), dolbyAtmosEnabled: { atmos })
     }
 
-    private func source(atmos: Bool = false) -> ModuleSource {
+    func source(atmos: Bool = false) -> ModuleSource {
         ModuleSource(
-            config: SourceConfig(id: "mods", kind: .customModule, label: "My modules", baseUrl: "https://modules.example.com/index.json"),
+            config: SourceConfig(
+                id: "mods", kind: .customModule, label: "My modules",
+                baseUrl: "https://modules.example.com/index.json"),
             environment: environment(atmos: atmos)
         )
     }
@@ -52,7 +74,7 @@ final class ModuleSourceTests: XCTestCase {
 
     func testHealthCountsTheModules() async {
         let health = await source().health()
-        XCTAssertEqual(health, .ok(detail: "2 modules"))
+        XCTAssertEqual(health, .available(detail: "2 modules"))
         let missing = ModuleSource(config: SourceConfig(kind: .customModule, baseUrl: ""), environment: environment())
         let noURL = await missing.health()
         XCTAssertEqual(noURL, .rejected("A module index URL is required"))
@@ -64,8 +86,11 @@ final class ModuleSourceTests: XCTestCase {
     /// real values (a quote in the query doesn't break the call), and the answer is JSON.
     func testTheEngineKeepsModuleStateBetweenCallsAndPassesArgumentsAsValues() async throws {
         let pool = ModuleScriptPool(session: stub.makeSession())
-        try await pool.load("echo", jsCode: try fixtures.string("module_echo.js"), fetchBase: "https://modules.example.com")
-        let raw = try await pool.call("echo", function: "searchTracks", argumentsJSON: #"["Don't \"Stop\"", 5, {"settings":{}}]"#).get()
+        try await pool.load(
+            "echo", jsCode: try fixtures.string("module_echo.js"), fetchBase: "https://modules.example.com")
+        let raw = try await pool.call(
+            "echo", function: "searchTracks", argumentsJSON: #"["Don't \"Stop\"", 5, {"settings":{}}]"#
+        ).get()
         let response = try JSONDecoder().decode(ModuleSearchResponse.self, from: Data(raw.utf8))
         XCTAssertEqual(response.total, 2)
         XCTAssertEqual(response.tracks.first?.title, #"Don't "Stop""#)
@@ -74,9 +99,16 @@ final class ModuleSourceTests: XCTestCase {
 
     func testAThrowingExportComesBackAsAnErrorAnswerAndAMissingOneAsAFailure() async throws {
         let pool = ModuleScriptPool(session: stub.makeSession())
-        try await pool.load("echo", jsCode: try fixtures.string("module_echo.js"), fetchBase: "https://modules.example.com")
-        let context = #"{"settings":{"quality":{"value":"HIGH"},"fallbackMode":{"value":"flexible"},"dolbyAtmos":{"value":"false"}}}"#
-        let thrown = try await pool.call("echo", function: "getTrackStreamUrl", argumentsJSON: #"["broken","HIGH",\#(context)]"#).get()
+        try await pool.load(
+            "echo", jsCode: try fixtures.string("module_echo.js"), fetchBase: "https://modules.example.com")
+        let context =
+            #"""
+            {"settings":{"quality":{"value":"HIGH"},"fallbackMode":{"value":"flexible"},\#
+            "dolbyAtmos":{"value":"false"}}}
+            """#
+        let thrown = try await pool.call(
+            "echo", function: "getTrackStreamUrl", argumentsJSON: #"["broken","HIGH",\#(context)]"#
+        ).get()
         XCTAssertEqual(thrown, #"{"error":"backend exploded"}"#)
         let missing = await pool.call("echo", function: "getAlbum", argumentsJSON: "[]")
         XCTAssertThrowsError(try missing.get())
@@ -101,10 +133,12 @@ final class ModuleSourceTests: XCTestCase {
     func testESModuleExportsArePickedUp() async throws {
         let pool = ModuleScriptPool(session: stub.makeSession())
         let code = """
-        export async function searchTracks(query) { return { tracks: [{ id: "1", title: query, artist: "A" }], total: 1 }; }
-        export async function getTrackStreamUrl(id) { return { streamUrl: "https://cdn.example.com/" + id + ".flac" }; }
-        export { searchTracks as search };
-        """
+            export async function searchTracks(query) { return { tracks: [{ id: "1", title: query, artist: "A"\
+             }], total: 1 }; }
+            export async function getTrackStreamUrl(id) { return { streamUrl: "https://cdn.example.com/" + id +\
+             ".flac" }; }
+            export { searchTracks as search };
+            """
         try await pool.load("esm", jsCode: code, fetchBase: "")
         let raw = try await pool.call("esm", function: "getTrackStreamUrl", argumentsJSON: #"["42"]"#).get()
         XCTAssertEqual(raw, #"{"streamUrl":"https://cdn.example.com/42.flac"}"#)
@@ -121,12 +155,15 @@ final class ModuleSourceTests: XCTestCase {
     func testConcurrentCallsEachGetTheirOwnAnswer() async throws {
         let pool = ModuleScriptPool(session: stub.makeSession())
         let code = """
-        module.exports = { getTrackStreamUrl: async function (id) { await setTimeout(null, 30); return { streamUrl: "https://cdn.example.com/" + id }; } };
-        """
+            module.exports = { getTrackStreamUrl: async function (id) { await setTimeout(null, 30); return {\
+             streamUrl: "https://cdn.example.com/" + id }; } };
+            """
         try await pool.load("slow", jsCode: code, fetchBase: "")
         let answers = try await withThrowingTaskGroup(of: String.self) { group in
             for index in 0..<8 {
-                group.addTask { try await pool.call("slow", function: "getTrackStreamUrl", argumentsJSON: "[\"\(index)\"]").get() }
+                group.addTask {
+                    try await pool.call("slow", function: "getTrackStreamUrl", argumentsJSON: "[\"\(index)\"]").get()
+                }
             }
             return try await group.reduce(into: Set<String>()) { $0.insert($1) }
         }
@@ -139,13 +176,16 @@ final class ModuleSourceTests: XCTestCase {
     func testCallsInFlightTogetherRunOnSeparateEngines() async throws {
         let pool = ModuleScriptPool(session: stub.makeSession())
         let code = """
-        var engine = Math.random();
-        module.exports = { getTrackStreamUrl: async function () { await setTimeout(null, 300); return { streamUrl: "https://cdn.example.com/" + engine }; } };
-        """
+            var engine = Math.random();
+            module.exports = { getTrackStreamUrl: async function () { await setTimeout(null, 300); return {\
+             streamUrl: "https://cdn.example.com/" + engine }; } };
+            """
         try await pool.load("overlap", jsCode: code, fetchBase: "")
         let answers = try await withThrowingTaskGroup(of: String.self) { group in
             for _ in 0..<ModuleScriptPool.enginesPerModule {
-                group.addTask { try await pool.call("overlap", function: "getTrackStreamUrl", argumentsJSON: "[]").get() }
+                group.addTask {
+                    try await pool.call("overlap", function: "getTrackStreamUrl", argumentsJSON: "[]").get()
+                }
             }
             return try await group.reduce(into: Set<String>()) { $0.insert($1) }
         }
@@ -157,16 +197,26 @@ final class ModuleSourceTests: XCTestCase {
     /// once instead of sleeping the context away.
     func testATimerDelayPastTheCapFiresAtOnce() async throws {
         let pool = ModuleScriptPool(session: stub.makeSession())
-        let code = "module.exports = { getTrackStreamUrl: async function () { await setTimeout(null, 1e14); return { ok: true }; } };"
+        let code =
+            """
+            module.exports = { getTrackStreamUrl: async function () { await setTimeout(null, 1e14);\
+             return { ok: true }; } };
+            """
         try await pool.load("timer", jsCode: code, fetchBase: "")
         let answer = try await pool.call("timer", function: "getTrackStreamUrl", argumentsJSON: "[]", timeout: 5).get()
         XCTAssertEqual(answer, #"{"ok":true}"#)
     }
 
     func testRelativeFetchURLsResolveAgainstTheModulesOwnDirectory() {
-        XCTAssertEqual(ModuleScriptEngine.resolveURL("/session", base: "https://m.example.com/lib"), "https://m.example.com/session")
-        XCTAssertEqual(ModuleScriptEngine.resolveURL("data.json", base: "https://m.example.com/lib"), "https://m.example.com/lib/data.json")
-        XCTAssertEqual(ModuleScriptEngine.resolveURL("https://other.example/x", base: "https://m.example.com/lib"), "https://other.example/x")
+        XCTAssertEqual(
+            ModuleScriptEngine.resolveURL("/session", base: "https://m.example.com/lib"),
+            "https://m.example.com/session")
+        XCTAssertEqual(
+            ModuleScriptEngine.resolveURL("data.json", base: "https://m.example.com/lib"),
+            "https://m.example.com/lib/data.json")
+        XCTAssertEqual(
+            ModuleScriptEngine.resolveURL("https://other.example/x", base: "https://m.example.com/lib"),
+            "https://other.example/x")
     }
 
     // MARK: The source
@@ -188,7 +238,7 @@ final class ModuleSourceTests: XCTestCase {
 
     func testTheStreamCarriesTheTierAsArgumentAndSettingAndIsDescribed() async throws {
         let source = source(atmos: true)
-        let stream = try await XCTUnwrapAsync(try await source.stream(trackId: "echo::e1", tier: .lossless))
+        let stream = try await unwrapAsync(try await source.stream(trackId: "echo::e1", tier: .lossless))
         XCTAssertEqual(stream.url.absoluteString, "https://cdn.example.com/e1.flac?mode=strict&atmos=true")
         XCTAssertEqual(stream.origin, .module)
         XCTAssertEqual(stream.format.codec, "flac")
@@ -196,7 +246,7 @@ final class ModuleSourceTests: XCTestCase {
         XCTAssertEqual(stream.format.sampleRateHz, 96_000, "a kHz figure in the Hz field is scaled")
         XCTAssertNotNil(stream.expiresAt)
 
-        let lossy = try await XCTUnwrapAsync(try await source.stream(trackId: "echo::e2", tier: .best))
+        let lossy = try await unwrapAsync(try await source.stream(trackId: "echo::e2", tier: .best))
         XCTAssertEqual(lossy.url.absoluteString, "https://cdn.example.com/e2.320.mp3?mode=flexible&atmos=true")
         XCTAssertEqual(lossy.format.codec, "mp3")
         XCTAssertEqual(lossy.format.kbps, 320)
@@ -215,90 +265,19 @@ final class ModuleSourceTests: XCTestCase {
     }
 
     func testRowTierPrefersWhatTheRowStatesOverItsMenu() throws {
-        let stated = try JSONDecoder().decode(ModuleSearchResult.self, from: Data(#"{"id":"1","audioQuality":"128kbps","availableQualities":["LOSSLESS","HIGH"]}"#.utf8))
+        let stated = try JSONDecoder().decode(
+            ModuleSearchResult.self,
+            from: Data(#"{"id":"1","audioQuality":"128kbps","availableQualities":["LOSSLESS","HIGH"]}"#.utf8))
         XCTAssertEqual(ModuleSource.rowTier(stated), .low)
-        let menuOnly = try JSONDecoder().decode(ModuleSearchResult.self, from: Data(#"{"id":"1","availableQualities":["LOW","LOSSLESS","HIGH"]}"#.utf8))
+        let menuOnly = try JSONDecoder().decode(
+            ModuleSearchResult.self, from: Data(#"{"id":"1","availableQualities":["LOW","LOSSLESS","HIGH"]}"#.utf8))
         XCTAssertEqual(ModuleSource.rowTier(menuOnly), .lossless)
     }
 
     func testInterleaveTakesNthPlaceEverywhereBeforeSecondPlaceAnywhere() {
         func songs(_ ids: String...) -> [Song] { ids.map { Song(videoId: $0, title: $0, artist: "") } }
-        XCTAssertEqual(ModuleSource.interleave([songs("a1", "a2", "a3"), songs("b1"), songs("c1", "c2")]).map(\.videoId),
-                       ["a1", "b1", "c1", "a2", "c2", "a3"])
-    }
-
-    // MARK: Stream URLs a module should not be trusted with (Android SourcesTest)
-
-    func testRejectsAStreamURLCarryingASecondCopyOfItsOwnOrigin() {
-        let blob = "eyJhbGciOiJIUzI1NiJ9"
-        XCTAssertTrue(ModuleSource.malformed("https://sp-ad-fa.audio.tidal.com/mediatracks/\(blob)/https://sp-ad-fa.audio.tidal.com/mediatracks/\(blob)/0.mp4?token=1756000000~c2ln"))
-        XCTAssertFalse(ModuleSource.malformed("https://sp-ad-fa.audio.tidal.com/mediatracks/\(blob)/0.mp4?token=1756000000~c2ln"))
-    }
-
-    func testAcceptsAURLThatPassesAnotherURLAlongToAProxy() {
-        XCTAssertFalse(ModuleSource.malformed("https://cdn.example.com/get?url=https://real.host/f.flac"))
-        XCTAssertFalse(ModuleSource.malformed("https://cdn.example.com/https://real.host/f.flac"))
-    }
-
-    func testRejectsAStreamURLThePlayersOwnParserWouldRefuse() {
-        for url in ["/mediatracks/blob/0.mp4", "sp-ad-fa.audio.tidal.com/mediatracks/blob/0.mp4", "bitchord://watch?v=rpemDBaFK0c", "", "undefined", "null", "https://cdn.example.com/a b.flac"] {
-            XCTAssertTrue(ModuleSource.malformed(url), url)
-        }
-    }
-
-    func testRefusesToLetAModulePointThePlayerAtAnythingButHTTP() {
-        XCTAssertTrue(ModuleSource.malformed("file:///var/mobile/Containers/Data/x.flac"))
-        XCTAssertTrue(ModuleSource.malformed("content://media/external/audio/media/42"))
-        XCTAssertTrue(ModuleSource.malformed("ftp://cdn.example.com/f.mp3"))
-    }
-
-    func testAcceptsAnOriginWithNoPathOfItsOwn() {
-        XCTAssertFalse(ModuleSource.malformed("https://sp-ad-fa.audio.tidal.com"))
-    }
-
-    // MARK: Quality tiers
-
-    func testReadsATierOutOfWhateverAModuleCallsIt() {
-        XCTAssertEqual(ModuleSource.qualityTier("LOSSLESS"), "LOSSLESS")
-        XCTAssertEqual(ModuleSource.qualityTier("FLAC 16-bit / 44.1kHz"), "LOSSLESS")
-        XCTAssertEqual(ModuleSource.qualityTier("hires-96"), "LOSSLESS")
-        XCTAssertEqual(ModuleSource.qualityTier("HIGH"), "HIGH")
-        XCTAssertEqual(ModuleSource.qualityTier("320kbps"), "HIGH")
-        XCTAssertEqual(ModuleSource.qualityTier("128kbps"), "LOW")
-        XCTAssertEqual(ModuleSource.qualityTier("LOW"), "LOW")
-        XCTAssertNil(ModuleSource.qualityTier(""))
-        XCTAssertNil(ModuleSource.qualityTier("Deadbeat"))
-    }
-
-    func testDoesNotMistakeABitDepthForABitrateTier() {
-        XCTAssertEqual(ModuleSource.qualityTier("24-bit / 192 kHz"), "LOSSLESS")
-        XCTAssertEqual(ModuleSource.qualityTier("FLAC 128"), "LOSSLESS")
-    }
-
-    func testOrdersTiersWorstToBest() {
-        XCTAssertEqual(ModuleSource.tiers, ["LOW", "HIGH", "LOSSLESS"])
-    }
-
-    func testTheTierAskedForFollowsTheRequest() {
-        XCTAssertEqual(ModuleSource.tierName(.lossless), "LOSSLESS")
-        XCTAssertEqual(ModuleSource.tierName(.best), "HIGH")
-        XCTAssertEqual(ModuleSource.tierName(.capped(kbps: 64)), "LOW")
-        XCTAssertEqual(ModuleSource.tierName(.capped(kbps: 256)), "HIGH")
-    }
-
-    /// An Atmos-only answer (the Tidal module asks for MAX whatever it's told) is refused on a device
-    /// or setting that won't play it, so another source can be heard.
-    func testAnAtmosAnswerIsRefusedWhenAtmosIsNotWanted() async throws {
-        stub.register(url: URL(string: "https://modules.example.com/echo.js")!, response: .text("""
-        module.exports = {
-          searchTracks: async function () { return { tracks: [] }; },
-          getTrackStreamUrl: async function (id) { return { streamUrl: "https://cdn.example.com/" + id + ".m3u8", track: { audioQuality: "DOLBY_ATMOS EAC3_JOC" } }; }
-        };
-        """))
-        let refused = try await source(atmos: false).stream(trackId: "echo::x", tier: .lossless)
-        XCTAssertNil(refused)
-        let played = try await source(atmos: true).stream(trackId: "echo::x", tier: .lossless)
-        XCTAssertEqual(played?.format.codec, "eac3-joc")
-        XCTAssertEqual(played?.isHLS, true)
+        XCTAssertEqual(
+            ModuleSource.interleave([songs("a1", "a2", "a3"), songs("b1"), songs("c1", "c2")]).map(\.videoId),
+            ["a1", "b1", "c1", "a2", "c2", "a3"])
     }
 }

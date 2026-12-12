@@ -15,8 +15,8 @@ extension KeyedDecodingContainer {
     }
 
     func decodePresent(_ type: Int64.Type, forKey key: Key) -> Int64 {
-        if let v = try? decodeIfPresent(Int64.self, forKey: key) { return partyClamped(v) }
-        if let d = try? decodeIfPresent(Double.self, forKey: key) { return partyClamped(d) }
+        if let value = try? decodeIfPresent(Int64.self, forKey: key) { return partyClamped(value) }
+        if let decimal = try? decodeIfPresent(Double.self, forKey: key) { return partyClamped(decimal) }
         return 0
     }
 
@@ -80,26 +80,26 @@ public struct PartyTrack: Codable, Hashable, Sendable {
     }
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        videoId = c.decodePresent(String.self, forKey: .videoId)
-        title = c.decodePresent(String.self, forKey: .title)
-        artist = c.decodePresent(String.self, forKey: .artist)
-        thumbnailUrl = try? c.decodeIfPresent(String.self, forKey: .thumbnailUrl)
-        durationMs = (try? c.decodeIfPresent(Int64.self, forKey: .durationMs)).map { partyClamped($0) }
-        fromAutoplay = c.decodePresent(Bool.self, forKey: .fromAutoplay)
+        let codingContainer = try decoder.container(keyedBy: CodingKeys.self)
+        videoId = codingContainer.decodePresent(String.self, forKey: .videoId)
+        title = codingContainer.decodePresent(String.self, forKey: .title)
+        artist = codingContainer.decodePresent(String.self, forKey: .artist)
+        thumbnailUrl = try? codingContainer.decodeIfPresent(String.self, forKey: .thumbnailUrl)
+        durationMs = (try? codingContainer.decodeIfPresent(Int64.self, forKey: .durationMs)).map { partyClamped($0) }
+        fromAutoplay = codingContainer.decodePresent(Bool.self, forKey: .fromAutoplay)
     }
 
     public func encode(to encoder: Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(videoId, forKey: .videoId)
-        try c.encode(title, forKey: .title)
-        try c.encode(artist, forKey: .artist)
-        try c.encodeIfPresent(thumbnailUrl, forKey: .thumbnailUrl)
-        try c.encodeIfPresent(durationMs, forKey: .durationMs)
-        try c.encode(fromAutoplay, forKey: .fromAutoplay)
+        var codingContainer = encoder.container(keyedBy: CodingKeys.self)
+        try codingContainer.encode(videoId, forKey: .videoId)
+        try codingContainer.encode(title, forKey: .title)
+        try codingContainer.encode(artist, forKey: .artist)
+        try codingContainer.encodeIfPresent(thumbnailUrl, forKey: .thumbnailUrl)
+        try codingContainer.encodeIfPresent(durationMs, forKey: .durationMs)
+        try codingContainer.encode(fromAutoplay, forKey: .fromAutoplay)
     }
 
-    private enum CodingKeys: String, CodingKey {
+    enum CodingKeys: String, CodingKey {
         case videoId, title, artist, thumbnailUrl, durationMs, fromAutoplay
     }
 }
@@ -140,30 +140,30 @@ public struct PartyMember: Codable, Hashable, Sendable {
     }
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        memberId = c.decodePresent(String.self, forKey: .memberId)
-        userId = c.decodePresent(String.self, forKey: .userId)
-        displayName = c.decodePresent(String.self, forKey: .displayName)
-        avatarUrl = try? c.decodeIfPresent(String.self, forKey: .avatarUrl)
-        isHost = c.decodePresent(Bool.self, forKey: .isHost)
-        connected = c.decodePresent(Bool.self, forKey: .connected)
-        joinedAtMs = c.decodePresent(Int64.self, forKey: .joinedAtMs)
-        lastSeenMs = c.decodePresent(Int64.self, forKey: .lastSeenMs)
+        let codingContainer = try decoder.container(keyedBy: CodingKeys.self)
+        memberId = codingContainer.decodePresent(String.self, forKey: .memberId)
+        userId = codingContainer.decodePresent(String.self, forKey: .userId)
+        displayName = codingContainer.decodePresent(String.self, forKey: .displayName)
+        avatarUrl = try? codingContainer.decodeIfPresent(String.self, forKey: .avatarUrl)
+        isHost = codingContainer.decodePresent(Bool.self, forKey: .isHost)
+        connected = codingContainer.decodePresent(Bool.self, forKey: .connected)
+        joinedAtMs = codingContainer.decodePresent(Int64.self, forKey: .joinedAtMs)
+        lastSeenMs = codingContainer.decodePresent(Int64.self, forKey: .lastSeenMs)
     }
 
     public func encode(to encoder: Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(memberId, forKey: .memberId)
-        try c.encode(userId, forKey: .userId)
-        try c.encode(displayName, forKey: .displayName)
-        try c.encodeIfPresent(avatarUrl, forKey: .avatarUrl)
-        try c.encode(isHost, forKey: .isHost)
-        try c.encode(connected, forKey: .connected)
-        try c.encode(joinedAtMs, forKey: .joinedAtMs)
-        try c.encode(lastSeenMs, forKey: .lastSeenMs)
+        var codingContainer = encoder.container(keyedBy: CodingKeys.self)
+        try codingContainer.encode(memberId, forKey: .memberId)
+        try codingContainer.encode(userId, forKey: .userId)
+        try codingContainer.encode(displayName, forKey: .displayName)
+        try codingContainer.encodeIfPresent(avatarUrl, forKey: .avatarUrl)
+        try codingContainer.encode(isHost, forKey: .isHost)
+        try codingContainer.encode(connected, forKey: .connected)
+        try codingContainer.encode(joinedAtMs, forKey: .joinedAtMs)
+        try codingContainer.encode(lastSeenMs, forKey: .lastSeenMs)
     }
 
-    private enum CodingKeys: String, CodingKey {
+    enum CodingKeys: String, CodingKey {
         case memberId, userId, displayName, avatarUrl, isHost, connected, joinedAtMs, lastSeenMs
     }
 }
@@ -238,44 +238,44 @@ public struct PartyPlayback: Codable, Hashable, Sendable {
     }
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        seq = c.decodePresent(Int64.self, forKey: .seq)
-        track = try? c.decodeIfPresent(PartyTrack.self, forKey: .track)
-        queueSeq = c.decodePresent(Int64.self, forKey: .queueSeq)
-        queueLength = c.decodePresent(Int.self, forKey: .queueLength)
-        queueIndex = (try? c.decodeIfPresent(Int.self, forKey: .queueIndex)) ?? -1
-        isPlaying = c.decodePresent(Bool.self, forKey: .isPlaying)
-        positionMs = c.decodePresent(Int64.self, forKey: .positionMs)
-        anchorMs = c.decodePresent(Int64.self, forKey: .anchorMs)
-        effectivePositionMs = c.decodePresent(Int64.self, forKey: .effectivePositionMs)
-        updatedBy = try? c.decodeIfPresent(String.self, forKey: .updatedBy)
-        startedBy = try? c.decodeIfPresent(String.self, forKey: .startedBy)
-        startedByName = try? c.decodeIfPresent(String.self, forKey: .startedByName)
-        autoplayEnabled = c.decodePresent(Bool.self, forKey: .autoplayEnabled)
-        updatedAtMs = c.decodePresent(Int64.self, forKey: .updatedAtMs)
+        let codingContainer = try decoder.container(keyedBy: CodingKeys.self)
+        seq = codingContainer.decodePresent(Int64.self, forKey: .seq)
+        track = try? codingContainer.decodeIfPresent(PartyTrack.self, forKey: .track)
+        queueSeq = codingContainer.decodePresent(Int64.self, forKey: .queueSeq)
+        queueLength = codingContainer.decodePresent(Int.self, forKey: .queueLength)
+        queueIndex = (try? codingContainer.decodeIfPresent(Int.self, forKey: .queueIndex)) ?? -1
+        isPlaying = codingContainer.decodePresent(Bool.self, forKey: .isPlaying)
+        positionMs = codingContainer.decodePresent(Int64.self, forKey: .positionMs)
+        anchorMs = codingContainer.decodePresent(Int64.self, forKey: .anchorMs)
+        effectivePositionMs = codingContainer.decodePresent(Int64.self, forKey: .effectivePositionMs)
+        updatedBy = try? codingContainer.decodeIfPresent(String.self, forKey: .updatedBy)
+        startedBy = try? codingContainer.decodeIfPresent(String.self, forKey: .startedBy)
+        startedByName = try? codingContainer.decodeIfPresent(String.self, forKey: .startedByName)
+        autoplayEnabled = codingContainer.decodePresent(Bool.self, forKey: .autoplayEnabled)
+        updatedAtMs = codingContainer.decodePresent(Int64.self, forKey: .updatedAtMs)
     }
 
     public func encode(to encoder: Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(seq, forKey: .seq)
-        try c.encodeIfPresent(track, forKey: .track)
-        try c.encode(queueSeq, forKey: .queueSeq)
-        try c.encode(queueLength, forKey: .queueLength)
-        try c.encode(queueIndex, forKey: .queueIndex)
-        try c.encode(isPlaying, forKey: .isPlaying)
-        try c.encode(positionMs, forKey: .positionMs)
-        try c.encode(anchorMs, forKey: .anchorMs)
-        try c.encode(effectivePositionMs, forKey: .effectivePositionMs)
-        try c.encodeIfPresent(updatedBy, forKey: .updatedBy)
-        try c.encodeIfPresent(startedBy, forKey: .startedBy)
-        try c.encodeIfPresent(startedByName, forKey: .startedByName)
-        try c.encode(autoplayEnabled, forKey: .autoplayEnabled)
-        try c.encode(updatedAtMs, forKey: .updatedAtMs)
+        var codingContainer = encoder.container(keyedBy: CodingKeys.self)
+        try codingContainer.encode(seq, forKey: .seq)
+        try codingContainer.encodeIfPresent(track, forKey: .track)
+        try codingContainer.encode(queueSeq, forKey: .queueSeq)
+        try codingContainer.encode(queueLength, forKey: .queueLength)
+        try codingContainer.encode(queueIndex, forKey: .queueIndex)
+        try codingContainer.encode(isPlaying, forKey: .isPlaying)
+        try codingContainer.encode(positionMs, forKey: .positionMs)
+        try codingContainer.encode(anchorMs, forKey: .anchorMs)
+        try codingContainer.encode(effectivePositionMs, forKey: .effectivePositionMs)
+        try codingContainer.encodeIfPresent(updatedBy, forKey: .updatedBy)
+        try codingContainer.encodeIfPresent(startedBy, forKey: .startedBy)
+        try codingContainer.encodeIfPresent(startedByName, forKey: .startedByName)
+        try codingContainer.encode(autoplayEnabled, forKey: .autoplayEnabled)
+        try codingContainer.encode(updatedAtMs, forKey: .updatedAtMs)
     }
 
-    private enum CodingKeys: String, CodingKey {
+    enum CodingKeys: String, CodingKey {
         case seq, track, queueSeq, queueLength, queueIndex, isPlaying, positionMs, anchorMs,
-             effectivePositionMs, updatedBy, startedBy, startedByName, autoplayEnabled, updatedAtMs
+            effectivePositionMs, updatedBy, startedBy, startedByName, autoplayEnabled, updatedAtMs
     }
 }
 
@@ -297,292 +297,18 @@ public struct PartyQueue: Codable, Hashable, Sendable {
     }
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        seq = c.decodePresent(Int64.self, forKey: .seq)
-        index = (try? c.decodeIfPresent(Int.self, forKey: .index)) ?? -1
-        items = c.decodePresent([PartyTrack].self, forKey: .items)
+        let codingContainer = try decoder.container(keyedBy: CodingKeys.self)
+        seq = codingContainer.decodePresent(Int64.self, forKey: .seq)
+        index = (try? codingContainer.decodeIfPresent(Int.self, forKey: .index)) ?? -1
+        items = codingContainer.decodePresent([PartyTrack].self, forKey: .items)
     }
 
     public func encode(to encoder: Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(seq, forKey: .seq)
-        try c.encode(index, forKey: .index)
-        try c.encode(items, forKey: .items)
+        var codingContainer = encoder.container(keyedBy: CodingKeys.self)
+        try codingContainer.encode(seq, forKey: .seq)
+        try codingContainer.encode(index, forKey: .index)
+        try codingContainer.encode(items, forKey: .items)
     }
 
-    private enum CodingKeys: String, CodingKey { case seq, index, items }
-}
-
-// MARK: - PartySnapshot
-
-/// (Ports `PartySnapshot` in `data/listentogether/PartyModels.kt`.)
-public struct PartySnapshot: Codable, Hashable, Sendable {
-    public var code: String
-    public var createdAtMs: Int64
-    public var maxMembers: Int
-    /// Whether only the host may drive the music. Defaulted false so a party on a server
-    /// that predates the setting reads as the shared free-for-all this feature shipped as.
-    public var hostOnlyControl: Bool
-    public var members: [PartyMember]
-    public var playback: PartyPlayback
-    public var queue: PartyQueue
-    public var serverMs: Int64
-
-    public init(
-        code: String = "",
-        createdAtMs: Int64 = 0,
-        maxMembers: Int = 5,
-        hostOnlyControl: Bool = false,
-        members: [PartyMember] = [],
-        playback: PartyPlayback = PartyPlayback(),
-        queue: PartyQueue = PartyQueue(),
-        serverMs: Int64 = 0
-    ) {
-        self.code = code
-        self.createdAtMs = createdAtMs
-        self.maxMembers = maxMembers
-        self.hostOnlyControl = hostOnlyControl
-        self.members = members
-        self.playback = playback
-        self.queue = queue
-        self.serverMs = serverMs
-    }
-
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        code = c.decodePresent(String.self, forKey: .code)
-        createdAtMs = c.decodePresent(Int64.self, forKey: .createdAtMs)
-        maxMembers = (try? c.decodeIfPresent(Int.self, forKey: .maxMembers)) ?? 5
-        hostOnlyControl = c.decodePresent(Bool.self, forKey: .hostOnlyControl)
-        members = c.decodePresent([PartyMember].self, forKey: .members)
-        playback = (try? c.decodeIfPresent(PartyPlayback.self, forKey: .playback)) ?? PartyPlayback()
-        queue = (try? c.decodeIfPresent(PartyQueue.self, forKey: .queue)) ?? PartyQueue()
-        serverMs = c.decodePresent(Int64.self, forKey: .serverMs)
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(code, forKey: .code)
-        try c.encode(createdAtMs, forKey: .createdAtMs)
-        try c.encode(maxMembers, forKey: .maxMembers)
-        try c.encode(hostOnlyControl, forKey: .hostOnlyControl)
-        try c.encode(members, forKey: .members)
-        try c.encode(playback, forKey: .playback)
-        try c.encode(queue, forKey: .queue)
-        try c.encode(serverMs, forKey: .serverMs)
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case code, createdAtMs, maxMembers, hostOnlyControl, members, playback, queue, serverMs
-    }
-}
-
-// MARK: - PartyPreview
-
-/// Who is in a party, to somebody who has not joined it: enough to show a face and a name
-/// before committing a device slot, and nothing that would let the holder of a code act on
-/// a party they are not in.
-/// (Ports `PartyPreview` / `PartyPreviewMember` in `data/listentogether/PartyModels.kt`.)
-public struct PartyPreviewMember: Codable, Hashable, Sendable {
-    public var displayName: String
-    public var avatarUrl: String?
-    public var isHost: Bool
-
-    public init(displayName: String = "", avatarUrl: String? = nil, isHost: Bool = false) {
-        self.displayName = displayName
-        self.avatarUrl = avatarUrl
-        self.isHost = isHost
-    }
-
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        displayName = c.decodePresent(String.self, forKey: .displayName)
-        avatarUrl = try? c.decodeIfPresent(String.self, forKey: .avatarUrl)
-        isHost = c.decodePresent(Bool.self, forKey: .isHost)
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(displayName, forKey: .displayName)
-        try c.encodeIfPresent(avatarUrl, forKey: .avatarUrl)
-        try c.encode(isHost, forKey: .isHost)
-    }
-
-    private enum CodingKeys: String, CodingKey { case displayName, avatarUrl, isHost }
-}
-
-public struct PartyPreview: Codable, Hashable, Sendable {
-    public var code: String
-    public var hostName: String
-    public var memberCount: Int
-    public var maxMembers: Int
-    public var isFull: Bool
-    public var members: [PartyPreviewMember]
-
-    public init(
-        code: String = "",
-        hostName: String = "",
-        memberCount: Int = 0,
-        maxMembers: Int = 5,
-        isFull: Bool = false,
-        members: [PartyPreviewMember] = []
-    ) {
-        self.code = code
-        self.hostName = hostName
-        self.memberCount = memberCount
-        self.maxMembers = maxMembers
-        self.isFull = isFull
-        self.members = members
-    }
-
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        code = c.decodePresent(String.self, forKey: .code)
-        hostName = c.decodePresent(String.self, forKey: .hostName)
-        memberCount = c.decodePresent(Int.self, forKey: .memberCount)
-        maxMembers = (try? c.decodeIfPresent(Int.self, forKey: .maxMembers)) ?? 5
-        isFull = c.decodePresent(Bool.self, forKey: .isFull)
-        members = c.decodePresent([PartyPreviewMember].self, forKey: .members)
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(code, forKey: .code)
-        try c.encode(hostName, forKey: .hostName)
-        try c.encode(memberCount, forKey: .memberCount)
-        try c.encode(maxMembers, forKey: .maxMembers)
-        try c.encode(isFull, forKey: .isFull)
-        try c.encode(members, forKey: .members)
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case code, hostName, memberCount, maxMembers, isFull, members
-    }
-}
-
-// MARK: - PartyMembership
-
-/// The answer to a create or a join: the code, and this device's key to it.
-/// (Ports `PartyMembership` in `data/listentogether/PartyModels.kt`.)
-public struct PartyMembership: Codable, Hashable, Sendable {
-    public var code: String
-    public var token: String
-    public var you: PartyMember
-    public var party: PartySnapshot
-    public var serverMs: Int64
-
-    public init(
-        code: String,
-        token: String,
-        you: PartyMember,
-        party: PartySnapshot,
-        serverMs: Int64 = 0
-    ) {
-        self.code = code
-        self.token = token
-        self.you = you
-        self.party = party
-        self.serverMs = serverMs
-    }
-
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        code = c.decodePresent(String.self, forKey: .code)
-        token = c.decodePresent(String.self, forKey: .token)
-        you = (try? c.decodeIfPresent(PartyMember.self, forKey: .you)) ?? PartyMember(memberId: "")
-        party = (try? c.decodeIfPresent(PartySnapshot.self, forKey: .party)) ?? PartySnapshot()
-        serverMs = c.decodePresent(Int64.self, forKey: .serverMs)
-    }
-
-    private enum CodingKeys: String, CodingKey { case code, token, you, party, serverMs }
-}
-
-// MARK: - PartyActivity
-
-/// A compact local-only record of a live party action.
-/// (Ports `PartyActivity` in `data/listentogether/PartyModels.kt`.)
-public struct PartyActivity: Codable, Hashable, Sendable {
-    public var action: String
-    public var by: String
-    public var atMs: Int64
-    public var detail: String
-
-    public init(action: String, by: String, atMs: Int64, detail: String = "") {
-        self.action = action
-        self.by = by
-        self.atMs = atMs
-        self.detail = detail
-    }
-}
-
-// MARK: - Join request / API error
-
-/// The identity submitted when creating or joining a party (matches Go's `JoinRequest`).
-public struct PartyJoinRequest: Codable, Hashable, Sendable {
-    public var userId: String
-    public var deviceId: String
-    public var displayName: String
-    public var avatarUrl: String?
-    public var maxMembers: Int?
-    public var autoplayEnabled: Bool?
-
-    public init(
-        userId: String,
-        deviceId: String,
-        displayName: String,
-        avatarUrl: String? = nil,
-        maxMembers: Int? = nil,
-        autoplayEnabled: Bool? = nil
-    ) {
-        self.userId = userId
-        self.deviceId = deviceId
-        self.displayName = displayName
-        self.avatarUrl = avatarUrl
-        self.maxMembers = maxMembers
-        self.autoplayEnabled = autoplayEnabled
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(userId, forKey: .userId)
-        try c.encode(deviceId, forKey: .deviceId)
-        try c.encode(displayName, forKey: .displayName)
-        try c.encodeIfPresent(avatarUrl, forKey: .avatarUrl)
-        try c.encodeIfPresent(maxMembers, forKey: .maxMembers)
-        try c.encodeIfPresent(autoplayEnabled, forKey: .autoplayEnabled)
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case userId, deviceId, displayName, avatarUrl, maxMembers, autoplayEnabled
-    }
-}
-
-/// A refusal from the server, carrying the machine-readable half.
-public struct PartyApiError: Codable, Hashable, Sendable {
-    public var code: String
-    public var message: String
-
-    public init(code: String = "", message: String = "") {
-        self.code = code
-        self.message = message
-    }
-
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        // The server's field is `error`; accept `code` too for forward compatibility.
-        let raw = ((try? c.decodeIfPresent(String.self, forKey: .error)) ?? "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        let alt = ((try? c.decodeIfPresent(String.self, forKey: .code)) ?? "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        code = raw.isEmpty ? alt : raw
-        message = (try? c.decodeIfPresent(String.self, forKey: .message)) ?? ""
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(code, forKey: .error)
-        try c.encode(message, forKey: .message)
-    }
-
-    private enum CodingKeys: String, CodingKey { case error, code, message }
+    enum CodingKeys: String, CodingKey { case seq, index, items }
 }

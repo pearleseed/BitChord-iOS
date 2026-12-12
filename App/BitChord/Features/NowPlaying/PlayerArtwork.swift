@@ -35,7 +35,10 @@ final class PlayerArtworkLoader {
     @ObservationIgnored private let fetch: Fetch
     @ObservationIgnored private let retryDelay: TimeInterval
 
-    init(retryDelay: TimeInterval = PlayerArtworkLoader.retryDelay, fetch: @escaping Fetch = { await ArtworkImageCache.shared.image(for: $0) }) {
+    init(
+        retryDelay: TimeInterval = PlayerArtworkLoader.retryDelay,
+        fetch: @escaping Fetch = { await ArtworkImageCache.shared.image(for: $0) }
+    ) {
         self.retryDelay = retryDelay
         self.fetch = fetch
     }
@@ -52,9 +55,12 @@ final class PlayerArtworkLoader {
     /// behind the mini player's back (a stay in the background does it) while the bar keeps
     /// drawing its copy, and a flight that waited for a task started with the tile.
     static func standIn(for song: Song?) -> UIImage? {
-        guard let url = Artwork.resized(song?.thumbnailUrl, to: ArtworkSize.row).flatMap(URL.init(string:)) else { return nil }
+        guard let url = Artwork.resized(song?.thumbnailUrl, to: ArtworkSize.row).flatMap(URL.init(string:)) else {
+            return nil
+        }
         let cache = ArtworkImageCache.shared
-        return cache.memoryImage(for: url, pixels: ArtworkSize.row) ?? cache.diskImage(for: url, pixels: ArtworkSize.row)
+        return cache.memoryImage(for: url, pixels: ArtworkSize.row)
+            ?? cache.diskImage(for: url, pixels: ArtworkSize.row)
     }
 
     /// Loads `url`, retrying a failure up to ``retries`` times. Call from `.task(id: url)`.
@@ -97,14 +103,17 @@ final class PlayerArtworkLoader {
 @MainActor
 final class PlayerArtworkWarmer {
     /// Skipping through several tracks in a row warms only where it comes to rest.
-    static let settleDelay: Duration = .seconds(1.5)
+    nonisolated static let settleDelay: Duration = .seconds(1.5)
 
     private let images: ArtworkImageCache
     private let palettes: ArtworkPaletteCache
     private let delay: Duration
     private var pending: Task<Void, Never>?
 
-    init(images: ArtworkImageCache = .shared, palettes: ArtworkPaletteCache = .shared, delay: Duration = PlayerArtworkWarmer.settleDelay) {
+    init(
+        images: ArtworkImageCache = .shared, palettes: ArtworkPaletteCache = .shared,
+        delay: Duration = PlayerArtworkWarmer.settleDelay
+    ) {
         self.images = images
         self.palettes = palettes
         self.delay = delay
@@ -112,7 +121,9 @@ final class PlayerArtworkWarmer {
 
     /// The entries a skip back or forward lands on.
     static func neighbours(in state: PlaybackQueueState) -> [Song] {
-        [state.previousIndex, state.nextIndex].compactMap { $0.flatMap { state.songs.indices.contains($0) ? state.songs[$0] : nil } }
+        [state.previousIndex, state.nextIndex].compactMap {
+            $0.flatMap { state.songs.indices.contains($0) ? state.songs[$0] : nil }
+        }
     }
 
     /// Warms `songs` once the queue has stayed put for ``settleDelay``.
@@ -233,9 +244,6 @@ struct PlayerHeroBanner: View {
 struct PlayerNerdStatsOverlay: View {
     let statsLine: String?
     let automixLine: String?
-    /// The lock screen's animated-cover chain, when the player passes it.
-    var lockArt: LockArtDiagnostic? = nil
-
     var body: some View {
         VStack(spacing: 1) {
             if let statsLine {
@@ -246,14 +254,6 @@ struct PlayerNerdStatsOverlay: View {
             if let automixLine {
                 Text(automixLine).foregroundStyle(.white.opacity(0.5))
             }
-            if let lockArt {
-                // Re-read every second: what the system lists and what it actually holds now.
-                TimelineView(.periodic(from: .now, by: 1)) { _ in
-                    Text(Self.lockArtLine(lockArt.decision))
-                        .foregroundStyle(.white.opacity(0.5))
-                        .lineLimit(3)
-                }
-            }
         }
         .font(.caption2.weight(.semibold))
         .lineLimit(1)
@@ -263,18 +263,5 @@ struct PlayerNerdStatsOverlay: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .allowsHitTesting(false)
-    }
-
-    /// Lock art: the keys the system lists for this app, our last decision, and whether the live
-    /// Now Playing info holds an animated cover right now.
-    static func lockArtLine(_ decision: String) -> String {
-        guard #available(iOS 26.0, *) else { return "Lock art: iOS below 26 · \(decision)" }
-        let names = [MPNowPlayingInfoProperty1x1AnimatedArtwork: "1x1", MPNowPlayingInfoProperty3x4AnimatedArtwork: "3x4"]
-        let listed = MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys.map { names[$0] ?? $0 }
-        let info = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:]
-        let held = names.keys.filter { info[$0] != nil }.compactMap { names[$0] }.sorted()
-        let keys = listed.isEmpty ? "none" : listed.joined(separator: ",")
-        let inInfo = held.isEmpty ? "no" : held.joined(separator: ",")
-        return "Lock art: system keys \(keys) · \(decision) · in Now Playing: \(inInfo)"
     }
 }

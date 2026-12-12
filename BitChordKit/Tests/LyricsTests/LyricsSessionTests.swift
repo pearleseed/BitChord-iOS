@@ -1,16 +1,22 @@
 import XCTest
+
 @testable import Lyrics
 
 /// The per-track lookup and provider picker (Android: the lyrics half of `MainViewModel`).
 @MainActor
 final class LyricsProviderPickerTests: XCTestCase {
-    private let track = LyricsTrack(videoId: "4D7u5KF7SP8", title: "Get Lucky", artist: "Daft Punk", durationMs: 248_000)
+    private let track = LyricsTrack(
+        videoId: "4D7u5KF7SP8", title: "Get Lucky", artist: "Daft Punk", durationMs: 248_000)
 
-    private func session(_ providers: [LyricsSource: any LyricsProvider], embedded: @escaping @Sendable (URL) async -> [LyricLine]? = { _ in nil }) -> LyricsSession {
+    private func session(
+        _ providers: [LyricsSource: any LyricsProvider],
+        embedded: @escaping @Sendable (URL) async -> [LyricLine]? = { _ in nil }
+    ) -> LyricsSession {
         var all = [LyricsSource: any LyricsProvider]()
         for source in LyricsSource.allCases { all[source] = FakeLyricsProvider(lines: nil) }
-        providers.forEach { all[$0.key] = $0.value }
-        let repository = LyricsRepository(session: StubURLProtocol.session { _ in nil }.0, overrides: all, identifier: NoIdentifier())
+        for provider in providers { all[provider.key] = provider.value }
+        let repository = LyricsRepository(
+            session: StubURLProtocol.session { _ in nil }.0, overrides: all, identifier: NoIdentifier())
         return LyricsSession(repository: repository, embedded: embedded)
     }
 
@@ -23,7 +29,9 @@ final class LyricsProviderPickerTests: XCTestCase {
     }
 
     func testLoadsTheWinnerAndMarksEveryProvidersRow() async {
-        let session = session([.lrcLib: FakeLyricsProvider(lines: nil), .kuGou: FakeLyricsProvider(lines: lineSynced("kugou"))])
+        let session = session([
+            .lrcLib: FakeLyricsProvider(lines: nil), .kuGou: FakeLyricsProvider(lines: lineSynced("kugou"))
+        ])
         session.load(track, preferences: preferences)
         XCTAssertFalse(session.isChecked)
         await settle(session) { session.isChecked }
@@ -37,8 +45,12 @@ final class LyricsProviderPickerTests: XCTestCase {
     func testChoosingAFoundProviderAppliesItFromMemory() async {
         let musixmatch = FakeLyricsProvider(lines: lineSynced("musixmatch"))
         // LRCLIB is first in the order but answers second, so Musixmatch's hit is held.
-        let session = session([.lrcLib: FakeLyricsProvider(lines: lineSynced("lrclib"), delay: 0.2), .musixmatch: musixmatch])
-        session.load(track, preferences: LyricsPreferences(enabledSources: [.lrcLib, .musixmatch], sourceOrder: [.lrcLib, .musixmatch]))
+        let session = session([
+            .lrcLib: FakeLyricsProvider(lines: lineSynced("lrclib"), delay: 0.2), .musixmatch: musixmatch
+        ])
+        session.load(
+            track,
+            preferences: LyricsPreferences(enabledSources: [.lrcLib, .musixmatch], sourceOrder: [.lrcLib, .musixmatch]))
         await settle(session) { session.isChecked }
         XCTAssertEqual(session.source, .lrcLib)
         XCTAssertEqual(session.providerStates[.musixmatch], .found)
@@ -51,7 +63,8 @@ final class LyricsProviderPickerTests: XCTestCase {
     func testChoosingAnUntouchedProviderFetchesItAlone() async {
         let genius = FakeLyricsProvider(lines: [LyricLine(timeMs: 0, text: "from genius")])
         let session = session([.lrcLib: FakeLyricsProvider(lines: lineSynced("lrclib")), .genius: genius])
-        session.load(track, preferences: LyricsPreferences(enabledSources: [.lrcLib, .genius], sourceOrder: [.lrcLib, .genius]))
+        session.load(
+            track, preferences: LyricsPreferences(enabledSources: [.lrcLib, .genius], sourceOrder: [.lrcLib, .genius]))
         await settle(session) { session.isChecked }
         XCTAssertEqual(session.providerStates[.genius], .notFetched)
         session.selectProvider(.genius)
@@ -63,7 +76,9 @@ final class LyricsProviderPickerTests: XCTestCase {
     }
 
     func testChoosingAProviderThatMissedDoesNothing() async {
-        let session = session([.lrcLib: FakeLyricsProvider(lines: nil), .kuGou: FakeLyricsProvider(lines: lineSynced("kugou"))])
+        let session = session([
+            .lrcLib: FakeLyricsProvider(lines: nil), .kuGou: FakeLyricsProvider(lines: lineSynced("kugou"))
+        ])
         session.load(track, preferences: preferences)
         await settle(session) { session.isChecked && session.providerStates[.lrcLib] == .notFound }
         session.selectProvider(.lrcLib)
@@ -74,9 +89,17 @@ final class LyricsProviderPickerTests: XCTestCase {
     func testChoosingAProviderStillFetchingAppliesItWhenItLands() async {
         // Syllable sync prioritised, so the race keeps waiting on KuGou after LRCLIB's
         // line-synced answer.
-        let session = session([.lrcLib: FakeLyricsProvider(lines: lineSynced("lrclib")), .kuGou: FakeLyricsProvider(lines: lineSynced("slow kugou"), delay: 0.3)])
-        session.load(track, preferences: LyricsPreferences(enabledSources: [.lrcLib, .kuGou], sourceOrder: [.lrcLib, .kuGou], prioritizeSyllableSync: true))
-        await settle(session) { session.providerStates[.kuGou] == .fetching && session.providerStates[.lrcLib] == .found }
+        let session = session([
+            .lrcLib: FakeLyricsProvider(lines: lineSynced("lrclib")),
+            .kuGou: FakeLyricsProvider(lines: lineSynced("slow kugou"), delay: 0.3)
+        ])
+        session.load(
+            track,
+            preferences: LyricsPreferences(
+                enabledSources: [.lrcLib, .kuGou], sourceOrder: [.lrcLib, .kuGou], prioritizeSyllableSync: true))
+        await settle(session) {
+            session.providerStates[.kuGou] == .fetching && session.providerStates[.lrcLib] == .found
+        }
         XCTAssertEqual(session.providerStates[.kuGou], .fetching)
         session.selectProvider(.kuGou)
         await settle(session) { session.isChecked }
@@ -89,7 +112,8 @@ final class LyricsProviderPickerTests: XCTestCase {
         // with a request of its own instead of leaving the row stuck at "Fetching".
         let lrclib = FakeLyricsProvider(lines: lineSynced("slow lrclib"), delay: 0.4)
         let session = session([.kuGou: FakeLyricsProvider(lines: lineSynced("kugou"), delay: 0.2), .lrcLib: lrclib])
-        session.load(track, preferences: LyricsPreferences(enabledSources: [.lrcLib, .kuGou], sourceOrder: [.kuGou, .lrcLib]))
+        session.load(
+            track, preferences: LyricsPreferences(enabledSources: [.lrcLib, .kuGou], sourceOrder: [.kuGou, .lrcLib]))
         await settle(session) { session.providerStates[.lrcLib] == .fetching }
         session.selectProvider(.lrcLib)
         await settle(session) { session.source == .lrcLib }
@@ -108,7 +132,8 @@ final class LyricsProviderPickerTests: XCTestCase {
         XCTAssertTrue(session.isChecked)
         XCTAssertEqual(lrclib.calls, 1)
 
-        session.load(track, preferences: LyricsPreferences(enabledSources: [.lrcLib, .kuGou], sourceOrder: [.lrcLib, .kuGou]))
+        session.load(
+            track, preferences: LyricsPreferences(enabledSources: [.lrcLib, .kuGou], sourceOrder: [.lrcLib, .kuGou]))
         await settle(session) { session.isChecked }
         XCTAssertEqual(lrclib.calls, 2)
     }

@@ -89,26 +89,27 @@ public struct ArtworkMesh: Hashable, Sendable {
         var blue = [Int](repeating: 0, count: cells)
         var count = [Int](repeating: 0, count: cells)
 
-        var y = 0
-        while y < height {
+        var rowIndex = 0
+        while rowIndex < height {
             // Flipped as it is read: the bottom of the sleeve becomes row 0.
-            let rowBase = ((height - 1 - y) * rows / height) * cols
-            var x = 0
-            while x < width {
-                let cell = rowBase + x * cols / width
-                let pixel = pixels.pixel(x: x, y: y)
+            let rowBase = ((height - 1 - rowIndex) * rows / height) * cols
+            var column = 0
+            while column < width {
+                let cell = rowBase + column * cols / width
+                let pixel = pixels.pixel(x: column, y: rowIndex)
                 red[cell] += redOf(pixel)
                 green[cell] += greenOf(pixel)
                 blue[cell] += blueOf(pixel)
                 count[cell] += 1
-                x += colStep
+                column += colStep
             }
-            y += rowStep
+            rowIndex += rowStep
         }
 
         let grid = (0..<cells).map { cell -> UInt32 in
-            let n = max(count[cell], 1)
-            return Self.lifted(opaqueARGB(red: red[cell] / n, green: green[cell] / n, blue: blue[cell] / n))
+            let itemCount = max(count[cell], 1)
+            return Self.lifted(
+                opaqueARGB(red: red[cell] / itemCount, green: green[cell] / itemCount, blue: blue[cell] / itemCount))
         }
         let arranged = Self.rotatedBelowSeam(grid, cols: cols, rows: rows, seed: seed)
         self.columns = cols
@@ -182,9 +183,9 @@ public struct ArtworkMesh: Hashable, Sendable {
         var out = grid
         for row in 1..<rows {
             let base = row * cols
-            for x in 0..<cols {
-                let src = mirror ? cols - 1 - x : x
-                out[base + x] = grid[base + (src + shift) % cols]
+            for column in 0..<cols {
+                let src = mirror ? cols - 1 - column : column
+                out[base + column] = grid[base + (src + shift) % cols]
             }
         }
         return out
@@ -195,40 +196,41 @@ public struct ArtworkMesh: Hashable, Sendable {
     /// the outermost ones).
     static func resampled(_ grid: [UInt32], cols: Int, rows: Int, size: Int) -> [UInt32] {
         var out = [UInt32](repeating: 0, count: size * size)
-        for ty in 0..<size {
-            let fy = (Float(ty) + 0.5) / Float(size) * Float(rows) - 0.5
-            let y0 = constrain(Int(fy.rounded(.down)), 0, rows - 1)
-            let y1 = min(y0 + 1, rows - 1)
-            let wy = smoothstep(fy - Float(y0))
-            for tx in 0..<size {
-                let fx = (Float(tx) + 0.5) / Float(size) * Float(cols) - 0.5
-                let x0 = constrain(Int(fx.rounded(.down)), 0, cols - 1)
-                let x1 = min(x0 + 1, cols - 1)
-                let wx = smoothstep(fx - Float(x0))
-                let top = lerpARGB(grid[y0 * cols + x0], grid[y0 * cols + x1], wx)
-                let bottom = lerpARGB(grid[y1 * cols + x0], grid[y1 * cols + x1], wx)
-                out[ty * size + tx] = lerpARGB(top, bottom, wy)
+        for sampleY in 0..<size {
+            let fractionY = (Float(sampleY) + 0.5) / Float(size) * Float(rows) - 0.5
+            let topIndex = constrain(Int(fractionY.rounded(.down)), 0, rows - 1)
+            let bottomIndex = min(topIndex + 1, rows - 1)
+            let weightY = smoothstep(fractionY - Float(topIndex))
+            for sampleX in 0..<size {
+                let fractionX = (Float(sampleX) + 0.5) / Float(size) * Float(cols) - 0.5
+                let leftIndex = constrain(Int(fractionX.rounded(.down)), 0, cols - 1)
+                let rightIndex = min(leftIndex + 1, cols - 1)
+                let weightX = smoothstep(fractionX - Float(leftIndex))
+                let top = lerpARGB(grid[topIndex * cols + leftIndex], grid[topIndex * cols + rightIndex], weightX)
+                let bottom = lerpARGB(
+                    grid[bottomIndex * cols + leftIndex], grid[bottomIndex * cols + rightIndex], weightX)
+                out[sampleY * size + sampleX] = lerpARGB(top, bottom, weightY)
             }
         }
         return out
     }
 
     /// Flat at both ends, so no cell boundary shows up as a crease once magnified.
-    static func smoothstep(_ t: Float) -> Float {
-        let x = constrain(t, 0, 1)
-        return x * x * (3 - 2 * x)
+    static func smoothstep(_ progress: Float) -> Float {
+        let column = constrain(progress, 0, 1)
+        return column * column * (3 - 2 * column)
     }
 
-    static func lerpARGB(_ from: UInt32, _ to: UInt32, _ t: Float) -> UInt32 {
-        if t <= 0 { return from }
-        if t >= 1 { return to }
-        func channel(_ a: Int, _ b: Int) -> Int {
-            constrain(javaRound(Float(a) + Float(b - a) * t), 0, 255)
+    static func lerpARGB(_ from: UInt32, _ destination: UInt32, _ progress: Float) -> UInt32 {
+        if progress <= 0 { return from }
+        if progress >= 1 { return destination }
+        func channel(_ first: Int, _ second: Int) -> Int {
+            constrain(javaRound(Float(first) + Float(second - first) * progress), 0, 255)
         }
         return opaqueARGB(
-            red: channel(redOf(from), redOf(to)),
-            green: channel(greenOf(from), greenOf(to)),
-            blue: channel(blueOf(from), blueOf(to))
+            red: channel(redOf(from), redOf(destination)),
+            green: channel(greenOf(from), greenOf(destination)),
+            blue: channel(blueOf(from), blueOf(destination))
         )
     }
 }
@@ -273,44 +275,44 @@ extension ArtworkMesh {
     public func gridLayout(seamFraction: Double) -> ArtworkMeshGrid {
         let seam = Float(constrain(seamFraction.isFinite ? seamFraction : 0, 0, 1))
 
-        var xs: [Float] = [0]
+        var localColumns: [Float] = [0]
         var columnSources: [Int] = [0]
-        for c in 0..<columns {
-            xs.append((Float(c) + 0.5) / Float(columns))
-            columnSources.append(c)
+        for component in 0..<columns {
+            localColumns.append((Float(component) + 0.5) / Float(columns))
+            columnSources.append(component)
         }
-        xs.append(1)
+        localColumns.append(1)
         columnSources.append(columns - 1)
 
-        var ys: [Float] = [0]
+        var localRows: [Float] = [0]
         var rowSources: [Int] = [0]
         if seam >= 1 {
-            ys.append(1)
+            localRows.append(1)
             rowSources.append(0)
         } else {
             if seam > 0 {
-                ys.append(seam)
+                localRows.append(seam)
                 rowSources.append(0)
             }
-            for r in 0..<rows {
-                ys.append(seam + (Float(r) + 0.5) / Float(rows) * (1 - seam))
-                rowSources.append(r)
+            for red in 0..<rows {
+                localRows.append(seam + (Float(red) + 0.5) / Float(rows) * (1 - seam))
+                rowSources.append(red)
             }
-            ys.append(1)
+            localRows.append(1)
             rowSources.append(rows - 1)
         }
 
         var points = [SIMD2<Float>]()
         var colors = [ThemeColor]()
-        points.reserveCapacity(xs.count * ys.count)
-        colors.reserveCapacity(xs.count * ys.count)
-        for (y, sourceRow) in zip(ys, rowSources) {
-            for (x, sourceColumn) in zip(xs, columnSources) {
-                points.append(SIMD2(x, y))
+        points.reserveCapacity(localColumns.count * localRows.count)
+        colors.reserveCapacity(localColumns.count * localRows.count)
+        for (row, sourceRow) in zip(localRows, rowSources) {
+            for (column, sourceColumn) in zip(localColumns, columnSources) {
+                points.append(SIMD2(column, row))
                 colors.append(ThemeColor(argb: controlPoints[sourceRow * columns + sourceColumn]))
             }
         }
-        return ArtworkMeshGrid(width: xs.count, height: ys.count, points: points, colors: colors)
+        return ArtworkMeshGrid(width: localColumns.count, height: localRows.count, points: points, colors: colors)
     }
 
     /// Where the two texture draws go on a surface of `size` with the seam at
@@ -321,226 +323,5 @@ extension ArtworkMesh {
         let held = seamY > 0.5 ? CGRect(x: 0, y: 0, width: size.width, height: seamY.rounded()) : .zero
         let body = CGRect(x: 0, y: seamY.rounded(), width: size.width, height: (size.height - seamY).rounded())
         return (held, body)
-    }
-}
-
-// MARK: - Crossfade
-
-/// One layer of the mesh backdrop: a mesh at an opacity.
-public struct ArtworkMeshLayer: Hashable, Sendable {
-    public let mesh: ArtworkMesh
-    public let opacity: Double
-}
-
-/// The mesh backdrop's crossfade between two covers — the state machine behind
-/// `ArtworkMeshBackdrop`'s `LaunchedEffect(mesh)`.
-///
-/// What crossfades is a pair of *layers*, not a pair of colours: the outgoing
-/// mesh stays drawn at full opacity until the incoming one, drawn over it, has
-/// faded all the way in. (Drawing two opaque layers is equivalent to one mesh
-/// whose colours are ``ThemeColor/mixed(with:fraction:)`` — straight sRGB —
-/// which is what a view that merges them into one `MeshGradient` should use.)
-///
-/// - The first mesh has nothing to fade *from*: it's shown at once.
-/// - "Reduce animation": every change is a cut.
-/// - A change arriving mid-fade: whatever was fading in has been on screen for a
-///   while and is what the new one fades *from* — it is promoted to ``shown``
-///   first. Leaving it would restart the fade from the mesh before it, and a clip
-///   sending frames faster than the fade runs would never settle at all.
-/// - Nil (a track whose cover hasn't been read) changes nothing: the last mesh
-///   stays on screen rather than blanking. On Android a nil mid-fade also freezes
-///   the fade part-way (the coroutine is cancelled); here the fade just finishes.
-public struct ArtworkMeshCrossfade: Hashable, Sendable {
-    /// Long enough to read as the screen changing colour rather than cutting, and
-    /// comfortably inside the interval a clip's frames arrive on
-    /// (``ArtworkMeshBackdropStyle/canvasRefreshInterval``). It has to finish
-    /// before the next one lands, or the backdrop never settles where a frame
-    /// actually put it.
-    public static let fadeDuration: TimeInterval = 0.9
-
-    public private(set) var shown: ArtworkMesh?
-    public private(set) var incoming: ArtworkMesh?
-    public private(set) var fadeStart: TimeInterval = 0
-    private var lastReceived: ArtworkMesh?
-
-    public init(mesh: ArtworkMesh? = nil) {
-        shown = mesh
-        lastReceived = mesh
-    }
-
-    /// Feeds the backdrop the mesh that should now be on screen.
-    public mutating func receive(_ mesh: ArtworkMesh?, at time: TimeInterval, reduceAnimation: Bool) {
-        guard let next = mesh else {
-            lastReceived = nil
-            return
-        }
-        if next == lastReceived { return }
-        lastReceived = next
-
-        if let fadingIn = incoming {
-            shown = fadingIn
-        }
-        incoming = nil
-        if next == shown { return }
-        if shown == nil || reduceAnimation {
-            shown = next
-            return
-        }
-        incoming = next
-        fadeStart = time
-    }
-
-    /// The incoming mesh's opacity, eased.
-    public func incomingOpacity(at time: TimeInterval) -> Double {
-        guard incoming != nil else { return 0 }
-        let linear = constrain((time - fadeStart) / Self.fadeDuration, 0, 1)
-        return ThemingMotion.fastOutSlowIn(linear)
-    }
-
-    /// Whether nothing is fading — the view can stop redrawing every frame.
-    public func isSettled(at time: TimeInterval) -> Bool {
-        incoming == nil || time - fadeStart >= Self.fadeDuration
-    }
-
-    /// Completes a finished fade: the incoming mesh becomes the shown one.
-    public mutating func settle(at time: TimeInterval) {
-        if let fadingIn = incoming, time - fadeStart >= Self.fadeDuration {
-            shown = fadingIn
-            incoming = nil
-        }
-    }
-
-    /// What to draw, bottom to top.
-    public func layers(at time: TimeInterval) -> [ArtworkMeshLayer] {
-        var layers = [ArtworkMeshLayer]()
-        if let shown {
-            layers.append(ArtworkMeshLayer(mesh: shown, opacity: 1))
-        }
-        if let incoming {
-            let opacity = incomingOpacity(at: time)
-            if opacity > 0.001 {
-                layers.append(ArtworkMeshLayer(mesh: incoming, opacity: opacity))
-            }
-        }
-        return layers
-    }
-}
-
-/// The mesh backdrop's surface constants (`ArtworkMeshBackdrop`).
-public enum ArtworkMeshBackdropStyle {
-    /// Drawn only until an artwork has been read — never a colour anyone chose.
-    /// Also the opaque floor under the mesh: the player is a sheet over the app's
-    /// own pages and every pixel of it has to be opaque.
-    public static let fallback = ThemeColor(argb: 0xFF12_1212)
-    /// Narrow on purpose, and not what makes the backdrop smooth — the texture is
-    /// already resampled. It takes the last of the edge off. Skipped when the
-    /// user reduces blur.
-    public static let blurRadius: CGFloat = 32
-    /// Enough of a scrim to keep white text off a bright sleeve, and no more:
-    /// these are the sleeve's own colours, and a sleeve that ends dark should
-    /// leave a dark screen.
-    public static let scrimStops: [ThemeGradientStop] = [
-        ThemeGradientStop(location: 0, color: ThemeColor.black.withAlpha(0.06)),
-        ThemeGradientStop(location: 1, color: ThemeColor.black.withAlpha(0.30)),
-    ]
-    /// How often the player re-reads a playing Canvas clip's colours. The read is
-    /// the expensive half (a frame grab); the fade is over well inside the gap.
-    public static let canvasRefreshInterval: TimeInterval = 3
-    /// How many goes a cover's read gets, and the wait between them — matched to
-    /// the cover image's own retry so the two never disagree about whether a
-    /// track has a picture.
-    public static let loadAttempts = 4
-    public static let retryDelay: TimeInterval = 1.5
-    /// A session's worth of covers, at four kilobytes of texture each.
-    static let cacheEntries = 64
-
-    public static func blurRadius(reduceDynamicBlur: Bool) -> CGFloat {
-        reduceDynamicBlur ? 0 : blurRadius
-    }
-}
-
-// MARK: - Kotlin / Java determinism
-
-/// Java's `String.hashCode()`: `s[0]·31^(n-1) + … + s[n-1]` over UTF-16 code
-/// units, wrapping at 32 bits.
-func javaStringHashCode(_ string: String) -> Int32 {
-    var hash: Int32 = 0
-    for unit in string.utf16 {
-        hash = hash &* 31 &+ Int32(unit)
-    }
-    return hash
-}
-
-/// `kotlin.random.Random(seed: Int)` — Marsaglia's xorwow as the Kotlin
-/// standard library implements it (`XorWowRandom`), so a seed produces the same
-/// sequence here as on Android.
-struct KotlinXorWowRandom {
-    private var x: Int32
-    private var y: Int32
-    private var z: Int32
-    private var w: Int32
-    private var v: Int32
-    private var addend: Int32
-
-    init(seed: Int32) {
-        self.init(seed1: seed, seed2: seed >> 31)
-    }
-
-    init(seed1: Int32, seed2: Int32) {
-        x = seed1
-        y = seed2
-        z = 0
-        w = 0
-        v = ~seed1
-        addend = (seed1 << 10) ^ Int32(bitPattern: UInt32(bitPattern: seed2) >> 4)
-        precondition((x | y | z | w | v) != 0, "Initial state must have at least one non-zero element.")
-        // Some trivial seeds produce several values with zeroes in the upper bits, so the first 64 are discarded.
-        for _ in 0..<64 {
-            _ = nextInt()
-        }
-    }
-
-    mutating func nextInt() -> Int32 {
-        var t = x
-        t = t ^ Int32(bitPattern: UInt32(bitPattern: t) >> 2)
-        x = y
-        y = z
-        z = w
-        let v0 = v
-        w = v0
-        t = (t ^ (t << 1)) ^ v0 ^ (v0 << 4)
-        v = t
-        addend = addend &+ 362_437
-        return t &+ addend
-    }
-
-    mutating func nextBits(_ bitCount: Int) -> Int32 {
-        Self.takeUpperBits(nextInt(), bitCount)
-    }
-
-    /// `Int.takeUpperBits`: `ushr(32 - bitCount) and (-bitCount).shr(31)`, with
-    /// the JVM's five-bit shift-count masking.
-    static func takeUpperBits(_ value: Int32, _ bitCount: Int) -> Int32 {
-        let shifted = Int32(bitPattern: UInt32(bitPattern: value) >> UInt32((32 - bitCount) & 31))
-        return shifted & (Int32(truncatingIfNeeded: -bitCount) >> 31)
-    }
-
-    mutating func nextBoolean() -> Bool {
-        nextBits(1) != 0
-    }
-
-    /// `nextInt(until)` for a positive bound.
-    mutating func nextInt(until n: Int32) -> Int32 {
-        precondition(n > 0, "bound must be positive")
-        if n & (0 &- n) == n {
-            return nextBits(31 - n.leadingZeroBitCount)
-        }
-        var bits: Int32
-        var value: Int32
-        repeat {
-            bits = Int32(bitPattern: UInt32(bitPattern: nextInt()) >> 1)
-            value = bits % n
-        } while bits &- value &+ (n - 1) < 0
-        return value
     }
 }

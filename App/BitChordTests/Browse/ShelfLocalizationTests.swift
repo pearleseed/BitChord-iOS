@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import BitChord
 
 /// HomeScreen.kt's shelf-title, strapline and card-subtitle translations (part of "Home feed").
@@ -11,7 +12,8 @@ final class ShelfLocalizationTests: XCTestCase {
         XCTAssertEqual(ShelfLocalization.title("Recently played"), L10n.shelfRecents)
         XCTAssertEqual(ShelfLocalization.title("Similar to Daft Punk"), L10n.shelfSimilarTo("Daft Punk"))
         XCTAssertEqual(ShelfLocalization.title("Shorts for you"), L10n.shelfShorts)
-        XCTAssertEqual(ShelfLocalization.title("India’s biggest hits"), "India’s biggest hits", "unknown titles pass through")
+        XCTAssertEqual(
+            ShelfLocalization.title("India’s biggest hits"), "India’s biggest hits", "unknown titles pass through")
     }
 
     func testStraplines() {
@@ -23,9 +25,12 @@ final class ShelfLocalizationTests: XCTestCase {
     func testCardSubtitlesTranslateTypeWordsAndTallies() {
         XCTAssertEqual(ShelfLocalization.cardSubtitle("Song • Daft Punk"), "\(L10n.shelfSongItem) • Daft Punk")
         XCTAssertEqual(ShelfLocalization.cardSubtitle("Single • IU"), "\(L10n.shelfSingle) • IU")
-        XCTAssertEqual(ShelfLocalization.cardSubtitle("Daft Punk • 1.2M plays"), "Daft Punk • \(L10n.cardPlaysFormat("1.2M"))")
-        XCTAssertEqual(ShelfLocalization.cardSubtitle("Playlist • 35 songs"), "\(L10n.playlist) • \(L10n.cardSongsFormat("35"))")
-        XCTAssertEqual(ShelfLocalization.cardSubtitle("Artist • many views"), "Artist • many views", "no number, no rewrite")
+        XCTAssertEqual(
+            ShelfLocalization.cardSubtitle("Daft Punk • 1.2M plays"), "Daft Punk • \(L10n.cardPlaysFormat("1.2M"))")
+        XCTAssertEqual(
+            ShelfLocalization.cardSubtitle("Playlist • 35 songs"), "\(L10n.playlist) • \(L10n.cardSongsFormat("35"))")
+        XCTAssertEqual(
+            ShelfLocalization.cardSubtitle("Artist • many views"), "Artist • many views", "no number, no rewrite")
         XCTAssertEqual(ShelfLocalization.cardSubtitle(""), "")
     }
 

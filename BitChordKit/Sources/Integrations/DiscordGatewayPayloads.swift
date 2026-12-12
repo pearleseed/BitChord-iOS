@@ -85,12 +85,30 @@ public enum DiscordJSON: Hashable, Sendable {
 extension DiscordJSON: Codable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
-        if container.decodeNil() { self = .null; return }
-        if let value = try? container.decode(Bool.self) { self = .bool(value); return }
-        if let value = try? container.decode(Int.self) { self = .int(value); return }
-        if let value = try? container.decode(Double.self) { self = .double(value); return }
-        if let value = try? container.decode(String.self) { self = .string(value); return }
-        if let value = try? container.decode([DiscordJSON].self) { self = .array(value); return }
+        if container.decodeNil() {
+            self = .null
+            return
+        }
+        if let value = try? container.decode(Bool.self) {
+            self = .bool(value)
+            return
+        }
+        if let value = try? container.decode(Int.self) {
+            self = .int(value)
+            return
+        }
+        if let value = try? container.decode(Double.self) {
+            self = .double(value)
+            return
+        }
+        if let value = try? container.decode(String.self) {
+            self = .string(value)
+            return
+        }
+        if let value = try? container.decode([DiscordJSON].self) {
+            self = .array(value)
+            return
+        }
         self = .object(try container.decode([String: DiscordJSON].self))
     }
 
@@ -110,16 +128,25 @@ extension DiscordJSON: Codable {
 
 /// The gateway envelope (ports `Payload.kt`).
 public struct DiscordGatewayPayload: Hashable, Sendable, Codable {
-    public var t: String?
-    public var s: Int?
-    public var op: DiscordOpCode?
-    public var d: DiscordJSON?
+    enum CodingKeys: String, CodingKey {
+        case eventName = "t"
+        case sequenceNumber = "s"
+        case operation = "op"
+        case payloadData = "d"
+    }
+    public var eventName: String?
+    public var sequenceNumber: Int?
+    public var operation: DiscordOpCode?
+    public var payloadData: DiscordJSON?
 
-    public init(t: String? = nil, s: Int? = nil, op: DiscordOpCode? = nil, d: DiscordJSON? = nil) {
-        self.t = t
-        self.s = s
-        self.op = op
-        self.d = d
+    public init(
+        t eventName: String? = nil, s sequenceNumber: Int? = nil, op operation: DiscordOpCode? = nil,
+        d payloadData: DiscordJSON? = nil
+    ) {
+        self.eventName = eventName
+        self.sequenceNumber = sequenceNumber
+        self.operation = operation
+        self.payloadData = payloadData
     }
 }
 
@@ -152,8 +179,8 @@ public struct DiscordHello: Hashable, Sendable, Codable {
     enum CodingKeys: String, CodingKey { case heartbeatInterval = "heartbeat_interval" }
 
     public static func interval(from payload: DiscordGatewayPayload) -> Int64? {
-        guard let data = try? DiscordGatewayPayload.encoder.encode(payload.d),
-              let hello = try? JSONDecoder().decode(DiscordHello.self, from: data)
+        guard let data = try? DiscordGatewayPayload.encoder.encode(payload.payloadData),
+            let hello = try? JSONDecoder().decode(DiscordHello.self, from: data)
         else { return nil }
         return hello.heartbeatInterval
     }
@@ -176,7 +203,9 @@ public struct DiscordAssets: Hashable, Sendable, Codable {
     public var largeText: String?
     public var smallText: String?
 
-    public init(largeImage: String? = nil, smallImage: String? = nil, largeText: String? = nil, smallText: String? = nil) {
+    public init(
+        largeImage: String? = nil, smallImage: String? = nil, largeText: String? = nil, smallText: String? = nil
+    ) {
         self.largeImage = largeImage
         self.smallImage = smallImage
         self.largeText = largeText
@@ -265,7 +294,9 @@ public struct DiscordPresence: Hashable, Sendable, Codable {
     public var since: Int64?
     public var status: String?
 
-    public init(activities: [DiscordActivity?]? = nil, afk: Bool? = true, since: Int64? = 0, status: String? = "online") {
+    public init(
+        activities: [DiscordActivity?]? = nil, afk: Bool? = true, since: Int64? = 0, status: String? = "online"
+    ) {
         self.activities = activities
         self.afk = afk
         self.since = since
@@ -310,153 +341,5 @@ public struct DiscordReady: Hashable, Sendable, Codable {
     enum CodingKeys: String, CodingKey {
         case resumeGatewayUrl = "resume_gateway_url"
         case sessionId = "session_id"
-    }
-}
-
-/// `RESUME` data (ports `Resume.kt`).
-public struct DiscordResume: Hashable, Sendable, Codable {
-    public var seq: Int
-    public var sessionId: String?
-    public var token: String
-    public init(seq: Int, sessionId: String?, token: String) {
-        self.seq = seq
-        self.sessionId = sessionId
-        self.token = token
-    }
-
-    enum CodingKeys: String, CodingKey {
-        case seq
-        case sessionId = "session_id"
-        case token
-    }
-}
-
-/// Identify properties (ports `Properties` in `Identify.kt`).
-public struct DiscordIdentifyProperties: Hashable, Sendable, Codable {
-    public var browser: String
-    public var device: String
-    public var os: String
-    public init(os: String, browser: String, device: String) {
-        self.os = os
-        self.browser = browser
-        self.device = device
-    }
-}
-
-/// Identify client state (ports `ClientState` in `Identify.kt`).
-public struct DiscordClientState: Hashable, Sendable, Codable {
-    public var guildVersions: [String: String]
-    public var highestLastMessageId: String
-    public var readStateVersion: Int
-    public var userGuildSettingsVersion: Int
-    public var userSettingsVersion: Int
-    public var privateChannelsVersion: String
-    public var apiCodeVersion: Int
-
-    public init() {
-        guildVersions = [:]
-        highestLastMessageId = "0"
-        readStateVersion = 0
-        userGuildSettingsVersion = -1
-        userSettingsVersion = -1
-        privateChannelsVersion = "0"
-        apiCodeVersion = 0
-    }
-
-    enum CodingKeys: String, CodingKey {
-        case guildVersions = "guild_versions"
-        case highestLastMessageId = "highest_last_message_id"
-        case readStateVersion = "read_state_version"
-        case userGuildSettingsVersion = "user_guild_settings_version"
-        case userSettingsVersion = "user_settings_version"
-        case privateChannelsVersion = "private_channels_version"
-        case apiCodeVersion = "api_code_version"
-    }
-}
-
-/// Identify data for op 2 (ports `Identify.kt`).
-public struct DiscordIdentify: Hashable, Sendable, Codable {
-    public var capabilities: Int
-    public var compress: Bool
-    public var largeThreshold: Int
-    public var properties: DiscordIdentifyProperties
-    public var clientState: DiscordClientState
-    public var presence: DiscordPresence?
-    public var shard: [Int]
-    public var token: String
-
-    public init(token: String, os: String, browser: String, device: String) {
-        capabilities = 16_381
-        compress = false
-        largeThreshold = 100
-        properties = DiscordIdentifyProperties(os: os, browser: browser, device: device)
-        clientState = DiscordClientState()
-        presence = DiscordPresence(activities: [], afk: false, since: 0, status: "online")
-        shard = [0, 1]
-        self.token = token
-    }
-
-    enum CodingKeys: String, CodingKey {
-        case capabilities, compress
-        case largeThreshold = "largeThreshold"
-        case properties
-        case clientState = "client_state"
-        case presence, shard, token
-    }
-}
-
-// MARK: - Frame builders (used by the socket and asserted by tests)
-
-public enum DiscordGatewayFrames {
-    public static func identify(token: String, os: String, browser: String, device: String) throws -> String {
-        let identify = DiscordIdentify(token: token, os: os, browser: browser, device: device)
-        let data = try DiscordGatewayPayload.encoder.encode(identify)
-        let json = try JSONSerialization.jsonObject(with: data)
-        let payload = DiscordGatewayPayload(op: .identify, d: discordJSON(json))
-        return try payload.encode()
-    }
-
-    public static func resume(seq: Int, sessionId: String?, token: String) throws -> String {
-        let resume = DiscordResume(seq: seq, sessionId: sessionId, token: token)
-        let data = try DiscordGatewayPayload.encoder.encode(resume)
-        let json = try JSONSerialization.jsonObject(with: data)
-        let payload = DiscordGatewayPayload(op: .resume, d: discordJSON(json))
-        return try payload.encode()
-    }
-
-    public static func heartbeat(sequence: Int) -> String {
-        let d: DiscordJSON = sequence == 0 ? .null : .int(sequence)
-        let payload = DiscordGatewayPayload(op: .heartbeat, d: d)
-        return (try? payload.encode()) ?? "{\"op\":1,\"d\":null}"
-    }
-
-    public static func presenceUpdate(_ presence: DiscordPresence) throws -> String {
-        let data = try DiscordGatewayPayload.encoder.encode(presence)
-        let json = try JSONSerialization.jsonObject(with: data)
-        let payload = DiscordGatewayPayload(op: .presenceUpdate, d: discordJSON(json))
-        return try payload.encode()
-    }
-
-    static func discordJSON(_ value: Any) -> DiscordJSON? {
-        switch value {
-        case is NSNull: return .null
-        case let number as NSNumber:
-            // NSNumber boxes bools as well; distinguish via objCType.
-            if String(cString: number.objCType) == "c" {
-                return .bool(number.boolValue)
-            }
-            let double = number.doubleValue
-            if double.truncatingRemainder(dividingBy: 1) == 0, let int = Int(exactly: double) {
-                return .int(int)
-            }
-            return .double(double)
-        case let string as String: return .string(string)
-        case let array as [Any]: return .array(array.compactMap { discordJSON($0) })
-        case let object as [String: Any]:
-            var out: [String: DiscordJSON] = [:]
-            for (key, val) in object { out[key] = discordJSON(val) ?? .null }
-            return .object(out)
-        default: return nil
-        }
     }
 }

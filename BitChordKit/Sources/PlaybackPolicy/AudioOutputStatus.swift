@@ -1,7 +1,8 @@
 import Foundation
 import Observation
+
 #if os(iOS)
-import AVFoundation
+    import AVFoundation
 #endif
 
 // Ports playback/AudioOutputStatus.kt — the output half of the audio pipeline — as far as iOS has an
@@ -103,8 +104,8 @@ public final class AudioOutputStatus: Observable, @unchecked Sendable {
         }
 
         /// 44100 → "44.1", 48000 → "48".
-        static func kilohertz(_ hz: Int) -> String {
-            let text = String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), Double(hz) / 1_000)
+        static func kilohertz(_ frequencyHz: Int) -> String {
+            let text = String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), Double(frequencyHz) / 1_000)
             return text.hasSuffix(".0") ? String(text.dropLast(2)) : text
         }
     }
@@ -205,30 +206,32 @@ public final class AudioOutputStatus: Observable, @unchecked Sendable {
     }
 
     #if os(iOS)
-    /// Re-reads the route and hardware figures from the audio session.
-    public func refreshFromAudioSession(_ session: AVAudioSession = .sharedInstance()) {
-        publishRoute(
-            ports: AudioRouting.currentPorts(session: session),
-            hardwareSampleRateHz: Int(session.sampleRate.rounded()),
-            outputChannels: session.outputNumberOfChannels,
-            maximumOutputChannels: session.maximumOutputNumberOfChannels,
-            ioBufferDuration: session.ioBufferDuration,
-            outputLatency: session.outputLatency
-        )
-    }
+        /// Re-reads the route and hardware figures from the audio session.
+        public func refreshFromAudioSession(_ session: AVAudioSession = .sharedInstance()) {
+            publishRoute(
+                ports: AudioRouting.currentPorts(session: session),
+                hardwareSampleRateHz: Int(session.sampleRate.rounded()),
+                outputChannels: session.outputNumberOfChannels,
+                maximumOutputChannels: session.maximumOutputNumberOfChannels,
+                ioBufferDuration: session.ioBufferDuration,
+                outputLatency: session.outputLatency
+            )
+        }
 
-    /// Keeps the route half current: refreshes now and after every route or media-services change,
-    /// until the returned task is cancelled.
-    @discardableResult
-    public func followAudioSession(_ session: AVAudioSession = .sharedInstance()) -> Task<Void, Never> {
-        refreshFromAudioSession(session)
-        return Task { [weak self] in
-            for await _ in NotificationCenter.default.notifications(named: AVAudioSession.routeChangeNotification, object: session) {
-                guard let self else { return }
-                self.refreshFromAudioSession(session)
+        /// Keeps the route half current: refreshes now and after every route or media-services change,
+        /// until the returned task is cancelled.
+        @discardableResult
+        public func followAudioSession(_ session: AVAudioSession = .sharedInstance()) -> Task<Void, Never> {
+            refreshFromAudioSession(session)
+            return Task { [weak self] in
+                for await _ in NotificationCenter.default.notifications(
+                    named: AVAudioSession.routeChangeNotification, object: session)
+                {
+                    guard let self else { return }
+                    self.refreshFromAudioSession(session)
+                }
             }
         }
-    }
     #endif
 
     private func update(_ body: (inout Snapshot) -> Void) {

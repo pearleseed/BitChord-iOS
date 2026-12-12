@@ -33,7 +33,8 @@ struct LibraryShowAllScreen: View {
             return remote.map { HomeShelf(title: title, items: $0) }
         }
         if shelfTitle == L10n.onDevice {
-            return .success(LibraryShelves.onDevice(settings: settings, downloadedPlaylists: store.service.downloadedPlaylists))
+            return .success(
+                LibraryShelves.onDevice(settings: settings, downloadedPlaylists: store.service.downloadedPlaylists))
         }
         switch store.library {
         case .success(let page):
@@ -47,7 +48,9 @@ struct LibraryShowAllScreen: View {
         GeometryReader { proxy in
             let available = proxy.size.width - CollectionsMetrics.gutter * 2
             let count = CollectionsMetrics.gridColumns(available: available)
-            let columns = Array(repeating: GridItem(.flexible(), spacing: CollectionsMetrics.gridSpacing, alignment: .top), count: count)
+            let columns = Array(
+                repeating: GridItem(.flexible(), spacing: CollectionsMetrics.gridSpacing, alignment: .top), count: count
+            )
             ScrollView {
                 switch shelf {
                 case .loading:
@@ -63,12 +66,17 @@ struct LibraryShowAllScreen: View {
                             }
                         }
                         ForEach(Array(sorted.items.enumerated()), id: \.offset) { index, item in
-                            LibraryShelfCard(item: item, width: nil, isPinned: item.browseId.map(settings.pinnedPlaylists.contains) ?? false)
-                                .onTapGesture { open(item) }
-                                .onLongPressGesture(minimumDuration: 0.4) { longPress(item) }
-                                .accessibilityAddTraits(.isButton)
-                                .accessibilityIdentifier("libraryCard")
-                                .prefetchingCovers(after: index, in: sorted.items, pixels: ArtworkSize.card) { [$0.thumbnailUrl] }
+                            LibraryShelfCard(
+                                item: item, width: nil,
+                                isPinned: item.browseId.map(settings.pinnedPlaylists.contains) ?? false
+                            )
+                            .onTapGesture { open(item) }
+                            .onLongPressGesture(minimumDuration: 0.4) { longPress(item) }
+                            .accessibilityAddTraits(.isButton)
+                            .accessibilityIdentifier("libraryCard")
+                            .prefetchingCovers(after: index, in: sorted.items, pixels: ArtworkSize.card) {
+                                [$0.thumbnailUrl]
+                            }
                         }
                     }
                     .padding(.horizontal, CollectionsMetrics.gutter)
@@ -101,8 +109,9 @@ struct LibraryShowAllScreen: View {
     private func open(_ item: ShelfItem) {
         if let videoId = item.videoId, !videoId.isEmpty {
             // A song card on a Home shelf's page starts a station off itself, as on Home.
-            let song = Song(videoId: videoId, title: item.title, artist: InnerTubeParser.artistFromSubtitle(item.subtitle),
-                            thumbnailUrl: item.thumbnailUrl)
+            let song = Song(
+                videoId: videoId, title: item.title, artist: InnerTubeParser.artistFromSubtitle(item.subtitle),
+                thumbnailUrl: item.thumbnailUrl)
             model.player.playSong(song, source: QueueSource(title: title, type: .home))
             return
         }
@@ -112,8 +121,11 @@ struct LibraryShowAllScreen: View {
 
     private func longPress(_ item: ShelfItem) {
         if let videoId = item.videoId, !videoId.isEmpty {
-            model.router.present(.songActions(Song(videoId: videoId, title: item.title,
-                                                   artist: InnerTubeParser.artistFromSubtitle(item.subtitle), thumbnailUrl: item.thumbnailUrl)))
+            model.router.present(
+                .songActions(
+                    Song(
+                        videoId: videoId, title: item.title,
+                        artist: InnerTubeParser.artistFromSubtitle(item.subtitle), thumbnailUrl: item.thumbnailUrl)))
             return
         }
         guard let browse = item.asBrowseItem(), browse.type != .artist else { return }

@@ -67,8 +67,8 @@ public enum EqualizerPreset: String, CaseIterable, Sendable {
     public static func matching(_ bandsDb: [Float]) -> EqualizerPreset {
         allCases.first { preset in
             let bands = preset.bandsDb
-            return preset != .custom && bands.count == bandsDb.count &&
-                bands.indices.allSatisfy { abs(bands[$0] - bandsDb[$0]) < 0.05 }
+            return preset != .custom && bands.count == bandsDb.count
+                && bands.indices.allSatisfy { abs(bands[$0] - bandsDb[$0]) < 0.05 }
         } ?? .custom
     }
 }

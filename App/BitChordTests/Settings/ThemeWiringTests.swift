@@ -2,6 +2,7 @@ import BitChordCore
 import Lyrics
 import SwiftUI
 import XCTest
+
 @testable import BitChord
 
 /// PORTING §2.11 "Theme": what the settings do to the screens, read off what is drawn.
@@ -12,7 +13,7 @@ final class ThemeWiringTests: XCTestCase {
     func testLightAndDarkAreForcedOnEveryScreenWhateverTheDeviceUses() async throws {
         for (mode, device, chosen) in [
             (ThemeMode.light, UIUserInterfaceStyle.dark, UIUserInterfaceStyle.light),
-            (.dark, .light, .dark),
+            (.dark, .light, .dark)
         ] {
             let settings = makeTestSettings()
             settings.themeMode = mode
@@ -30,23 +31,30 @@ final class ThemeWiringTests: XCTestCase {
             app.router.open(.settings)
             await settle(host, style: chosen)
 
-            XCTAssertEqual(host.view.traitCollection.userInterfaceStyle, chosen, "\(mode) on a \(device.rawValue) device")
+            XCTAssertEqual(
+                host.view.traitCollection.userInterfaceStyle, chosen, "\(mode) on a \(device.rawValue) device")
             // Every tab's screen (Home also has Settings pushed on it), and the tab bar.
             for tab in AppTab.allCases {
                 app.router.select(tab)
                 await settle(host, style: chosen)
-                let screens = host.view.allSubviews.filter { $0 is UITabBar || $0 is UINavigationBar || $0 is UIScrollView }
+                let screens = host.view.allSubviews.filter {
+                    $0 is UITabBar || $0 is UINavigationBar || $0 is UIScrollView
+                }
                 XCTAssertGreaterThan(screens.count, 1, "\(tab) is on screen")
                 for view in screens {
-                    XCTAssertEqual(view.traitCollection.userInterfaceStyle, chosen, "\(type(of: view)) on \(tab) under \(mode) on a \(device.rawValue) device")
+                    XCTAssertEqual(
+                        view.traitCollection.userInterfaceStyle, chosen,
+                        "\(type(of: view)) on \(tab) under \(mode) on a \(device.rawValue) device")
                 }
             }
         }
     }
 
-    /// Waits for the screen to finish building: the view tree has kept the same size for three polls (50 ms apart, so at least 200 ms in all)
+    /// Waits for the screen to finish building: the view tree has kept the same size for three polls (50 ms apart,
+    /// so at least 200 ms in all)
     /// (a fixed half second per screen was most of this file's runtime), or two seconds have passed.
-    /// The count only settles once the host carries `style`, the trait the assertions read: a tree can stop growing before the theme reaches it.
+    /// The count only settles once the host carries `style`, the trait the assertions read: a tree can stop growing
+    /// before the theme reaches it.
     private func settle(_ host: UIViewController, style: UIUserInterfaceStyle) async {
         var last = -1
         var steady = 0
@@ -70,8 +78,10 @@ final class ThemeWiringTests: XCTestCase {
             let clock = LyricFrameClock()
             clock.reset(positionMs: 15_900, isPlaying: false)
             let host = renderLyricsView(
-                LyricsPanelContent(lines: LyricsDemo.wordSynced, subLines: nil, looking: false, trackKey: "t", clock: clock, isPlaying: false,
-                                   translation: LyricsTranslationController(), onSeek: { _ in }),
+                LyricsPanelContent(
+                    lines: LyricsDemo.wordSynced, subLines: nil, looking: false, trackKey: "t", clock: clock,
+                    isPlaying: false,
+                    translation: LyricsTranslationController(), onSeek: { _ in }),
                 settings: settings
             )
             try? await Task.sleep(for: .milliseconds(600))

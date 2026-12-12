@@ -1,5 +1,6 @@
 import SwiftUI
 import XCTest
+
 @testable import BitChord
 
 /// The string catalog is generated from the Android strings.xml files; these pin that the

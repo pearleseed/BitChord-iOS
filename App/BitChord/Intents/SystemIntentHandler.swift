@@ -16,7 +16,9 @@ final class SystemIntentHandler: NSObject, SystemIntentHandling {
     @MainActor
     static func play(request: String?) async -> SystemPlayOutcome {
         guard let model = SystemAppAccess.model() else { return .unavailable }
-        return await VoicePlayback.play(request: request, player: model.player, router: model.router, search: VoicePlayback.searchSongs(model.repository))
+        return await VoicePlayback.play(
+            request: request, player: model.player, router: model.router,
+            search: VoicePlayback.searchSongs(model.repository))
     }
 }
 

@@ -1,5 +1,6 @@
-import XCTest
 import BitChordTestSupport
+import XCTest
+
 @testable import PlaybackPolicy
 
 /// What a quality upgrade warms before the swap: the header each container declares (and nothing
@@ -70,7 +71,9 @@ final class UpgradeWarmTests: XCTestCase {
     }
 
     func testAnUnknownContainerIsLeftToTheFixedOpening() {
-        XCTAssertEqual(UpgradeWarm.scan(Data([0x1A, 0x45, 0xDF, 0xA3] + [UInt8](repeating: 0, count: 60)), length: 1_000_000), .unknown)
+        XCTAssertEqual(
+            UpgradeWarm.scan(Data([0x1A, 0x45, 0xDF, 0xA3] + [UInt8](repeating: 0, count: 60)), length: 1_000_000),
+            .unknown)
     }
 
     // MARK: The swap point
@@ -80,7 +83,9 @@ final class UpgradeWarmTests: XCTestCase {
     func testTheWindowAroundAPCMSwapIsExact() {
         let bytesPerSecond: Int64 = 176_400
         let layout = UpgradeWarm.Layout(headerEnd: 44, audio: 44..<(44 + 60 * bytesPerSecond))
-        XCTAssertEqual(UpgradeWarm.window(layout, position: 30, duration: 60), (44 + 29 * bytesPerSecond)..<(44 + 42 * bytesPerSecond))
+        XCTAssertEqual(
+            UpgradeWarm.window(layout, position: 30, duration: 60),
+            (44 + 29 * bytesPerSecond)..<(44 + 42 * bytesPerSecond))
     }
 
     /// Hi-res lossless gets its twelve seconds too: the old megabyte cap held under two of
@@ -88,7 +93,9 @@ final class UpgradeWarmTests: XCTestCase {
     func testHiResLosslessGetsTheWholeWindow() {
         let bytesPerSecond: Int64 = 576_000 // 24-bit stereo at 96 kHz
         let layout = UpgradeWarm.Layout(headerEnd: 100, audio: 100..<(100 + 60 * bytesPerSecond))
-        XCTAssertEqual(UpgradeWarm.window(layout, position: 30, duration: 60), (100 + 29 * bytesPerSecond)..<(100 + 42 * bytesPerSecond))
+        XCTAssertEqual(
+            UpgradeWarm.window(layout, position: 30, duration: 60),
+            (100 + 29 * bytesPerSecond)..<(100 + 42 * bytesPerSecond))
     }
 
     /// A mapping gone wrong can't ask for a whole file: the window stops at its cap.
@@ -116,7 +123,9 @@ final class UpgradeWarmTests: XCTestCase {
         let found = try layout("aac_256.m4a")
         // 22 AAC frames of 1,024 samples at 44.1 kHz in the first chunk, then the second at 20,966.
         let second = 22.0 * 1_024 / 44_100
-        XCTAssertEqual(found.anchors, [UpgradeWarm.Anchor(seconds: 0, offset: 4_096), UpgradeWarm.Anchor(seconds: second, offset: 20_966)])
+        XCTAssertEqual(
+            found.anchors,
+            [UpgradeWarm.Anchor(seconds: 0, offset: 4_096), UpgradeWarm.Anchor(seconds: second, offset: 20_966)])
         XCTAssertEqual(UpgradeWarm.offset(found, at: second, duration: 24_576.0 / 44_100), 20_966)
     }
 
@@ -130,7 +139,12 @@ final class UpgradeWarmTests: XCTestCase {
             return XCTFail("\(UpgradeWarm.scan(flac, length: 12_000_000))")
         }
         let audioStart = Int64(flac.count)
-        XCTAssertEqual(found.anchors, [UpgradeWarm.Anchor(seconds: 0, offset: audioStart), UpgradeWarm.Anchor(seconds: 10, offset: audioStart + 3_000_000)])
+        XCTAssertEqual(
+            found.anchors,
+            [
+                UpgradeWarm.Anchor(seconds: 0, offset: audioStart),
+                UpgradeWarm.Anchor(seconds: 10, offset: audioStart + 3_000_000)
+            ])
         // Without the point, 10 s of a 60 s track maps to a sixth of the file.
         XCTAssertEqual(UpgradeWarm.offset(found, at: 10, duration: 60), audioStart + 3_000_000)
     }
@@ -149,7 +163,8 @@ final class UpgradeWarmTests: XCTestCase {
     /// by the warm's deadline, not swapped to and stalled on.
     func testAWalkedWindowIsNotCappedShortOfTheSwap() {
         let bytesPerSecond: Int64 = 1_000_000
-        let layout = UpgradeWarm.Layout(headerEnd: 42, audio: 42..<(42 + 600 * bytesPerSecond), isWalkedFromTheStart: true)
+        let layout = UpgradeWarm.Layout(
+            headerEnd: 42, audio: 42..<(42 + 600 * bytesPerSecond), isWalkedFromTheStart: true)
         XCTAssertEqual(UpgradeWarm.window(layout, position: 300, duration: 600), 42..<(42 + 312 * bytesPerSecond))
     }
 

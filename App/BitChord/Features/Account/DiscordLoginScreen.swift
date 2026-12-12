@@ -174,8 +174,10 @@ final class DiscordLoginWebController: NSObject, WKNavigationDelegate {
 
     // The completion-handler form, not `async`: the async one answers from a main-actor task, so the
     // navigation waits until the main queue is free to run it.
-    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
-                 decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
+    func webView(
+        _ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+        decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void
+    ) {
         if navigationAction.targetFrame?.isMainFrame == true {
             inFlightURL = navigationAction.request.httpMethod == "GET" ? navigationAction.request.url : nil
         }

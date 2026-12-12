@@ -90,7 +90,7 @@ public struct KeychainStore: CredentialStoring {
         }
         let update: [String: Any] = [
             kSecValueData as String: data,
-            kSecAttrAccessible as String: accessible,
+            kSecAttrAccessible as String: accessible
         ]
         let status = SecItemUpdate(baseQuery(key: key) as CFDictionary, update as CFDictionary)
         switch status {
@@ -135,7 +135,7 @@ public struct KeychainStore: CredentialStoring {
     private func serviceQuery() -> [String: Any] {
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
+            kSecAttrService as String: service
         ]
         if let accessGroup { query[kSecAttrAccessGroup as String] = accessGroup }
         return query

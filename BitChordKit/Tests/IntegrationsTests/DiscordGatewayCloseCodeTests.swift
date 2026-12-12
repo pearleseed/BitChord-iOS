@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+
 @testable import Integrations
 
 /// How the gateway loop reacts to the way a connection ended: Discord's close codes, and a resume
@@ -195,10 +196,12 @@ private actor ScriptedGateway {
         await transports[index].sentOps()
     }
 
-    func waitForOp(_ op: DiscordOpCode, on index: Int, file: StaticString = #filePath, line: UInt = #line) async throws {
+    func waitForOp(
+        _ operation: DiscordOpCode, on index: Int, file: StaticString = #filePath, line: UInt = #line
+    ) async throws {
         let transport = try await connection(index, file: file, line: line)
-        try await eventually("the client to send \(op) on connection \(index)", file: file, line: line) {
-            await transport.sentOps().contains(op)
+        try await eventually("the client to send \(operation) on connection \(index)", file: file, line: line) {
+            await transport.sentOps().contains(operation)
         }
     }
 
@@ -233,7 +236,7 @@ private actor ScriptedTransport: DiscordGatewayTransport {
     }
 
     func sentOps() -> [DiscordOpCode] {
-        sent.compactMap { (try? DiscordGatewayPayload.decode($0))?.op }
+        sent.compactMap { (try? DiscordGatewayPayload.decode($0))?.operation }
     }
 
     func send(_ text: String) async throws {

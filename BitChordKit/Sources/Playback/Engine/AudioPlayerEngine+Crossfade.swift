@@ -16,7 +16,9 @@ extension AudioPlayerEngine: CrossfadeHost {
     var transitionCurrentEnd: TimeInterval? { active.current?.effectiveEnd }
 
     var transitionUpcomingDuration: TimeInterval? {
-        if let queued = active.queued, queued.item.id == upcomingItem?.id, let length = queued.duration { return length }
+        if let queued = active.queued, queued.item.id == upcomingItem?.id, let length = queued.duration {
+            return length
+        }
         return upcomingItem?.duration
     }
 
@@ -36,13 +38,15 @@ extension AudioPlayerEngine: CrossfadeHost {
             do {
                 let entry = try await self.makeEntry(for: item, on: deck, preciselyTimed: cue > 0.05)
                 guard self.crossfade.armedIncomingID == item.id, deck === self.standby else { return }
-                var at = cue
-                if self.skipSilence, cue <= 0.05, let lead = await self.leadingSkipTarget(for: item.id) { at = lead }
+                var timestamp = cue
+                if self.skipSilence, cue <= 0.05, let lead = await self.leadingSkipTarget(for: item.id) {
+                    timestamp = lead
+                }
                 guard self.crossfade.armedIncomingID == item.id, deck === self.standby else { return }
                 deck.pause()
                 deck.volume = 0
                 deck.rate = rate
-                deck.setCurrent(entry, at: at)
+                deck.setCurrent(entry, at: timestamp)
                 deck.preroll()
             } catch is CancellationError {
                 return

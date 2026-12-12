@@ -34,7 +34,13 @@ public actor StreamCipherSolver {
 
     /// zemer-cipher's live table, which InnerTubeX also reads (Android's `PLAYER_CONFIG_URL`).
     public static let defaultRemoteConfigURL =
-        URL(string: "https://raw.githubusercontent.com/ZemerTeam/zemer-cipher/master/library/src/main/assets/player_configs.json")!
+        URL(
+            string:
+                """
+                https://raw.githubusercontent.com/ZemerTeam/zemer-cipher/master/library/src/main/assets/\
+                player_configs.json
+                """
+        )!
 
     static let remoteTTL: TimeInterval = 6 * 3600
     static let forcedRefreshCooldown: TimeInterval = 10 * 60
@@ -47,20 +53,6 @@ public actor StreamCipherSolver {
     static let defaultsTableKey = "streamresolution.playerConfigs.json"
     static let defaultsTableDateKey = "streamresolution.playerConfigs.fetchedAt"
     static let defaultsTableETagKey = "streamresolution.playerConfigs.etag"
-
-    public enum CipherError: Error, LocalizedError, Equatable {
-        case noPlayerVersion
-        case malformedCipher
-        case unsupportedPlayer(String)
-
-        public var errorDescription: String? {
-            switch self {
-            case .noPlayerVersion: return "could not find YouTube's current player"
-            case .malformedCipher: return "format carries no usable signatureCipher"
-            case .unsupportedPlayer(let detail): return "cannot run this player version: \(detail)"
-            }
-        }
-    }
 
     /// - Parameters:
     ///   - cacheDirectory: where player scripts are kept across launches; nil keeps nothing on disk.
@@ -83,9 +75,28 @@ public actor StreamCipherSolver {
         self.now = now
         self.fallbackHash = fallbackHash
         if let data = defaults?.data(forKey: Self.defaultsTableKey),
-           case .success(let configs, _) = PlayerConfigTable.parse(data) {
+            case .success(let configs, _) = PlayerConfigTable.parse(data)
+        {
             remoteTable = configs
             remoteFetchedAt = defaults?.object(forKey: Self.defaultsTableDateKey) as? Date
+        }
+    }
+
+}
+
+extension StreamCipherSolver {
+
+    public enum CipherError: Error, LocalizedError, Equatable {
+        case noPlayerVersion
+        case malformedCipher
+        case unsupportedPlayer(String)
+
+        public var errorDescription: String? {
+            switch self {
+            case .noPlayerVersion: return "could not find YouTube's current player"
+            case .malformedCipher: return "format carries no usable signatureCipher"
+            case .unsupportedPlayer(let detail): return "cannot run this player version: \(detail)"
+            }
         }
     }
 
@@ -119,7 +130,7 @@ public actor StreamCipherSolver {
         components.percentEncodedQuery = signatureCipher
         let items = components.queryItems ?? []
         guard let base = items.first(where: { $0.name == "url" })?.value, let url = URL(string: base),
-              let scrambled = items.first(where: { $0.name == "s" })?.value
+            let scrambled = items.first(where: { $0.name == "s" })?.value
         else { throw CipherError.malformedCipher }
         let parameter = items.first(where: { $0.name == "sp" })?.value ?? "signature"
         let runtime = try await loadedRuntime()
@@ -134,9 +145,9 @@ public actor StreamCipherSolver {
     }
 
     private func transformN(in url: URL, runtime: PlayerScriptRuntime) throws -> URL {
-        guard let n = url.streamQueryValue("n") else { return url }
-        let transformed = try runtime.transformN(n)
-        if transformed == n {
+        guard let count = url.streamQueryValue("n") else { return url }
+        let transformed = try runtime.transformN(count)
+        if transformed == count {
             // Unchanged means throttled: googlevideo serves an untransformed `n` at a crawl, or
             // not past the first megabyte. The probe will judge it; say why here.
             streamLog.warning("n transform left the value unchanged for player \(runtime.hash, privacy: .public)")
@@ -205,8 +216,9 @@ public actor StreamCipherSolver {
         for config in candidates {
             do {
                 let runtime = try PlayerScriptRuntime(hash: hash, playerSource: source, config: config)
-                let ms = Int(now().timeIntervalSince(started) * 1000)
-                streamLog.debug("player \(hash, privacy: .public) ready in \(ms)ms (sts \(config.signatureTimestamp))")
+                let milliseconds = Int(now().timeIntervalSince(started) * 1000)
+                streamLog.debug(
+                    "player \(hash, privacy: .public) ready in \(milliseconds)ms (sts \(config.signatureTimestamp))")
                 return runtime
             } catch {
                 failures.append("\(config.sigExpression)/\(config.nClass): \(error.localizedDescription)")
@@ -224,7 +236,7 @@ public actor StreamCipherSolver {
             request.setValue(StreamPlayerClient.webUserAgent, forHTTPHeaderField: "User-Agent")
             request.timeoutInterval = 10
             let (data, _) = try await session.data(for: request)
-            found = PlayerScriptLocator.hash(inIframeAPI: String(decoding: data, as: UTF8.self))
+            found = PlayerScriptLocator.hash(inIframeAPI: String(repairingUTF8: data))
         } catch {
             streamLog.warning("iframe API fetch failed: \(error.localizedDescription, privacy: .public)")
         }
@@ -238,7 +250,7 @@ public actor StreamCipherSolver {
     private func playerSource(hash: String) async throws -> String {
         let file = cacheDirectory?.appendingPathComponent("\(hash).js")
         if let file, let data = try? Data(contentsOf: file) {
-            let source = String(decoding: data, as: UTF8.self)
+            let source = String(repairingUTF8: data)
             if source.contains(PlayerScriptRuntime.closingMarker) { return source }
             try? FileManager.default.removeItem(at: file)
         }
@@ -249,7 +261,7 @@ public actor StreamCipherSolver {
         guard (response as? HTTPURLResponse)?.statusCode == 200, !data.isEmpty else {
             throw CipherError.unsupportedPlayer("player \(hash) download failed")
         }
-        let source = String(decoding: data, as: UTF8.self)
+        let source = String(repairingUTF8: data)
         // A 200 that isn't the player (a consent or captive-portal page, a truncated body) would
         // otherwise be reused from disk until the cache is cleared.
         if let file, source.contains(PlayerScriptRuntime.closingMarker) { store(data, at: file) }
@@ -268,15 +280,22 @@ public actor StreamCipherSolver {
                 at: directory, includingPropertiesForKeys: [.contentModificationDateKey]
             ).filter { $0.pathExtension == "js" }
             let sorted = players.sorted {
-                let a = (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-                let b = (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-                return a > b
+                let first =
+                    (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+                    ?? .distantPast
+                let second =
+                    (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+                    ?? .distantPast
+                return first > second
             }
             for stale in sorted.dropFirst(Self.keptPlayers) { try? manager.removeItem(at: stale) }
         } catch {
             streamLog.warning("could not cache player script: \(error.localizedDescription, privacy: .public)")
         }
     }
+}
+
+extension StreamCipherSolver {
 
     // MARK: - Remote table
 

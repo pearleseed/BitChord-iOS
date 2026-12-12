@@ -70,7 +70,10 @@ public enum BitChordHTTP {
         /// Desktop Chrome, as Innertube's WEB/WEB_REMIX clients, NewPipe-style extraction and
         /// JioSaavn expect.
         public static let chromeDesktop =
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
+            """
+            Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/\
+            141.0.0.0 Safari/537.36
+            """
 
         /// The plain app name, which Genius is sent.
         public static let app = "BitChord"
@@ -83,7 +86,8 @@ public enum BitChordHTTP {
         /// `BitChord/<version>` for services that ask callers to identify themselves (MusicBrainz,
         /// ListenBrainz). `version` defaults to the main bundle's short version.
         public static func versioned(_ version: String? = nil) -> String {
-            let resolved = version
+            let resolved =
+                version
                 ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
             guard let resolved, !resolved.isEmpty else { return app }
             return "\(app)/\(resolved)"

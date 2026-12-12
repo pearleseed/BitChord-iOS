@@ -1,5 +1,5 @@
-import Foundation
 import BitChordCore
+import Foundation
 
 // Ports playback/PartyPersonalQueueStash.kt onto Core's JSONFileStore.
 
@@ -53,7 +53,10 @@ public final class PartyPersonalQueueStash: @unchecked Sendable {
         lastPlayed: LastPlayedStore?
     ) -> Bool {
         // The restart snapshot is filtered like a live queue: it can hold device files too.
-        var songs = songs, currentIndex = currentIndex, positionMs = positionMs, wasPlaying = wasPlaying
+        var songs = songs
+        var currentIndex = currentIndex
+        var positionMs = positionMs
+        var wasPlaying = wasPlaying
         if songs.isEmpty {
             guard let fallback = lastPlayed?.load() else { return false }
             songs = fallback.songs
@@ -101,7 +104,8 @@ public final class PartyPersonalQueueStash: @unchecked Sendable {
     /// The stashed queue, or nil when there is none or it can't be read.
     public func load() -> Snapshot? {
         guard let stored = lock.withLock({ try? store.load(StoredQueue.self, from: Self.fileName) }),
-              !stored.tracks.isEmpty else { return nil }
+            !stored.tracks.isEmpty
+        else { return nil }
         return Snapshot(
             songs: stored.tracks,
             index: min(max(stored.index, 0), stored.tracks.count - 1),
@@ -129,11 +133,11 @@ public final class PartyPersonalQueueStash: @unchecked Sendable {
 
         // Lenient like Android's `Json { ignoreUnknownKeys }` with defaults: only the tracks are required.
         init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: CodingKeys.self)
-            tracks = try c.decode([Song].self, forKey: .tracks)
-            index = try c.decodeIfPresent(Int.self, forKey: .index) ?? 0
-            positionMs = try c.decodeIfPresent(Int64.self, forKey: .positionMs) ?? 0
-            wasPlaying = try c.decodeIfPresent(Bool.self, forKey: .wasPlaying) ?? false
+            let codingContainer = try decoder.container(keyedBy: CodingKeys.self)
+            tracks = try codingContainer.decode([Song].self, forKey: .tracks)
+            index = try codingContainer.decodeIfPresent(Int.self, forKey: .index) ?? 0
+            positionMs = try codingContainer.decodeIfPresent(Int64.self, forKey: .positionMs) ?? 0
+            wasPlaying = try codingContainer.decodeIfPresent(Bool.self, forKey: .wasPlaying) ?? false
         }
     }
 }

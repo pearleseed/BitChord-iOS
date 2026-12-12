@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import NetworkLibrary
 
 /// SmbRepository rows against the in-memory share.
@@ -8,16 +9,16 @@ final class SmbRepositoryTests: XCTestCase {
         factory.share.directories = [
             "": [SmbDirectoryEntry(name: "Music", isDirectory: true, size: 0)],
             "Music": [
-                SmbDirectoryEntry(name: "Daft Punk", isDirectory: true, size: 0),
+                SmbDirectoryEntry(name: "Daft Punk", isDirectory: true, size: 0)
             ],
             "Music/Daft Punk": [
-                SmbDirectoryEntry(name: "Random Access Memories", isDirectory: true, size: 0),
+                SmbDirectoryEntry(name: "Random Access Memories", isDirectory: true, size: 0)
             ],
             "Music/Daft Punk/Random Access Memories": [
                 SmbDirectoryEntry(name: "Daft Punk - Get Lucky.flac", isDirectory: false, size: 100),
                 SmbDirectoryEntry(name: "Daft Punk - Lose Yourself to Dance.mp3", isDirectory: false, size: 100),
-                SmbDirectoryEntry(name: "folder.jpg", isDirectory: false, size: 10),
-            ],
+                SmbDirectoryEntry(name: "folder.jpg", isDirectory: false, size: 10)
+            ]
         ]
         let credentials = SmbCredentials(host: "nas.local", share: "Music", basePath: "Music")
         let pool = SmbConnectionPool(credentials: credentials, factory: factory)

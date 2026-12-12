@@ -27,7 +27,9 @@ final class ChangeTracker {
 
     func cancel() { cancelled = true }
 
-    private func arm<Value: Equatable>(read: @escaping @MainActor () -> Value, last: Value, apply: @escaping @MainActor (Value) -> Void) {
+    private func arm<Value: Equatable>(
+        read: @escaping @MainActor () -> Value, last: Value, apply: @escaping @MainActor (Value) -> Void
+    ) {
         guard !cancelled else { return }
         withObservationTracking {
             _ = read()

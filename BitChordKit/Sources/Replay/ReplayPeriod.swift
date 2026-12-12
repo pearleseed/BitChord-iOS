@@ -71,7 +71,8 @@ public struct ReplayMonth: Hashable, Sendable, Comparable, Strideable {
     public init?(key: String) {
         let parts = key.split(separator: "-")
         guard parts.count == 2, let year = Int(parts[0]), let month = Int(parts[1]),
-              parts[0].count == 4, parts[1].count == 2, (1...12).contains(month) else { return nil }
+            parts[0].count == 4, parts[1].count == 2, (1...12).contains(month)
+        else { return nil }
         self.year = year
         self.month = month
     }
@@ -104,8 +105,8 @@ public struct ReplayMonth: Hashable, Sendable, Comparable, Strideable {
         (other.year - year) * 12 + (other.month - month)
     }
 
-    public func advanced(by n: Int) -> ReplayMonth {
-        let total = (year * 12 + (month - 1)) + n
+    public func advanced(by count: Int) -> ReplayMonth {
+        let total = (year * 12 + (month - 1)) + count
         return ReplayMonth(year: total / 12, month: total % 12 + 1)
     }
 }

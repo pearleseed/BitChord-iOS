@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import ListenTogether
 
 /// The NTP-cut-down clock: offset from the midpoint, smallest round trip wins, stale
@@ -65,9 +66,9 @@ final class PartyServerClockTests: XCTestCase {
         let clock = PartyServerClock(monotonicMs: { 0 })
         // Thirteen samples with growing offsets and equal round trips: the newest wins only
         // because the oldest fell out of the window, not because it is newest.
-        for i in 0 ..< 13 {
-            let base = Int64(i) * 10_000
-            clock.record(sentAtLocalMs: base, serverMs: base + 1_000 + Int64(i), receivedAtLocalMs: base + 100)
+        for index in 0..<13 {
+            let base = Int64(index) * 10_000
+            clock.record(sentAtLocalMs: base, serverMs: base + 1_000 + Int64(index), receivedAtLocalMs: base + 100)
         }
         // All round trips tie, so the earliest surviving sample wins — and the very first
         // fell out of the 12-sample window.

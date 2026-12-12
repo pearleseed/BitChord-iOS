@@ -16,7 +16,7 @@ import Replay
 final class ReplayEnrichment {
     /// The gap between artist lookups (Android's `REQUEST_SPACING_MS`), so a backfill after an
     /// update doesn't hammer YouTube Music or Last.fm.
-    static let requestSpacing: Duration = .milliseconds(1_500)
+    nonisolated static let requestSpacing: Duration = .milliseconds(1_500)
     private static let youTubeIdLength = 11
 
     private let stats: ReplayListeningStats
@@ -73,7 +73,7 @@ final class ReplayEnrichment {
         // Only tracks YouTube can answer for: a file on the device and an add-on's track carry
         // ids this endpoint has never heard of, and asking would be a failed request per play.
         if song.localUri != nil || song.videoId.count != Self.youTubeIdLength { return song }
-        if let at = retryAt[song.videoId], ContinuousClock.now < at { return song }
+        if let timestamp = retryAt[song.videoId], ContinuousClock.now < timestamp { return song }
         if asked.insert(song.videoId).inserted {
             let videoId = song.videoId
             Task {
@@ -111,7 +111,7 @@ enum LastFMArtistTags {
             URLQueryItem(name: "artist", value: artist),
             URLQueryItem(name: "api_key", value: apiKey),
             URLQueryItem(name: "autocorrect", value: "1"),
-            URLQueryItem(name: "format", value: "json"),
+            URLQueryItem(name: "format", value: "json")
         ]
         return components?.url
     }
@@ -119,15 +119,15 @@ enum LastFMArtistTags {
     /// The tag names in an answer, highest first; none for anything unreadable.
     static func names(in data: Data) -> [String] {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let tags = (json["toptags"] as? [String: Any])?["tag"] as? [[String: Any]]
+            let tags = (json["toptags"] as? [String: Any])?["tag"] as? [[String: Any]]
         else { return [] }
         return tags.compactMap { $0["name"] as? String }
     }
 
     static func fetch(artist: String, apiKey: String, session: URLSession) async -> [String] {
         guard !apiKey.isEmpty, let url = LastFMArtistTags.url(artist: artist, apiKey: apiKey),
-              let (data, response) = try? await session.data(from: url),
-              (response as? HTTPURLResponse)?.statusCode == 200
+            let (data, response) = try? await session.data(from: url),
+            (response as? HTTPURLResponse)?.statusCode == 200
         else { return [] }
         return names(in: data)
     }

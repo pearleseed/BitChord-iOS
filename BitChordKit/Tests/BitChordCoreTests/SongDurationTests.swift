@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import BitChordCore
 
 /// Ported from SongDurationTest.kt.

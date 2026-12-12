@@ -22,6 +22,18 @@ public final class PaxSenixProvider: Sendable {
         http = LyricsHTTP(session: session)
     }
 
+    private static let idKeys = ["id", "trackId", "track_id", "realId"]
+    private static let titleKeys = ["name", "title", "trackName", "track_name"]
+    private static let artistKeys = ["artistName", "artist_name"]
+    private static let durationKeys = ["durationInMillis", "durationMs", "duration_ms", "duration"]
+
+    private static let appleIndexScript = LyricsRegex(#"/assets/index~[^"]+\.js"#)
+    private static let appleTokenPattern = LyricsRegex(#"eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+"#)
+
+}
+
+extension PaxSenixProvider {
+
     /// The api.paxsenix.org credential; a "Bearer " prefix is accepted and dropped.
     public func setAPIKey(_ value: String) {
         let normalized = Self.normalizeAPIKey(value)
@@ -40,40 +52,48 @@ public final class PaxSenixProvider: Sendable {
 
     /// The original keyless Apple Music provider.
     public func lyrics(title: String, artist: String, durationMs: Int, album: String? = nil) async -> [LyricLine]? {
-        guard let id = await searchPublicAppleTrackID(title: title, artist: artist, durationMs: durationMs) else { return nil }
+        guard let id = await searchPublicAppleTrackID(title: title, artist: artist, durationMs: durationMs) else {
+            return nil
+        }
         let url = LyricsURL.make(Self.publicProxy + "/apple-music/lyrics", [("id", id), ("ttml", "true")])
         return await http.get(url).flatMap(Self.parseResponse)
     }
 
     public func spotifyLyrics(title: String, artist: String, durationMs: Int) async -> [LyricLine]? {
         if let id = await searchTrackID(path: "spotify/search", title: title, artist: artist, durationMs: durationMs),
-           let lines = await apiBody(LyricsURL.make(Self.api + "/lyrics/spotify", [("id", id)])).flatMap(Self.parseResponse) {
+            let lines = await apiBody(LyricsURL.make(Self.api + "/lyrics/spotify", [("id", id)])).flatMap(
+                Self.parseResponse)
+        {
             return lines
         }
         return await genericAuthenticatedLyrics(title: title, artist: artist, durationMs: durationMs)
     }
 
     public func musixmatchLyrics(title: String, artist: String, durationMs: Int) async -> [LyricLine]? {
-        let url = LyricsURL.make(Self.api + "/lyrics/musixmatch", [
-            ("t", title), ("a", artist), ("d", String(durationMs / 1000)),
-        ])
+        let url = LyricsURL.make(
+            Self.api + "/lyrics/musixmatch",
+            [
+                ("t", title), ("a", artist), ("d", String(durationMs / 1000))
+            ])
         if let lines = await apiBody(url).flatMap(Self.parseResponse) { return lines }
         return await genericAuthenticatedLyrics(title: title, artist: artist, durationMs: durationMs)
     }
 
     private func searchPublicAppleTrackID(title: String, artist: String, durationMs: Int) async -> String? {
         guard let token = await appleToken.value(fetch: { await self.scrapeAppleToken() }) else { return nil }
-        let url = LyricsURL.make(Self.appleSearch, [
-            ("term", title + " " + artist), ("types", "songs"), ("limit", "10"), ("l", "en-US"),
-        ])
+        let url = LyricsURL.make(
+            Self.appleSearch,
+            [
+                ("term", title + " " + artist), ("types", "songs"), ("limit", "10"), ("l", "en-US")
+            ])
         guard let root = await http.getAuthorized(url, bearer: token).flatMap(LyricsJSON.parse) else { return nil }
         return Self.bestCandidate(root, title: title, artist: artist, durationMs: durationMs)?.id
     }
 
     private func scrapeAppleToken() async -> String? {
         guard let page = await http.get(URL(string: "https://music.apple.com/us/new")),
-              let scriptPath = Self.appleIndexScript.firstMatch(in: page)?.value,
-              let script = await http.get(URL(string: "https://music.apple.com" + scriptPath))
+            let scriptPath = Self.appleIndexScript.firstMatch(in: page)?.value,
+            let script = await http.get(URL(string: "https://music.apple.com" + scriptPath))
         else { return nil }
         return Self.appleTokenPattern.firstMatch(in: script)?.value
     }
@@ -113,8 +133,12 @@ public final class PaxSenixProvider: Sendable {
         }
         let parsed = documents.compactMap { document -> Parsed? in
             guard let lines = parseResponse(document.serialized) else { return nil }
-            let metadataScore = document.object.map { lyricCandidateScore($0, title: title, artist: artist, durationMs: durationMs) } ?? 0
-            return Parsed(lines: lines, metadataScore: metadataScore, durationDistanceMs: durationDistance(lines, durationMs: durationMs))
+            let metadataScore =
+                document.object.map { lyricCandidateScore($0, title: title, artist: artist, durationMs: durationMs) }
+                ?? 0
+            return Parsed(
+                lines: lines, metadataScore: metadataScore,
+                durationDistanceMs: durationDistance(lines, durationMs: durationMs))
         }
         // compareBy(metadataScore).thenBy(-distance).thenBy(timed count).thenBy(word-synced count); first max wins.
         func key(_ entry: Parsed) -> [Int] {
@@ -122,7 +146,7 @@ public final class PaxSenixProvider: Sendable {
                 entry.metadataScore,
                 -entry.durationDistanceMs,
                 entry.lines.filter { $0.timeMs > 0 }.count,
-                entry.lines.filter(\.isWordSynced).count,
+                entry.lines.filter(\.isWordSynced).count
             ]
         }
         var best: Parsed?
@@ -145,7 +169,9 @@ public final class PaxSenixProvider: Sendable {
         return abs(last - durationMs)
     }
 
-    private static func lyricCandidateScore(_ object: LyricsJSONObject, title: String, artist: String, durationMs: Int) -> Int {
+    private static func lyricCandidateScore(
+        _ object: LyricsJSONObject, title: String, artist: String, durationMs: Int
+    ) -> Int {
         let details = object["attributes"]?.object ?? object
         let candidate = Candidate(
             id: firstString(object, idKeys) ?? "",
@@ -163,7 +189,8 @@ public final class PaxSenixProvider: Sendable {
         let durationMs: Int
 
         func score(title wantedTitle: String, artist wantedArtist: String, durationMs wantedDuration: Int) -> Int {
-            var score = PaxSenixProvider.textScore(title, wantedTitle, exact: 20, partial: 10)
+            var score =
+                PaxSenixProvider.textScore(title, wantedTitle, exact: 20, partial: 10)
                 + PaxSenixProvider.textScore(artist, wantedArtist, exact: 15, partial: 5)
             if wantedDuration > 0 && durationMs > 0 {
                 let difference = abs(durationMs - wantedDuration)
@@ -184,10 +211,10 @@ public final class PaxSenixProvider: Sendable {
     private static func collectCandidates(_ element: LyricsJSON, into candidates: inout [Candidate]) {
         switch element {
         case .array(let values):
-            values.forEach { collectCandidates($0, into: &candidates) }
+            for value in values { collectCandidates(value, into: &candidates) }
         case .object(let object):
             if let candidate = toCandidate(object) { candidates.append(candidate) }
-            object.values.forEach { collectCandidates($0, into: &candidates) }
+            for value in object.values { collectCandidates(value, into: &candidates) }
         default:
             break
         }
@@ -196,10 +223,11 @@ public final class PaxSenixProvider: Sendable {
     private static func toCandidate(_ object: LyricsJSONObject) -> Candidate? {
         let details = object["attributes"]?.object ?? object
         guard let id = firstString(object, idKeys) ?? firstString(details, idKeys),
-              let title = firstString(details, titleKeys)
+            let title = firstString(details, titleKeys)
         else { return nil }
         let artist = firstString(details, artistKeys) ?? artistNames(details) ?? ""
-        return Candidate(id: id, title: title, artist: artist, durationMs: toDurationMs(firstLong(details, durationKeys)))
+        return Candidate(
+            id: id, title: title, artist: artist, durationMs: toDurationMs(firstLong(details, durationKeys)))
     }
 
     private static func artistNames(_ object: LyricsJSONObject) -> String? {
@@ -223,7 +251,9 @@ public final class PaxSenixProvider: Sendable {
 
     private static func firstString(_ object: LyricsJSONObject, _ keys: [String]) -> String? {
         for key in keys {
-            if let value = object[key], value.isPrimitive, let text = value.content?.kTrimmed, !text.isEmpty { return text }
+            if let value = object[key], value.isPrimitive, let text = value.content?.kTrimmed, !text.isEmpty {
+                return text
+            }
         }
         return nil
     }
@@ -244,13 +274,18 @@ public final class PaxSenixProvider: Sendable {
     static func textScore(_ candidate: String, _ wanted: String, exact: Int, partial: Int) -> Int {
         if candidate.kIsBlank || wanted.kIsBlank { return 0 }
         if candidate.kEqualsIgnoreCase(wanted) { return exact }
-        if candidate.kContains(wanted, ignoreCase: true) || wanted.kContains(candidate, ignoreCase: true) { return partial }
+        if candidate.kContains(wanted, ignoreCase: true) || wanted.kContains(candidate, ignoreCase: true) {
+            return partial
+        }
         return 0
     }
 
     static func parseResponse(_ raw: String) -> [LyricLine]? {
         parseTimedApple(raw) ?? ProviderLyrics.parse(raw)
     }
+}
+
+extension PaxSenixProvider {
 
     /// Preserve word timestamps when PaxSenix returns its structured Apple payload.
     static func parseTimedApple(_ raw: String) -> [LyricLine]? {
@@ -263,10 +298,11 @@ public final class PaxSenixProvider: Sendable {
             let nextLine = rows.kGet(index + 1)?["timestamp"]?.primitiveLong
             let timed = wordRows.enumerated().compactMap { wordIndex, element -> LyricWord? in
                 guard let word = element.object,
-                      let text = word["text"]?.primitiveContent?.kTrimmed, !text.isEmpty,
-                      let wordStart = word["timestamp"]?.primitiveLong
+                    let text = word["text"]?.primitiveContent?.kTrimmed, !text.isEmpty,
+                    let wordStart = word["timestamp"]?.primitiveLong
                 else { return nil }
-                let wordEnd = wordRows.kGet(wordIndex + 1)?.object?["timestamp"]?.primitiveLong ?? nextLine ?? wordStart + 800
+                let wordEnd =
+                    wordRows.kGet(wordIndex + 1)?.object?["timestamp"]?.primitiveLong ?? nextLine ?? wordStart + 800
                 return LyricWord(startMs: wordStart, endMs: max(wordEnd, wordStart), text: text)
             }
             return LyricLine(
@@ -300,14 +336,6 @@ public final class PaxSenixProvider: Sendable {
         }
     }
 
-    private static let idKeys = ["id", "trackId", "track_id", "realId"]
-    private static let titleKeys = ["name", "title", "trackName", "track_name"]
-    private static let artistKeys = ["artistName", "artist_name"]
-    private static let durationKeys = ["durationInMillis", "durationMs", "duration_ms", "duration"]
-
-    private static let appleIndexScript = LyricsRegex(#"/assets/index~[^"]+\.js"#)
-    private static let appleTokenPattern = LyricsRegex(#"eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+"#)
-
     /// Apple's public web-player token, fetched once and shared by concurrent lookups.
     private actor AppleToken {
         private var cached: String?
@@ -330,28 +358,4 @@ extension LyricsJSON {
     fileprivate var primitiveLong: Int? { isPrimitive ? long : nil }
     /// `(this as? JsonPrimitive)?.contentOrNull`.
     fileprivate var primitiveContent: String? { isPrimitive ? content : nil }
-}
-
-/// The keyless Apple route as a `LyricsProvider` (`LyricsSource.paxSenix`).
-struct PaxSenixAppleRoute: LyricsProvider {
-    let provider: PaxSenixProvider
-    func lyrics(for request: LyricsProviderRequest) async throws -> LyricsProviderAnswer? {
-        await provider.lyrics(title: request.title, artist: request.artist, durationMs: request.durationMs, album: request.album)?.answer
-    }
-}
-
-/// `LyricsSource.paxSenixSpotify`.
-struct PaxSenixSpotifyRoute: LyricsProvider {
-    let provider: PaxSenixProvider
-    func lyrics(for request: LyricsProviderRequest) async throws -> LyricsProviderAnswer? {
-        await provider.spotifyLyrics(title: request.title, artist: request.artist, durationMs: request.durationMs)?.answer
-    }
-}
-
-/// `LyricsSource.paxSenixMusixmatch`.
-struct PaxSenixMusixmatchRoute: LyricsProvider {
-    let provider: PaxSenixProvider
-    func lyrics(for request: LyricsProviderRequest) async throws -> LyricsProviderAnswer? {
-        await provider.musixmatchLyrics(title: request.title, artist: request.artist, durationMs: request.durationMs)?.answer
-    }
 }

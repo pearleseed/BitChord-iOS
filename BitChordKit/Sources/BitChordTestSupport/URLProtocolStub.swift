@@ -1,5 +1,5 @@
-import Foundation
 import BitChordCore
+import Foundation
 
 /// Canned HTTP responses for tests, without a network.
 ///
@@ -25,7 +25,9 @@ public final class URLProtocolStub: @unchecked Sendable {
         /// When set, the request fails with this error instead of answering.
         public var error: URLError?
 
-        public init(statusCode: Int = 200, headers: [String: String] = [:], body: Data = Data(), error: URLError? = nil) {
+        public init(
+            statusCode: Int = 200, headers: [String: String] = [:], body: Data = Data(), error: URLError? = nil
+        ) {
             self.statusCode = statusCode
             self.headers = headers
             self.body = body
@@ -37,14 +39,20 @@ public final class URLProtocolStub: @unchecked Sendable {
         }
 
         public static func text(_ body: String, status: Int = 200, headers: [String: String] = [:]) -> Response {
-            Response(statusCode: status, headers: ["Content-Type": "text/plain; charset=utf-8"].merging(headers) { $1 }, body: Data(body.utf8))
+            Response(
+                statusCode: status, headers: ["Content-Type": "text/plain; charset=utf-8"].merging(headers) { $1 },
+                body: Data(body.utf8))
         }
 
         public static func json(_ body: String, status: Int = 200, headers: [String: String] = [:]) -> Response {
-            Response(statusCode: status, headers: ["Content-Type": "application/json"].merging(headers) { $1 }, body: Data(body.utf8))
+            Response(
+                statusCode: status, headers: ["Content-Type": "application/json"].merging(headers) { $1 },
+                body: Data(body.utf8))
         }
 
-        public static func json<T: Encodable>(encoding value: T, status: Int = 200, encoder: JSONEncoder = JSONEncoder()) throws -> Response {
+        public static func json<T: Encodable>(
+            encoding value: T, status: Int = 200, encoder: JSONEncoder = JSONEncoder()
+        ) throws -> Response {
             Response(statusCode: status, headers: ["Content-Type": "application/json"], body: try encoder.encode(value))
         }
 
@@ -88,17 +96,20 @@ public final class URLProtocolStub: @unchecked Sendable {
     // MARK: Registering
 
     /// Answers requests matching `predicate`.
-    public func register(matching predicate: @escaping @Sendable (URLRequest) -> Bool, _ responder: @escaping Responder) {
+    public func register(
+        matching predicate: @escaping @Sendable (URLRequest) -> Bool, _ responder: @escaping Responder
+    ) {
         lock.withLock { routes.insert(Route(matches: predicate, respond: responder), at: 0) }
     }
 
     /// Answers requests to `url`. Scheme, host and path must match; when `url` has a query, the
     /// request must carry the same query items (in any order), otherwise any query matches.
     public func register(url: URL, method: String? = nil, _ responder: @escaping Responder) {
-        register(matching: { request in
-            guard let target = request.url, Self.method(of: request, is: method) else { return false }
-            return Self.url(target, matches: url)
-        }, responder)
+        register(
+            matching: { request in
+                guard let target = request.url, Self.method(of: request, is: method) else { return false }
+                return Self.url(target, matches: url)
+            }, responder)
     }
 
     public func register(url: URL, method: String? = nil, response: Response) {
@@ -107,11 +118,13 @@ public final class URLProtocolStub: @unchecked Sendable {
 
     /// Answers requests to `host` (and `path`, when given, exactly), any query.
     public func register(host: String, path: String? = nil, method: String? = nil, _ responder: @escaping Responder) {
-        register(matching: { request in
-            guard let target = request.url, Self.method(of: request, is: method),
-                  target.host()?.lowercased() == host.lowercased() else { return false }
-            return path.map { target.path(percentEncoded: false) == $0 } ?? true
-        }, responder)
+        register(
+            matching: { request in
+                guard let target = request.url, Self.method(of: request, is: method),
+                    target.host()?.lowercased() == host.lowercased()
+                else { return false }
+                return path.map { target.path(percentEncoded: false) == $0 } ?? true
+            }, responder)
     }
 
     public func register(host: String, path: String? = nil, method: String? = nil, response: Response) {
@@ -144,9 +157,13 @@ public final class URLProtocolStub: @unchecked Sendable {
     // MARK: Sessions
 
     /// `base` (by default the app's own configuration) routed through this stub.
-    public func makeConfiguration(base: URLSessionConfiguration = BitChordHTTP.makeConfiguration()) -> URLSessionConfiguration {
+    public func makeConfiguration(
+        base: URLSessionConfiguration = BitChordHTTP.makeConfiguration()
+    ) -> URLSessionConfiguration {
         // A copy, so a configuration shared between two stubs keeps each one's routing header.
-        let configuration = base.copy() as! URLSessionConfiguration
+        guard let configuration = base.copy() as? URLSessionConfiguration else {
+            preconditionFailure("URLSessionConfiguration.copy() returned an unexpected type")
+        }
         configuration.protocolClasses = [StubURLProtocol.self]
         var headers = configuration.httpAdditionalHeaders ?? [:]
         headers[Self.routingHeader] = id
@@ -184,9 +201,10 @@ public final class URLProtocolStub: @unchecked Sendable {
 
     private static func url(_ candidate: URL, matches target: URL) -> Bool {
         guard candidate.scheme?.lowercased() == target.scheme?.lowercased(),
-              candidate.host()?.lowercased() == target.host()?.lowercased(),
-              candidate.port == target.port,
-              candidate.path(percentEncoded: false) == target.path(percentEncoded: false) else { return false }
+            candidate.host()?.lowercased() == target.host()?.lowercased(),
+            candidate.port == target.port,
+            candidate.path(percentEncoded: false) == target.path(percentEncoded: false)
+        else { return false }
         let wanted = URLComponents(url: target, resolvingAgainstBaseURL: false)?.queryItems ?? []
         guard !wanted.isEmpty else { return true }
         let actual = URLComponents(url: candidate, resolvingAgainstBaseURL: false)?.queryItems ?? []
@@ -201,11 +219,11 @@ private final class WeakStub {
 
 /// The `URLProtocol` that hands requests to the owning ``URLProtocolStub``.
 final class StubURLProtocol: URLProtocol, @unchecked Sendable {
-    override class func canInit(with request: URLRequest) -> Bool {
+    override static func canInit(with request: URLRequest) -> Bool {
         request.value(forHTTPHeaderField: URLProtocolStub.routingHeader) != nil
     }
 
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
         let original = request
@@ -227,7 +245,10 @@ final class StubURLProtocol: URLProtocol, @unchecked Sendable {
                 client?.urlProtocol(self, didFailWithError: error)
                 return
             }
-            guard let http = HTTPURLResponse(url: url, statusCode: response.statusCode, httpVersion: "HTTP/1.1", headerFields: response.headers) else {
+            guard
+                let http = HTTPURLResponse(
+                    url: url, statusCode: response.statusCode, httpVersion: "HTTP/1.1", headerFields: response.headers)
+            else {
                 client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
                 return
             }

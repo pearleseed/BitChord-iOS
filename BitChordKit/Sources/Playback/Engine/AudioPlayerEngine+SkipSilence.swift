@@ -12,7 +12,7 @@ extension AudioPlayerEngine {
             }
         } else {
             endLiveSkip()
-            silenceScans.values.forEach { $0.cancel() }
+            for task in silenceScans.values { task.cancel() }
             silenceScans.removeAll()
             for entry in [active.current, active.queued, standby.current].compactMap({ $0 }) {
                 entry.trimEnd(at: nil)
@@ -23,7 +23,8 @@ extension AudioPlayerEngine {
     /// Starts the look-ahead scan for `item`, unless it has already been scanned (or can't be).
     func startSilenceScan(for item: PlayableItem, asset: AVURLAsset) {
         guard configuration.scansAheadForSilence, silenceScans[item.id] == nil,
-              silenceMaps[item.id]?.isComplete != true, !silenceScanFailures.contains(item.id) else { return }
+            silenceMaps[item.id]?.isComplete != true, !silenceScanFailures.contains(item.id)
+        else { return }
         let policy = silencePolicy
         let id = item.id
         // A file gets an asset of its own so the scan never contends with the player's.
@@ -61,7 +62,9 @@ extension AudioPlayerEngine {
             skipIntroIfNeeded(entry, on: active)
         }
         if let queued = active.queued, queued.item.id == id, let target = map.startPosition(policy: silencePolicy) {
-            queued.playerItem.seek(to: CMTime(seconds: target, preferredTimescale: 1_000), toleranceBefore: .zero, toleranceAfter: .zero, completionHandler: nil)
+            queued.playerItem.seek(
+                to: CMTime(seconds: target, preferredTimescale: 1_000), toleranceBefore: .zero, toleranceAfter: .zero,
+                completionHandler: nil)
         }
     }
 
@@ -81,8 +84,8 @@ extension AudioPlayerEngine {
     /// Jumps past a silent intro if the item is still in it.
     func skipIntroIfNeeded(_ entry: DeckEntry, on deck: PlaybackDeck) {
         guard skipSilence, let target = silenceMaps[entry.item.id]?.startPosition(policy: silencePolicy) else { return }
-        let at = deck.position
-        guard at < target - 0.1, at < 0.75 else { return }
+        let timestamp = deck.position
+        guard timestamp < target - 0.1, timestamp < 0.75 else { return }
         PlaybackLog.debug("skipping \(String(format: "%.2f", target))s of silent intro", about: entry.item.trackID)
         deck.seek(to: target)
         if deck === active { position = target }
@@ -101,16 +104,18 @@ extension AudioPlayerEngine {
 
     /// Run from the position tick: jumps out of a silent gap the playhead has entered.
     func enforceSkipSilence(on deck: PlaybackDeck, entry: DeckEntry) {
-        let at = deck.position
+        let timestamp = deck.position
         let map = silenceMaps[entry.item.id]
-        if let map, let target = map.skipTarget(at: at, policy: silencePolicy) {
-            PlaybackLog.debug("skipping silence \(String(format: "%.2f", at))s → \(String(format: "%.2f", target))s", about: entry.item.trackID)
+        if let map, let target = map.skipTarget(at: timestamp, policy: silencePolicy) {
+            PlaybackLog.debug(
+                "skipping silence \(String(format: "%.2f", timestamp))s → \(String(format: "%.2f", target))s",
+                about: entry.item.trackID)
             deck.seek(to: target)
             position = target
             return
         }
         if map?.isComplete == true { return }
-        enforceLiveSkip(on: deck, entry: entry, at: at)
+        enforceLiveSkip(on: deck, entry: entry, at: timestamp)
     }
 
     /// Speed at which the live fallback runs through a silent gap. The spectral time-pitch
@@ -120,21 +125,28 @@ extension AudioPlayerEngine {
 
     /// The live fallback: fast-forward, muted, through a gap the tap is inside, then return to
     /// just before where sound resumed (see ``LiveSilenceDetector``).
-    func enforceLiveSkip(on deck: PlaybackDeck, entry: DeckEntry, at: TimeInterval) {
+    func enforceLiveSkip(on deck: PlaybackDeck, entry: DeckEntry, at timestamp: TimeInterval) {
         guard let detector = entry.tap?.silence else { return }
         let keep = silencePolicy.retained(for: silencePolicy.minimumSilence) / 2
         if detector.isSkipping {
             guard let resume = detector.resumePoint else { return }
             let target = max(resume - keep, 0)
-            PlaybackLog.debug("live skip: sound again at \(String(format: "%.2f", resume))s; back to \(String(format: "%.2f", target))s", about: entry.item.trackID)
+            PlaybackLog.debug(
+                """
+                live skip: sound again at \(String(format: "%.2f", resume))s; back to\
+                 \(String(format: "%.2f", target))s
+                """,
+                about: entry.item.trackID)
             endLiveSkip()
             deck.seek(to: target)
             position = target
             return
         }
         guard !crossfade.isTransitioning, deck.playWhenReady,
-              let run = detector.ongoingRun, run.length >= silencePolicy.minimumSilence, at >= run.start + keep else { return }
-        PlaybackLog.debug("live skip: fast-forwarding a gap from \(String(format: "%.2f", run.start))s", about: entry.item.trackID)
+            let run = detector.ongoingRun, run.length >= silencePolicy.minimumSilence, timestamp >= run.start + keep
+        else { return }
+        PlaybackLog.debug(
+            "live skip: fast-forwarding a gap from \(String(format: "%.2f", run.start))s", about: entry.item.trackID)
         detector.beginSkipping()
         liveSkip = (deck, entry)
         deck.rate = Self.liveSkipRate

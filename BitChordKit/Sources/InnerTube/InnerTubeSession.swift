@@ -1,6 +1,6 @@
-import Foundation
-import CryptoKit
 import BitChordCore
+import CryptoKit
+import Foundation
 
 // Session-level vocabulary for InnerTubeClient: errors, SAPISIDHASH signing, the identity a request
 // acts as, and the locale Innertube is asked in. Ports the matching parts of Innertube.kt.

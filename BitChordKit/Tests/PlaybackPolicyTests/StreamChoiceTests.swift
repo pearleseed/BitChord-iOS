@@ -1,5 +1,6 @@
-import XCTest
 import BitChordCore
+import XCTest
+
 @testable import PlaybackPolicy
 
 /// The promise StreamChoice makes: a track being served from one copy keeps being served from that
@@ -19,7 +20,9 @@ final class StreamChoiceTests: XCTestCase {
     }
 
     private func stream(_ host: String) -> ResolvedStream {
-        ResolvedStream(url: URL(string: "https://\(host)/track.mp4")!, origin: .jioSaavn, format: StreamFormat(codec: "mp4", kbps: 320))
+        ResolvedStream(
+            url: URL(string: "https://\(host)/track.mp4")!, origin: .jioSaavn,
+            format: StreamFormat(codec: "mp4", kbps: 320))
     }
 
     func testARememberedChoiceIsHandedBack() {
@@ -74,7 +77,8 @@ final class StreamChoiceTests: XCTestCase {
         }
         choice.remember(stream("newest.example"), for: "newest", substituted: true)
 
-        XCTAssertNotNil(choice.stream(for: "live-0"), "a live promise survived because an expired one was there to drop")
+        XCTAssertNotNil(
+            choice.stream(for: "live-0"), "a live promise survived because an expired one was there to drop")
         XCTAssertNotNil(choice.stream(for: "newest"))
     }
 
@@ -107,8 +111,8 @@ final class StreamChoiceTests: XCTestCase {
 
     /// Filling the map must not lift refusals that are still in force.
     func testTheRefusalCapEvictsTheOldestRatherThanForgivingEverything() {
-        for i in 0..<StreamChoice.maxRemembered {
-            choice.refuseSubstitutes(for: "track-\(i)")
+        for index in 0..<StreamChoice.maxRemembered {
+            choice.refuseSubstitutes(for: "track-\(index)")
             clock.advance(by: 1)
         }
         choice.refuseSubstitutes(for: "one-more")

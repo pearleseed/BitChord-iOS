@@ -1,5 +1,6 @@
 import BitChordTestSupport
 import XCTest
+
 @testable import NetworkLibrary
 
 /// The streaming surface AudioCache will plug into: lengths, types and
@@ -50,7 +51,8 @@ final class RemoteAudioSourceTests: XCTestCase {
         }
         let credentials = WebDavCredentials(url: "https://cloud.example.com/Music")
         let client = WebDavClient(session: stub.makeSession())
-        let source = WebDavAudioSource(fileURL: "https://cloud.example.com/Music/song.mp3", client: client, credentials: credentials)
+        let source = WebDavAudioSource(
+            fileURL: "https://cloud.example.com/Music/song.mp3", client: client, credentials: credentials)
         let info = try await source.contentInfo()
         XCTAssertEqual(info.contentLength, 5000)
         XCTAssertEqual(info.mimeType, "audio/mpeg")

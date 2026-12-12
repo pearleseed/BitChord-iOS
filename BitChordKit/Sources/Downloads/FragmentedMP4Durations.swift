@@ -32,7 +32,7 @@ enum FragmentedMP4Durations {
     @discardableResult
     static func patch(_ bytes: inout [UInt8]) -> Int {
         guard let moov = leadingMoov(bytes),
-              Mp4Tagger.parseBoxes(bytes, moov.contentOffset, moov.end).contains(where: { $0.type == "mvex" })
+            Mp4Tagger.parseBoxes(bytes, moov.contentOffset, moov.end).contains(where: { $0.type == "mvex" })
         else { return 0 }
         return zeroDurations(in: &bytes, container: moov)
     }
@@ -101,7 +101,9 @@ enum FragmentedMP4Durations {
         return patched
     }
 
-    private static func zeroField(in bytes: inout [UInt8], _ box: Mp4Tagger.BoxRef, versionZeroOffset: Int, versionOneOffset: Int) -> Int {
+    private static func zeroField(
+        in bytes: inout [UInt8], _ box: Mp4Tagger.BoxRef, versionZeroOffset: Int, versionOneOffset: Int
+    ) -> Int {
         guard box.contentOffset < box.end else { return 0 }
         let versionOne = bytes[box.contentOffset] == 1
         let offset = box.contentOffset + (versionOne ? versionOneOffset : versionZeroOffset)

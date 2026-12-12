@@ -20,7 +20,7 @@ public struct AppleMusicCanvas: Sendable {
     static let catalog = "https://amp-api.music.apple.com/v1/catalog"
     static let webPlayer = URL(string: "https://music.apple.com/us/browse")!
 
-    private let http: CanvasHTTP
+    let http: CanvasHTTP
     private let tokens: CanvasAppleTokenStore
     private let storefront: String
 
@@ -54,10 +54,14 @@ public struct AppleMusicCanvas: Sendable {
             term += " " + album
         }
 
-        guard let url = CanvasURL.make(Self.catalog + "/\(storefront)/search", [
-            ("term", term), ("types", "songs"), ("limit", "10"),
-            ("extend", "editorialVideo"), ("include", "albums"),
-        ]) else { return nil }
+        guard
+            let url = CanvasURL.make(
+                Self.catalog + "/\(storefront)/search",
+                [
+                    ("term", term), ("types", "songs"), ("limit", "10"),
+                    ("extend", "editorialVideo"), ("include", "albums")
+                ])
+        else { return nil }
 
         guard let body = await authorizedGet(url, bearer: bearer) else { return nil }
         guard let hits = Self.jsonObject(body)?["results"]?.object?["songs"]?.object?["data"]?.array
@@ -74,7 +78,8 @@ public struct AppleMusicCanvas: Sendable {
 
         for (score, song) in ranked {
             if score < Self.minimumScore {
-                canvasLogDebug("AppleMusicCanvas: no hit scored above \(Self.minimumScore) for '\(title)' (best was \(score))")
+                canvasLogDebug(
+                    "AppleMusicCanvas: no hit scored above \(Self.minimumScore) for '\(title)' (best was \(score))")
                 break
             }
             let attributes = song["attributes"]?.object ?? [:]
@@ -85,7 +90,7 @@ public struct AppleMusicCanvas: Sendable {
             // Some searches already carry the motion artwork inline, which saves the album
             // round trip entirely.
             if let video = attributes["editorialVideo"]?.object,
-               let (primary, alternate, tall) = Self.motionURLs(video)
+                let (primary, alternate, tall) = Self.motionURLs(video)
             {
                 canvasLogDebug("AppleMusicCanvas: inline motion artwork for '\(songName ?? "?")'")
                 return CanvasArtwork(
@@ -109,9 +114,13 @@ public struct AppleMusicCanvas: Sendable {
         guard let bearer = await tokens.token() else { return nil }
         let term = album.localizedCaseInsensitiveContains(artist) ? album : "\(artist) \(album)"
 
-        guard let url = CanvasURL.make(Self.catalog + "/\(storefront)/search", [
-            ("term", term), ("types", "albums"), ("limit", "10"), ("extend", "editorialVideo"),
-        ]) else { return nil }
+        guard
+            let url = CanvasURL.make(
+                Self.catalog + "/\(storefront)/search",
+                [
+                    ("term", term), ("types", "albums"), ("limit", "10"), ("extend", "editorialVideo")
+                ])
+        else { return nil }
 
         guard let body = await authorizedGet(url, bearer: bearer) else { return nil }
         guard let hits = Self.jsonObject(body)?["results"]?.object?["albums"]?.object?["data"]?.array
@@ -121,8 +130,9 @@ public struct AppleMusicCanvas: Sendable {
             .compactMap { record -> (Int, [String: CanvasJSON])? in
                 // An album is its own "album" as far as the scoring goes, which is what keeps a
                 // deluxe edition from outranking the plain one.
-                guard let score = Self.score(
-                    record, title: album, artist: artist, album: album, albumIsSelf: true)
+                guard
+                    let score = Self.score(
+                        record, title: album, artist: artist, album: album, albumIsSelf: true)
                 else { return nil }
                 return (score, record)
             }
@@ -134,7 +144,7 @@ public struct AppleMusicCanvas: Sendable {
             let name = attributes["name"]?.string
             if let name, Self.isCompilation(name) { continue }
             guard let video = attributes["editorialVideo"]?.object,
-                  let (primary, alternate, tall) = Self.motionURLs(video)
+                let (primary, alternate, tall) = Self.motionURLs(video)
             else { continue }
             canvasLogDebug("AppleMusicCanvas: motion artwork for album '\(name ?? "?")'")
             return CanvasArtwork(
@@ -220,7 +230,7 @@ public struct AppleMusicCanvas: Sendable {
 
     static let compilationMarkers = [
         "playlist", "set list", "essentials", "dj mix", "mixed",
-        "apple music", "today's hits", "session",
+        "apple music", "today's hits", "session"
     ]
 
     // MARK: - Album lookup
@@ -236,7 +246,7 @@ public struct AppleMusicCanvas: Sendable {
         // Not every hit expands its relationships, but the web URL always ends in the album
         // id: .../album/<slug>/<id>?i=<song id>
         guard let url = song["attributes"]?.object?["url"]?.string,
-              url.contains("/album/")
+            url.contains("/album/")
         else { return nil }
         let afterAlbum = url.components(separatedBy: "/album/").last ?? ""
         let beforeQuery = afterAlbum.components(separatedBy: "?").first ?? ""
@@ -247,9 +257,13 @@ public struct AppleMusicCanvas: Sendable {
     private func fetchAlbum(
         _ albumId: String, bearer: String, songTitle: String?, songArtist: String?
     ) async -> CanvasArtwork? {
-        guard let url = CanvasURL.make(Self.catalog + "/\(storefront)/albums/\(albumId)", [
-            ("extend", "editorialVideo"),
-        ]) else { return nil }
+        guard
+            let url = CanvasURL.make(
+                Self.catalog + "/\(storefront)/albums/\(albumId)",
+                [
+                    ("extend", "editorialVideo")
+                ])
+        else { return nil }
         guard let body = await authorizedGet(url, bearer: bearer) else { return nil }
         guard let album = Self.jsonObject(body)?["data"]?.array?.first?.object else { return nil }
 
@@ -258,7 +272,7 @@ public struct AppleMusicCanvas: Sendable {
         if Self.isCompilation(albumName) { return nil }
 
         guard let video = attributes["editorialVideo"]?.object,
-              let (primary, alternate, tall) = Self.motionURLs(video)
+            let (primary, alternate, tall) = Self.motionURLs(video)
         else { return nil }
 
         canvasLogDebug("AppleMusicCanvas: motion artwork on album '\(albumName)' (\(albumId))")
@@ -274,7 +288,8 @@ public struct AppleMusicCanvas: Sendable {
     static func motionURLs(_ video: [String: CanvasJSON]) -> (primary: String, alternate: String?, tall: String?)? {
         func link(_ key: String) -> String? {
             guard let asset = video[key]?.object else { return nil }
-            let url = asset["video"]?.string ?? asset["videoUrl"]?.string
+            let url =
+                asset["video"]?.string ?? asset["videoUrl"]?.string
                 ?? asset["hlsUrl"]?.string ?? asset["url"]?.string
             return url.flatMap { $0.isEmpty ? nil : $0 }
         }
@@ -307,146 +322,11 @@ public struct AppleMusicCanvas: Sendable {
             "Authorization": "Bearer \(bearer)",
             "Origin": "https://music.apple.com",
             "Referer": "https://music.apple.com/",
-            "User-Agent": CanvasHTTP.userAgent,
+            "User-Agent": CanvasHTTP.userAgent
         ]
     }
 
     static func jsonObject(_ body: String) -> [String: CanvasJSON]? {
         CanvasJSON.parse(body)?.object
-    }
-}
-
-/// The anonymous bearer token the Apple Music web player uses for catalog reads. It isn't
-/// published anywhere and rotates every few weeks, so it is read the way the browser gets it:
-/// load the web player, find the JS bundle it pulls in, and pick the token out of it. Held
-/// until shortly before it expires (Android: `AppleMusicCanvas.token`).
-///
-/// The bundle ships several unrelated JWTs and only the web player's own is accepted here —
-/// the others come back 401 — so this picks by issuer rather than taking the first one that
-/// parses.
-///
-/// A failed scrape backs off for `retryInterval` rather than retrying per track: if Apple has
-/// changed the page shape, hammering it on every skip fixes nothing and makes every canvas
-/// lookup pay for the round trip.
-public actor CanvasAppleTokenStore {
-    static let retryInterval: TimeInterval = 30 * 60
-
-    private let http: CanvasHTTP
-    private var cachedToken: String?
-    private var tokenExpiresAt: Date = .distantPast
-    private var retryAfter: Date = .distantPast
-    /// Tokens the catalog API has already turned down.
-    private var rejected: Set<String> = []
-
-    public init(session: URLSession = BitChordHTTP.session) {
-        http = CanvasHTTP(session: session)
-    }
-
-    public func token() async -> String? {
-        let now = Date()
-        if let cachedToken, now < tokenExpiresAt.addingTimeInterval(-60) { return cachedToken }
-        if now < retryAfter { return nil }
-
-        guard let html = await http.get(
-            AppleMusicCanvas.webPlayer, headers: ["User-Agent": CanvasHTTP.userAgent])
-        else {
-            retryAfter = now.addingTimeInterval(Self.retryInterval)
-            return nil
-        }
-
-        let scripts = Self.scriptPaths(in: html)
-        for path in scripts {
-            guard let scriptURL = URL(string: "https://music.apple.com\(path)"),
-                  let script = await http.get(scriptURL, headers: ["User-Agent": CanvasHTTP.userAgent])
-            else { continue }
-            let nowMillis = Int64(now.timeIntervalSince1970 * 1000)
-            let candidates = Self.candidateJWTs(in: script)
-                .filter { !rejected.contains($0) }
-                .compactMap { jwt -> (String, Int64)? in
-                    guard let expiresAt = Self.jwtExpiry(jwt), expiresAt > nowMillis else { return nil }
-                    return (jwt, expiresAt)
-                }
-            if candidates.isEmpty { continue }
-
-            // The web player's own token first; anything else is a guess kept only so a change
-            // in how Apple labels it isn't fatal.
-            let (jwt, expiresAt) = candidates.first { Self.isWebPlayerToken($0.0) } ?? candidates[0]
-            cachedToken = jwt
-            tokenExpiresAt = Date(timeIntervalSince1970: TimeInterval(expiresAt) / 1000)
-            canvasLogDebug("AppleMusicCanvas: web player token good until \(self.tokenExpiresAt)")
-            return jwt
-        }
-
-        canvasLogWarning("AppleMusicCanvas: no usable web player token in \(scripts.count) bundle(s); backing off")
-        retryAfter = now.addingTimeInterval(Self.retryInterval)
-        return nil
-    }
-
-    public func noteRejection(_ bearer: String) {
-        rejected.insert(bearer)
-        if cachedToken == bearer {
-            cachedToken = nil
-            tokenExpiresAt = .distantPast
-        }
-    }
-
-    /// Test hook: pretend a scrape already succeeded.
-    func seed(token: String, expiresAt: Date) {
-        cachedToken = token
-        tokenExpiresAt = expiresAt
-    }
-
-    static func scriptPaths(in html: String) -> [String] {
-        let regex = try? NSRegularExpression(pattern: "/assets/index(?:-legacy)?[~-][A-Za-z0-9_-]+\\.js")
-        let range = NSRange(html.startIndex..., in: html)
-        var seen: [String] = []
-        for match in regex?.matches(in: html, range: range) ?? [] {
-            guard let matchRange = Range(match.range, in: html) else { continue }
-            let path = String(html[matchRange])
-            if !seen.contains(path) { seen.append(path) }
-        }
-        return seen
-    }
-
-    static func candidateJWTs(in script: String) -> [String] {
-        let regex = try? NSRegularExpression(pattern: "ey[A-Za-z0-9_-]+\\.ey[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+")
-        let range = NSRange(script.startIndex..., in: script)
-        var seen: [String] = []
-        for match in regex?.matches(in: script, range: range) ?? [] {
-            guard let matchRange = Range(match.range, in: script) else { continue }
-            let jwt = String(script[matchRange])
-            if !seen.contains(jwt) { seen.append(jwt) }
-        }
-        return seen
-    }
-
-    /// The web player's token names itself in the header `kid` and payload `iss`.
-    static func isWebPlayerToken(_ jwt: String) -> Bool {
-        let parts = jwt.split(separator: ".")
-        guard parts.count == 3,
-              let header = Self.base64URLDecode(String(parts[0])),
-              let payload = Self.base64URLDecode(String(parts[1]))
-        else { return false }
-        return header.contains("WebPlayKid") || payload.contains("AMPWebPlay")
-    }
-
-    /// A JWT's `exp` in milliseconds since epoch, or nil if this isn't one that can be read.
-    static func jwtExpiry(_ jwt: String) -> Int64? {
-        let parts = jwt.split(separator: ".")
-        guard parts.count == 3, let payload = Self.base64URLDecode(String(parts[1])) else { return nil }
-        guard let regex = try? NSRegularExpression(pattern: "\"exp\"\\s*:\\s*(\\d+)"),
-              let match = regex.firstMatch(
-                in: payload, range: NSRange(payload.startIndex..., in: payload)),
-              match.numberOfRanges == 2,
-              let expRange = Range(match.range(at: 1), in: payload)
-        else { return nil }
-        return Int64(payload[expRange]).map { $0 * 1000 }
-    }
-
-    static func base64URLDecode(_ value: String) -> String? {
-        var base64 = value.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
-        base64 += String(repeating: "=", count: (4 - base64.count % 4) % 4)
-        guard let data = Data(base64Encoded: base64) else { return nil }
-        return String(data: data, encoding: .utf8)
     }
 }

@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import AudioDSP
 
 /// The Float32 processors one by one and composed: filtering, bypass, headroom,
@@ -7,6 +8,10 @@ final class DSPChainBehaviourTests: XCTestCase {
 
     private let sampleRate = 44_100.0
 
+}
+
+extension DSPChainBehaviourTests {
+
     private func flatQs() -> [Float] {
         [Float](repeating: 0.707, count: EqualizerLayout.slotCount)
     }
@@ -14,36 +19,39 @@ final class DSPChainBehaviourTests: XCTestCase {
     // ---- Equaliser ------------------------------------------------------------
 
     func testEqImpulseResponseRingsOverManyFrames() {
-        let eq = EqualizerProcessor()
-        eq.configure(sampleRate: sampleRate, channelCount: 2)
+        let equalizer = EqualizerProcessor()
+        equalizer.configure(sampleRate: sampleRate, channelCount: 2)
         var gains = [Float](repeating: 0, count: EqualizerLayout.slotCount)
         gains[3] = 6 // 1 kHz bell
-        eq.setTuning(enabled: true, curve: EqualizerCurve(gainsDb: gains, qs: flatQs(), preampDb: 0), balance: 0)
-        eq.flush()
+        equalizer.setTuning(enabled: true, curve: EqualizerCurve(gainsDb: gains, qs: flatQs(), preampDb: 0), balance: 0)
+        equalizer.flush()
 
         let block = AudioBlock(channelCount: 2, capacityFrames: 256)
         block.samples[0] = 1 // left impulse
         block.reset(256)
-        eq.process(block)
+        equalizer.process(block)
 
         let ringing = (1..<256).filter { abs(block.samples[$0 * 2]) > 1e-4 }.count
         XCTAssertGreaterThan(ringing, 10, "Filter impulse response must ring over multiple frames")
     }
 
     func testEqGainResponseLiftsCentreFrequencyByExpectedDecibels() {
-        let eq = EqualizerProcessor()
-        eq.configure(sampleRate: sampleRate, channelCount: 2)
+        let equalizer = EqualizerProcessor()
+        equalizer.configure(sampleRate: sampleRate, channelCount: 2)
         var gains = [Float](repeating: 0, count: EqualizerLayout.slotCount)
         gains[3] = 6
-        eq.setTuning(enabled: true, curve: EqualizerCurve(gainsDb: gains, qs: flatQs(), preampDb: 0), balance: 0)
-        eq.flush()
+        equalizer.setTuning(enabled: true, curve: EqualizerCurve(gainsDb: gains, qs: flatQs(), preampDb: 0), balance: 0)
+        equalizer.flush()
 
         let frames = 4_096
         let inputAmplitude: Float = 0.25
         let block = AudioBlock(channelCount: 2, capacityFrames: frames)
-        DSPTestSignals.fillBlock(block, with: DSPTestSignals.stereoSine(hz: 1_000, amplitude: inputAmplitude,
-                                                                      frames: frames, sampleRate: sampleRate))
-        eq.process(block)
+        DSPTestSignals.fillBlock(
+            block,
+            with: DSPTestSignals.stereoSine(
+                hz: 1_000, amplitude: inputAmplitude,
+                frames: frames, sampleRate: sampleRate))
+        equalizer.process(block)
 
         let peak = (2_048..<frames).map { abs(block.samples[$0 * 2]) }.max()!
         let expected = inputAmplitude * pow(10, 6 / 20)
@@ -51,55 +59,58 @@ final class DSPChainBehaviourTests: XCTestCase {
     }
 
     func testEqSimultaneousShelvesBoostBothEnds() {
-        let eq = EqualizerProcessor()
-        eq.configure(sampleRate: sampleRate, channelCount: 2)
+        let equalizer = EqualizerProcessor()
+        equalizer.configure(sampleRate: sampleRate, channelCount: 2)
         var gains = [Float](repeating: 0, count: EqualizerLayout.slotCount)
         gains[0] = 6 // 60 Hz shelf
         gains[9] = 6 // the tone pad's 4 kHz high shelf
-        eq.setTuning(enabled: true, curve: EqualizerCurve(gainsDb: gains, qs: flatQs(), preampDb: 0), balance: 0)
-        eq.flush()
+        equalizer.setTuning(enabled: true, curve: EqualizerCurve(gainsDb: gains, qs: flatQs(), preampDb: 0), balance: 0)
+        equalizer.flush()
 
         let frames = 1_024
         let block = AudioBlock(channelCount: 2, capacityFrames: frames)
         var composite = [Float](repeating: 0, count: frames * 2)
         for frame in 0..<frames {
-            let value = Float(0.2 * sin(2 * .pi * 60 * Double(frame) / sampleRate) +
-                              0.2 * sin(2 * .pi * 14_000 * Double(frame) / sampleRate))
+            let value = Float(
+                0.2 * sin(2 * .pi * 60 * Double(frame) / sampleRate) + 0.2
+                    * sin(2 * .pi * 14_000 * Double(frame) / sampleRate))
             composite[frame * 2] = value
             composite[frame * 2 + 1] = value
         }
         DSPTestSignals.fillBlock(block, with: composite)
-        eq.process(block)
+        equalizer.process(block)
 
         let peak = (512..<frames).map { abs(block.samples[$0 * 2]) }.max()!
         XCTAssertGreaterThan(peak, 0.4, "Simultaneous shelves must increase composite peak energy")
     }
 
     func testEqBypassWhenFlatPassesSamplesThroughUntouched() {
-        let eq = EqualizerProcessor()
-        eq.configure(sampleRate: sampleRate, channelCount: 2)
-        eq.setTuning(enabled: false, curve: .flat, balance: 0)
-        eq.flush()
+        let equalizer = EqualizerProcessor()
+        equalizer.configure(sampleRate: sampleRate, channelCount: 2)
+        equalizer.setTuning(enabled: false, curve: .flat, balance: 0)
+        equalizer.flush()
         let block = rampBlock(frames: 64)
-        eq.process(block)
+        equalizer.process(block)
         XCTAssertEqual(DSPTestSignals.contents(of: block), rampSamples(frames: 64))
     }
 
     func testEqMaintainsStereoChannelIndependence() {
-        let eq = EqualizerProcessor()
-        eq.configure(sampleRate: sampleRate, channelCount: 2)
-        eq.setTuning(enabled: true,
-                     curve: EqualizerCurve(gainsDb: [Float](repeating: 3, count: EqualizerLayout.slotCount),
-                                           qs: flatQs(), preampDb: 0),
-                     balance: 0)
-        eq.flush()
+        let equalizer = EqualizerProcessor()
+        equalizer.configure(sampleRate: sampleRate, channelCount: 2)
+        equalizer.setTuning(
+            enabled: true,
+            curve: EqualizerCurve(
+                gainsDb: [Float](repeating: 3, count: EqualizerLayout.slotCount),
+                qs: flatQs(), preampDb: 0),
+            balance: 0)
+        equalizer.flush()
 
         let frames = 256
         let block = AudioBlock(channelCount: 2, capacityFrames: frames)
         var samples = [Float](repeating: 0, count: frames * 2)
         for frame in 0..<frames { samples[frame * 2] = 0.5 } // left has signal, right is silence
         DSPTestSignals.fillBlock(block, with: samples)
-        eq.process(block)
+        equalizer.process(block)
 
         for frame in 0..<frames {
             XCTAssertEqual(block.samples[frame * 2 + 1], 0)
@@ -107,20 +118,21 @@ final class DSPChainBehaviourTests: XCTestCase {
     }
 
     func testEqPreservesFloat32ValuesBelow16BitResolution() {
-        let eq = EqualizerProcessor()
-        eq.configure(sampleRate: sampleRate, channelCount: 2)
+        let equalizer = EqualizerProcessor()
+        equalizer.configure(sampleRate: sampleRate, channelCount: 2)
         var gains = [Float](repeating: 0, count: EqualizerLayout.slotCount)
         gains[5] = 6
-        eq.setTuning(enabled: true, curve: EqualizerCurve(gainsDb: gains, qs: flatQs(), preampDb: 0), balance: 0)
-        eq.flush()
+        equalizer.setTuning(enabled: true, curve: EqualizerCurve(gainsDb: gains, qs: flatQs(), preampDb: 0), balance: 0)
+        equalizer.flush()
 
         // The 16-bit resolution floor is about 3.05e-5; 1e-7 would quantise to zero there.
         let block = AudioBlock(channelCount: 2, capacityFrames: 128)
         DSPTestSignals.fillBlock(block, with: [Float](repeating: 1e-7, count: 256))
-        eq.process(block)
+        equalizer.process(block)
 
-        XCTAssertTrue((0..<128).contains { block.samples[$0 * 2] != 0 },
-                      "Sub-PCM16 Float32 values must not be truncated to zero")
+        XCTAssertTrue(
+            (0..<128).contains { block.samples[$0 * 2] != 0 },
+            "Sub-PCM16 Float32 values must not be truncated to zero")
     }
 
     // ---- Spatial --------------------------------------------------------------
@@ -168,17 +180,21 @@ final class DSPChainBehaviourTests: XCTestCase {
             }
             var silence = [Float](repeating: 0, count: 512 * 2)
             silence.withUnsafeMutableBufferPointer {
-                chain.process(interleaved: $0.baseAddress!, frameCount: 512, channelCount: 2,
-                              sourceFramePosition: nextPosition)
+                chain.process(
+                    interleaved: $0.baseAddress!, frameCount: 512, channelCount: 2,
+                    sourceFramePosition: nextPosition)
             }
             return (0..<512).map { abs(silence[$0 * 2 + 1]) }.max()!
         }
-        XCTAssertGreaterThan(rightChannelAfterLeftOnlyTone(nextPosition: 1_024), 0.01,
-                             "continuous audio: the delayed left channel feeds into the right")
-        XCTAssertGreaterThan(rightChannelAfterLeftOnlyTone(nextPosition: 1_025), 0.01,
-                             "a frame of rounding is not a seek")
-        XCTAssertEqual(rightChannelAfterLeftOnlyTone(nextPosition: 500_000), 0,
-                       "after a seek nothing from before the jump comes through")
+        XCTAssertGreaterThan(
+            rightChannelAfterLeftOnlyTone(nextPosition: 1_024), 0.01,
+            "continuous audio: the delayed left channel feeds into the right")
+        XCTAssertGreaterThan(
+            rightChannelAfterLeftOnlyTone(nextPosition: 1_025), 0.01,
+            "a frame of rounding is not a seek")
+        XCTAssertEqual(
+            rightChannelAfterLeftOnlyTone(nextPosition: 500_000), 0,
+            "after a seek nothing from before the jump comes through")
     }
 
     // ---- Transition filter -----------------------------------------------------
@@ -234,8 +250,9 @@ final class DSPChainBehaviourTests: XCTestCase {
         DSPTestSignals.fillBlock(block, with: [Float](repeating: 1e-7, count: 256))
         chain.process(block)
 
-        XCTAssertTrue((0..<128).contains { block.samples[$0 * 2] != 0 },
-                      "Sub-LSB Float32 signal must survive the entire chain")
+        XCTAssertTrue(
+            (0..<128).contains { block.samples[$0 * 2] != 0 },
+            "Sub-LSB Float32 signal must survive the entire chain")
     }
 
     func testDspChainPreservesHeadroomWithoutClippingAboveOne() {
@@ -243,10 +260,12 @@ final class DSPChainBehaviourTests: XCTestCase {
         chain.configure(sampleRate: sampleRate, channelCount: 2)
         chain.spatial.isEnabled = false
         // Flat EQ with +3 dB of preamp.
-        chain.equalizer.setTuning(enabled: true,
-                                  curve: EqualizerCurve(gainsDb: [Float](repeating: 0, count: EqualizerLayout.slotCount),
-                                                        qs: flatQs(), preampDb: 3),
-                                  balance: 0)
+        chain.equalizer.setTuning(
+            enabled: true,
+            curve: EqualizerCurve(
+                gainsDb: [Float](repeating: 0, count: EqualizerLayout.slotCount),
+                qs: flatQs(), preampDb: 3),
+            balance: 0)
         chain.transition.open()
         chain.flush()
 
@@ -258,6 +277,9 @@ final class DSPChainBehaviourTests: XCTestCase {
         let sample = block.samples[64 * 2 - 2]
         XCTAssertGreaterThan(sample, 1.1, "Headroom must be preserved above 1.0 (got \(sample))")
     }
+}
+
+extension DSPChainBehaviourTests {
 
     func testZeroLengthInputIsHandledSafelyAcrossTheChain() {
         let chain = DSPChain()
@@ -274,7 +296,8 @@ final class DSPChainBehaviourTests: XCTestCase {
         chain.spatial.isEnabled = true
         var gains = [Float](repeating: 0, count: EqualizerLayout.slotCount)
         gains[2] = 4
-        chain.equalizer.setTuning(enabled: true, curve: EqualizerCurve(gainsDb: gains, qs: flatQs(), preampDb: 0), balance: 0)
+        chain.equalizer.setTuning(
+            enabled: true, curve: EqualizerCurve(gainsDb: gains, qs: flatQs(), preampDb: 0), balance: 0)
         chain.transition.setCutoffs(lowPassHz: 8_000, highPassHz: 100)
 
         let blockSize = 512
@@ -307,10 +330,13 @@ final class DSPChainBehaviourTests: XCTestCase {
         return block
     }
 
-    private func sineBlock(hz: Double, frames: Int) -> AudioBlock {
+    private func sineBlock(hz frequencyHz: Double, frames: Int) -> AudioBlock {
         let block = AudioBlock(channelCount: 2, capacityFrames: frames)
-        DSPTestSignals.fillBlock(block, with: DSPTestSignals.stereoSine(hz: hz, amplitude: 1, frames: frames,
-                                                                      sampleRate: sampleRate))
+        DSPTestSignals.fillBlock(
+            block,
+            with: DSPTestSignals.stereoSine(
+                hz: frequencyHz, amplitude: 1, frames: frames,
+                sampleRate: sampleRate))
         return block
     }
 }

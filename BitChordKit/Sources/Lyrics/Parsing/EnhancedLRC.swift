@@ -42,11 +42,11 @@ enum EnhancedLRC {
             // zero, or its sweep never runs.
             let lineEnd = rows.kGet(index + 1)?.timeMs ?? (stamp(row.words[row.words.count - 1]) + tailMs)
 
-            let words = row.words.enumerated().compactMap { i, match -> LyricWord? in
+            let words = row.words.enumerated().compactMap { index, match -> LyricWord? in
                 let text = decodeEntities(match.groupValues[4]).kTrimmed
                 if text.isEmpty { return nil }
                 let start = stamp(match)
-                let end = row.words.kGet(i + 1).map(stamp) ?? lineEnd
+                let end = row.words.kGet(index + 1).map(stamp) ?? lineEnd
                 return LyricWord(startMs: start, endMs: max(end, start), text: text)
             }
             guard let first = words.first else { return nil }
@@ -75,7 +75,8 @@ enum EnhancedLRC {
         out = decimalReference.replacing(in: out) { match in
             UInt32(match.groupValues[1]).flatMap(Unicode.Scalar.init).map { String($0) } ?? match.value
         }
-        return out
+        return
+            out
             .replacingOccurrences(of: "&apos;", with: "'")
             .replacingOccurrences(of: "&quot;", with: "\"")
             .replacingOccurrences(of: "&nbsp;", with: " ")
@@ -95,7 +96,8 @@ enum KaraokeLRC {
     private static let prefixWord = LyricsRegex(#"\(([0-9]{1,8}),([0-9]{1,8})(?:,[0-9]{1,8})?\)([^()]*)"#)
     private static let suffixWord = LyricsRegex(#"([^()]*)\(([0-9]{1,8}),([0-9]{1,8})(?:,[0-9]{1,8})?\)"#)
     private static let wordTime = LyricsRegex(#"\([0-9]{1,8},[0-9]{1,8}(?:,[0-9]{1,8})?\)"#)
-    private static let content = LyricsRegex(#"LyricContent[ \t\n\x0B\f\r]*=[ \t\n\x0B\f\r]*"([^"]*)""#, caseInsensitive: true)
+    private static let content = LyricsRegex(
+        #"LyricContent[ \t\n\x0B\f\r]*=[ \t\n\x0B\f\r]*"([^"]*)""#, caseInsensitive: true)
 
     static func looksLike(_ raw: String) -> Bool {
         lyricContent(raw).kLines.contains { source in
@@ -139,7 +141,8 @@ enum KaraokeLRC {
 
     private static func lyricContent(_ raw: String) -> String {
         guard let found = content.firstMatch(in: raw)?.groupValues[1] else { return raw }
-        return found
+        return
+            found
             .replacingOccurrences(of: "&quot;", with: "\"")
             .replacingOccurrences(of: "&apos;", with: "'")
             .replacingOccurrences(of: "&lt;", with: "<")

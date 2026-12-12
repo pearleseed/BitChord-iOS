@@ -1,8 +1,9 @@
-import AudioDSP
 import AVFoundation
+import AudioDSP
 import BitChordCore
 import BitChordTestSupport
 import XCTest
+
 @testable import Playback
 
 /// Polls `condition` on the main actor until it holds or `timeout` passes.
@@ -123,7 +124,9 @@ final class RecordingProcessor: PlaybackAudioProcessor, @unchecked Sendable {
         lock.withLock { _begun.append((item.id, loudnessDb)) }
     }
 
-    func process(_ buffers: UnsafeMutableAudioBufferListPointer, frameCount: Int, format: AudioTapFormat, timing: AudioTapTiming) {
+    func process(
+        _ buffers: UnsafeMutableAudioBufferListPointer, frameCount: Int, format: AudioTapFormat, timing: AudioTapTiming
+    ) {
         lock.withLock {
             if let position = timing.sourceFramePosition { _positions.append(position) }
         }
@@ -271,7 +274,7 @@ class EngineTestCase: XCTestCase {
     }
 
     override func tearDown() async throws {
-        engines.forEach { $0.shutdown() }
+        for engine in engines { engine.shutdown() }
         engines.removeAll()
         try await super.tearDown()
     }
@@ -282,7 +285,9 @@ class EngineTestCase: XCTestCase {
         scansAheadForSilence: Bool = true,
         withProcessors: Bool = true
     ) -> EngineHarness {
-        let harness = EngineHarness(queue: queue, artworkSession: artworkSession, scansAheadForSilence: scansAheadForSilence, withProcessors: withProcessors)
+        let harness = EngineHarness(
+            queue: queue, artworkSession: artworkSession, scansAheadForSilence: scansAheadForSilence,
+            withProcessors: withProcessors)
         engines.append(harness.engine)
         return harness
     }
@@ -293,28 +298,28 @@ class EngineTestCase: XCTestCase {
 }
 
 #if os(iOS)
-/// Records when the engine asks for the track's rate, against whether its deck was already
-/// playing: the rate request must land before the deck plays.
-@MainActor
-final class FakeAudioSession: AudioSessionControlling {
-    /// Whether the deck was playing at each rate request, in request order.
-    private(set) var rateRequestedWhilePlaying: [Bool] = []
-    /// The probe sampled when each rate request arrives; the test binds it to the deck.
-    var playbackStateProbe: (() -> Bool)?
-    private(set) var activated = false
-    private(set) var activations = 0
-    private(set) var resets = 0
-    private(set) var multichannelAllowed = false
+    /// Records when the engine asks for the track's rate, against whether its deck was already
+    /// playing: the rate request must land before the deck plays.
+    @MainActor
+    final class FakeAudioSession: AudioSessionControlling {
+        /// Whether the deck was playing at each rate request, in request order.
+        private(set) var rateRequestedWhilePlaying: [Bool] = []
+        /// The probe sampled when each rate request arrives; the test binds it to the deck.
+        var playbackStateProbe: (() -> Bool)?
+        private(set) var activated = false
+        private(set) var activations = 0
+        private(set) var resets = 0
+        private(set) var multichannelAllowed = false
 
-    var trackSampleRate: Double? {
-        didSet { rateRequestedWhilePlaying.append(playbackStateProbe?() ?? false) }
-    }
+        var trackSampleRate: Double? {
+            didSet { rateRequestedWhilePlaying.append(playbackStateProbe?() ?? false) }
+        }
 
-    func activate() {
-        activated = true
-        activations += 1
+        func activate() {
+            activated = true
+            activations += 1
+        }
+        func mediaServicesWereReset() { resets += 1 }
+        func allowMultichannelContent() { multichannelAllowed = true }
     }
-    func mediaServicesWereReset() { resets += 1 }
-    func allowMultichannelContent() { multichannelAllowed = true }
-}
 #endif

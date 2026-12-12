@@ -1,5 +1,6 @@
-import XCTest
 import BitChordCore
+import XCTest
+
 @testable import InnerTube
 
 /// Home, Explore and moods, recorded live signed out (see Fixtures/README.txt), plus the signed-in
@@ -52,7 +53,10 @@ final class FeedFixtureParsingTests: XCTestCase {
         XCTAssertEqual(sections.map(\.title), ["Moods & moments", "Genres"])
         XCTAssertEqual(sections.map(\.items.count), [11, 38])
         let chill = sections[0].items[0]
-        XCTAssertEqual(chill, MoodGenre(title: "Chill", browseId: "FEmusic_moods_and_genres_category", params: "ggMPOg1uX1JOQWZFeDByc2Jm"))
+        XCTAssertEqual(
+            chill,
+            MoodGenre(title: "Chill", browseId: "FEmusic_moods_and_genres_category", params: "ggMPOg1uX1JOQWZFeDByc2Jm")
+        )
         XCTAssertEqual(sections[1].items.first?.title, "African")
         // Every button opens the same browse id; only its params tell them apart.
         let all = sections.flatMap(\.items)
@@ -73,20 +77,30 @@ final class FeedFixtureParsingTests: XCTestCase {
     // MARK: - Shelf rules on small samples
 
     func testVideoShelvesAndVideoCardsAreDropped() {
-        let response = json(#"""
-        {"contents":{"singleColumnBrowseResultsRenderer":{"tabs":[{"tabRenderer":{"content":{"sectionListRenderer":{"contents":[
-          {"musicCarouselShelfRenderer":{"header":{"musicCarouselShelfBasicHeaderRenderer":{"title":{"runs":[{"text":"Music videos for you"}]}}},
-            "contents":[{"musicTwoRowItemRenderer":{"title":{"runs":[{"text":"X"}]},"navigationEndpoint":{"watchEndpoint":{"videoId":"v1"}}}}]}},
-          {"musicCarouselShelfRenderer":{"header":{"musicCarouselShelfBasicHeaderRenderer":{"title":{"runs":[{"text":""}]}}},
-            "contents":[
-              {"musicTwoRowItemRenderer":{"title":{"runs":[{"text":"Wide"}]},"navigationEndpoint":{"watchEndpoint":{"videoId":"v2"}},
-                "thumbnailRenderer":{"musicThumbnailRenderer":{"thumbnail":{"thumbnails":[{"url":"u","width":400,"height":225}]}}}}},
-              {"musicTwoRowItemRenderer":{"title":{"runs":[{"text":"Video Games"}]},"navigationEndpoint":{"watchEndpoint":{"videoId":"v3"}}}},
-              {"musicTwoRowItemRenderer":{"title":{"runs":[{"text":"Daily Top Music Videos"}]},"navigationEndpoint":{"browseEndpoint":{"browseId":"FEmusic_charts_videos"}}}},
-              {"musicTwoRowItemRenderer":{"title":{"runs":[{"text":"Heard again"}]},"navigationEndpoint":{"browseEndpoint":{"browseId":"MPEDabcdefghijk"}}}}
-            ]}}
-        ]}}}}]}}}
-        """#)
+        let response = json(
+            #"""
+            {"contents":{"singleColumnBrowseResultsRenderer":{"tabs":[{"tabRenderer":{"content":\#
+            {"sectionListRenderer":{"contents":[
+              {"musicCarouselShelfRenderer":{"header":{"musicCarouselShelfBasicHeaderRenderer":{"title":{"runs":\#
+            [{"text":"Music videos for you"}]}}},
+                "contents":[{"musicTwoRowItemRenderer":{"title":{"runs":[{"text":"X"}]},"navigationEndpoint":\#
+            {"watchEndpoint":{"videoId":"v1"}}}}]}},
+              {"musicCarouselShelfRenderer":{"header":{"musicCarouselShelfBasicHeaderRenderer":{"title":{"runs":\#
+            [{"text":""}]}}},
+                "contents":[
+                  {"musicTwoRowItemRenderer":{"title":{"runs":[{"text":"Wide"}]},"navigationEndpoint":\#
+            {"watchEndpoint":{"videoId":"v2"}},
+                    "thumbnailRenderer":{"musicThumbnailRenderer":{"thumbnail":{"thumbnails":[{"url":"u",\#
+            "width":400,"height":225}]}}}}},
+                  {"musicTwoRowItemRenderer":{"title":{"runs":[{"text":"Video Games"}]},"navigationEndpoint":\#
+            {"watchEndpoint":{"videoId":"v3"}}}},
+                  {"musicTwoRowItemRenderer":{"title":{"runs":[{"text":"Daily Top Music Videos"}]},\#
+            "navigationEndpoint":{"browseEndpoint":{"browseId":"FEmusic_charts_videos"}}}},
+                  {"musicTwoRowItemRenderer":{"title":{"runs":[{"text":"Heard again"}]},"navigationEndpoint":\#
+            {"browseEndpoint":{"browseId":"MPEDabcdefghijk"}}}}
+                ]}}
+            ]}}}}]}}}
+            """#)
         let shelves = InnerTubeParser.parseHome(response)
         XCTAssertEqual(shelves.map(\.title), ["For you"], "a blank title reads as For you; the video shelf is gone")
         XCTAssertEqual(shelves[0].items.map(\.title), ["Video Games", "Heard again"])
@@ -96,17 +110,30 @@ final class FeedFixtureParsingTests: XCTestCase {
     }
 
     func testAChartOfArtistsIsKeptAsArtistCards() {
-        let response = json(#"""
-        {"contents":{"singleColumnBrowseResultsRenderer":{"tabs":[{"tabRenderer":{"content":{"sectionListRenderer":{"contents":[
-          {"musicCarouselShelfRenderer":{"header":{"musicCarouselShelfBasicHeaderRenderer":{"title":{"runs":[{"text":"Top artists"}]}}},
-            "contents":[{"musicResponsiveListItemRenderer":{
-              "navigationEndpoint":{"browseEndpoint":{"browseId":"UCartist","browseEndpointContextSupportedConfigs":{"browseEndpointContextMusicConfig":{"pageType":"MUSIC_PAGE_TYPE_ARTIST"}}}},
-              "flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Arijit Singh"}]}}},
-                             {"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"30M subscribers"}]}}}]}}]}}
-        ]}}}}]}}}
-        """#)
+        let response = json(
+            #"""
+            {"contents":{"singleColumnBrowseResultsRenderer":{"tabs":[{"tabRenderer":{"content":\#
+            {"sectionListRenderer":{"contents":[
+              {"musicCarouselShelfRenderer":{"header":{"musicCarouselShelfBasicHeaderRenderer":{"title":{"runs":\#
+            [{"text":"Top artists"}]}}},
+                "contents":[{"musicResponsiveListItemRenderer":{
+                  "navigationEndpoint":{"browseEndpoint":{"browseId":"UCartist",\#
+            "browseEndpointContextSupportedConfigs":{"browseEndpointContextMusicConfig":{"pageType":\#
+            "MUSIC_PAGE_TYPE_ARTIST"}}}},
+                  "flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Arijit\#
+             Singh"}]}}},
+                                 {"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"30M\#
+             subscribers"}]}}}]}}]}}
+            ]}}}}]}}}
+            """#)
         let shelves = InnerTubeParser.parseHome(response)
-        XCTAssertEqual(shelves.first?.items, [ShelfItem(title: "Arijit Singh", subtitle: "30M subscribers", thumbnailUrl: nil, videoId: nil, browseId: "UCartist")])
+        XCTAssertEqual(
+            shelves.first?.items,
+            [
+                ShelfItem(
+                    title: "Arijit Singh", subtitle: "30M subscribers", thumbnailUrl: nil, videoId: nil,
+                    browseId: "UCartist")
+            ])
     }
 }
 
@@ -124,12 +151,21 @@ final class PageFixtureParsingTests: XCTestCase {
         // The per-track runtime sits in a fixed column on an album page.
         XCTAssertEqual(first.durationText, "5:21")
         // The cover is the header's own largest thumbnail, not another image on the page.
-        XCTAssertEqual(page.header, InnerTubeParser.BrowseHeader(
-            title: "Discovery",
-            subtitle: "Daft Punk • Album • 2001",
-            thumbnailUrl: "https://yt3.googleusercontent.com/qrY7xjdjqL0FEneZKHk845JeeFjdWOgexUa_BhsUxskJ2iflhzpbofqGJZBcPHDGU9JjoZflE4yn3P74=w544-h544-l90-rj"
-        ))
-        XCTAssertTrue(try XCTUnwrap(page.description).hasPrefix("Discovery is the second studio album by the French electronic music duo Daft Punk"))
+        XCTAssertEqual(
+            page.header,
+            InnerTubeParser.BrowseHeader(
+                title: "Discovery",
+                subtitle: "Daft Punk • Album • 2001",
+                thumbnailUrl:
+                    """
+                    https://yt3.googleusercontent.com/\
+                    qrY7xjdjqL0FEneZKHk845JeeFjdWOgexUa_BhsUxskJ2iflhzpbofqGJZBcPHDGU9JjoZflE4yn3P74=w544-h5\
+                    44-l90-rj
+                    """
+            ))
+        XCTAssertTrue(
+            try XCTUnwrap(page.description).hasPrefix(
+                "Discovery is the second studio album by the French electronic music duo Daft Punk"))
         XCTAssertEqual(page.library?.playlistId, "OLAK5uy_mz6eafmqdRHSaR4IwG0ll6J6rgv0_ZpGw")
         XCTAssertEqual(InnerTubeParser.parseAlbumPlaylistId(response), "OLAK5uy_mz6eafmqdRHSaR4IwG0ll6J6rgv0_ZpGw")
         XCTAssertNil(page.continuation)
@@ -138,7 +174,10 @@ final class PageFixtureParsingTests: XCTestCase {
     func testAnAlbumsBackingPlaylistCarriesTheAlbumOnEveryRow() throws {
         let page = YTMusicRepository.page(of: try Fixtures.json("album_playlist.json"))
         XCTAssertEqual(page.songs.count, 14)
-        XCTAssertTrue(page.songs.allSatisfy { $0.albumId == "MPREb_7ltM34kr0mH" && $0.albumName == "Discovery" && $0.artist == "Daft Punk" })
+        XCTAssertTrue(
+            page.songs.allSatisfy {
+                $0.albumId == "MPREb_7ltM34kr0mH" && $0.albumName == "Discovery" && $0.artist == "Daft Punk"
+            })
         XCTAssertEqual(page.songs.first?.videoId, "fa5IWHDbftI")
         XCTAssertEqual(page.songs.first?.setVideoId, "9E9C1F2D910459BA")
     }
@@ -163,29 +202,40 @@ final class PageFixtureParsingTests: XCTestCase {
     func testSuggestedSongsNeverReadAsTracksTheUserAdded() {
         func row(_ id: String, set: Bool) -> String {
             let setId = set ? #","playlistSetVideoId":"SET_\#(id)""# : ""
-            return #"{"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"\#(id)"\#(setId)},"flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Song \#(id)"}]}}}]}}"#
+            return
+                #"""
+                {"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"\#(id)"\#(setId)},\#
+                "flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":\#
+                "Song \#(id)"}]}}}]}}
+                """#
         }
-        let page = json(#"""
-        {"contents":{"twoColumnBrowseResultsRenderer":{"secondaryContents":{"sectionListRenderer":{"contents":[
-          {"musicPlaylistShelfRenderer":{"contents":[\#(row("aaaaaaaaaaa", set: true)),\#(row("bbbbbbbbbbb", set: true))]}},
-          {"musicShelfRenderer":{"title":{"runs":[{"text":"Suggestions"}]},
-            "contents":[\#(row("bbbbbbbbbbb", set: false)),\#(row("ccccccccccc", set: false))],
-            "continuations":[{"reloadContinuationData":{"continuation":"RELOAD"}}],
-            "bottomButton":{"continuationItemRenderer":{"continuationEndpoint":{"continuationCommand":{"token":"REFRESH"}}}}}}
-        ]}}}}}
-        """#)
+        let page = json(
+            #"""
+            {"contents":{"twoColumnBrowseResultsRenderer":{"secondaryContents":{"sectionListRenderer":{"contents":[
+              {"musicPlaylistShelfRenderer":{"contents":\#
+            [\#(row("aaaaaaaaaaa", set: true)),\#(row("bbbbbbbbbbb", set: true))]}},
+              {"musicShelfRenderer":{"title":{"runs":[{"text":"Suggestions"}]},
+                "contents":[\#(row("bbbbbbbbbbb", set: false)),\#(row("ccccccccccc", set: false))],
+                "continuations":[{"reloadContinuationData":{"continuation":"RELOAD"}}],
+                "bottomButton":{"continuationItemRenderer":{"continuationEndpoint":{"continuationCommand":\#
+            {"token":"REFRESH"}}}}}}
+            ]}}}}}
+            """#)
         let shelf = YTMusicRepository.page(of: page)
         XCTAssertEqual(shelf.songs.map(\.videoId), ["aaaaaaaaaaa", "bbbbbbbbbbb"])
-        XCTAssertEqual(shelf.suggested.map(\.videoId), ["ccccccccccc"], "a suggestion already in the playlist isn't offered")
+        XCTAssertEqual(
+            shelf.suggested.map(\.videoId), ["ccccccccccc"], "a suggestion already in the playlist isn't offered")
         // The Suggestions shelf's own token reloads it; it isn't more of the playlist.
         XCTAssertNil(shelf.continuation)
 
         // An owned two-song playlist's continuation serves the Suggestions shelf on its own.
-        let continuation = json(#"""
-        {"continuationContents":{"sectionListContinuation":{"contents":[
-          {"musicShelfRenderer":{"title":{"runs":[{"text":"Suggestions"}]},"contents":[\#(row("ddddddddddd", set: false))]}}
-        ]}}}
-        """#)
+        let continuation = json(
+            #"""
+            {"continuationContents":{"sectionListContinuation":{"contents":[
+              {"musicShelfRenderer":{"title":{"runs":[{"text":"Suggestions"}]},"contents":\#
+            [\#(row("ddddddddddd", set: false))]}}
+            ]}}}
+            """#)
         let more = YTMusicRepository.page(of: continuation)
         XCTAssertTrue(more.songs.isEmpty)
         XCTAssertEqual(more.suggested.map(\.videoId), ["ddddddddddd"])
@@ -236,7 +286,9 @@ final class PageFixtureParsingTests: XCTestCase {
         XCTAssertEqual(page.songs.first?.albumName, "Random Access Memories")
 
         // "Videos" is dropped by its title and "Live performances" because none of its cards is a page.
-        XCTAssertEqual(page.sections.map(\.title), ["Albums", "Singles & EPs", "Featured on", "Playlists by Daft Punk", "Fans might also like"])
+        XCTAssertEqual(
+            page.sections.map(\.title),
+            ["Albums", "Singles & EPs", "Featured on", "Playlists by Daft Punk", "Fans might also like"])
         let singles = page.sections[1]
         XCTAssertEqual(singles.moreBrowseId, "MPADUCRr1xG_2WIDs18a6cIiCxeA")
         XCTAssertEqual(singles.moreParams, "ggMIegYIAhoCAQI%3D")
@@ -246,10 +298,12 @@ final class PageFixtureParsingTests: XCTestCase {
     }
 
     func testTheArtistsNameAndPictureComeFromEitherHeaderShape() {
-        let visual = json(#"""
-        {"header":{"musicVisualHeaderRenderer":{"title":{"runs":[{"text":"Solo Artist"}]},
-          "foregroundThumbnail":{"musicThumbnailRenderer":{"thumbnail":{"thumbnails":[{"url":"small"},{"url":"big"}]}}}}}}
-        """#)
+        let visual = json(
+            #"""
+            {"header":{"musicVisualHeaderRenderer":{"title":{"runs":[{"text":"Solo Artist"}]},
+              "foregroundThumbnail":{"musicThumbnailRenderer":{"thumbnail":{"thumbnails":[{"url":"small"},\#
+            {"url":"big"}]}}}}}}
+            """#)
         let page = InnerTubeParser.parseArtistPage(visual)
         XCTAssertEqual(page.name, "Solo Artist")
         XCTAssertEqual(page.thumbnailUrl, "big")
@@ -258,12 +312,15 @@ final class PageFixtureParsingTests: XCTestCase {
     }
 
     func testTheOlderSubscribeButtonShapeAndItsEndpointChannelId() {
-        let immersive = json(#"""
-        {"header":{"musicImmersiveHeaderRenderer":{"title":{"runs":[{"text":"A"}]},
-          "subscriptionButton2":{"subscribeButtonRenderer":{"subscriberCountWithSubscribeText":{"runs":[{"text":"1.2M"}]}}},
-          "subscriptionButton":{"subscribeButtonRenderer":{"subscribed":true,"longSubscriberCountText":{"runs":[{"text":"1.2M subscribers"}]},
-            "serviceEndpoints":[{"subscribeEndpoint":{"channelIds":["UCchannel"]}}]}}}}}
-        """#)
+        let immersive = json(
+            #"""
+            {"header":{"musicImmersiveHeaderRenderer":{"title":{"runs":[{"text":"A"}]},
+              "subscriptionButton2":{"subscribeButtonRenderer":{"subscriberCountWithSubscribeText":{"runs":\#
+            [{"text":"1.2M"}]}}},
+              "subscriptionButton":{"subscribeButtonRenderer":{"subscribed":true,"longSubscriberCountText":\#
+            {"runs":[{"text":"1.2M subscribers"}]},
+                "serviceEndpoints":[{"subscribeEndpoint":{"channelIds":["UCchannel"]}}]}}}}}
+            """#)
         let page = InnerTubeParser.parseArtistPage(immersive)
         // The newer button carries only the count; the state is on the older one.
         XCTAssertEqual(page.subscription, SubscriptionState(channelId: "UCchannel", subscribed: true))
@@ -273,79 +330,13 @@ final class PageFixtureParsingTests: XCTestCase {
     func testAStringEncodedSubscribeStateIsReadLikeKotlinsBooleanOrNull() {
         // YouTube sometimes ships "subscribed" as a string; kotlinx JsonPrimitive.booleanOrNull
         // accepts "true"/"false", so the parser must too.
-        let immersive = json(#"""
-        {"header":{"musicImmersiveHeaderRenderer":{"title":{"runs":[{"text":"A"}]},
-          "subscriptionButton":{"subscribeButtonRenderer":{"subscribed":"True",
-            "channelId":"UCstring"}}}}}
-        """#)
+        let immersive = json(
+            #"""
+            {"header":{"musicImmersiveHeaderRenderer":{"title":{"runs":[{"text":"A"}]},
+              "subscriptionButton":{"subscribeButtonRenderer":{"subscribed":"True",
+                "channelId":"UCstring"}}}}}
+            """#)
         let page = InnerTubeParser.parseArtistPage(immersive)
         XCTAssertEqual(page.subscription, SubscriptionState(channelId: "UCstring", subscribed: true))
-    }
-}
-
-/// The signed-in library feeds, built from the renderers Android's parser expects (they can't be
-/// recorded without an account — see Fixtures/README.txt).
-final class LibraryFixtureParsingTests: XCTestCase {
-
-    func testLikedMusicFirstPage() throws {
-        let page = YTMusicRepository.page(of: try Fixtures.json("signed_in/liked_music.json"))
-        XCTAssertEqual(page.songs.map(\.videoId), ["H9gERrxL78U", "lKScJ4GIWyE", "KKd0eVQ5X_4", "d7woYjGWs6k"])
-        XCTAssertEqual(page.continuation, "LIKED_PAGE_2")
-        XCTAssertEqual(page.header?.title, "Liked Music")
-    }
-
-    func testLikedMusicContinuation() throws {
-        let page = YTMusicRepository.page(of: try Fixtures.json("signed_in/liked_music_continuation.json"))
-        XCTAssertEqual(page.songs.map(\.videoId), ["ADdaooPZG50", "ep76vmKxtfI", "Jb6gcoR266U"])
-        XCTAssertNil(page.continuation)
-    }
-
-    func testHistoryIsOneRowPerTrackNewestFirst() throws {
-        let songs = InnerTubeParser.collectSongsDeep(try Fixtures.json("signed_in/history.json"))
-        XCTAssertEqual(songs.count, 6)
-        XCTAssertEqual(songs.first?.videoId, "H9gERrxL78U")
-        XCTAssertEqual(Set(songs.map(\.videoId)).count, songs.count)
-    }
-
-    func testLibrarySongsFeed() throws {
-        let songs = InnerTubeParser.collectSongsDeep(try Fixtures.json("signed_in/library_songs.json"))
-        XCTAssertEqual(songs.count, 7)
-        XCTAssertEqual(songs.first?.videoId, "KKd0eVQ5X_4")
-    }
-
-    func testLibraryPlaylistsDropTheNewPlaylistTileAndPage() throws {
-        let page = InnerTubeParser.parseLibraryItemPage(try Fixtures.json("signed_in/library_playlists.json"))
-        XCTAssertEqual(page.items.map(\.title), ["Liked Music", "Road songs", "Supermix", "Friend's picks"])
-        XCTAssertEqual(page.continuation, "PLAYLISTS_PAGE_2")
-        let next = InnerTubeParser.parseLibraryItemPage(try Fixtures.json("signed_in/library_playlists_continuation.json"))
-        XCTAssertEqual(next.items.map(\.browseId), ["VLPLgym789", "VLPLroad123"])
-        XCTAssertNil(next.continuation)
-    }
-
-    func testThePlaylistPickerListsOnlyEditablePlaylists() throws {
-        let playlists = InnerTubeParser.parseUserPlaylists(try Fixtures.json("signed_in/library_playlists.json"))
-        // Liked Music (LM) and the generated mix (RD) take no edits; a stranger's saved playlist
-        // stays, because ownership isn't stated on this feed.
-        XCTAssertEqual(playlists.map(\.playlistId), ["PLroad123", "PLfriend456"])
-        XCTAssertEqual(playlists.first?.browseId, "VLPLroad123")
-    }
-
-    func testLibraryAlbumsAndAnEmptyFeed() throws {
-        let albums = InnerTubeParser.parseLibraryItems(try Fixtures.json("signed_in/library_albums.json"))
-        XCTAssertEqual(albums.map(\.browseId), ["MPREb_K8qWMWVqXGi", "MPREb_CtOaObihCXA", "MPREb_7ltM34kr0mH"])
-        XCTAssertEqual(albums.first?.subtitle, "Album • Daft Punk • 2013")
-        XCTAssertTrue(InnerTubeParser.parseLibraryItems(try Fixtures.json("signed_in/library_empty.json")).isEmpty)
-    }
-
-    func testAListViewLibraryIsReadLikeTheGrid() {
-        let list = json(#"""
-        {"contents":[{"musicResponsiveListItemRenderer":{
-          "navigationEndpoint":{"browseEndpoint":{"browseId":"VLPLlist","browseEndpointContextSupportedConfigs":{"browseEndpointContextMusicConfig":{"pageType":"MUSIC_PAGE_TYPE_PLAYLIST"}}}},
-          "flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"From the list view"}]}}},
-                         {"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Playlist • 3 songs"}]}}}]}}]}
-        """#)
-        XCTAssertEqual(InnerTubeParser.parseLibraryItems(list), [
-            ShelfItem(title: "From the list view", subtitle: "Playlist • 3 songs", thumbnailUrl: nil, videoId: nil, browseId: "VLPLlist"),
-        ])
     }
 }

@@ -1,7 +1,7 @@
 import Foundation
 
 #if canImport(UIKit)
-import UIKit
+    import UIKit
 #endif
 
 /// The `X-Super-Properties` client fingerprint Discord's own mobile client
@@ -37,8 +37,8 @@ public enum DiscordSuperProperties {
         var osVersion = ProcessInfo.processInfo.operatingSystemVersionString
         var device = "iOS"
         #if canImport(UIKit)
-        osVersion = UIDevice.current.systemVersion
-        device = UIDevice.current.model
+            osVersion = UIDevice.current.systemVersion
+            device = UIDevice.current.model
         #endif
         return [
             "os": "iOS",
@@ -53,15 +53,17 @@ public enum DiscordSuperProperties {
             "os_version": osVersion,
             "client_build_number": clientBuildNumber,
             "client_event_source": NSNull(),
-            "design_id": 0,
+            "design_id": 0
         ]
     }
 
     /// The fingerprint as Base64 JSON, for the `X-Super-Properties` header.
     public static func base64() -> String? {
-        guard let data = try? JSONSerialization.data(
-            withJSONObject: dictionary(), options: [.sortedKeys]
-        ) else { return nil }
+        guard
+            let data = try? JSONSerialization.data(
+                withJSONObject: dictionary(), options: [.sortedKeys]
+            )
+        else { return nil }
         return data.base64EncodedString()
     }
 
@@ -70,7 +72,7 @@ public enum DiscordSuperProperties {
         var headers = [
             "Authorization": token,
             "User-Agent": userAgent,
-            "Content-Type": "application/json",
+            "Content-Type": "application/json"
         ]
         if let superProperties = base64() {
             headers["X-Super-Properties"] = superProperties

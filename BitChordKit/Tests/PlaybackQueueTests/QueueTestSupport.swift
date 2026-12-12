@@ -1,6 +1,7 @@
-import XCTest
 import BitChordCore
 import BitChordTestSupport
+import XCTest
+
 @testable import PlaybackQueue
 
 /// The song every Kotlin queue test builds: "Title <id>" by "Artist <id>".
@@ -35,7 +36,9 @@ final class FakeRadioSource: AutoplayRadioSource, @unchecked Sendable {
 
     func setStation(_ seed: String, _ songs: [Song]) { lock.withLock { stations[seed] = songs } }
     func setFailure(_ seed: String, times: Int = .max) { lock.withLock { failures[seed] = times } }
-    func setSeed(for videoId: String, _ seed: String?) { lock.withLock { _ = seeds.updateValue(seed, forKey: videoId) } }
+    func setSeed(for videoId: String, _ seed: String?) {
+        lock.withLock { _ = seeds.updateValue(seed, forKey: videoId) }
+    }
     var requests: [String] { lock.withLock { requested } }
 
     struct RadioFailure: Error {}
@@ -126,13 +129,15 @@ final class RadioGate: @unchecked Sendable {
             defer { waiters = [] }
             return waiters
         }
-        pending.forEach { $0.resume() }
+        for waiter in pending { waiter.resume() }
     }
 }
 
 /// Polls `condition` on the main actor until it holds, failing after `timeout`.
 @MainActor
-func waitUntil(timeout: Duration = .seconds(5), file: StaticString = #filePath, line: UInt = #line, _ condition: () -> Bool) async {
+func waitUntil(
+    timeout: Duration = .seconds(5), file: StaticString = #filePath, line: UInt = #line, _ condition: () -> Bool
+) async {
     let deadline = ContinuousClock.now + timeout
     while !condition() {
         if ContinuousClock.now > deadline {

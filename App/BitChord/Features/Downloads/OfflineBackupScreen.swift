@@ -24,8 +24,11 @@ struct OfflineBackupScreen: View {
                     }
                     ForEach(Array(songs.enumerated()), id: \.element.videoId) { index, song in
                         CollectionsSongRow(song: song) {
-                            player.play(songs, startAt: index, source: QueueSource(title: DownloadsText.offlineBackup, type: .browse,
-                                                                                  id: LocalBrowseID.offlineBackup))
+                            player.play(
+                                songs, startAt: index,
+                                source: QueueSource(
+                                    title: DownloadsText.offlineBackup, type: .browse,
+                                    id: LocalBrowseID.offlineBackup))
                         } onMore: {
                             model.router.present(.songActions(song))
                         }

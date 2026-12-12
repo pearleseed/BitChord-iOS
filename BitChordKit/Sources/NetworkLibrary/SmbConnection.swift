@@ -1,4 +1,5 @@
 import AMSMB2
+import BitChordCore
 import Foundation
 import os
 
@@ -12,7 +13,7 @@ import os
 // credentials change, so a changed password can never keep reading on the
 // old one.
 
-private let smbLog = Logger(subsystem: "com.music.bitchord", category: "NetworkLibrary")
+private let smbLog = BitChordLogging.logger("NetworkLibrary")
 
 /// A connected AMSMB2 share as a ``SmbShareSession``.
 ///
@@ -31,10 +32,12 @@ final class AmSmbShareSession: SmbShareSession, @unchecked Sendable {
         let rows = try await manager.contentsOfDirectory(atPath: native)
         return rows.compactMap { row in
             guard let name = row[.nameKey] as? String, name != ".", name != ".." else { return nil }
-            let isDirectory = (row[.isDirectoryKey] as? Bool)
+            let isDirectory =
+                (row[.isDirectoryKey] as? Bool)
                 ?? (row[.isDirectoryKey] as? NSNumber)?.boolValue
                 ?? false
-            let size = (row[.fileSizeKey] as? Int64)
+            let size =
+                (row[.fileSizeKey] as? Int64)
                 ?? (row[.fileSizeKey] as? NSNumber)?.int64Value
                 ?? 0
             return SmbDirectoryEntry(name: name, isDirectory: isDirectory, size: size)
@@ -96,13 +99,18 @@ public struct AmSmbSessionFactory: SmbSessionFactory {
         components.host = credentials.host
         if credentials.port != SmbConfig.defaultPort { components.port = credentials.port }
         guard let url = components.url,
-              let manager = SMB2Manager(url: url, credential: Self.urlCredential(for: credentials))
+            let manager = SMB2Manager(url: url, credential: Self.urlCredential(for: credentials))
         else { throw SmbError.notConfigured }
         manager.timeout = timeout
         do {
             try await manager.connectShare(name: credentials.share)
         } catch {
-            smbLog.error("SMB connect to \(credentials.host, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+            smbLog.error(
+                """
+                SMB connect to \(credentials.host, privacy: .public) failed:\
+                 \(error.localizedDescription, privacy: .public)
+                """
+            )
             throw error
         }
         return AmSmbShareSession(manager: manager)

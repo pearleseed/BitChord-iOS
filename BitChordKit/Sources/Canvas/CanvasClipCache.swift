@@ -1,5 +1,5 @@
-import CryptoKit
 import BitChordCore
+import CryptoKit
 import Foundation
 
 /// Disk cache for canvas clips — the looping video some releases publish alongside a track,
@@ -45,8 +45,9 @@ public final class CanvasClipCache: Sendable {
         let file = fileURL(for: remoteURL)
         guard FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) else { return nil }
         // A hit is a use: keep the clip being looped out of the next eviction.
-        try? FileManager.default.setAttributes([.modificationDate: Date()],
-                                               ofItemAtPath: file.path(percentEncoded: false))
+        try? FileManager.default.setAttributes(
+            [.modificationDate: Date()],
+            ofItemAtPath: file.path(percentEncoded: false))
         return file
     }
 
@@ -108,8 +109,11 @@ public final class CanvasClipCache: Sendable {
             if url.isCanvasHLS {
                 let key = url.appendingPathExtension("mp4")
                 if let cached = localFile(for: key) { return cached }
-                if let data = await HLSClipAssembler.assemble(master: url, session: session),
-                   let stored = store(data, for: key) { return stored }
+                if let data = await HLSClipAssembler.assemble(from: url, session: session),
+                    let stored = store(data, for: key)
+                {
+                    return stored
+                }
             } else {
                 let served = await fetchClip(for: CanvasArtwork(url: url.absoluteString), session: session)
                 if served.isFileURL { return served }
@@ -163,8 +167,9 @@ public final class CanvasClipCache: Sendable {
     }
 
     private func fileSize(_ url: URL) -> Int64 {
-        guard let attributes = try? FileManager.default.attributesOfItem(
-            atPath: url.path(percentEncoded: false)),
+        guard
+            let attributes = try? FileManager.default.attributesOfItem(
+                atPath: url.path(percentEncoded: false)),
             let size = attributes[.size] as? NSNumber
         else { return 0 }
         return size.int64Value
@@ -193,15 +198,16 @@ public final class CanvasClipCache: Sendable {
     }
 
     private func modificationDate(_ url: URL) -> Date? {
-        guard let attributes = try? FileManager.default.attributesOfItem(
-            atPath: url.path(percentEncoded: false))
+        guard
+            let attributes = try? FileManager.default.attributesOfItem(
+                atPath: url.path(percentEncoded: false))
         else { return nil }
         return attributes[.modificationDate] as? Date
     }
 }
 
-private extension URL {
-    var isCanvasHLS: Bool {
+extension URL {
+    fileprivate var isCanvasHLS: Bool {
         absoluteString.lowercased().contains(".m3u8")
     }
 }

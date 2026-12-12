@@ -2,6 +2,7 @@ import BitChordCore
 import Sources
 import SwiftUI
 import XCTest
+
 @testable import BitChord
 
 /// PORTING §2.8 "Add-on sources (lossless)", "JioSaavn source", "Legacy JS module sources", and the
@@ -13,7 +14,8 @@ final class SourcesScreenModelTests: XCTestCase {
         SettingsStubURLProtocol.reset()
     }
 
-    private let manifest = #"{"id":"com.test.addon","name":"Test Addon","version":"2.1.0","resources":["search","stream"]}"#
+    private let manifest =
+        #"{"id":"com.test.addon","name":"Test Addon","version":"2.1.0","resources":["search","stream"]}"#
 
     // MARK: Add-on sources
 
@@ -60,10 +62,10 @@ final class SourcesScreenModelTests: XCTestCase {
     }
 
     func testAddonsComeFirstInTheirDragOrderAndTheRestByRank() {
-        let a = SourceConfig(id: "a", kind: .addon, label: "A", baseUrl: "https://a.test")
-        let b = SourceConfig(id: "b", kind: .addon, label: "B", baseUrl: "https://b.test")
-        let c = SourceConfig(id: "c", kind: .addon, label: "C", baseUrl: "https://c.test")
-        let model = SourcesModel(registry: makeSettingsTestRegistry([a, b, c]))
+        let first = SourceConfig(id: "a", kind: .addon, label: "A", baseUrl: "https://a.test")
+        let second = SourceConfig(id: "b", kind: .addon, label: "B", baseUrl: "https://b.test")
+        let component = SourceConfig(id: "c", kind: .addon, label: "C", baseUrl: "https://c.test")
+        let model = SourcesModel(registry: makeSettingsTestRegistry([first, second, component]))
         XCTAssertEqual(model.fixed.map(\.kind), [.jioSaavn, .youtube])
         let before = model.addons.map(\.id)
         XCTAssertEqual(Set(before), ["a", "b", "c"])
@@ -75,11 +77,14 @@ final class SourcesScreenModelTests: XCTestCase {
     func testRowsSayWhatIsWrongOrWhatTheSourceIs() {
         let addon = SourceConfig(id: "a", kind: .addon, label: "A", baseUrl: "https://a.test")
         XCTAssertEqual(SourcesModel.statusLine(addon, health: nil), L10n.checking)
-        XCTAssertEqual(SourcesModel.statusLine(addon, health: .ok(detail: "v2")), "v2 · FLAC · Lossless · Hi-Res")
-        XCTAssertEqual(SourcesModel.statusLine(addon, health: .unreachable("timed out")), L10n.sourceUnreachable("timed out"))
+        XCTAssertEqual(
+            SourcesModel.statusLine(addon, health: .available(detail: "v2")), "v2 · FLAC · Lossless · Hi-Res")
+        XCTAssertEqual(
+            SourcesModel.statusLine(addon, health: .unreachable("timed out")), L10n.sourceUnreachable("timed out"))
         XCTAssertEqual(SourcesModel.statusLine(addon, health: .rejected("no stream resource")), "no stream resource")
         XCTAssertEqual(SourcesModel.statusLine(SourceConfig(kind: .addon), health: nil), L10n.sourceSetupRequired)
-        XCTAssertEqual(SourcesModel.statusLine(SourceConfig(kind: .youtube), health: nil), "Lossy · Full catalogue · Radio")
+        XCTAssertEqual(
+            SourcesModel.statusLine(SourceConfig(kind: .youtube), health: nil), "Lossy · Full catalogue · Radio")
     }
 
     func testRemovingAnEnabledAddonFromTheListKeepsYouTubeAvailable() async {
@@ -102,10 +107,14 @@ final class SourcesScreenModelTests: XCTestCase {
         let model = SourcesModel(registry: makeSettingsTestRegistry([addon]))
         XCTAssertTrue(SourcesModel.skippedByQuality(addon, ceiling: .high))
         XCTAssertFalse(SourcesModel.skippedByQuality(addon, ceiling: .lossless))
-        XCTAssertEqual(model.statusLine(addon, ceiling: .high, metered: true), L10n.sourceSkippedByQuality(L10n.mobileData, L10n.high))
+        XCTAssertEqual(
+            model.statusLine(addon, ceiling: .high, metered: true),
+            L10n.sourceSkippedByQuality(L10n.mobileData, L10n.high))
         XCTAssertTrue(model.footer(ceiling: .high).hasSuffix(L10n.sourcesQualityCapped))
         XCTAssertFalse(model.footer(ceiling: .lossless).contains(L10n.sourcesNoLossless))
-        XCTAssertTrue(SourcesModel(registry: makeSettingsTestRegistry()).footer(ceiling: .lossless).hasSuffix(L10n.sourcesNoLossless))
+        XCTAssertTrue(
+            SourcesModel(registry: makeSettingsTestRegistry()).footer(ceiling: .lossless).hasSuffix(
+                L10n.sourcesNoLossless))
     }
 
     func testAnAddonCanBeSwitchedOffAndYouTubeCannot() {
@@ -138,7 +147,8 @@ final class SourcesScreenModelTests: XCTestCase {
     /// A stored module still runs and is listed, editable and removable; there is no way to add
     /// one (the add row makes an addon).
     func testAStoredLegacyModuleIsListedEditableAndRemovable() {
-        let module = SourceConfig(id: "m", kind: .customModule, label: "Old module", baseUrl: "https://modules.test/index.json")
+        let module = SourceConfig(
+            id: "m", kind: .customModule, label: "Old module", baseUrl: "https://modules.test/index.json")
         let registry = makeSettingsTestRegistry([module])
         let model = SourcesModel(registry: registry)
         XCTAssertEqual(model.addons.map(\.id), ["m"])
@@ -163,7 +173,8 @@ final class SourcesScreenModelTests: XCTestCase {
         RemoteLibraryKind.smb.save([" nas.local ", "Music", "Albums", "me", " pw "], to: settings)
         XCTAssertTrue(RemoteLibraryKind.smb.isConfigured(settings))
         XCTAssertEqual(RemoteLibraryKind.smb.summary(settings), "nas.local · Music · me")
-        XCTAssertEqual(RemoteLibraryKind.smb.fields(settings).map(\.value), ["nas.local", "Music", "Albums", "me", " pw "])
+        XCTAssertEqual(
+            RemoteLibraryKind.smb.fields(settings).map(\.value), ["nas.local", "Music", "Albums", "me", " pw "])
 
         XCTAssertFalse(RemoteLibraryKind.webDAV.canSubmit(["", "u", "p"]))
         RemoteLibraryKind.webDAV.save(["https://dav.test/music", "", "pw"], to: settings)
@@ -174,9 +185,9 @@ final class SourcesScreenModelTests: XCTestCase {
 
     func testATestSaysConnectedOrWhyNot() async {
         struct Refused: LocalizedError { var errorDescription: String? { "login refused" } }
-        let ok = await remoteLibraryTestResult(.smb, values: []) { _, _ in }
-        XCTAssertEqual(ok.message, L10n.connected)
-        XCTAssertTrue(ok.ok)
+        let succeeded = await remoteLibraryTestResult(.smb, values: []) { _, _ in }
+        XCTAssertEqual(succeeded.message, L10n.connected)
+        XCTAssertTrue(succeeded.ok)
         let failed = await remoteLibraryTestResult(.webDAV, values: []) { _, _ in throw Refused() }
         XCTAssertEqual(failed.message, L10n.webdavTestFailed("login refused"))
         XCTAssertFalse(failed.ok)
@@ -189,13 +200,16 @@ final class SourcesScreenModelTests: XCTestCase {
         let app = makeSettingsTestApp(settings: makeSettingsTestSettings())
         let registry = makeSettingsTestRegistry([
             SourceConfig(id: "a", kind: .addon, label: "A", baseUrl: "https://a.test"),
-            SourceConfig(id: "b", kind: .addon, label: "B", baseUrl: "https://b.test"),
+            SourceConfig(id: "b", kind: .addon, label: "B", baseUrl: "https://b.test")
         ])
-        let host = settingsHostAndLayOut(NavigationStack {
-            SourcesList(model: SourcesModel(registry: registry), metered: false, editing: .constant(nil),
-                        editingLibrary: .constant(nil), confirmJioSaavn: .constant(false), tester: { _, _ in })
-        }.settingsTestEnvironment(app))
-        let list = try XCTUnwrap(host.view.allSubviews.compactMap { $0 as? UICollectionView }.first, "the sources are a List")
+        let host = settingsHostAndLayOut(
+            NavigationStack {
+                SourcesList(
+                    model: SourcesModel(registry: registry), metered: false, editing: .constant(nil),
+                    editingLibrary: .constant(nil), confirmJioSaavn: .constant(false), tester: { _, _ in })
+            }.settingsTestEnvironment(app))
+        let list = try XCTUnwrap(
+            host.view.allSubviews.compactMap { $0 as? UICollectionView }.first, "the sources are a List")
         XCTAssertTrue(list.isEditing)
     }
 
@@ -205,14 +219,19 @@ final class SourcesScreenModelTests: XCTestCase {
         let app = makeSettingsTestApp(settings: settings)
         let registry = makeSettingsTestRegistry([
             SourceConfig(id: "a", kind: .addon, label: "A", baseUrl: "https://a.test"),
-            SourceConfig(id: "b", kind: .addon, label: "B", baseUrl: "https://b.test"),
+            SourceConfig(id: "b", kind: .addon, label: "B", baseUrl: "https://b.test")
         ])
-        settingsHostAndLayOut(NavigationStack {
-            SourcesList(model: SourcesModel(registry: registry), metered: false, editing: .constant(nil),
-                        editingLibrary: .constant(nil), confirmJioSaavn: .constant(false), tester: { _, _ in })
-        }.settingsTestEnvironment(app))
+        settingsHostAndLayOut(
+            NavigationStack {
+                SourcesList(
+                    model: SourcesModel(registry: registry), metered: false, editing: .constant(nil),
+                    editingLibrary: .constant(nil), confirmJioSaavn: .constant(false), tester: { _, _ in })
+            }.settingsTestEnvironment(app))
         settingsHostAndLayOut(NavigationStack { SourcesScreen() }.settingsTestEnvironment(app))
-        settingsHostAndLayOut(AddonEditorSheet(model: AddonEditorModel(registry: registry, config: SourceConfig(kind: .addon))))
-        settingsHostAndLayOut(ServerEditorSheet(kind: .smb, fields: RemoteLibraryKind.smb.fields(settings), test: { _ in }, onSave: { _ in }))
+        settingsHostAndLayOut(
+            AddonEditorSheet(model: AddonEditorModel(registry: registry, config: SourceConfig(kind: .addon))))
+        settingsHostAndLayOut(
+            ServerEditorSheet(
+                kind: .smb, fields: RemoteLibraryKind.smb.fields(settings), test: { _ in }, onSave: { _ in }))
     }
 }

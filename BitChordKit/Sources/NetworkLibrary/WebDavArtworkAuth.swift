@@ -24,8 +24,8 @@ public enum WebDavArtworkAuth {
     ) -> String? {
         if existingAuthorization != nil { return nil }
         guard let urlString, urlString.lowercased().hasPrefix("http"),
-              let host = URL(string: urlString)?.host,
-              credentials.shouldAuthorize(requestHost: host)
+            let host = URL(string: urlString)?.host,
+            credentials.shouldAuthorize(requestHost: host)
         else { return nil }
         return credentials.authHeader
     }

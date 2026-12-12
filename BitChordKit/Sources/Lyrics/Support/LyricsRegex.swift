@@ -42,10 +42,10 @@ struct LyricsRegex: @unchecked Sendable {
     }
 
     private static func match(_ result: NSTextCheckingResult, in string: String) -> LyricsMatch {
-        let ns = string as NSString
+        let nsString = string as NSString
         let groups = (0..<result.numberOfRanges).map { index -> String in
             let range = result.range(at: index)
-            return range.location == NSNotFound ? "" : ns.substring(with: range)
+            return range.location == NSNotFound ? "" : nsString.substring(with: range)
         }
         return LyricsMatch(groupValues: groups, range: result.range)
     }
@@ -87,29 +87,29 @@ struct LyricsRegex: @unchecked Sendable {
 
     /// Kotlin's `replace(input) { transform }`.
     func replacing(in string: String, transform: (LyricsMatch) -> String) -> String {
-        let ns = string as NSString
+        let nsString = string as NSString
         var out = ""
         var cursor = 0
         for result in regex.matches(in: string, range: Self.fullRange(string)) {
             let match = Self.match(result, in: string)
-            out += ns.substring(with: NSRange(location: cursor, length: match.start - cursor))
+            out += nsString.substring(with: NSRange(location: cursor, length: match.start - cursor))
             out += transform(match)
             cursor = match.end
         }
-        out += ns.substring(from: cursor)
+        out += nsString.substring(from: cursor)
         return out
     }
 
     /// Kotlin's `split(input)`, which — unlike Java's — keeps trailing empty strings.
     func split(_ string: String) -> [String] {
-        let ns = string as NSString
+        let nsString = string as NSString
         var parts: [String] = []
         var cursor = 0
         for result in regex.matches(in: string, range: Self.fullRange(string)) {
-            parts.append(ns.substring(with: NSRange(location: cursor, length: result.range.location - cursor)))
+            parts.append(nsString.substring(with: NSRange(location: cursor, length: result.range.location - cursor)))
             cursor = result.range.location + result.range.length
         }
-        parts.append(ns.substring(from: cursor))
+        parts.append(nsString.substring(from: cursor))
         return parts
     }
 

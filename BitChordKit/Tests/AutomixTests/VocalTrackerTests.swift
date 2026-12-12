@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import Automix
 
 /// open-unmix vocal presence: the fixed-width input, the band reduction, and the model itself.
@@ -10,7 +11,9 @@ final class VocalTrackerTests: XCTestCase {
         // Channel-major, bin-major values 1...12 for 2 channels × 3 bins × 2 frames.
         let values = (1...12).map(Float.init)
         var buffer = [Float](repeating: -1, count: 2 * bins * VocalTracker.fixedFrames)
-        buffer.withUnsafeMutableBufferPointer { VocalTracker.fillFixedFrames($0, values: values, bins: bins, frames: frames) }
+        buffer.withUnsafeMutableBufferPointer {
+            VocalTracker.fillFixedFrames($0, values: values, bins: bins, frames: frames)
+        }
         for row in 0..<(2 * bins) {
             XCTAssertEqual(buffer[row * VocalTracker.fixedFrames], values[row * frames])
             XCTAssertEqual(buffer[row * VocalTracker.fixedFrames + 1], values[row * frames + 1])
@@ -50,7 +53,9 @@ final class VocalTrackerTests: XCTestCase {
         var time = 0.5
         var note = 0
         while time < seconds - 2 {
-            SyntheticAudio.addTone(into: &voice, frequency: notes[note % notes.count], start: time, seconds: 2, sampleRate: rate, gain: 0.15, vibrato: 0.012, harmonics: 12)
+            SyntheticAudio.addTone(
+                into: &voice, frequency: notes[note % notes.count], start: time, seconds: 2, sampleRate: rate,
+                gain: 0.15, vibrato: 0.012, harmonics: 12)
             time += 3
             note += 1
         }
@@ -75,14 +80,19 @@ final class VocalTrackerTests: XCTestCase {
             let time = Double(index) / VocalSpectrogram.frameRate
             guard time > 0.5 && time < 18.5 else { continue }
             let phase = (time - 0.5).truncatingRemainder(dividingBy: 3)
-            if phase > 0.2 && phase < 1.8 { singing.append(value) } else if phase > 2.2 && phase < 2.8 { gaps.append(value) }
+            if phase > 0.2 && phase < 1.8 {
+                singing.append(value)
+            } else if phase > 2.2 && phase < 2.8 {
+                gaps.append(value)
+            }
         }
         let singingMean = singing.reduce(0, +) / Float(singing.count)
         let gapMean = gaps.reduce(0, +) / Float(gaps.count)
         XCTAssertGreaterThan(singingMean, gapMean + 0.1, "vocal presence follows the line")
 
         let alone = try XCTUnwrap(tracker.track(left: voice, right: voice, sampleRate: rate))
-        XCTAssertGreaterThan(Double(alone.max() ?? 0), TransitionPolicy.vocalActiveThreshold, "an unaccompanied line reads as singing")
+        XCTAssertGreaterThan(
+            Double(alone.max() ?? 0), TransitionPolicy.vocalActiveThreshold, "an unaccompanied line reads as singing")
         tracker.release()
     }
 

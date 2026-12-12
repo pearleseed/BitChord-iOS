@@ -1,6 +1,7 @@
 import BitChordCore
 import Integrations
 import XCTest
+
 @testable import BitChord
 
 /// PORTING §2.9 "Scrobbling": the Last.fm password login, and what a played track sends to
@@ -11,7 +12,8 @@ final class ScrobblingWiringTests: XCTestCase {
     /// standing in for Last.fm at the endpoint Settings names: a signed mobile-session request,
     /// and the session it answers with.
     func testThePasswordLoginSendsASignedMobileSessionRequestAndReturnsTheSession() async throws {
-        let server = try LoopbackHTTPServer { _ in .json(#"{"session":{"name":"maya","key":"sk-live","subscriber":0}}"#) }
+        let server = try LoopbackHTTPServer { _ in .json(#"{"session":{"name":"maya","key":"sk-live","subscriber":0}}"#)
+        }
         try await server.start(for: self)
         let settings = makeTestSettings()
         settings.lastfmApiKey = "api-key"
@@ -30,7 +32,9 @@ final class ScrobblingWiringTests: XCTestCase {
         XCTAssertEqual(fields["api_key"], "api-key")
         let signature = fields.removeValue(forKey: "api_sig")
         fields.removeValue(forKey: "format")
-        XCTAssertEqual(signature, LastFMSignature.signature(params: fields, secret: "api-secret"), "signed over every field, with the secret")
+        XCTAssertEqual(
+            signature, LastFMSignature.signature(params: fields, secret: "api-secret"),
+            "signed over every field, with the secret")
     }
 
     /// A play, through the observer the app registers for it: Last.fm hears "now playing" at the
@@ -65,7 +69,9 @@ final class ScrobblingWiringTests: XCTestCase {
         XCTAssertEqual(calls[1]["artist[0]"], song.artist)
         XCTAssertEqual(calls[1]["track[0]"], song.title)
         XCTAssertEqual(calls[1]["duration[0]"], "6")
-        XCTAssertTrue(http.requests.allSatisfy { $0.url.host == "ws.audioscrobbler.com" }, "nothing went to ListenBrainz, which is off")
+        XCTAssertTrue(
+            http.requests.allSatisfy { $0.url.host == "ws.audioscrobbler.com" },
+            "nothing went to ListenBrainz, which is off")
     }
 
     /// ListenBrainz hears "playing now" when a track starts, and the finished listen when the next
@@ -84,12 +90,16 @@ final class ScrobblingWiringTests: XCTestCase {
         await waitUntil("the first track is playing now") { http.requests.count == 1 }
         // Played to its end, not skipped: only a track that ended is a finished listen.
 
-        await waitUntil("the finished listen and the second track's playing now arrive", timeout: 30) { http.requests.count == 3 }
+        await waitUntil("the finished listen and the second track's playing now arrive", timeout: 30) {
+            http.requests.count == 3
+        }
         let listens = http.requests.map { request -> String in
-            let metadata = ((request.json["payload"] as? [[String: Any]])?.first?["track_metadata"] as? [String: Any]) ?? [:]
+            let metadata =
+                ((request.json["payload"] as? [[String: Any]])?.first?["track_metadata"] as? [String: Any]) ?? [:]
             return "\(request.json["listen_type"] as? String ?? "?") \(metadata["track_name"] as? String ?? "?")"
         }
-        XCTAssertEqual(listens.sorted(), ["playing_now \(first.title)", "playing_now \(second.title)", "single \(first.title)"])
+        XCTAssertEqual(
+            listens.sorted(), ["playing_now \(first.title)", "playing_now \(second.title)", "single \(first.title)"])
         XCTAssertTrue(http.requests.allSatisfy { $0.headers["authorization"] == "Token lb-token" })
         XCTAssertTrue(http.requests.allSatisfy { $0.url.host == "api.listenbrainz.org" })
     }
@@ -105,15 +115,22 @@ final class ScrobblingWiringTests: XCTestCase {
         let first = Song(videoId: "brainz00003", title: "Restored", artist: "A", durationText: "3:00")
         let second = Song(videoId: "brainz00004", title: "Next", artist: "B", durationText: "3:00")
 
-        observer.playback(didStart: first, durationMs: 180_000, isPlaying: false, previous: nil, previousListened: false, previousPositionMs: 0)
+        observer.playback(
+            didStart: first, durationMs: 180_000, isPlaying: false, previous: nil, previousListened: false,
+            previousPositionMs: 0)
         try await Task.sleep(for: .milliseconds(300))
         let pressedPlayMs = Int64(Date().timeIntervalSince1970 * 1_000)
         observer.playback(didChangePlaying: true, song: first, positionMs: 0, durationMs: 180_000)
-        observer.playback(didStart: second, durationMs: 180_000, isPlaying: true, previous: first, previousListened: true, previousPositionMs: 180_000)
+        observer.playback(
+            didStart: second, durationMs: 180_000, isPlaying: true, previous: first, previousListened: true,
+            previousPositionMs: 180_000)
 
-        await waitUntil("the finished listen arrives") { http.requests.contains { $0.json["listen_type"] as? String == "single" } }
+        await waitUntil("the finished listen arrives") {
+            http.requests.contains { $0.json["listen_type"] as? String == "single" }
+        }
         let single = try XCTUnwrap(http.requests.first { $0.json["listen_type"] as? String == "single" })
-        let metadata = try XCTUnwrap((single.json["payload"] as? [[String: Any]])?.first?["track_metadata"] as? [String: Any])
+        let metadata = try XCTUnwrap(
+            (single.json["payload"] as? [[String: Any]])?.first?["track_metadata"] as? [String: Any])
         let info = try XCTUnwrap(metadata["additional_info"] as? [String: Any])
         let startMs = try XCTUnwrap((info["start_ms"] as? NSNumber)?.int64Value)
         XCTAssertGreaterThanOrEqual(startMs, pressedPlayMs, "started at the play, not 300 ms earlier at the restore")

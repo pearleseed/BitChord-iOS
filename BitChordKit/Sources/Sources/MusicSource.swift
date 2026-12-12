@@ -1,5 +1,5 @@
-import Foundation
 import BitChordCore
+import Foundation
 
 // Ports data/sources/MusicSource.kt (the source interface and SourceHealth) and SourceConfig from
 // data/sources/SourceRegistry.kt. StreamFormat, StreamRequest and SourceKind live in Core; a
@@ -36,7 +36,8 @@ public struct SourceConfig: Codable, Hashable, Sendable, Identifiable {
     public var displayName: String {
         if let label = label.nonBlank { return label }
         if baseUrl.nonBlank != nil, let host = URL(string: baseUrl.trimmingCharacters(in: .whitespaces))?.host(),
-           !host.isEmpty {
+            !host.isEmpty
+        {
             return host
         }
         return kind.label
@@ -52,14 +53,14 @@ public struct SourceConfig: Codable, Hashable, Sendable, Identifiable {
     /// Android's `SourceConfig` defaults, so a stored entry missing a field still loads. A kind this
     /// build doesn't know is a decode failure; ``SourceConfigStore`` drops that one entry only.
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        let kind = try c.decode(SourceKind.self, forKey: .kind)
+        let codingContainer = try decoder.container(keyedBy: CodingKeys.self)
+        let kind = try codingContainer.decode(SourceKind.self, forKey: .kind)
         self.init(
-            id: try c.decodeIfPresent(String.self, forKey: .id) ?? UUID().uuidString.lowercased(),
+            id: try codingContainer.decodeIfPresent(String.self, forKey: .id) ?? UUID().uuidString.lowercased(),
             kind: kind,
-            label: try c.decodeIfPresent(String.self, forKey: .label) ?? "",
-            baseUrl: try c.decodeIfPresent(String.self, forKey: .baseUrl) ?? "",
-            enabled: try c.decodeIfPresent(Bool.self, forKey: .enabled)
+            label: try codingContainer.decodeIfPresent(String.self, forKey: .label) ?? "",
+            baseUrl: try codingContainer.decodeIfPresent(String.self, forKey: .baseUrl) ?? "",
+            enabled: try codingContainer.decodeIfPresent(Bool.self, forKey: .enabled)
         )
     }
 }
@@ -71,19 +72,19 @@ public struct SourceConfig: Codable, Hashable, Sendable, Identifiable {
 /// neither. A Sources screen that renders them alike sends people to re-type a URL that was never
 /// wrong.
 public enum SourceHealth: Hashable, Sendable {
-    case ok(detail: String? = nil)
+    case available(detail: String? = nil)
     case unreachable(String)
     case rejected(String)
 
     public var isOk: Bool {
-        if case .ok = self { return true }
+        if case .available = self { return true }
         return false
     }
 
     /// The line a Sources row shows under the name.
     public var message: String? {
         switch self {
-        case .ok(let detail): return detail
+        case .available(let detail): return detail
         case .unreachable(let reason), .rejected(let reason): return reason
         }
     }

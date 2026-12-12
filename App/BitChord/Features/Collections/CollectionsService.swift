@@ -113,13 +113,25 @@ final class LiveCollectionsService: CollectionsService {
     func syncLikedMusic(from token: String) async { await repository.syncLikedMusic(from: token) }
     func userPlaylists() async throws -> [UserPlaylist] { try await repository.userPlaylists() }
     func history() async throws -> [Song] { try await repository.history() }
-    func browseSongs(_ browseId: String) async throws -> YTMusicRepository.SongPage { try await repository.browseSongs(browseId: browseId) }
-    func moreSongs(_ token: String) async throws -> YTMusicRepository.SongPage { try await repository.moreSongs(token: token) }
-    func artistPage(_ browseId: String) async throws -> ArtistPage { try await repository.artistPage(browseId: browseId) }
+    func browseSongs(_ browseId: String) async throws -> YTMusicRepository.SongPage {
+        try await repository.browseSongs(browseId: browseId)
+    }
+    func moreSongs(_ token: String) async throws -> YTMusicRepository.SongPage {
+        try await repository.moreSongs(token: token)
+    }
+    func artistPage(_ browseId: String) async throws -> ArtistPage {
+        try await repository.artistPage(browseId: browseId)
+    }
     func allSongs(_ browseId: String) async throws -> [Song] { try await repository.allSongs(browseId: browseId) }
-    func shelfItems(_ browseId: String) async throws -> [ShelfItem] { try await repository.shelfItems(browseId: browseId) }
-    func playlistOwned(_ browseId: String) async throws -> Bool? { try await repository.playlistOwned(browseId: browseId) }
-    func setSaved(playlistId: String, saved: Bool) async throws { try await repository.setSaved(playlistId: playlistId, saved: saved) }
+    func shelfItems(_ browseId: String) async throws -> [ShelfItem] {
+        try await repository.shelfItems(browseId: browseId)
+    }
+    func playlistOwned(_ browseId: String) async throws -> Bool? {
+        try await repository.playlistOwned(browseId: browseId)
+    }
+    func setSaved(playlistId: String, saved: Bool) async throws {
+        try await repository.setSaved(playlistId: playlistId, saved: saved)
+    }
     func setSubscribed(channelId: String, subscribed: Bool) async throws {
         try await repository.setSubscribed(channelId: channelId, subscribed: subscribed)
     }
@@ -132,7 +144,9 @@ final class LiveCollectionsService: CollectionsService {
     func removeFromPlaylist(playlistId: String, entries: [PlaylistEntryRef]) async throws {
         try await repository.removeFromPlaylist(playlistId: playlistId, entries: entries)
     }
-    func renamePlaylist(playlistId: String, title: String) async throws { try await repository.renamePlaylist(playlistId: playlistId, title: title) }
+    func renamePlaylist(playlistId: String, title: String) async throws {
+        try await repository.renamePlaylist(playlistId: playlistId, title: title)
+    }
     func deletePlaylist(playlistId: String) async throws { try await repository.deletePlaylist(playlistId: playlistId) }
     func songMenu(videoId: String) async throws -> SongMenu { try await repository.songMenu(videoId: videoId) }
     func setLibraryStatus(token: String) async throws { try await repository.setLibraryStatus(token: token) }
@@ -178,8 +192,9 @@ final class LiveCollectionsService: CollectionsService {
 
     func replayCards() async -> (cards: [ReplayHeroCard], memberSince: String?) {
         let stats = replayStats()
-        let labels = ReplayHeroCardLabels(minutesListened: L10n.minutesListened, topSong: L10n.topSong,
-                                          topArtist: L10n.topArtist, topAlbum: L10n.topAlbum)
+        let labels = ReplayHeroCardLabels(
+            minutesListened: L10n.minutesListened, topSong: L10n.topSong,
+            topArtist: L10n.topArtist, topAlbum: L10n.topAlbum)
         // Merging the month files is disk work; kept off the main thread.
         return await Task.detached(priority: .utility) {
             let summary = stats.summary(for: .thisYear)

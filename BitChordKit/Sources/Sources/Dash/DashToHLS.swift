@@ -1,6 +1,6 @@
+import BitChordCore
 import CryptoKit
 import Foundation
-import BitChordCore
 
 /// Turns an addon's DASH manifest into something AVFoundation plays.
 ///
@@ -67,7 +67,7 @@ public enum DashToHLS {
             "#EXT-X-TARGETDURATION:\(max(target, 1))",
             "#EXT-X-MEDIA-SEQUENCE:0",
             "#EXT-X-PLAYLIST-TYPE:VOD",
-            "#EXT-X-INDEPENDENT-SEGMENTS",
+            "#EXT-X-INDEPENDENT-SEGMENTS"
         ]
         if let initialization = track.initialization {
             var map = "#EXT-X-MAP:URI=\"\(quoted(initialization.url))\""
@@ -97,7 +97,9 @@ public enum DashToHLS {
     /// Fetches the MPD at `stream.url` and returns the stream AVPlayer can open instead: the single
     /// file, or a local HLS playlist. Nil when the manifest can't be read or converted, which the
     /// source reports as a miss so another source can be heard.
-    static func playable(_ stream: ResolvedStream, environment: SourceEnvironment, atmosAllowed: Bool, label: String) async -> ResolvedStream? {
+    static func playable(
+        _ stream: ResolvedStream, environment: SourceEnvironment, atmosAllowed: Bool, label: String
+    ) async -> ResolvedStream? {
         let manifestURL = stream.url
         do {
             var request = URLRequest(url: manifestURL)
@@ -119,7 +121,8 @@ public enum DashToHLS {
                 converted.mimeType = track.mimeType ?? "audio/mp4"
                 SourcesLog.d("\(label): DASH is one file — playing it progressively")
             case .playlist(let text, _):
-                converted.url = SourceManifestFiles.playlistURL(for: try environment.manifestFiles.write(text, for: manifestURL))
+                converted.url = SourceManifestFiles.playlistURL(
+                    for: try environment.manifestFiles.write(text, for: manifestURL))
                 converted.mimeType = AddonTransport.hls.mimeType
                 SourcesLog.d("\(label): DASH → HLS, \(track.segments.count) segments of \(track.codecs ?? "?")")
             }
@@ -145,7 +148,9 @@ public enum DashToHLS {
             }
         }
         if refined.sampleRateHz == nil { refined.sampleRateHz = track.sampleRate }
-        if refined.kbps == nil, refined.isLossless != true, let bandwidth = track.bandwidth { refined.kbps = bandwidth / 1_000 }
+        if refined.kbps == nil, refined.isLossless != true, let bandwidth = track.bandwidth {
+            refined.kbps = bandwidth / 1_000
+        }
         return refined
     }
 
@@ -214,9 +219,11 @@ public struct SourceManifestFiles: Sendable {
 
     private func sweep(olderThan age: TimeInterval) {
         let fileManager = FileManager.default
-        guard let files = try? fileManager.contentsOfDirectory(
-            at: directory, includingPropertiesForKeys: [.contentModificationDateKey]
-        ) else { return }
+        guard
+            let files = try? fileManager.contentsOfDirectory(
+                at: directory, includingPropertiesForKeys: [.contentModificationDateKey]
+            )
+        else { return }
         let cutoff = Date().addingTimeInterval(-age)
         for file in files {
             let modified = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate

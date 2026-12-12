@@ -5,6 +5,7 @@ import InnerTube
 import NetworkLibrary
 import SwiftUI
 import XCTest
+
 @testable import BitChord
 
 // A stand-in for the Downloads screens' outside world, over a real DownloadLibrary on a throwaway
@@ -65,9 +66,12 @@ final class FakeDownloadsService: DownloadsService {
         uploaded.append(songs)
         var skipped = 0
         if conflictOnUpload, let first = songs.first, let file = URL(string: first.localUri ?? "file:///x.m4a") {
-            let item = WebDavUploads.UploadItem(id: first.videoId, fileURL: file, title: first.title, artist: first.artist)
-            let answer = await onConflict(WebDavUploads.ConflictRequest(item: item, fileName: "\(first.title).m4a",
-                                                                       remaining: songs.count - 1))
+            let item = WebDavUploads.UploadItem(
+                id: first.videoId, fileURL: file, title: first.title, artist: first.artist)
+            let answer = await onConflict(
+                WebDavUploads.ConflictRequest(
+                    item: item, fileName: "\(first.title).m4a",
+                    remaining: songs.count - 1))
             if answer.choice == .skip { skipped = 1 }
         }
         return WebDavUploads.Summary(uploaded: songs.count - skipped, skipped: skipped, failed: 0)
@@ -100,7 +104,9 @@ func importTones(_ count: Int, into library: DownloadLibrary, test: XCTestCase) 
     var urls: [URL] = []
     for index in 0..<count {
         // Different lengths, so the importer's content-hash dedupe keeps every one.
-        urls.append(try TestAudio.tone(seconds: 1 + Double(index) * 0.5, format: .m4a, in: directory, name: "Tone \(index + 1)"))
+        urls.append(
+            try TestAudio.tone(seconds: 1 + Double(index) * 0.5, format: .m4a, in: directory, name: "Tone \(index + 1)")
+        )
     }
     let result = await LocalMusicImporter(library: library).importItems(at: urls)
     XCTAssertEqual(result.imported.count, count, "skipped: \(result.skipped)")
@@ -124,7 +130,9 @@ func makeDownloadsTestModel(_ test: XCTestCase, service: FakeDownloadsService) -
         launch: launch
     )
     let context = DownloadsContext(service: service)
-    context.notify = { [weak model] message, symbol in model?.player.notice = QueueNotice(message: message, symbol: symbol) }
+    context.notify = { [weak model] message, symbol in
+        model?.player.notice = QueueNotice(message: message, symbol: symbol)
+    }
     DownloadsContext.install(context, for: model)
     let engine = model.engine
     test.addTeardownBlock { @MainActor in engine.shutdown() }
@@ -133,10 +141,13 @@ func makeDownloadsTestModel(_ test: XCTestCase, service: FakeDownloadsService) -
 
 /// Fixture rows.
 enum DownloadsFixtures {
-    static func song(_ id: String, _ title: String, artist: String = "Daft Punk", album: String? = nil,
-                     added: Int64? = nil) -> Song {
-        Song(videoId: id, title: title, artist: artist, durationText: "3:30", albumName: album,
-             localUri: "file:///tmp/\(id).m4a", localDateAddedSeconds: added, localDateModifiedSeconds: added)
+    static func song(
+        _ id: String, _ title: String, artist: String = "Daft Punk", album: String? = nil,
+        added: Int64? = nil
+    ) -> Song {
+        Song(
+            videoId: id, title: title, artist: artist, durationText: "3:30", albumName: album,
+            localUri: "file:///tmp/\(id).m4a", localDateAddedSeconds: added, localDateModifiedSeconds: added)
     }
 }
 
@@ -151,7 +162,8 @@ struct MemorySmbShare: SmbShareSession {
             let rest = file.dropFirst(prefix.count)
             let parts = rest.split(separator: "/", maxSplits: 1)
             guard let name = parts.first.map(String.init) else { continue }
-            seen[name] = SmbDirectoryEntry(name: name, isDirectory: parts.count > 1, size: parts.count > 1 ? 0 : Int64(data.count))
+            seen[name] = SmbDirectoryEntry(
+                name: name, isDirectory: parts.count > 1, size: parts.count > 1 ? 0 : Int64(data.count))
         }
         return Array(seen.values)
     }

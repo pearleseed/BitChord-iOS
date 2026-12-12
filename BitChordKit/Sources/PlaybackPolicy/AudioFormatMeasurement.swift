@@ -1,7 +1,7 @@
-import Foundation
 import AVFoundation
 import AudioToolbox
 import CoreMedia
+import Foundation
 
 // The iOS way to fill "stats for nerds" — replaces PlaybackService.measure / Format.measure /
 // flacStreamInfo, which read Media3's renderer `Format`. Here the figures come from the playing
@@ -77,7 +77,9 @@ public enum AudioFormatMeasurement {
         /// BANDWIDTH is its audio bitrate plus a little container overhead). Throughput is never
         /// used for this.
         public var audioBitrateKbps: Int? {
-            if averageAudioBitrate.isFinite, averageAudioBitrate > 0 { return Int((averageAudioBitrate / 1_000).rounded()) }
+            if averageAudioBitrate.isFinite, averageAudioBitrate > 0 {
+                return Int((averageAudioBitrate / 1_000).rounded())
+            }
             if indicatedBitrate.isFinite, indicatedBitrate > 0 { return Int((indicatedBitrate / 1_000).rounded()) }
             return nil
         }
@@ -95,8 +97,8 @@ public enum AudioFormatMeasurement {
         case kAudioFormatAppleLossless: return "audio/alac"
         case kAudioFormatLinearPCM: return "audio/raw"
         case kAudioFormatMPEG4AAC, kAudioFormatMPEG4AAC_HE, kAudioFormatMPEG4AAC_HE_V2,
-             kAudioFormatMPEG4AAC_LD, kAudioFormatMPEG4AAC_ELD, kAudioFormatMPEG4AAC_ELD_SBR,
-             kAudioFormatMPEG4AAC_ELD_V2, kAudioFormatMPEG4AAC_Spatial, kAudioFormatMPEGD_USAC:
+            kAudioFormatMPEG4AAC_LD, kAudioFormatMPEG4AAC_ELD, kAudioFormatMPEG4AAC_ELD_SBR,
+            kAudioFormatMPEG4AAC_ELD_V2, kAudioFormatMPEG4AAC_Spatial, kAudioFormatMPEGD_USAC:
             return "audio/mp4a-latm"
         case kAudioFormatMPEGLayer3: return "audio/mpeg"
         case kAudioFormatOpus: return "audio/opus"
@@ -140,8 +142,9 @@ public enum AudioFormatMeasurement {
     /// plain AAC at half the rate — `aac ` at 24 kHz — while the decoder produces 48 kHz HE-AAC.
     public static func measure(_ description: CMFormatDescription, bitrateKbps: Int? = nil) -> MeasuredAudioFormat? {
         guard CMFormatDescriptionGetMediaType(description) == kCMMediaType_Audio,
-              let asbd = CMAudioFormatDescriptionGetRichestDecodableFormat(description)?.pointee.mASBD
-                ?? CMAudioFormatDescriptionGetStreamBasicDescription(description)?.pointee else { return nil }
+            let asbd = CMAudioFormatDescriptionGetRichestDecodableFormat(description)?.pointee.mASBD
+                ?? CMAudioFormatDescriptionGetStreamBasicDescription(description)?.pointee
+        else { return nil }
         var cookieSize = 0
         let cookie = CMAudioFormatDescriptionGetMagicCookie(description, sizeOut: &cookieSize)
             .flatMap { cookieSize > 0 ? Data(bytes: $0, count: cookieSize) : nil }
@@ -226,9 +229,9 @@ public enum AudioFormatMeasurement {
     static func flacStreamInfo(_ data: Data) -> FlacStreamInfo? {
         let bytes = [UInt8](data)
         let streamInfoLength = 34
-        func headerAt(_ i: Int) -> Bool {
-            bytes.count > i + 3 && (bytes[i] & 0x7F) == 0 && bytes[i + 1] == 0 && bytes[i + 2] == 0 &&
-                Int(bytes[i + 3]) == streamInfoLength
+        func headerAt(_ index: Int) -> Bool {
+            bytes.count > index + 3 && (bytes[index] & 0x7F) == 0 && bytes[index + 1] == 0 && bytes[index + 2] == 0
+                && Int(bytes[index + 3]) == streamInfoLength
         }
         var body: Int?
         for offset in stride(from: 0, through: min(16, bytes.count), by: 1) where headerAt(offset) {
@@ -238,7 +241,7 @@ public enum AudioFormatMeasurement {
         // A bare STREAMINFO body with no header in front of it.
         if body == nil, bytes.count == streamInfoLength { body = 0 }
         guard let start = body, bytes.count >= start + streamInfoLength else { return nil }
-        func at(_ i: Int) -> Int { Int(bytes[start + i]) }
+        func at(_ index: Int) -> Int { Int(bytes[start + index]) }
         // Two 16-bit block sizes and two 24-bit frame sizes (ten bytes), then — packed without
         // alignment — a 20-bit sample rate, a 3-bit channel count and a 5-bit depth, the last two
         // stored one less than they mean.

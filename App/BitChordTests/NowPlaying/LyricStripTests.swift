@@ -2,6 +2,7 @@ import BitChordCore
 import Lyrics
 import SwiftUI
 import XCTest
+
 @testable import BitChord
 
 /// The one-line lyric over the scrubber (CurrentLyricLine): one line cut with "…", the words'
@@ -27,7 +28,8 @@ final class LyricStripTests: XCTestCase {
             previous = edge
         }
         // A short line isn't cut.
-        XCTAssertNil(LyricTextLayout(text: "Hold on", typeface: .strip, width: 280, maxLines: 1).rows.first?.truncatedFrom)
+        XCTAssertNil(
+            LyricTextLayout(text: "Hold on", typeface: .strip, width: 280, maxLines: 1).rows.first?.truncatedFrom)
     }
 
     /// The strip's swept voice takes only the width its words need, so the chevron sits after
@@ -35,15 +37,24 @@ final class LyricStripTests: XCTestCase {
     func testTheStripVoiceHugsItsWords() {
         let view = LyricLineUIView(frame: .zero)
         let style = LyricVoiceStyle(typeface: .strip, room: 0, rises: false, maxLines: 1, hugs: true)
-        view.configure(line: LyricsDemo.wordSynced[5], style: style, rightToLeftLayout: false, dimAlpha: 0.55, glowAlpha: 0, clock: nil, animated: false)
+        view.configure(
+            line: LyricsDemo.wordSynced[5], style: style, rightToLeftLayout: false, dimAlpha: 0.55, glowAlpha: 0,
+            clock: nil, animated: false)
         let short = view.fittingSize(forWidth: 320)
         XCTAssertLessThan(short.width, 320)
         XCTAssertGreaterThan(short.width, 100)
         // Laid out again at exactly that width, it still isn't cut.
         XCTAssertNil(view.textLayout(forWidth: short.width).rows.first?.truncatedFrom)
         XCTAssertEqual(view.textLayout(forWidth: short.width).rows.count, 1)
-        let long = LyricsDemo.line(0, [("And", 300), ("every", 300), ("wave", 300), ("will", 300), ("carry", 300), ("us", 300), ("back", 300), ("to", 300), ("the", 300), ("shore", 300)])
-        view.configure(line: long, style: style, rightToLeftLayout: false, dimAlpha: 0.55, glowAlpha: 0, clock: nil, animated: false)
+        let long = LyricsDemo.line(
+            0,
+            [
+                ("And", 300), ("every", 300), ("wave", 300), ("will", 300), ("carry", 300), ("us", 300), ("back", 300),
+                ("to", 300), ("the", 300), ("shore", 300)
+            ])
+        view.configure(
+            line: long, style: style, rightToLeftLayout: false, dimAlpha: 0.55, glowAlpha: 0, clock: nil,
+            animated: false)
         XCTAssertEqual(view.fittingSize(forWidth: 200).width, 200)
     }
 
@@ -56,7 +67,8 @@ final class LyricStripTests: XCTestCase {
         let lines = LyricsDemo.wordSynced
         let state = StripHarnessState()
         state.index = 5
-        let host = renderLyricsView(StripHarness(lines: lines, clock: clock, state: state).padding(.horizontal, 30), settings: settings)
+        let host = renderLyricsView(
+            StripHarness(lines: lines, clock: clock, state: state).padding(.horizontal, 30), settings: settings)
         func voiceEdges() -> [CGFloat] {
             host.view.layoutIfNeeded()
             return host.view.lyricsDescendants(of: LyricLineUIView.self)
@@ -88,9 +100,11 @@ final class LyricStripTests: XCTestCase {
         let source = try XCTUnwrap(session.source)
         XCTAssertEqual(PlayerLyricsStatus.status(session), L10n.lyricsBy(source.label))
 
-        let silent = LyricsRepository(overrides: Dictionary(uniqueKeysWithValues: LyricsSource.allCases.map {
-            ($0, LyricsDemo.Provider(lines: nil) as any LyricsProvider)
-        }))
+        let silent = LyricsRepository(
+            overrides: Dictionary(
+                uniqueKeysWithValues: LyricsSource.allCases.map {
+                    ($0, LyricsDemo.Provider(lines: nil) as any LyricsProvider)
+                }))
         let empty = LyricsSession(repository: silent)
         empty.load(LyricsDemo.track, preferences: .default)
         await waitUntil("every source has answered") { empty.isChecked }
@@ -112,24 +126,28 @@ private struct StripHarness: View {
 
     var body: some View {
         let item = LyricStripItem(lines: lines, index: state.index)
-        LyricStripRow(instrumental: item.instrumental, onOpen: {}) {
-            LyricStripSlot(current: item.key) {
-                Group {
-                    if let swept = item.swept {
-                        LyricVoice(
-                            line: swept,
-                            style: LyricVoiceStyle(typeface: .strip, room: 0, rises: false, feather: true, maxLines: 1, hugs: true),
-                            dimAlpha: 0.55, glowAlpha: 0, clock: clock
-                        )
-                    } else {
-                        Text(item.text)
+        LyricStripRow(
+            instrumental: item.instrumental, onOpen: {},
+            words: {
+                LyricStripSlot(current: item.key) {
+                    Group {
+                        if let swept = item.swept {
+                            LyricVoice(
+                                line: swept,
+                                style: LyricVoiceStyle(
+                                    typeface: .strip, room: 0, rises: false, feather: true, maxLines: 1, hugs: true),
+                                dimAlpha: 0.55, glowAlpha: 0, clock: clock
+                            )
+                        } else {
+                            Text(item.text)
+                        }
                     }
+                    .layoutValue(key: LyricStripSlot.ItemKey.self, value: item.key)
+                    .id(item.key)
+                    .transition(LyricStripSlot.handover)
                 }
-                .layoutValue(key: LyricStripSlot.ItemKey.self, value: item.key)
-                .id(item.key)
-                .transition(LyricStripSlot.handover)
             }
-        }
+        )
         .animation(LyricStripMetrics.handover(reduceMotion: false), value: item.key)
         .frame(height: 26)
     }

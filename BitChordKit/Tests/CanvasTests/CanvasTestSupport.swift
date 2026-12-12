@@ -1,6 +1,7 @@
 import BitChordTestSupport
 import Foundation
 import XCTest
+
 @testable import Canvas
 
 /// A recorded response from `Fixtures/`.

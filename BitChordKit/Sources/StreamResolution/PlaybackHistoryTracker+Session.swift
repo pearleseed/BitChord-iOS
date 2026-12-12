@@ -1,0 +1,275 @@
+import BitChordCore
+import Foundation
+
+extension PlaybackHistoryTracker {
+
+    final class Session {
+        let videoId: String
+        let cpn: String
+        let tracking: PlaybackTrackingURLs
+        var reportedSeconds = 0
+        /// Set before the network call, so a slow flush can't stack up behind itself.
+        var flushingTo = 0
+        var atrSent = false
+
+        init(videoId: String, cpn: String, tracking: PlaybackTrackingURLs) {
+            self.videoId = videoId
+            self.cpn = cpn
+            self.tracking = tracking
+        }
+    }
+
+    /// Every change of `registeredPlays`, for as long as the stream is iterated.
+    public func registeredPlayUpdates() -> AsyncStream<Int> {
+        let id = UUID()
+        let (stream, continuation) = AsyncStream<Int>.makeStream()
+        subscribers[id] = continuation
+        continuation.onTermination = { [weak self] _ in
+            Task { await self?.unsubscribe(id) }
+        }
+        return stream
+    }
+
+    private func unsubscribe(_ id: UUID) { subscribers[id] = nil }
+
+    /// Call when `videoId` becomes audible — on play/resume and when the queue moves on. A
+    /// no-op while the same track is already being tracked, so a pause/resume does not register
+    /// a second play.
+    public func onPlaying(_ videoId: String) async {
+        guard YouTubeVideoId.isValid(videoId) else { return }
+        // A downloaded track plays perfectly well with the radio off; nothing here is urgent
+        // enough to wait for connectivity, so an offline play is skipped outright.
+        guard isNetworkAvailable() else { return }
+        guard await auth.streamAuthSession() != nil else { return }
+        if current?.videoId == videoId || opening == videoId { return }
+        opening = videoId
+        spawn {
+            await self.openWithRetries(videoId)
+            await self.finishOpening(videoId)
+        }
+    }
+
+    /// Call when the queue moves to a different track. The previous session's watched time is
+    /// flushed before it is dropped, so a track skipped at two minutes is reported as two minutes.
+    public func onTrackChanged(positionSeconds: Int) async {
+        guard let closing = current else { return }
+        current = nil
+        spawn { await self.flush(closing, positionSeconds: positionSeconds, final: true) }
+    }
+
+    /// Periodic progress for the current track, in seconds played. Cheap to call often — it only
+    /// hits the network every `reportIntervalSeconds` of new audio.
+    public func onProgress(videoId: String, positionSeconds: Int) async {
+        guard let session = current, session.videoId == videoId else { return }
+        if !session.atrSent && positionSeconds >= session.tracking.atrAfterSeconds {
+            session.atrSent = true
+            if let atr = session.tracking.atrURL {
+                spawn { await self.pingAtr(atr, cpn: session.cpn, videoId: videoId) }
+            }
+        }
+        // Against `flushingTo`, not `reportedSeconds`: a ping can take longer than the sampling
+        // interval, and gating on a value written only after the request returned fired the same
+        // report several times over.
+        guard positionSeconds - max(session.reportedSeconds, session.flushingTo) >= Self.reportIntervalSeconds else {
+            return
+        }
+        // Claimed here, before the child task even starts, so a burst of progress calls cannot
+        // each see the old value.
+        session.flushingTo = max(session.flushingTo, positionSeconds)
+        spawn { await self.flush(session, positionSeconds: positionSeconds, final: false) }
+    }
+
+    /// Close out the current play for good — the queue running dry, or playback going away.
+    /// Neither fires a track transition, so without this a session that ended by finishing its
+    /// last song reported everything except the part that says it finished.
+    public func onPlaybackFinished(positionSeconds: Int) async {
+        // A session still opening has nothing to close yet, but it must not install itself (or
+        // register the play) after the queue is gone: nothing would ever close it.
+        opening = nil
+        guard let closing = current else { return }
+        current = nil
+        spawn { await self.flush(closing, positionSeconds: positionSeconds, final: true) }
+    }
+
+    /// Waits until every ping started so far has finished. For tests and orderly shutdown.
+    func waitUntilIdle() async {
+        while let entry = tasks.first {
+            await entry.value.value
+        }
+    }
+
+    // MARK: - Internals
+
+    private func spawn(_ work: @escaping @Sendable () async -> Void) {
+        let id = UUID()
+        let task = Task {
+            await work()
+            self.taskFinished(id)
+        }
+        tasks[id] = task
+    }
+
+    private func taskFinished(_ id: UUID) { tasks[id] = nil }
+
+    private func finishOpening(_ videoId: String) {
+        if opening == videoId { opening = nil }
+    }
+
+    /// `open`, given more than one chance. Stops early on the answers that will not change:
+    /// another track having become current, the session having opened, and YouTube declining
+    /// to issue a tracking block at all. Only genuine failures are repeated.
+    private func openWithRetries(_ videoId: String) async {
+        for attempt in 0..<Self.openAttempts {
+            if opening != videoId || Task.isCancelled { return }
+            let settled: Bool
+            do {
+                settled = try await open(videoId)
+            } catch is CancellationError {
+                // Not a failure, and not ours to swallow: stop retrying and end promptly,
+                // as Android's `openWithRetries` rethrowing `CancellationException` did.
+                return
+            } catch {
+                streamLog.warning(
+                    """
+                    history registration failed for \(videoId, privacy: .public) (attempt\
+                     \(attempt + 1)/\(Self.openAttempts)): \(error.localizedDescription, privacy: .public)
+                    """
+                )
+                settled = false
+            }
+            if settled { return }
+            if attempt < Self.openAttempts - 1 {
+                try? await Task.sleep(nanoseconds: UInt64(openRetryDelay * 1_000_000_000))
+            }
+        }
+    }
+
+    /// - Returns: whether there is anything left to try. False means worth repeating.
+    private func open(_ videoId: String) async throws -> Bool {
+        try await gate.run {
+            guard let sts = await self.signatureTimestamp() else {
+                streamLog.warning("no signature timestamp yet; retrying history for \(videoId, privacy: .public)")
+                return false
+            }
+            guard let auth = await self.auth.streamAuthSession() else { return true }
+            let visitor = await self.visitorData(for: auth)
+            guard
+                let tracking = try await self.fetchTracking(
+                    videoId: videoId, signatureTimestamp: sts, auth: auth, visitorData: visitor)
+            else {
+                // A verdict, not a failure — asking again with the same timestamp gets the same answer.
+                streamLog.debug("no playback tracking for \(videoId, privacy: .public) (the player declined)")
+                return true
+            }
+            guard await self.opening == videoId else { return true }
+            let fresh = Session(videoId: videoId, cpn: InnerTubeStreamExtractor.newCpn(), tracking: tracking)
+            let status = try await self.pingStats(
+                tracking.playbackURL, cpn: fresh.cpn, auth: auth, visitorData: visitor, extras: [])
+            await self.install(fresh)
+            streamLog.debug("history entry created for \(videoId, privacy: .public) (HTTP \(status))")
+            return true
+        }
+    }
+
+    private func install(_ session: Session) {
+        guard opening == session.videoId else { return }
+        current = session
+        registeredPlays += 1
+        for continuation in subscribers.values { continuation.yield(registeredPlays) }
+    }
+
+    private func flush(_ target: Session, positionSeconds: Int, final: Bool) async {
+        guard let url = target.tracking.watchtimeURL else { return }
+        // A final report is worth sending even at a position already covered: it is the
+        // `final=1` that matters, not the number.
+        if !final && positionSeconds <= target.reportedSeconds { return }
+        target.flushingTo = max(target.flushingTo, positionSeconds)
+        do {
+            try await gate.run {
+                guard let auth = await self.auth.streamAuthSession() else { return }
+                let visitor = await self.visitorData(for: auth)
+                var extras = [
+                    URLQueryItem(name: "st", value: "0"),
+                    URLQueryItem(name: "et", value: String(positionSeconds)),
+                    // Where the playhead is, as distinct from how much was watched: `et` bounds a
+                    // segment, `cmt` is a position.
+                    URLQueryItem(name: "cmt", value: String(positionSeconds)),
+                    URLQueryItem(name: "state", value: final ? "paused" : "playing")
+                ]
+                if final { extras.append(URLQueryItem(name: "final", value: "1")) }
+                let status = try await self.pingStats(
+                    url, cpn: target.cpn, auth: auth, visitorData: visitor, extras: extras)
+                await self.markReported(target, positionSeconds)
+                streamLog.debug(
+                    """
+                    watchtime \(positionSeconds)s reported for\
+                     \(target.videoId, privacy: .public)\(final ? " (final)" : "", privacy: .public) (HTTP\
+                     \(status))
+                    """
+                )
+            }
+        } catch {
+            streamLog.warning(
+                """
+                watchtime ping failed for \(target.videoId, privacy: .public):\
+                 \(error.localizedDescription, privacy: .public)
+                """
+            )
+        }
+    }
+
+    private func markReported(_ target: Session, _ seconds: Int) {
+        target.reportedSeconds = max(target.reportedSeconds, seconds)
+    }
+
+    func pingAtr(_ url: URL, cpn: String, videoId: String) async {
+        do {
+            guard let auth = await auth.streamAuthSession() else { return }
+            let visitor = await visitorData(for: auth)
+            // Its base URL already carries `ver`, `c` and `cver`, so unlike the others it is sent as-is.
+            var request = URLRequest(url: Self.appending([URLQueryItem(name: "cpn", value: cpn)], to: url))
+            statsHeaders(&request, auth: auth, visitorData: visitor)
+            _ = try await session.data(for: request)
+        } catch {
+            streamLog.warning(
+                "atr ping failed for \(videoId, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    func visitorData(for auth: StreamAuthSession) async -> String? {
+        if let own = auth.visitorData, !own.isEmpty { return own }
+        return await anonymousVisitorData()
+    }
+
+    /// The player response fetched *with* the session, purely to read back `playbackTracking`.
+    ///
+    /// `signatureTimestamp` is not optional in practice: without a current one Google answers
+    /// HTTP 200, `UNPLAYABLE`, "The page needs to be reloaded", and simply omits the tracking
+    /// block — so no ping is ever sent and nothing fails loudly enough to notice.
+    func fetchTracking(
+        videoId: String, signatureTimestamp: Int, auth: StreamAuthSession, visitorData: String?
+    ) async throws -> PlaybackTrackingURLs? {
+        let request = try Self.trackingRequest(
+            videoId: videoId, signatureTimestamp: signatureTimestamp, auth: auth, visitorData: visitorData,
+            language: language(), now: now()
+        )
+        let (data, response) = try await session.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200...299).contains(status) else {
+            throw StreamResolutionError.noPlayableStream(detail: "tracking request HTTP \(status)")
+        }
+        let decoded = try PlayerResponse.decode(data)
+        guard let tracking = PlaybackTrackingURLs(decoded.playbackTracking) else {
+            let playability = decoded.playabilityStatus
+            streamLog.warning(
+                """
+                player response has no playbackTracking for \(videoId, privacy: .public)\
+                 (status=\(playability?.status ?? "-", privacy: .public),\
+                 reason=\(playability?.explanation ?? "-", privacy: .public), sts=\(signatureTimestamp))
+                """
+            )
+            return nil
+        }
+        return tracking
+    }
+}

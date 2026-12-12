@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import Lyrics
 
 /// The small JSON, XML and HTML readers the providers are built on.
@@ -14,7 +15,8 @@ final class LyricsParsingSupportTests: XCTestCase {
         XCTAssertEqual(json["c"]?.array?[2].content, "xé🎵")
         XCTAssertEqual(json["c"]?.array?[1].content, nil)
         XCTAssertEqual(json["d"]?["e"]?.content, "\n")
-        XCTAssertEqual(LyricsJSON.string("15030").long, 15_030, "a numeric string reads as a number, as longOrNull does")
+        XCTAssertEqual(
+            LyricsJSON.string("15030").long, 15_030, "a numeric string reads as a number, as longOrNull does")
     }
 
     func testJSONRoundTripsThroughItsSerialisedForm() throws {
@@ -30,7 +32,8 @@ final class LyricsParsingSupportTests: XCTestCase {
     }
 
     func testXMLKeepsPrefixedNamesAndMergesTextAroundEntities() throws {
-        let document = try XCTUnwrap(LyricsXMLNode.parse(#"<tt xmlns:ttm="x"><p ttm:agent="v1">a &amp; b<![CDATA[c]]></p></tt>"#))
+        let document = try XCTUnwrap(
+            LyricsXMLNode.parse(#"<tt xmlns:ttm="x"><p ttm:agent="v1">a &amp; b<![CDATA[c]]></p></tt>"#))
         let paragraph = try XCTUnwrap(document.elements(named: "p").first)
         XCTAssertEqual(paragraph.attribute("ttm:agent"), "v1")
         XCTAssertEqual(paragraph.children.filter(\.isText).count, 1)
@@ -39,14 +42,16 @@ final class LyricsParsingSupportTests: XCTestCase {
     }
 
     func testHTMLReaderToleratesRealWorldMarkup() {
-        let root = LyricsHTMLNode.parse("""
-        <!DOCTYPE html><html><head><script>if (a < b) { document.write("<div class='lyrics'>x</div>") }</script>
-        <style>div{}</style></head><body>
-        <div data-lyrics-container="TRUE" class="a lyrics b">one<br/>two&nbsp;&amp;&#x27;three&#39;<svg><path d="M0"/></svg>
-        <p>para<span>graph</div></span><img src=x alt=y>
-        <!-- <div data-lyrics-container="true">comment</div> -->
-        </body></html>
-        """)
+        let root = LyricsHTMLNode.parse(
+            """
+            <!DOCTYPE html><html><head><script>if (a < b) { document.write("<div class='lyrics'>x</div>") }</script>
+            <style>div{}</style></head><body>
+            <div data-lyrics-container="TRUE" class="a lyrics b">one<br/>two&nbsp;&amp;&#x27;three&#39;<svg>\
+            <path d="M0"/></svg>
+            <p>para<span>graph</div></span><img src=x alt=y>
+            <!-- <div data-lyrics-container="true">comment</div> -->
+            </body></html>
+            """)
         let containers = root.select { $0.tagName == "div" && $0.attribute("data-lyrics-container", equals: "true") }
         XCTAssertEqual(containers.count, 1)
         XCTAssertTrue(containers[0].hasClass("lyrics"))
@@ -58,20 +63,25 @@ final class LyricsParsingSupportTests: XCTestCase {
     }
 
     func testHTMLEntitiesDecodeNumericAndNamedReferences() {
-        XCTAssertEqual(LyricsHTMLEntities.decode("don&#x27;t &amp; won&#39;t &hellip; &unknown; &copy;"), "don't & won't … &unknown; ©")
+        XCTAssertEqual(
+            LyricsHTMLEntities.decode("don&#x27;t &amp; won&#39;t &hellip; &unknown; &copy;"),
+            "don't & won't … &unknown; ©")
     }
 
     // MARK: HTTP plumbing
 
     func testQueriesAreEncodedTheWayOkHttpEncodesThem() {
-        XCTAssertEqual(LyricsURL.string("https://x.test/y", [("q", "a b+c/é*-._~")]), "https://x.test/y?q=a%20b%2Bc%2F%C3%A9*-._%7E")
+        XCTAssertEqual(
+            LyricsURL.string("https://x.test/y", [("q", "a b+c/é*-._~")]),
+            "https://x.test/y?q=a%20b%2Bc%2F%C3%A9*-._%7E")
         XCTAssertEqual(LyricsURL.formEncoded([("q", "a b&c"), ("tl", "zh-TW")]), "q=a+b%26c&tl=zh-TW")
     }
 
     func testAProviderRequestGivesUpAtItsDeadline() async throws {
         let (session, _) = StubURLProtocol.session { _ in .ok("late", delay: 3) }
         let start = Date()
-        let body = await LyricsHTTP(session: session).get(URL(string: "https://slow.test/"), headers: [:], deadline: 0.3)
+        let body = await LyricsHTTP(session: session).get(
+            URL(string: "https://slow.test/"), headers: [:], deadline: 0.3)
         XCTAssertNil(body)
         XCTAssertLessThan(Date().timeIntervalSince(start), 2)
     }
@@ -81,8 +91,8 @@ final class LyricsParsingSupportTests: XCTestCase {
             request.url?.path == "/ok" ? .ok(Data([0xEF, 0xBB, 0xBF]) + Data("{}".utf8)) : .status(403, "blocked")
         }
         let http = LyricsHTTP(session: session)
-        let ok = await http.get(URL(string: "https://x.test/ok"))
-        XCTAssertEqual(ok, "{}")
+        let succeeded = await http.get(URL(string: "https://x.test/ok"))
+        XCTAssertEqual(succeeded, "{}")
         let blocked = await http.get(URL(string: "https://x.test/blocked"))
         XCTAssertNil(blocked)
     }

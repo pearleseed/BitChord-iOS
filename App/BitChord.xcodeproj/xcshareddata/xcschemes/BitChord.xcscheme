@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Scheme
-   LastUpgradeVersion = "2700"
+   LastUpgradeVersion = "2720"
    version = "1.7">
    <BuildAction
       parallelizeBuildables = "YES"
@@ -49,13 +49,13 @@
       allowLocationSimulation = "YES">
       <BuildableProductRunnable
          runnableDebuggingMode = "0">
-            <BuildableReference
-               BuildableIdentifier = "primary"
-               BlueprintIdentifier = "BC0000000000000000000011"
-               BuildableName = "BitChord.app"
-               BlueprintName = "BitChord"
-               ReferencedContainer = "container:BitChord.xcodeproj">
-            </BuildableReference>
+         <BuildableReference
+            BuildableIdentifier = "primary"
+            BlueprintIdentifier = "BC0000000000000000000011"
+            BuildableName = "BitChord.app"
+            BlueprintName = "BitChord"
+            ReferencedContainer = "container:BitChord.xcodeproj">
+         </BuildableReference>
       </BuildableProductRunnable>
    </LaunchAction>
    <ProfileAction
@@ -66,13 +66,13 @@
       debugDocumentVersioning = "YES">
       <BuildableProductRunnable
          runnableDebuggingMode = "0">
-            <BuildableReference
-               BuildableIdentifier = "primary"
-               BlueprintIdentifier = "BC0000000000000000000011"
-               BuildableName = "BitChord.app"
-               BlueprintName = "BitChord"
-               ReferencedContainer = "container:BitChord.xcodeproj">
-            </BuildableReference>
+         <BuildableReference
+            BuildableIdentifier = "primary"
+            BlueprintIdentifier = "BC0000000000000000000011"
+            BuildableName = "BitChord.app"
+            BlueprintName = "BitChord"
+            ReferencedContainer = "container:BitChord.xcodeproj">
+         </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>
    <AnalyzeAction

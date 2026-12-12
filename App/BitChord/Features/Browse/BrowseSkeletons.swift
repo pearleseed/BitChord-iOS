@@ -15,15 +15,16 @@ private let subtitleWidths: [CGFloat] = [0.34, 0.44, 0.27, 0.38, 0.31]
 struct ShimmerBlock<S: Shape>: View {
     var shape: S
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.prefersReducedMotion) private var reduceMotion
     private static var period: Double { 1.4 }
 
     var body: some View {
         if reduceMotion {
             shape.fill(Color(.secondarySystemFill))
         } else {
-            TimelineView(.animation) { context in
-                let phase = context.date.timeIntervalSinceReferenceDate
+            TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
+                let phase =
+                    context.date.timeIntervalSinceReferenceDate
                     .truncatingRemainder(dividingBy: Self.period) / Self.period
                 shape
                     .fill(Color(.secondarySystemFill))

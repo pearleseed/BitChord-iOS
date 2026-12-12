@@ -27,8 +27,9 @@ final class SearchTypingUITests: XCTestCase {
 
         XCTAssertTrue(waitForKeyboard(), "tapping the Search tab did not focus the field")
         let field = app.textFields["search.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 10),
-                      "search.field is not reachable under the screen.search identifier")
+        XCTAssertTrue(
+            field.waitForExistence(timeout: 10),
+            "search.field is not reachable under the screen.search identifier")
         field.typeText("daft punk")
         XCTAssertEqual(field.value as? String, "daft punk", "the focused field did not take the query")
     }
@@ -39,8 +40,9 @@ final class SearchTypingUITests: XCTestCase {
         tapSearchTab()
 
         let field = app.textFields["search.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 10),
-                      "search.field is not reachable under the screen.search identifier")
+        XCTAssertTrue(
+            field.waitForExistence(timeout: 10),
+            "search.field is not reachable under the screen.search identifier")
         field.tap()
 
         field.typeText("daft punk")

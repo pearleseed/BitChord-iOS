@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import Automix
 
 /// Port of AutomixAnalysisSourceTest.kt. (Its third case, about `QualityUpgrade.upgradedUri`,
@@ -25,13 +26,16 @@ final class AutomixAnalysisSourceTests: XCTestCase {
     func testAnalysisURIRoundTripsThroughURLComponents() throws {
         let url = try XCTUnwrap(URL(string: AutomixAnalysisSource.opusURI(videoId: "dQw4w9WgXcQ")))
         XCTAssertEqual(url.automixQueryParameter("v"), "dQw4w9WgXcQ")
-        XCTAssertTrue(AutomixAnalysisSource.requestsYouTubeOpus(url.automixQueryParameter(AutomixAnalysisSource.opusQueryParameter)))
+        XCTAssertTrue(
+            AutomixAnalysisSource.requestsYouTubeOpus(
+                url.automixQueryParameter(AutomixAnalysisSource.opusQueryParameter)))
         XCTAssertNil(URL(fileURLWithPath: "/tmp/a.m4a").automixQueryParameter("v"))
     }
 
     func testLocalSourcesAreFilesAndMediaLibraryAssets() throws {
         XCTAssertTrue(AutomixLocalAudioSource.isLocal(URL(fileURLWithPath: "/tmp/song.m4a")))
-        XCTAssertTrue(AutomixLocalAudioSource.isLocal(try XCTUnwrap(URL(string: "ipod-library://item/item.m4a?id=123"))))
+        XCTAssertTrue(
+            AutomixLocalAudioSource.isLocal(try XCTUnwrap(URL(string: "ipod-library://item/item.m4a?id=123"))))
         XCTAssertFalse(AutomixLocalAudioSource.isLocal(try XCTUnwrap(URL(string: "bitchord://watch?v=abc"))))
         XCTAssertFalse(AutomixLocalAudioSource.isLocal(try XCTUnwrap(URL(string: "https://example.com/a.mp3"))))
     }

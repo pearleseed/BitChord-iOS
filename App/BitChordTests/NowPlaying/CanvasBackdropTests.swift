@@ -3,6 +3,7 @@ import BitChordCore
 import SwiftUI
 import Theming
 import XCTest
+
 @testable import BitChord
 
 /// The Canvas handoff on the player: the still art holds until the clip has a frame on screen, and
@@ -79,7 +80,8 @@ final class CanvasBackdropTests: XCTestCase {
     // MARK: Crossfade
 
     func testTheCrossfadeKeepsTheOldMeshOpaqueUnderTheNewOne() {
-        let red = mesh(0xFFC0_2020), blue = mesh(0xFF20_40C0)
+        let red = mesh(0xFFC0_2020)
+        let blue = mesh(0xFF20_40C0)
         var fade = PlayerMeshFade()
         fade.receive(red, at: 0, reduceMotion: false)
         XCTAssertEqual(fade.layers(at: 0).map(\.opacity), [1], "the first mesh is shown at once")
@@ -94,7 +96,9 @@ final class CanvasBackdropTests: XCTestCase {
     }
 
     func testAChangeMidFadeStartsFromWhatIsOnScreen() {
-        let red = mesh(0xFFC0_2020), blue = mesh(0xFF20_40C0), green = mesh(0xFF20_C040)
+        let red = mesh(0xFFC0_2020)
+        let blue = mesh(0xFF20_40C0)
+        let green = mesh(0xFF20_C040)
         var fade = PlayerMeshFade()
         fade.receive(red, at: 0, reduceMotion: false)
         fade.receive(blue, at: 10, reduceMotion: false)
@@ -102,7 +106,9 @@ final class CanvasBackdropTests: XCTestCase {
         fade.receive(green, at: 10.4, reduceMotion: false)
         let after = fade.layers(at: 10.4)
         XCTAssertEqual(Array(after.dropLast()).map(\.mesh), before.map(\.mesh))
-        XCTAssertEqual(Array(after.dropLast()).map(\.opacity), before.map(\.opacity), "the half-faded mesh is frozen where it stood, not jumped to opaque")
+        XCTAssertEqual(
+            Array(after.dropLast()).map(\.opacity), before.map(\.opacity),
+            "the half-faded mesh is frozen where it stood, not jumped to opaque")
         XCTAssertEqual(after.last?.mesh, green)
         XCTAssertEqual(after.last?.opacity, 0)
         fade.settle(at: 11.3)
@@ -112,7 +118,8 @@ final class CanvasBackdropTests: XCTestCase {
     func testABurstOfChangesStaysBounded() {
         var fade = PlayerMeshFade()
         for step in 0..<20 {
-            fade.receive(mesh(0xFF00_0000 | UInt32(step * 10) << 16 | 0x40), at: Double(step) * 0.1, reduceMotion: false)
+            fade.receive(
+                mesh(0xFF00_0000 | UInt32(step * 10) << 16 | 0x40), at: Double(step) * 0.1, reduceMotion: false)
         }
         let layers = fade.layers(at: 2)
         XCTAssertLessThanOrEqual(layers.count, PlayerMeshFade.maxLayers + 1)

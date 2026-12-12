@@ -68,27 +68,27 @@ public final class SpatialAudioProcessor: FloatAudioProcessor, @unchecked Sendab
     }
 
     public func configure(sampleRate: Double, channelCount: Int) {
-        let rs = render
-        rs.pointee.sampleRate = sampleRate
-        rs.pointee.channelCount = channelCount
+        let renderState = render
+        renderState.pointee.sampleRate = sampleRate
+        renderState.pointee.channelCount = channelCount
         guard channelCount == 2, sampleRate > 0 else {
             releaseDelay()
-            rs.pointee.delayIndex = 0
-            rs.pointee.lowpassLeft = 0
-            rs.pointee.lowpassRight = 0
+            renderState.pointee.delayIndex = 0
+            renderState.pointee.lowpassLeft = 0
+            renderState.pointee.lowpassRight = 0
             appliesFlag.store(0)
             return
         }
         appliesFlag.store(1)
         // Android rounds `sampleRate * 15 / 1000f` with Math.round: 44.1 kHz gives 662.
         let delaySamples = max(Int(JavaRounding.round(Float(Int(sampleRate) * Self.delayMilliseconds) / 1000)), 1)
-        if rs.pointee.delaySize != delaySamples {
+        if renderState.pointee.delaySize != delaySamples {
             releaseDelay()
-            rs.pointee.delayLeft = .allocate(capacity: delaySamples)
-            rs.pointee.delayRight = .allocate(capacity: delaySamples)
-            rs.pointee.delayLeft?.initialize(repeating: 0, count: delaySamples)
-            rs.pointee.delayRight?.initialize(repeating: 0, count: delaySamples)
-            rs.pointee.delaySize = delaySamples
+            renderState.pointee.delayLeft = .allocate(capacity: delaySamples)
+            renderState.pointee.delayRight = .allocate(capacity: delaySamples)
+            renderState.pointee.delayLeft?.initialize(repeating: 0, count: delaySamples)
+            renderState.pointee.delayRight?.initialize(repeating: 0, count: delaySamples)
+            renderState.pointee.delaySize = delaySamples
         }
         flush()
     }
@@ -97,9 +97,13 @@ public final class SpatialAudioProcessor: FloatAudioProcessor, @unchecked Sendab
     public func process(_ channels: DSPChannels) {
         let frameCount = channels.frameCount
         guard enabledFlag.load() != 0, frameCount > 0, channels.channelCount == 2 else { return }
-        let rs = render
-        let delaySize = rs.pointee.delaySize
-        guard delaySize > 0, let delayLeft = rs.pointee.delayLeft, let delayRight = rs.pointee.delayRight else { return }
+        let renderState = render
+        let delaySize = renderState.pointee.delaySize
+        guard delaySize > 0, let delayLeft = renderState.pointee.delayLeft,
+            let delayRight = renderState.pointee.delayRight
+        else {
+            return
+        }
 
         let left = channels.base(of: 0)
         let right = channels.base(of: 1)
@@ -109,9 +113,9 @@ public final class SpatialAudioProcessor: FloatAudioProcessor, @unchecked Sendab
         let crossfeedGain = Self.crossfeedGain
         let lowpass = Self.lowpassCoefficient
 
-        var delayIndex = rs.pointee.delayIndex
-        var lowpassLeft = rs.pointee.lowpassLeft
-        var lowpassRight = rs.pointee.lowpassRight
+        var delayIndex = renderState.pointee.delayIndex
+        var lowpassLeft = renderState.pointee.lowpassLeft
+        var lowpassRight = renderState.pointee.lowpassRight
 
         var frame = 0
         while frame < frameCount {
@@ -140,38 +144,38 @@ public final class SpatialAudioProcessor: FloatAudioProcessor, @unchecked Sendab
             frame += 1
         }
 
-        rs.pointee.delayIndex = delayIndex
-        rs.pointee.lowpassLeft = lowpassLeft
-        rs.pointee.lowpassRight = lowpassRight
+        renderState.pointee.delayIndex = delayIndex
+        renderState.pointee.lowpassLeft = lowpassLeft
+        renderState.pointee.lowpassRight = lowpassRight
     }
 
     public func flush() {
-        let rs = render
-        let size = rs.pointee.delaySize
-        rs.pointee.delayLeft?.update(repeating: 0, count: size)
-        rs.pointee.delayRight?.update(repeating: 0, count: size)
-        rs.pointee.delayIndex = 0
-        rs.pointee.lowpassLeft = 0
-        rs.pointee.lowpassRight = 0
+        let renderState = render
+        let size = renderState.pointee.delaySize
+        renderState.pointee.delayLeft?.update(repeating: 0, count: size)
+        renderState.pointee.delayRight?.update(repeating: 0, count: size)
+        renderState.pointee.delayIndex = 0
+        renderState.pointee.lowpassLeft = 0
+        renderState.pointee.lowpassRight = 0
     }
 
     public func reset() {
         releaseDelay()
         appliesFlag.store(0)
-        let rs = render
-        rs.pointee.delayIndex = 0
-        rs.pointee.lowpassLeft = 0
-        rs.pointee.lowpassRight = 0
-        rs.pointee.channelCount = 0
-        rs.pointee.sampleRate = 0
+        let renderState = render
+        renderState.pointee.delayIndex = 0
+        renderState.pointee.lowpassLeft = 0
+        renderState.pointee.lowpassRight = 0
+        renderState.pointee.channelCount = 0
+        renderState.pointee.sampleRate = 0
     }
 
     private func releaseDelay() {
-        let rs = render
-        rs.pointee.delayLeft?.deallocate()
-        rs.pointee.delayRight?.deallocate()
-        rs.pointee.delayLeft = nil
-        rs.pointee.delayRight = nil
-        rs.pointee.delaySize = 0
+        let renderState = render
+        renderState.pointee.delayLeft?.deallocate()
+        renderState.pointee.delayRight?.deallocate()
+        renderState.pointee.delayLeft = nil
+        renderState.pointee.delayRight = nil
+        renderState.pointee.delaySize = 0
     }
 }

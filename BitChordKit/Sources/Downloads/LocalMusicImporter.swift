@@ -1,6 +1,6 @@
+import BitChordCore
 import CryptoKit
 import Foundation
-import BitChordCore
 
 // The iOS replacement for data/LocalMediaRepository.kt (PORTING.md Q8 and §4 "MediaStore local
 // music"): no device-wide scan, but files the user picks in Files are copied into the app container
@@ -20,13 +20,13 @@ public enum LocalMediaFilter {
 
     /// Everything AVFoundation plays that a user might pick one file at a time.
     public static let playableExtensions: Set<String> = [
-        "mp3", "m4a", "m4b", "mp4", "aac", "flac", "wav", "aif", "aiff", "aifc", "caf",
+        "mp3", "m4a", "m4b", "mp4", "aac", "flac", "wav", "aif", "aiff", "aifc", "caf"
     ]
 
     /// Folders whose audio is not music. Android's list, plus the Voice Memos export folder name.
     static let nonMusicPathSegments = [
         "/alarms/", "/notifications/", "/ringtones/", "/podcasts/", "/audiobooks/", "/recordings/",
-        "/voice recorder/", "/sound_recorder/", "/call_rec/", "/whatsapp voice notes/", "/voice memos/",
+        "/voice recorder/", "/sound_recorder/", "/call_rec/", "/whatsapp voice notes/", "/voice memos/"
     ]
 
     /// Whether a file found while importing a folder is music: long enough, a music extension, and
@@ -34,10 +34,11 @@ public enum LocalMediaFilter {
     /// rather than on tags, so the same bad files stay out whatever wrote them.
     public static func isEligibleLocalMusic(durationMs: Int64, displayName: String, path: String?) -> Bool {
         guard durationMs >= minimumMusicMillis else { return false }
-        let fileName = path.flatMap { path -> String? in
-            let last = (path as NSString).lastPathComponent
-            return last.isBlank ? nil : last
-        } ?? displayName
+        let fileName =
+            path.flatMap { path -> String? in
+                let last = (path as NSString).lastPathComponent
+                return last.isBlank ? nil : last
+            } ?? displayName
         guard musicExtensions.contains((fileName as NSString).pathExtension.lowercased()) else { return false }
         guard let path else { return true }
         let normalized = path.replacingOccurrences(of: "\\", with: "/").lowercased()
@@ -100,7 +101,8 @@ public final class LocalMusicImporter {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             var isDirectory: ObjCBool = false
-            guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false), isDirectory: &isDirectory) else {
+            guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false), isDirectory: &isDirectory)
+            else {
                 result.skipped.append(.init(name: url.lastPathComponent, reason: "Couldn't be opened"))
                 continue
             }
@@ -116,11 +118,13 @@ public final class LocalMusicImporter {
     }
 
     private static func audioFiles(in folder: URL) -> [URL] {
-        guard let enumerator = FileManager.default.enumerator(
-            at: folder,
-            includingPropertiesForKeys: [.isRegularFileKey],
-            options: [.skipsHiddenFiles, .skipsPackageDescendants]
-        ) else { return [] }
+        guard
+            let enumerator = FileManager.default.enumerator(
+                at: folder,
+                includingPropertiesForKeys: [.isRegularFileKey],
+                options: [.skipsHiddenFiles, .skipsPackageDescendants]
+            )
+        else { return [] }
         var files: [URL] = []
         for case let url as URL in enumerator where LocalMediaFilter.isPlayableAudioFileName(url.lastPathComponent) {
             if (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true { files.append(url) }
@@ -141,7 +145,8 @@ public final class LocalMusicImporter {
         }
         let fingerprint = await Task.detached { Self.fingerprint(of: source) }.value
         if let fingerprint, let existing = library.importedRecord(where: { $0.videoId == Self.idPrefix + fingerprint }),
-           library.store.exists(relativePath: existing.path) {
+            library.store.exists(relativePath: existing.path)
+        {
             result.skipped.append(.init(name: name, reason: "Already in your library"))
             return
         }
@@ -152,7 +157,10 @@ public final class LocalMusicImporter {
             return
         }
         let durationMs = Int64((tags.durationSeconds ?? 0) * 1_000)
-        if fromFolder, !LocalMediaFilter.isEligibleLocalMusic(durationMs: durationMs, displayName: name, path: source.path(percentEncoded: false)) {
+        if fromFolder,
+            !LocalMediaFilter.isEligibleLocalMusic(
+                durationMs: durationMs, displayName: name, path: source.path(percentEncoded: false))
+        {
             return
         }
 

@@ -1,5 +1,6 @@
 import BitChordTestSupport
 import XCTest
+
 @testable import NetworkLibrary
 
 /// WebDavClient over stubbed HTTP: exists/PUT/MKCOL/listLibrary and the
@@ -23,11 +24,13 @@ final class WebDavClientNetworkTests: XCTestCase {
 
     func testExistsMaps200And404() async throws {
         stub.register(host: "cloud.example.com", method: "HEAD") { _ in .status(404) }
-        let missing = try await client.exists(fileUrl: "https://cloud.example.com/Music/song.mp3", credentials: credentials)
+        let missing = try await client.exists(
+            fileUrl: "https://cloud.example.com/Music/song.mp3", credentials: credentials)
         XCTAssertFalse(missing)
         stub.reset()
         stub.register(host: "cloud.example.com", method: "HEAD") { _ in .status(200) }
-        let present = try await client.exists(fileUrl: "https://cloud.example.com/Music/song.mp3", credentials: credentials)
+        let present = try await client.exists(
+            fileUrl: "https://cloud.example.com/Music/song.mp3", credentials: credentials)
         XCTAssertTrue(present)
     }
 
@@ -116,7 +119,8 @@ final class WebDavClientNetworkTests: XCTestCase {
             let path = request.url?.path(percentEncoded: false) ?? ""
             return .text(path.contains("Live") ? liveXml : rootXml, status: 207)
         }
-        let listing = try await client.listLibrary(WebDavCredentials(url: "https://cloud.example.com/remote.php/dav/files/user/Music"))
+        let listing = try await client.listLibrary(
+            WebDavCredentials(url: "https://cloud.example.com/remote.php/dav/files/user/Music"))
         XCTAssertEqual(listing.audio.count, 2)
         XCTAssertEqual(listing.images.count, 1)
         XCTAssertEqual(listing.images.first?.displayName, "cover.jpg")
@@ -128,10 +132,10 @@ final class WebDavClientNetworkTests: XCTestCase {
     /// force-unwrapped when the listing walked into it.
     func testAnUnparseableCollectionHrefFailsTheListingInsteadOfTrapping() async {
         let xml = """
-        <?xml version="1.0" encoding="utf-8"?>
-        <multistatus xmlns="DAV:"><response><href>http://[zz/music/</href>
-        <propstat><prop><resourcetype><collection/></resourcetype></prop></propstat></response></multistatus>
-        """
+            <?xml version="1.0" encoding="utf-8"?>
+            <multistatus xmlns="DAV:"><response><href>http://[zz/music/</href>
+            <propstat><prop><resourcetype><collection/></resourcetype></prop></propstat></response></multistatus>
+            """
         stub.register(host: "cloud.example.com", method: "PROPFIND") { _ in .text(xml, status: 207) }
         do {
             _ = try await client.listLibrary(credentials)

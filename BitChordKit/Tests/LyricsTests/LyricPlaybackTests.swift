@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import Lyrics
 
 /// The frame clock against delayed position reports (ported from Android's `LyricClockTest`).
@@ -21,11 +22,12 @@ final class LyricClockTests: XCTestCase {
         // Position samples are occasionally delivered several hundred milliseconds late.
         let reports = [
             (500, 44_980, 45_080), (1_000, 45_470, 45_690), (3_500, 47_930, 48_180),
-            (4_000, 48_430, 48_790), (6_500, 50_900, 51_240), (9_500, 53_900, 54_260),
+            (4_000, 48_430, 48_790), (6_500, 50_900, 51_240), (9_500, 53_900, 54_260)
         ]
         for (observedAt, report, rendered) in reports {
             displayed = max(displayed, rendered)
-            displayed = clock.reconcile(displayedMs: displayed, reportedMs: report, observedAtMs: observedAt, isPlaying: true)
+            displayed = clock.reconcile(
+                displayedMs: displayed, reportedMs: report, observedAtMs: observedAt, isPlaying: true)
             let line = lineStarts.lastIndex { $0 <= displayed } ?? -1
             XCTAssertGreaterThanOrEqual(line, previousLine)
             previousLine = line
@@ -34,22 +36,26 @@ final class LyricClockTests: XCTestCase {
 
     func testBackwardSeekResetsImmediately() {
         var clock = LyricClockReconciler(initialReportedMs: 9_500, initialObservedAtMs: 0, initialPlaying: true)
-        XCTAssertEqual(clock.reconcile(displayedMs: 10_018, reportedMs: 4_000, observedAtMs: 500, isPlaying: true), 4_000)
+        XCTAssertEqual(
+            clock.reconcile(displayedMs: 10_018, reportedMs: 4_000, observedAtMs: 500, isPlaying: true), 4_000)
     }
 
     func testForwardSeekResetsImmediately() {
         var clock = LyricClockReconciler(initialReportedMs: 9_500, initialObservedAtMs: 0, initialPlaying: true)
-        XCTAssertEqual(clock.reconcile(displayedMs: 10_018, reportedMs: 20_000, observedAtMs: 500, isPlaying: true), 20_000)
+        XCTAssertEqual(
+            clock.reconcile(displayedMs: 10_018, reportedMs: 20_000, observedAtMs: 500, isPlaying: true), 20_000)
     }
 
     func testPollAheadOfDisplayCatchesUp() {
         var clock = LyricClockReconciler(initialReportedMs: 9_500, initialObservedAtMs: 0, initialPlaying: true)
-        XCTAssertEqual(clock.reconcile(displayedMs: 10_018, reportedMs: 10_050, observedAtMs: 500, isPlaying: true), 10_050)
+        XCTAssertEqual(
+            clock.reconcile(displayedMs: 10_018, reportedMs: 10_050, observedAtMs: 500, isPlaying: true), 10_050)
     }
 
     func testPausedClockAcceptsASeekWithoutWaitingForFrames() {
         var clock = LyricClockReconciler(initialReportedMs: 10_000, initialObservedAtMs: 0, initialPlaying: false)
-        XCTAssertEqual(clock.reconcile(displayedMs: 10_000, reportedMs: 30_000, observedAtMs: 250, isPlaying: false), 30_000)
+        XCTAssertEqual(
+            clock.reconcile(displayedMs: 10_000, reportedMs: 30_000, observedAtMs: 250, isPlaying: false), 30_000)
     }
 
     /// A player says it is playing before its clock moves: the words wait for the clock.
@@ -63,9 +69,11 @@ final class LyricClockTests: XCTestCase {
 
     func testASeekWaitsForThePlayerToMoveAgain() {
         var clock = LyricClockReconciler(initialReportedMs: 9_500, initialObservedAtMs: 0, initialPlaying: true)
-        XCTAssertEqual(clock.reconcile(displayedMs: 10_018, reportedMs: 40_000, observedAtMs: 500, isPlaying: true), 40_000)
+        XCTAssertEqual(
+            clock.reconcile(displayedMs: 10_018, reportedMs: 40_000, observedAtMs: 500, isPlaying: true), 40_000)
         XCTAssertFalse(clock.isAdvancing)
-        XCTAssertEqual(clock.reconcile(displayedMs: 40_000, reportedMs: 40_250, observedAtMs: 950, isPlaying: true), 40_250)
+        XCTAssertEqual(
+            clock.reconcile(displayedMs: 40_000, reportedMs: 40_250, observedAtMs: 950, isPlaying: true), 40_250)
         XCTAssertTrue(clock.isAdvancing)
     }
 
@@ -81,7 +89,8 @@ final class LyricClockTests: XCTestCase {
 
     func testPausingSettlesAFrameClockThatWasSlightlyAhead() {
         var clock = LyricClockReconciler(initialReportedMs: 10_000, initialObservedAtMs: 0, initialPlaying: true)
-        XCTAssertEqual(clock.reconcile(displayedMs: 10_650, reportedMs: 10_400, observedAtMs: 400, isPlaying: false), 10_400)
+        XCTAssertEqual(
+            clock.reconcile(displayedMs: 10_650, reportedMs: 10_400, observedAtMs: 400, isPlaying: false), 10_400)
     }
 }
 
@@ -90,7 +99,7 @@ final class LyricFocusTests: XCTestCase {
     private let overlap = [
         LyricLine(timeMs: 1_000, text: "upper", sungUntilMs: 4_000),
         LyricLine(timeMs: 2_000, text: "middle", sungUntilMs: 5_000),
-        LyricLine(timeMs: 3_000, text: "lower", sungUntilMs: 6_000),
+        LyricLine(timeMs: 3_000, text: "lower", sungUntilMs: 6_000)
     ]
 
     func testUpperLineKeepsAnchorAcrossThreeOverlappingVocals() {
@@ -110,8 +119,10 @@ final class LyricFocusTests: XCTestCase {
 
     func testBackgroundVocalKeepsItsParentRowAnchored() {
         let lines = [
-            LyricLine(timeMs: 1_000, text: "lead", sungUntilMs: 1_900, background: LyricLine(timeMs: 1_500, text: "echo", sungUntilMs: 3_000)),
-            LyricLine(timeMs: 2_000, text: "next", sungUntilMs: 4_000),
+            LyricLine(
+                timeMs: 1_000, text: "lead", sungUntilMs: 1_900,
+                background: LyricLine(timeMs: 1_500, text: "echo", sungUntilMs: 3_000)),
+            LyricLine(timeMs: 2_000, text: "next", sungUntilMs: 4_000)
         ]
         XCTAssertEqual(LyricFocus.activeRows(lines, positionMs: 2_500), [0, 1])
         XCTAssertEqual(LyricFocus.activeRows(lines, positionMs: 3_000), [1])
@@ -161,7 +172,7 @@ final class LyricFocusTests: XCTestCase {
             LyricLine(timeMs: 1_000, text: "a", sungUntilMs: 1_600),
             LyricLine(timeMs: 2_000, text: "b", sungUntilMs: 2_990),
             LyricLine(timeMs: 3_000, text: "c", sungUntilMs: 3_100),
-            LyricLine(timeMs: 9_000, text: "d"),
+            LyricLine(timeMs: 9_000, text: "d")
         ]
         XCTAssertEqual(LyricFocus.scrollLeadMs(lines, positionMs: 1_200), 400)
         XCTAssertEqual(LyricFocus.scrollLeadMs(lines, positionMs: 2_200), 350)
@@ -197,11 +208,17 @@ final class LyricsOffsetTests: XCTestCase {
     func testPlusFiveHundredMillisecondsMovesTheHighlightLater() {
         let lines = [LyricLine(timeMs: 0, text: "a"), LyricLine(timeMs: 10_000, text: "b")]
         let position = 10_200
-        XCTAssertEqual(LyricFocus.currentIndex(lines, positionMs: LyricsOffset.adjustedPosition(positionMs: position, offsetMs: 0)), 1)
+        XCTAssertEqual(
+            LyricFocus.currentIndex(
+                lines, positionMs: LyricsOffset.adjustedPosition(positionMs: position, offsetMs: 0)), 1)
         // With +500 the line lights 500 ms later: at 10.2 s it is still on the first line…
-        XCTAssertEqual(LyricFocus.currentIndex(lines, positionMs: LyricsOffset.adjustedPosition(positionMs: position, offsetMs: 500)), 0)
+        XCTAssertEqual(
+            LyricFocus.currentIndex(
+                lines, positionMs: LyricsOffset.adjustedPosition(positionMs: position, offsetMs: 500)), 0)
         // …and moves on at 10.5 s.
-        XCTAssertEqual(LyricFocus.currentIndex(lines, positionMs: LyricsOffset.adjustedPosition(positionMs: 10_500, offsetMs: 500)), 1)
+        XCTAssertEqual(
+            LyricFocus.currentIndex(
+                lines, positionMs: LyricsOffset.adjustedPosition(positionMs: 10_500, offsetMs: 500)), 1)
     }
 
     func testTheButtonsStepByATenthOfASecondWithinFiveSeconds() {

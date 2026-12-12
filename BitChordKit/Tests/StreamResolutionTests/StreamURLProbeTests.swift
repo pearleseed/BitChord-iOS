@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import StreamResolution
 
 /// The probe's range and its three verdicts (Android's `Probe` enum).
@@ -37,7 +38,9 @@ final class StreamURLProbeTests: XCTestCase {
 
     // MARK: Verdicts
 
-    private func verdict(_ response: StreamStubResponse, timeout: TimeInterval = 6, headers: [String: String] = [:]) async -> (StreamURLProbe.Verdict, StreamStubServer) {
+    private func verdict(
+        _ response: StreamStubResponse, timeout: TimeInterval = 6, headers: [String: String] = [:]
+    ) async -> (StreamURLProbe.Verdict, StreamStubServer) {
         let server = StreamStubServer { _ in response }
         let probe = StreamURLProbe(session: server.session, timeout: timeout)
         return (await probe.probe(gv(), headers: headers), server)
@@ -45,7 +48,7 @@ final class StreamURLProbeTests: XCTestCase {
 
     func testAudioBytesAreOK() async {
         let (result, server) = await verdict(.audio(bytes: 64 * 1024), headers: ["User-Agent": "UA/1"])
-        XCTAssertEqual(result, .ok)
+        XCTAssertEqual(result, .reachable)
         let request = try? XCTUnwrap(server.requests.first)
         XCTAssertEqual(request?.header("Range"), "bytes=1048576-2097151")
         XCTAssertEqual(request?.header("User-Agent"), "UA/1", "the probe tests the request that matters")
@@ -71,14 +74,17 @@ final class StreamURLProbeTests: XCTestCase {
     func testNonAudioSuccessIsARefusal() async {
         let (result, _) = await verdict(.text("<html>consent</html>"))
         XCTAssertEqual(result, .refused)
-        let (rangeNotSatisfiable, _) = await verdict(StreamStubResponse(status: 416, headers: ["Content-Type": "text/plain"]))
+        let (rangeNotSatisfiable, _) = await verdict(
+            StreamStubResponse(status: 416, headers: ["Content-Type": "text/plain"]))
         XCTAssertEqual(rangeNotSatisfiable, .refused)
     }
 
     /// Headers can arrive long before a body that never does.
     func testStalledBodyIsUnreachable() async {
         let started = Date()
-        let (result, _) = await verdict(StreamStubResponse(status: 206, headers: ["Content-Type": "audio/mp4"], stallAfterHeaders: true), timeout: 0.5)
+        let (result, _) = await verdict(
+            StreamStubResponse(status: 206, headers: ["Content-Type": "audio/mp4"], stallAfterHeaders: true),
+            timeout: 0.5)
         XCTAssertEqual(result, .unreachable)
         XCTAssertLessThan(Date().timeIntervalSince(started), 5, "the probe must give up on its own deadline")
     }

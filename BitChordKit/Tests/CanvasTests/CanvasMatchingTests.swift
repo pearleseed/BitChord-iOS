@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import Canvas
 
 /// `CanvasArtwork.matches` and the text folding behind it (ported from
@@ -16,16 +17,18 @@ final class CanvasMatchingTests: XCTestCase {
         let artwork = CanvasArtwork(
             url: "https://example.com/a.mp4",
             title: "Beyonce Crazy in Love feat Jay Z", artist: "Beyonce", album: nil)
-        XCTAssertTrue(artwork.matches(
-            title: "Beyoncé - CRAZY IN LOVE (feat. JAY-Z)", artist: "Beyoncé", album: nil))
+        XCTAssertTrue(
+            artwork.matches(
+                title: "Beyoncé - CRAZY IN LOVE (feat. JAY-Z)", artist: "Beyoncé", album: nil))
     }
 
     func testADifferentSongByTheSameArtistDoesNotMatch() {
         let artwork = CanvasArtwork(
             url: "https://example.com/a.mp4",
             title: "Save Your Tears", artist: "The Weeknd", album: "After Hours")
-        XCTAssertFalse(artwork.matches(
-            title: "Blinding Lights", artist: "The Weeknd", album: "After Hours"))
+        XCTAssertFalse(
+            artwork.matches(
+                title: "Blinding Lights", artist: "The Weeknd", album: "After Hours"))
     }
 
     func testAClipCreditedToSomeoneElseDoesNotMatch() {
@@ -56,8 +59,9 @@ final class CanvasMatchingTests: XCTestCase {
         // The player resolves the album a beat after the track starts; a track queued from
         // search may never get one.
         XCTAssertTrue(artwork.matches(title: "Blinding Lights", artist: "The Weeknd", album: nil))
-        XCTAssertFalse(artwork.matches(
-            title: "Blinding Lights", artist: "The Weeknd", album: "Starboy"))
+        XCTAssertFalse(
+            artwork.matches(
+                title: "Blinding Lights", artist: "The Weeknd", album: "Starboy"))
     }
 
     func testArtistSeparators() {

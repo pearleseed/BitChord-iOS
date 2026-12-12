@@ -12,7 +12,9 @@ enum LanguageBundle {
     static let overrideKey = "app_language_override"
 
     /// Every localization the app ships, in the order the language picker lists them.
-    static let supported = ["en", "de", "es", "fr", "he", "hi", "id", "it", "ja", "pl", "pt", "ru", "th", "tr", "vi", "zh-Hans"]
+    static let supported = [
+        "en", "de", "es", "fr", "he", "hi", "id", "it", "ja", "pl", "pt", "ru", "th", "tr", "vi", "zh-Hans"
+    ]
 
     static var override: String? {
         get { UserDefaults.standard.string(forKey: overrideKey) }
@@ -28,8 +30,9 @@ enum LanguageBundle {
     /// Bundle that string lookups should use.
     static var current: Bundle {
         guard let code = override,
-              let path = Bundle.main.path(forResource: code, ofType: "lproj"),
-              let bundle = Bundle(path: path) else { return .main }
+            let path = Bundle.main.path(forResource: code, ofType: "lproj"),
+            let bundle = Bundle(path: path)
+        else { return .main }
         return bundle
     }
 

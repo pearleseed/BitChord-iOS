@@ -1,6 +1,6 @@
 @preconcurrency import AVFoundation
-import Foundation
 import BitChordCore
+import Foundation
 
 /// Serves one custom-scheme asset from the cache, fetching what's missing from its source.
 ///
@@ -27,20 +27,34 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
     let retryDelays: [Duration]
 
     private let lock = NSLock()
-    private var tasks: [ObjectIdentifier: Task<Void, Never>] = [:]
+    var tasks: [ObjectIdentifier: Task<Void, Never>] = [:]
     /// The patched opening of a source served without caching (see ``serveDirect(_:from:)``).
     private var directHead: Task<Data, Error>?
     /// The byte ranges AVFoundation asked for and hasn't been handed in full yet.
     private var openReads: [ObjectIdentifier: Range<Int64>] = [:]
     private var hasOpened = false
 
-    init(key: AudioCacheKey, source: (any AudioRangeDataSource)?, store: AudioCacheStore, retryDelays: [Duration] = []) {
+    init(
+        key: AudioCacheKey, source: (any AudioRangeDataSource)?, store: AudioCacheStore, retryDelays: [Duration] = []
+    ) {
         self.key = key
         self.source = source
         self.store = store
         self.retryDelays = retryDelays
         self.queue = DispatchQueue(label: "com.music.bitchord.AudioCache.loader", qos: .userInitiated)
     }
+
+    deinit {
+        let running = lock.withLock { tasks.values }
+        for task in running { task.cancel() }
+    }
+    /// How near the end of a file a read counts as looking for a tag: AVFoundation's reads come in
+    /// 64 KB blocks, so this holds the last block however the file's length falls.
+    private static let tailProbeBytes: Int64 = 128 * 1_024
+
+}
+
+extension AudioCacheResourceLoader {
 
     func resourceLoader(
         _ resourceLoader: AVAssetResourceLoader,
@@ -60,7 +74,9 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
         return true
     }
 
-    func resourceLoader(_ resourceLoader: AVAssetResourceLoader, didCancel loadingRequest: AVAssetResourceLoadingRequest) {
+    func resourceLoader(
+        _ resourceLoader: AVAssetResourceLoader, didCancel loadingRequest: AVAssetResourceLoadingRequest
+    ) {
         let task = lock.withLock { tasks.removeValue(forKey: ObjectIdentifier(loadingRequest)) }
         task?.cancel()
     }
@@ -72,11 +88,6 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
         let disk = AudioCacheStore.merge(await store.spans(of: key))
         return "\(key) on disk \(disk.map { "[\($0.lowerBound),\($0.upperBound))" }.joined(separator: " ")), "
             + "reads open \(open.map { "[\($0.lowerBound),\($0.upperBound))" }.joined(separator: " "))"
-    }
-
-    deinit {
-        let running = lock.withLock { tasks.values }
-        for task in running { task.cancel() }
     }
 
     // MARK: Serving
@@ -95,9 +106,6 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
             request.finish(with: error)
         }
     }
-    /// How near the end of a file a read counts as looking for a tag: AVFoundation's reads come in
-    /// 64 KB blocks, so this holds the last block however the file's length falls.
-    private static let tailProbeBytes: Int64 = 128 * 1_024
 
     private func serveCached(_ request: LoadingRequest) async throws {
         // The first request is this asset opening; after that it has read the file it holds.
@@ -121,7 +129,8 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
             // end. With those bytes out of reach (offline, on a copy only partly here), a read that
             // ends short lets it open and play what is here; failing it would fail the asset.
             guard !Task.isCancelled, !AudioCacheStore.isCancellation(error), range.lowerBound > 0,
-                  info.contentLength - range.lowerBound <= Self.tailProbeBytes else { throw error }
+                info.contentLength - range.lowerBound <= Self.tailProbeBytes
+            else { throw error }
         }
     }
 
@@ -145,7 +154,10 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
         var retried = 0
         func arrived() {
             guard retried > 0 else { return }
-            TrackLog.d(AudioCacheStore.category, "\(request) resumed at \(position) after \(retried) \(retried == 1 ? "retry" : "retries")", about: key.trackID)
+            TrackLog.d(
+                AudioCacheStore.category,
+                "\(request) resumed at \(position) after \(retried) \(retried == 1 ? "retry" : "retries")",
+                about: key.trackID)
             // Progress earns the full set of retries back: they are for one outage, not a budget
             // for the whole track.
             retries = retryDelays[...]
@@ -161,7 +173,8 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
                     continue
                 }
                 do {
-                    let subscription = try await store.subscribe(key, at: position, wantEnd: range.upperBound, source: source, info: info)
+                    let subscription = try await store.subscribe(
+                        key, at: position, wantEnd: range.upperBound, source: source, info: info)
                     do {
                         for try await piece in subscription.stream {
                             arrived()
@@ -178,7 +191,13 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
                 } catch {
                     guard Self.isTransientNetworkError(error), let delay = retries.popFirst() else { throw error }
                     retried += 1
-                    TrackLog.d(AudioCacheStore.category, "\(request) at \(position): \(error.localizedDescription); retry \(retried) of \(retried + retries.count) in \(delay)", about: key.trackID)
+                    TrackLog.d(
+                        AudioCacheStore.category,
+                        """
+                        \(request) at \(position): \(error.localizedDescription); retry \(retried) of\
+                         \(retried + retries.count) in \(delay)
+                        """,
+                        about: key.trackID)
                     try await Task.sleep(for: delay)
                 }
             }
@@ -186,10 +205,15 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
             if Task.isCancelled || AudioCacheStore.isCancellation(error) {
                 // A skip, a seek, or the asset let go: nobody wants the bytes any more.
                 if retried > 0 {
-                    TrackLog.d(AudioCacheStore.category, "\(request) at \(position): cancelled while retrying", about: key.trackID)
+                    TrackLog.d(
+                        AudioCacheStore.category, "\(request) at \(position): cancelled while retrying",
+                        about: key.trackID)
                 }
             } else if retried > 0 || Self.isTransientNetworkError(error) {
-                TrackLog.w(AudioCacheStore.category, "\(request) gave up at \(position) after \(retried) \(retried == 1 ? "retry" : "retries")", error: error, about: key.trackID)
+                TrackLog.w(
+                    AudioCacheStore.category,
+                    "\(request) gave up at \(position) after \(retried) \(retried == 1 ? "retry" : "retries")",
+                    error: error, about: key.trackID)
             }
             throw error
         }
@@ -203,7 +227,9 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
     ///
     /// Throws what the reads throw once their retries are spent, and `URLError(.timedOut)` when
     /// nothing has arrived for `stallLimit`: a link that hangs ends rather than leaving a wait open.
-    func fetchAhead(at seconds: TimeInterval, of length: TimeInterval, ahead: TimeInterval, stallLimit: Duration) async throws {
+    func fetchAhead(
+        at seconds: TimeInterval, of length: TimeInterval, ahead: TimeInterval, stallLimit: Duration
+    ) async throws {
         guard let source, source.isCacheable, length > 0 else { return }
         let info = try await store.contentInfo(for: key, source: source)
         let total = info.contentLength
@@ -232,8 +258,8 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
         guard let error = error as? URLError else { return false }
         switch error.code {
         case .notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotConnectToHost,
-             .cannotFindHost, .dnsLookupFailed, .dataNotAllowed, .internationalRoamingOff,
-             .callIsActive, .secureConnectionFailed:
+            .cannotFindHost, .dnsLookupFailed, .dataNotAllowed, .internationalRoamingOff,
+            .callIsActive, .secureConnectionFailed:
             return true
         default:
             return false
@@ -273,6 +299,9 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
             position += Int64(data.count)
         }
     }
+}
+
+extension AudioCacheResourceLoader {
 
     /// The opening of the source up to the end of its init segment, durations fixed for a YouTube
     /// stream (or, for anything else, whatever of the opening was read to find that out). Read
@@ -290,7 +319,8 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
                     guard !piece.isEmpty else { break }
                     position += Int64(piece.count)
                     // Released as soon as it's decided: patched, or the plain opening read so far.
-                    let patch: (inout Data) -> Int = source.requiresYouTubeDurationFix
+                    let patch: (inout Data) -> Int =
+                        source.requiresYouTubeDurationFix
                         ? FragmentedMP4Durations.patchYouTubeInitSegment : { _ in 0 }
                     if let released = gate.feed(piece, patch: patch) { return released }
                 }
@@ -311,57 +341,3 @@ private final class LastArrival: @unchecked Sendable {
     func mark() { lock.withLock { last = .now } }
     var elapsed: Duration { lock.withLock { last.duration(to: .now) } }
 }
-
-/// An `AVAssetResourceLoadingRequest` handed across tasks. Every call on it is made on the
-/// loader's serial queue, in the order the serving task issued them.
-private final class LoadingRequest: @unchecked Sendable {
-    private let request: AVAssetResourceLoadingRequest
-    private let queue: DispatchQueue
-
-    init(_ request: AVAssetResourceLoadingRequest, queue: DispatchQueue) {
-        self.request = request
-        self.queue = queue
-    }
-
-    /// The byte range the data request wants, clamped to the resource; nil without a data request.
-    func dataRange(length: Int64) -> Range<Int64>? {
-        guard let dataRequest = request.dataRequest else { return nil }
-        let start = max(0, dataRequest.requestedOffset)
-        let end = dataRequest.requestsAllDataToEndOfResource
-            ? length
-            : min(length, start + Int64(dataRequest.requestedLength))
-        return start < end ? start..<end : nil
-    }
-
-    func answer(_ info: AudioContentInfo, entireLengthAvailable: Bool) {
-        queue.async { [request] in
-            guard let content = request.contentInformationRequest else { return }
-            content.contentType = info.contentType ?? AudioContentType.mpeg4Audio
-            content.contentLength = info.contentLength
-            content.isByteRangeAccessSupported = true
-            content.isEntireLengthAvailableOnDemand = entireLengthAvailable
-        }
-    }
-
-    func respond(with data: Data) {
-        queue.async { [request] in
-            guard !request.isCancelled, !request.isFinished else { return }
-            request.dataRequest?.respond(with: data)
-        }
-    }
-
-    func finish() {
-        queue.async { [request] in
-            guard !request.isCancelled, !request.isFinished else { return }
-            request.finishLoading()
-        }
-    }
-
-    func finish(with error: Error) {
-        queue.async { [request] in
-            guard !request.isCancelled, !request.isFinished else { return }
-            request.finishLoading(with: error)
-        }
-    }
-}
-

@@ -17,7 +17,8 @@ final class ShareViewController: UIViewController {
         guard !handled else { return }
         handled = true
         Task { @MainActor in
-            let (link, text) = await SharedLinkHandoff.readShared(extensionContext?.inputItems as? [NSExtensionItem] ?? [])
+            let (link, text) = await SharedLinkHandoff.readShared(
+                extensionContext?.inputItems as? [NSExtensionItem] ?? [])
             guard let url = SharedLinkHandoff.appURL(link: link, text: text) else {
                 extensionContext?.completeRequest(returningItems: nil)
                 return
@@ -36,8 +37,12 @@ final class ShareViewController: UIViewController {
         let selector = NSSelectorFromString("openURL:options:completionHandler:")
         var responder: UIResponder? = self
         while let current = responder {
-            if current !== self, current.responds(to: selector), NSStringFromClass(type(of: current)).contains("Application") {
-                typealias OpenURL = @convention(c) (AnyObject, Selector, URL, NSDictionary, (@convention(block) (Bool) -> Void)?) -> Void
+            if current !== self, current.responds(to: selector),
+                NSStringFromClass(type(of: current)).contains("Application")
+            {
+                typealias OpenURL =
+                    @convention(c) (AnyObject, Selector, URL, NSDictionary, (@convention(block) (Bool) -> Void)?) ->
+                    Void
                 let open = unsafeBitCast(current.method(for: selector), to: OpenURL.self)
                 return await withCheckedContinuation { continuation in
                     open(current, selector, url, NSDictionary()) { success in continuation.resume(returning: success) }

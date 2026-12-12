@@ -128,7 +128,9 @@ struct LibraryShelfCard: View {
             cover
                 .aspectRatio(1, contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(
+                        Color.primary.opacity(0.06), lineWidth: 0.5))
             HStack(spacing: 4) {
                 if isPinned {
                     Image(systemName: "pin.fill")
@@ -185,7 +187,8 @@ private struct FolderTile: View {
     var body: some View {
         ZStack {
             LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
-            RadialGradient(colors: [colors[1].opacity(0.9), .clear], center: .topTrailing, startRadius: 0, endRadius: 140)
+            RadialGradient(
+                colors: [colors[1].opacity(0.9), .clear], center: .topTrailing, startRadius: 0, endRadius: 140)
             Image(systemName: symbol)
                 .font(.system(size: 36, weight: .semibold))
                 .foregroundStyle(.white)
@@ -298,7 +301,7 @@ struct ArtworkPaletteReader<Content: View>: View {
     @ViewBuilder let content: (ArtworkPalette) -> Content
 
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.prefersReducedMotion) private var reduceMotion
     @State private var tint = ArtworkTintModel(cache: .shared)
 
     private var url: URL? {
@@ -309,7 +312,9 @@ struct ArtworkPaletteReader<Content: View>: View {
     var body: some View {
         let palette = tint.palette(for: url, scheme: .matching(colorScheme))
         content(palette)
-            .animation(tint.fade(for: url, reduceAnimation: reduceMotion).map { .easeInOut(duration: $0) }, value: palette)
+            .animation(
+                tint.fade(for: url, reduceAnimation: reduceMotion).map { .easeInOut(duration: $0) }, value: palette
+            )
             .task(id: url) { await tint.load(url, artPixels: artPixels) }
     }
 }

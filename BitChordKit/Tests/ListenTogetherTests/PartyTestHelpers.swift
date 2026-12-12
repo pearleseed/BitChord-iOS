@@ -1,12 +1,15 @@
 import BitChordCore
 import BitChordTestSupport
 import Foundation
+
 @testable import ListenTogether
 
 /// Shared scaffolding for client tests. The client never touches the network here:
 /// memberships commit through the offline hook with the socket disabled.
 enum PartyTestFixtures {
-    static func makeStore(defaultServer: String = "https://default.example.com") throws -> (PartyServerStore, TemporaryDirectory) {
+    static func makeStore(defaultServer: String = "https://default.example.com") throws -> (
+        PartyServerStore, TemporaryDirectory
+    ) {
         let dir = try TemporaryDirectory(prefix: "PartyTests")
         let store = PartyServerStore(files: JSONFileStore(directory: dir.url), defaultServer: defaultServer)
         return (store, dir)
@@ -32,7 +35,7 @@ enum PartyTestFixtures {
                 code: code, maxMembers: maxMembers, hostOnlyControl: hostOnlyControl,
                 members: members ?? [
                     PartyMember(memberId: "m-1", displayName: "Host", isHost: true, connected: true),
-                    you,
+                    you
                 ],
                 playback: playback, queue: queue))
     }

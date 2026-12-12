@@ -1,6 +1,7 @@
 import AVFoundation
 import BitChordCore
 import XCTest
+
 @testable import Playback
 
 /// Error recovery on the engine: a failed item is retried at its position through the injected
@@ -22,37 +23,38 @@ final class PlaybackRecoveryEngineTests: EngineTestCase {
         let good = try ToneFile.tone(4, in: directory, name: "recover-good")
         let bad = try garbage("recover-bad")
         let item = PlayableItem(id: "recover", title: "R", artist: "A", source: .asset { AVURLAsset(url: bad) })
-        let h = harness(queue: [item])
+        let testHarness = harness(queue: [item])
         var reasons: [RecoveryReason] = []
-        h.engine.sourceRecovery = { failed, reason in
+        testHarness.engine.sourceRecovery = { failed, reason in
             XCTAssertEqual(failed.id, "recover")
             reasons.append(reason)
             return .file(good)
         }
-        h.engine.load(item, playWhenReady: true)
-        await waitUntil("recovered and playing") { h.engine.isPlaying }
+        testHarness.engine.load(item, playWhenReady: true)
+        await waitUntil("recovered and playing") { testHarness.engine.isPlaying }
         XCTAssertEqual(reasons, [.retry(attempt: 1)])
-        XCTAssertEqual(h.delegate.failures.count, 1)
-        XCTAssertEqual(h.delegate.failures.first?.willRetry, true)
-        XCTAssertEqual(h.delegate.failures.first?.error.itemID, "recover")
-        XCTAssertEqual(h.delegate.changes.map(\.reason), [.requested], "a retry is not a new item")
-        XCTAssertEqual(h.engine.currentItem?.id, "recover")
-        XCTAssertNil(h.engine.lastError, "the error comes off once the retry plays")
+        XCTAssertEqual(testHarness.delegate.failures.count, 1)
+        XCTAssertEqual(testHarness.delegate.failures.first?.willRetry, true)
+        XCTAssertEqual(testHarness.delegate.failures.first?.error.itemID, "recover")
+        XCTAssertEqual(testHarness.delegate.changes.map(\.reason), [.requested], "a retry is not a new item")
+        XCTAssertEqual(testHarness.engine.currentItem?.id, "recover")
+        XCTAssertNil(testHarness.engine.lastError, "the error comes off once the retry plays")
     }
 
     /// A failure that was the connection's is told apart from one that was the file's, so the app
     /// keeps the copies on disk in full.
     func testARetryAfterANetworkFaultSaysSo() async throws {
         let good = try ToneFile.tone(4, in: directory, name: "recover-network")
-        let item = PlayableItem(id: "network", title: "N", artist: "A", source: .asset { throw URLError(.networkConnectionLost) })
-        let h = harness(queue: [item])
+        let item = PlayableItem(
+            id: "network", title: "N", artist: "A", source: .asset { throw URLError(.networkConnectionLost) })
+        let testHarness = harness(queue: [item])
         var reasons: [RecoveryReason] = []
-        h.engine.sourceRecovery = { _, reason in
+        testHarness.engine.sourceRecovery = { _, reason in
             reasons.append(reason)
             return .file(good)
         }
-        h.engine.load(item, playWhenReady: true)
-        await waitUntil("recovered and playing") { h.engine.isPlaying }
+        testHarness.engine.load(item, playWhenReady: true)
+        await waitUntil("recovered and playing") { testHarness.engine.isPlaying }
         XCTAssertEqual(reasons, [.retry(attempt: 1, networkFault: true)])
     }
 
@@ -60,77 +62,78 @@ final class PlaybackRecoveryEngineTests: EngineTestCase {
         let good = try ToneFile.tone(8, in: directory, name: "recover-position")
         let bad = try garbage("recover-position-bad")
         let item = PlayableItem(id: "recover-pos", title: "R", artist: "A", source: .asset { AVURLAsset(url: bad) })
-        let h = harness(queue: [item])
-        h.engine.sourceRecovery = { _, _ in .file(good) }
-        h.engine.load(item, startingAt: 3, playWhenReady: true)
-        await waitUntil("playing") { h.engine.isPlaying }
-        XCTAssertGreaterThanOrEqual(h.engine.position, 2.9, "a retry sounds like a hiccup, not the song starting over")
+        let testHarness = harness(queue: [item])
+        testHarness.engine.sourceRecovery = { _, _ in .file(good) }
+        testHarness.engine.load(item, startingAt: 3, playWhenReady: true)
+        await waitUntil("playing") { testHarness.engine.isPlaying }
+        XCTAssertGreaterThanOrEqual(
+            testHarness.engine.position, 2.9, "a retry sounds like a hiccup, not the song starting over")
     }
 
     func testAnItemThatKeepsFailingIsSkippedAfterTwoRetries() async throws {
         let bad = try garbage("recover-dead")
         let dead = PlayableItem(id: "dead", title: "D", artist: "A", source: .asset { AVURLAsset(url: bad) })
         let next = try tone(3, name: "recover-next")
-        let h = harness(queue: [dead, next])
+        let testHarness = harness(queue: [dead, next])
         var attempts: [RecoveryReason] = []
-        h.engine.sourceRecovery = { _, reason in
+        testHarness.engine.sourceRecovery = { _, reason in
             attempts.append(reason)
             return nil // no alternative: the item's own factory is opened again
         }
-        h.engine.load(dead, playWhenReady: true)
-        await waitUntil("moved past it", timeout: 6) { h.engine.currentItem?.id == next.id }
+        testHarness.engine.load(dead, playWhenReady: true)
+        await waitUntil("moved past it", timeout: 6) { testHarness.engine.currentItem?.id == next.id }
         XCTAssertEqual(attempts, [.retry(attempt: 1), .retry(attempt: 2)])
-        XCTAssertEqual(h.delegate.failures.map(\.willRetry), [true, true, false])
-        guard case .skippedUnplayable = h.delegate.changes.last?.reason else {
-            return XCTFail("expected a skip, got \(String(describing: h.delegate.changes.last?.reason))")
+        XCTAssertEqual(testHarness.delegate.failures.map(\.willRetry), [true, true, false])
+        guard case .skippedUnplayable = testHarness.delegate.changes.last?.reason else {
+            return XCTFail("expected a skip, got \(String(describing: testHarness.delegate.changes.last?.reason))")
         }
-        await waitUntil("next playing") { h.engine.isPlaying }
-        XCTAssertTrue(h.engine.playWhenReady, "an error doesn't clear the intent to play")
+        await waitUntil("next playing") { testHarness.engine.isPlaying }
+        XCTAssertTrue(testHarness.engine.playWhenReady, "an error doesn't clear the intent to play")
     }
 
     func testAPermanentVerdictSkipsAtOnce() async throws {
         let blocked = PlayableItem(id: "blocked", title: "B", artist: "A", source: .asset { throw AgeGated() })
         let next = try tone(3, name: "recover-after-verdict")
-        let h = harness(queue: [blocked, next])
+        let testHarness = harness(queue: [blocked, next])
         var asked = 0
-        h.engine.sourceRecovery = { _, _ in
+        testHarness.engine.sourceRecovery = { _, _ in
             asked += 1
             return nil
         }
-        h.engine.load(blocked, playWhenReady: true)
-        await waitUntil("skipped", timeout: 4) { h.engine.currentItem?.id == next.id }
+        testHarness.engine.load(blocked, playWhenReady: true)
+        await waitUntil("skipped", timeout: 4) { testHarness.engine.currentItem?.id == next.id }
         XCTAssertEqual(asked, 0, "no retry for a track that can never play")
-        XCTAssertEqual(h.delegate.failures.count, 1)
-        XCTAssertEqual(h.delegate.failures.first?.willRetry, false)
-        XCTAssertEqual(h.delegate.failures.first?.error.isPermanent, true)
-        XCTAssertEqual(h.delegate.changes.last?.reason, .skippedUnplayable(reason: "age-restricted"))
+        XCTAssertEqual(testHarness.delegate.failures.count, 1)
+        XCTAssertEqual(testHarness.delegate.failures.first?.willRetry, false)
+        XCTAssertEqual(testHarness.delegate.failures.first?.error.isPermanent, true)
+        XCTAssertEqual(testHarness.delegate.changes.last?.reason, .skippedUnplayable(reason: "age-restricted"))
     }
 
     func testAPermanentFailureWithNothingAfterItParksWithTheErrorShowing() async throws {
         let blocked = PlayableItem(id: "blocked-last", title: "B", artist: "A", source: .asset { throw AgeGated() })
-        let h = harness(queue: [blocked])
-        h.engine.load(blocked, playWhenReady: true)
-        await waitUntil("failed") { h.engine.lastError != nil && !h.engine.isBuffering }
-        XCTAssertEqual(h.engine.lastError?.isPermanent, true)
-        XCTAssertTrue(h.engine.lastError?.message.contains("age-restricted") ?? false)
-        XCTAssertEqual(h.engine.currentItem?.id, "blocked-last")
+        let testHarness = harness(queue: [blocked])
+        testHarness.engine.load(blocked, playWhenReady: true)
+        await waitUntil("failed") { testHarness.engine.lastError != nil && !testHarness.engine.isBuffering }
+        XCTAssertEqual(testHarness.engine.lastError?.isPermanent, true)
+        XCTAssertTrue(testHarness.engine.lastError?.message.contains("age-restricted") ?? false)
+        XCTAssertEqual(testHarness.engine.currentItem?.id, "blocked-last")
     }
 
     func testAVanishedDownloadIsStreamedInstead() async throws {
         let stream = try ToneFile.tone(3, in: directory, name: "recover-stream")
         let missing = directory.appendingPathComponent("gone.m4a")
         let item = PlayableItem(id: "downloaded", title: "D", artist: "A", source: .file(missing))
-        let h = harness(queue: [item])
+        let testHarness = harness(queue: [item])
         var reasons: [RecoveryReason] = []
-        h.engine.sourceRecovery = { _, reason in
+        testHarness.engine.sourceRecovery = { _, reason in
             reasons.append(reason)
             guard case .missingLocalFile = reason else { return nil }
             return .stream { ResolvedStream(url: stream, origin: .youtube, mimeType: "audio/x-caf") }
         }
-        h.engine.load(item, playWhenReady: true)
-        await waitUntil("streaming") { h.engine.isPlaying }
+        testHarness.engine.load(item, playWhenReady: true)
+        await waitUntil("streaming") { testHarness.engine.isPlaying }
         XCTAssertEqual(reasons, [.missingLocalFile(missing)])
-        XCTAssertEqual(h.engine.currentItem?.id, "downloaded")
+        XCTAssertEqual(testHarness.engine.currentItem?.id, "downloaded")
     }
 }
 
@@ -138,12 +141,17 @@ final class PlaybackRecoveryEngineTests: EngineTestCase {
 @MainActor
 final class PlaybackStatsEngineTests: EngineTestCase {
     func testAnAACFileReportsItsCodecRateAndBitrate() async throws {
-        let url = try ToneFile.write([.tone(frequency: 440, seconds: 3)], to: directory, name: "stats-aac", container: .aac(bitrate: 128_000))
-        let item = PlayableItem(id: "stats-aac", title: "S", artist: "A", source: .file(url), declaredFormat: StreamFormat(codec: "aac", kbps: 128))
-        let h = harness(queue: [item])
-        h.engine.load(item, playWhenReady: true)
-        await waitUntil("stats sampled") { h.engine.stats?.itemID == item.id && h.engine.stats?.codec != nil }
-        let stats = try XCTUnwrap(h.engine.stats)
+        let url = try ToneFile.write(
+            [.tone(frequency: 440, seconds: 3)], to: directory, name: "stats-aac", container: .aac(bitrate: 128_000))
+        let item = PlayableItem(
+            id: "stats-aac", title: "S", artist: "A", source: .file(url),
+            declaredFormat: StreamFormat(codec: "aac", kbps: 128))
+        let testHarness = harness(queue: [item])
+        testHarness.engine.load(item, playWhenReady: true)
+        await waitUntil("stats sampled") {
+            testHarness.engine.stats?.itemID == item.id && testHarness.engine.stats?.codec != nil
+        }
+        let stats = try XCTUnwrap(testHarness.engine.stats)
         XCTAssertEqual(stats.codec, "aac")
         XCTAssertEqual(stats.sampleRateHz, 44_100)
         XCTAssertEqual(stats.channels, 2)
@@ -158,10 +166,10 @@ final class PlaybackStatsEngineTests: EngineTestCase {
 
     func testAPCMFileShowsTheLosslessDataRate() async throws {
         let item = try tone(3, name: "stats-pcm")
-        let h = harness(queue: [item])
-        h.engine.load(item, playWhenReady: false)
-        await waitUntil("stats sampled") { h.engine.stats?.codec != nil }
-        let stats = try XCTUnwrap(h.engine.stats)
+        let testHarness = harness(queue: [item])
+        testHarness.engine.load(item, playWhenReady: false)
+        await waitUntil("stats sampled") { testHarness.engine.stats?.codec != nil }
+        let stats = try XCTUnwrap(testHarness.engine.stats)
         XCTAssertEqual(stats.codec, "lpcm")
         XCTAssertEqual(stats.bitDepth, 32)
         XCTAssertEqual(stats.bitrateKbps, 44_100 * 2 * 32 / 1_000)
@@ -171,12 +179,12 @@ final class PlaybackStatsEngineTests: EngineTestCase {
     func testStatsAreDroppedWhenTheItemChanges() async throws {
         let first = try tone(3, name: "stats-first")
         let second = try tone(3, frequency: 550, name: "stats-second")
-        let h = harness(queue: [first, second])
-        h.engine.load(first, playWhenReady: false)
-        await waitUntil("stats") { h.engine.stats?.itemID == first.id }
-        h.engine.load(second, playWhenReady: false)
-        XCTAssertNil(h.engine.stats, "never the previous track's numbers under the new title")
-        await waitUntil("new stats") { h.engine.stats?.itemID == second.id }
+        let testHarness = harness(queue: [first, second])
+        testHarness.engine.load(first, playWhenReady: false)
+        await waitUntil("stats") { testHarness.engine.stats?.itemID == first.id }
+        testHarness.engine.load(second, playWhenReady: false)
+        XCTAssertNil(testHarness.engine.stats, "never the previous track's numbers under the new title")
+        await waitUntil("new stats") { testHarness.engine.stats?.itemID == second.id }
     }
 
     func testCodecNamesFollowTheContainer() {

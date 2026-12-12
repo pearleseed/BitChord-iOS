@@ -31,8 +31,8 @@ public enum ScrobbleTiming {
         guard let text else { return 0 }
         let parts = text.split(separator: ":")
         guard parts.count == 2,
-              let minutes = Int(parts[0]),
-              let seconds = Int(parts[1])
+            let minutes = Int(parts[0]),
+            let seconds = Int(parts[1])
         else { return 0 }
         return minutes * 60 + seconds
     }
@@ -184,12 +184,14 @@ public actor ScrobbleTracker {
         pendingTask?.cancel()
         pendingTask = nil
         let durationSeconds = resolvedDurationSeconds(song: song, durationMs: durationMs)
-        guard let delayMs = ScrobbleTiming.delayMilliseconds(
-            durationSeconds: durationSeconds,
-            minDurationSeconds: configuration.minDurationSeconds,
-            delayPercent: configuration.delayPercent,
-            maxDelaySeconds: configuration.maxDelaySeconds
-        ) else {
+        guard
+            let delayMs = ScrobbleTiming.delayMilliseconds(
+                durationSeconds: durationSeconds,
+                minDurationSeconds: configuration.minDurationSeconds,
+                delayPercent: configuration.delayPercent,
+                maxDelaySeconds: configuration.maxDelaySeconds
+            )
+        else {
             remainingMillis = 0
             pendingEvent = nil
             return
@@ -232,7 +234,11 @@ public actor ScrobbleTracker {
         let event = pendingEvent
         pendingEvent = nil
         remainingMillis = 0
-        Task { await scrobble(event ?? ScrobbleEvent(artist: "", title: "", album: nil, durationSeconds: 0, timestamp: trackStartedAt)) }
+        Task {
+            await scrobble(
+                event ?? ScrobbleEvent(artist: "", title: "", album: nil, durationSeconds: 0, timestamp: trackStartedAt)
+            )
+        }
     }
 
     private func pauseTimer(at date: Date) {

@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import BitChordCore
 
 /// The stream contract. Format cases are ported from SourcesTest.kt ("Format reporting").
@@ -8,13 +9,17 @@ final class ResolvedStreamTests: XCTestCase {
     func testLosslessIsDecidedByCodecNotBitrate() {
         XCTAssertEqual(StreamFormat(codec: "flac", kbps: 900).isLossless, true)
         XCTAssertEqual(StreamFormat(codec: "alac").isLossless, true)
-        XCTAssertEqual(StreamFormat(codec: "opus", sampleRateHz: 192_000).isLossless, false, "a high rate doesn't rescue a lossy codec")
+        XCTAssertEqual(
+            StreamFormat(codec: "opus", sampleRateHz: 192_000).isLossless, false,
+            "a high rate doesn't rescue a lossy codec")
         XCTAssertNil(StreamFormat().isLossless, "unknown stays unknown rather than defaulting to no")
         XCTAssertEqual(StreamFormat(codec: "FLAC").isLossless, true, "codec names are lowercased")
     }
 
     func testSummaryStatesDepthAndRateAndDropsBitrateWhenLossless() {
-        XCTAssertEqual(StreamFormat(codec: "flac", kbps: 4_608, sampleRateHz: 192_000, bitDepth: 24).summary, "FLAC · 24-bit · 192 kHz")
+        XCTAssertEqual(
+            StreamFormat(codec: "flac", kbps: 4_608, sampleRateHz: 192_000, bitDepth: 24).summary,
+            "FLAC · 24-bit · 192 kHz")
         XCTAssertEqual(StreamFormat(codec: "mp3", kbps: 320, sampleRateHz: 44_100).summary, "MP3 · 44.1 kHz · 320 kbps")
         XCTAssertEqual(StreamFormat().summary, "Unknown format")
     }
@@ -59,16 +64,22 @@ final class ResolvedStreamTests: XCTestCase {
 
     func testExpiryUsesASafetyMargin() {
         let now = Date(timeIntervalSince1970: 1_000)
-        let stream = ResolvedStream(url: URL(string: "https://x/a")!, origin: .addon, expiresAt: now.addingTimeInterval(30))
+        let stream = ResolvedStream(
+            url: URL(string: "https://x/a")!, origin: .addon, expiresAt: now.addingTimeInterval(30))
         XCTAssertTrue(stream.isExpired(at: now), "30 s left is inside the default 60 s margin")
         XCTAssertFalse(stream.isExpired(at: now, margin: 10))
-        XCTAssertFalse(ResolvedStream(url: URL(string: "https://x/a")!, origin: .local).isExpired(), "unknown expiry never expires")
+        XCTAssertFalse(
+            ResolvedStream(url: URL(string: "https://x/a")!, origin: .local).isExpired(), "unknown expiry never expires"
+        )
     }
 
     func testRecognisesHLS() {
         XCTAssertTrue(ResolvedStream(url: URL(string: "https://x/master.m3u8")!, origin: .youtube).isHLS)
-        XCTAssertTrue(ResolvedStream(url: URL(string: "https://x/manifest")!, origin: .youtube, mimeType: "application/x-mpegURL").isHLS)
-        XCTAssertFalse(ResolvedStream(url: URL(string: "https://x/a.flac")!, origin: .addon, mimeType: "audio/flac").isHLS)
+        XCTAssertTrue(
+            ResolvedStream(url: URL(string: "https://x/manifest")!, origin: .youtube, mimeType: "application/x-mpegURL")
+                .isHLS)
+        XCTAssertFalse(
+            ResolvedStream(url: URL(string: "https://x/a.flac")!, origin: .addon, mimeType: "audio/flac").isHLS)
     }
 
     func testOriginsMapToSourceKinds() {

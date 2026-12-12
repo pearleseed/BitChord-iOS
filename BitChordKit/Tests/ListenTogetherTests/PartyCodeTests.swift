@@ -1,11 +1,12 @@
 import XCTest
+
 @testable import ListenTogether
 
 /// Party codes: the server's `codes` package contract, mirrored on the client so junk is
 /// refused before a round trip.
 final class PartyCodeTests: XCTestCase {
     func testRandomCodesAreValid() {
-        for _ in 0 ..< 50 {
+        for _ in 0..<50 {
             XCTAssertTrue(PartyCode.isValid(PartyCode.makeRandom()))
         }
     }

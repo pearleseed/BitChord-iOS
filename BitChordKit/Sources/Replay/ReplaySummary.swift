@@ -1,5 +1,5 @@
-import Foundation
 import BitChordCore
+import Foundation
 
 // Ports the summary half of data/stats/ListeningStats.kt (ReplaySummary, RankedEntry, RankedSong)
 // and the merge that builds it (MergedBucket).
@@ -10,15 +10,19 @@ public struct ReplayRankedEntry: Hashable, Sendable {
     public var subtitle: String?
     public var artworkUrl: String?
     public var browseId: String?
-    public var ms: Int64
+    public var milliseconds: Int64
     public var plays: Int
 
-    public init(title: String, subtitle: String? = nil, artworkUrl: String? = nil, browseId: String? = nil, ms: Int64 = 0, plays: Int = 0) {
+    public init(
+        title: String, subtitle: String? = nil, artworkUrl: String? = nil, browseId: String? = nil,
+        ms milliseconds: Int64 = 0,
+        plays: Int = 0
+    ) {
         self.title = title
         self.subtitle = subtitle
         self.artworkUrl = artworkUrl
         self.browseId = browseId
-        self.ms = ms
+        self.milliseconds = milliseconds
         self.plays = plays
     }
 }
@@ -26,12 +30,12 @@ public struct ReplayRankedEntry: Hashable, Sendable {
 /// A song row, which keeps the whole `Song` so tapping it can play it.
 public struct ReplayRankedSong: Hashable, Sendable {
     public var song: Song
-    public var ms: Int64
+    public var milliseconds: Int64
     public var plays: Int
 
-    public init(song: Song, ms: Int64 = 0, plays: Int = 0) {
+    public init(song: Song, ms milliseconds: Int64 = 0, plays: Int = 0) {
         self.song = song
-        self.ms = ms
+        self.milliseconds = milliseconds
         self.plays = plays
     }
 }
@@ -99,8 +103,8 @@ public struct ReplaySummary: Hashable, Sendable {
     public var peakHour: Int? {
         var best: Int?
         var bestMs: Int64 = 0
-        for (hour, ms) in hourOfDay.enumerated() where ms > bestMs {
-            bestMs = ms
+        for (hour, milliseconds) in hourOfDay.enumerated() where milliseconds > bestMs {
+            bestMs = milliseconds
             best = hour
         }
         return best
@@ -169,9 +173,9 @@ struct ReplayBucketMerger {
         for hour in 0..<24 {
             hours[hour] += hour < bucket.hours.count ? bucket.hours[hour] : 0
         }
-        for (day, ms) in bucket.days {
+        for (day, milliseconds) in bucket.days {
             let date = String(format: "%@-%02d", bucket.month, day)
-            days[date, default: 0] += ms
+            days[date, default: 0] += milliseconds
         }
         if earliest == nil || bucket.month < earliest! {
             earliest = bucket.month
@@ -180,7 +184,7 @@ struct ReplayBucketMerger {
 
     func toSummary(period: ReplayPeriod, label: String, facts: (any ReplayArtistFactsReading)?) -> ReplaySummary {
         let rankedSongs = tracks.values
-            .sorted { $0.ms != $1.ms ? $0.ms > $1.ms : $0.plays > $1.plays }
+            .sorted { $0.milliseconds != $1.milliseconds ? $0.milliseconds > $1.milliseconds : $0.plays > $1.plays }
             .map { entry in
                 ReplayRankedSong(
                     song: Song(
@@ -188,7 +192,7 @@ struct ReplayBucketMerger {
                         thumbnailUrl: entry.art, artistId: entry.artistId,
                         albumId: entry.albumId, albumName: entry.album
                     ),
-                    ms: entry.ms, plays: entry.plays
+                    ms: entry.milliseconds, plays: entry.plays
                 )
             }
         // The artist's own picture and page where one has been found, and the track's sleeve
@@ -197,18 +201,22 @@ struct ReplayBucketMerger {
         // would freeze at whatever was known the first time they came up, and be missing from
         // every month before that.
         let rankedArtists = artists.values
-            .sorted { $0.ms != $1.ms ? $0.ms > $1.ms : $0.plays > $1.plays }
+            .sorted { $0.milliseconds != $1.milliseconds ? $0.milliseconds > $1.milliseconds : $0.plays > $1.plays }
             .map { entry in
                 ReplayRankedEntry(
                     title: entry.name, subtitle: entry.sub,
                     artworkUrl: facts?.replayImage(for: entry.name) ?? entry.art,
                     browseId: entry.id ?? facts?.replayBrowseId(for: entry.name),
-                    ms: entry.ms, plays: entry.plays
+                    ms: entry.milliseconds, plays: entry.plays
                 )
             }
         let rankedAlbums = albums.values
-            .sorted { $0.ms != $1.ms ? $0.ms > $1.ms : $0.plays > $1.plays }
-            .map { ReplayRankedEntry(title: $0.name, subtitle: $0.sub, artworkUrl: $0.art, browseId: $0.id, ms: $0.ms, plays: $0.plays) }
+            .sorted { $0.milliseconds != $1.milliseconds ? $0.milliseconds > $1.milliseconds : $0.plays > $1.plays }
+            .map {
+                ReplayRankedEntry(
+                    title: $0.name, subtitle: $0.sub, artworkUrl: $0.art, browseId: $0.id, ms: $0.milliseconds,
+                    plays: $0.plays)
+            }
 
         // Genres are derived rather than stored. An artist with no tag yet simply doesn't vote,
         // which is why this can be an empty list on a page whose other charts are full. Order is
@@ -221,19 +229,19 @@ struct ReplayBucketMerger {
         for artist in rankedArtists {
             for genre in facts?.replayGenres(for: artist.title) ?? [] {
                 if genreMs[genre] == nil { genreOrder.append(genre) }
-                genreMs[genre, default: 0] += artist.ms
+                genreMs[genre, default: 0] += artist.milliseconds
                 genrePlays[genre, default: 0] += artist.plays
-                if genreArt[genre] == nil { genreArt[genre] = artist.artworkUrl }  // nil leaves it to the next artist
+                if genreArt[genre] == nil { genreArt[genre] = artist.artworkUrl } // nil leaves it to the next artist
             }
         }
         // Anything still missing a picture is asked about now, so opening the page is a second
         // way for these to fill in — the first being playing the music, which is no help to
         // someone who has just installed a build that started collecting them.
-        rankedArtists.prefix(ReplayListeningStats.artistsToResolve)
-            .filter { $0.artworkUrl == nil || $0.browseId == nil }
-            .forEach { facts?.noteReplayArtist($0.title) }
+        for artist in rankedArtists.prefix(ReplayListeningStats.artistsToResolve)
+        where artist.artworkUrl == nil || artist.browseId == nil { facts?.noteReplayArtist(artist.title) }
 
-        let rankedGenres = genreOrder
+        let rankedGenres =
+            genreOrder
             .sorted { (genreMs[$0] ?? 0) > (genreMs[$1] ?? 0) }
             .map { genre in
                 ReplayRankedEntry(
@@ -245,13 +253,13 @@ struct ReplayBucketMerger {
 
         var busiestDay: String?
         var busiestDayMs: Int64 = 0
-        for (day, ms) in days where ms > busiestDayMs {
-            busiestDayMs = ms
+        for (day, milliseconds) in days where milliseconds > busiestDayMs {
+            busiestDayMs = milliseconds
             busiestDay = day
         }
         return ReplaySummary(
             period: period, label: label,
-            totalMs: tracks.values.reduce(0) { $0 + $1.ms },
+            totalMs: tracks.values.reduce(0) { $0 + $1.milliseconds },
             totalPlays: tracks.values.reduce(0) { $0 + $1.plays },
             songs: rankedSongs, artists: rankedArtists, albums: rankedAlbums, genres: rankedGenres,
             hourOfDay: hours,

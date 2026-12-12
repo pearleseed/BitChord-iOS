@@ -1,5 +1,6 @@
 import BitChordCore
 import XCTest
+
 @testable import ListenTogether
 
 /// Ports `PartyQueueMoveTest` (party-state parts; pure queue logic itself belongs to
@@ -42,8 +43,9 @@ final class PartyQueueMoveTests: XCTestCase {
     }
 
     func testMultipleSwapsReturnNil() {
-        XCTAssertNil(partyDetectSingleMove(
-            oldList: ["A", "B", "C", "D"], newList: ["B", "A", "D", "C"]))
+        XCTAssertNil(
+            partyDetectSingleMove(
+                oldList: ["A", "B", "C", "D"], newList: ["B", "A", "D", "C"]))
     }
 
     func testDuplicatesInList() {
@@ -100,15 +102,21 @@ final class PartyQueueMoveTests: XCTestCase {
     }
 
     func testSongToPartyTrackMapsAutoplayFlagCorrectly() {
-        XCTAssertTrue(PartyTrackMapping.toPartyTrack(
-            Song(videoId: "1", title: "1", artist: "A", queueTier: .autoplay),
-            playerDurationMs: 1_000).fromAutoplay)
-        XCTAssertFalse(PartyTrackMapping.toPartyTrack(
-            Song(videoId: "2", title: "2", artist: "A", queueTier: .userQueue),
-            playerDurationMs: 1_000).fromAutoplay)
-        XCTAssertFalse(PartyTrackMapping.toPartyTrack(
-            Song(videoId: "3", title: "3", artist: "A", queueTier: .context),
-            playerDurationMs: 1_000).fromAutoplay)
+        XCTAssertTrue(
+            PartyTrackMapping.toPartyTrack(
+                Song(videoId: "1", title: "1", artist: "A", queueTier: .autoplay),
+                playerDurationMs: 1_000
+            ).fromAutoplay)
+        XCTAssertFalse(
+            PartyTrackMapping.toPartyTrack(
+                Song(videoId: "2", title: "2", artist: "A", queueTier: .userQueue),
+                playerDurationMs: 1_000
+            ).fromAutoplay)
+        XCTAssertFalse(
+            PartyTrackMapping.toPartyTrack(
+                Song(videoId: "3", title: "3", artist: "A", queueTier: .context),
+                playerDurationMs: 1_000
+            ).fromAutoplay)
     }
 
     func testTrackRoundTripPreservesDurationTextForMatching() {

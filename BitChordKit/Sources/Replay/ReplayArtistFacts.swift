@@ -1,5 +1,5 @@
-import Foundation
 import BitChordCore
+import Foundation
 
 // Ports data/stats/ArtistFacts.kt: what the Replay knows about an artist beyond their name —
 // their picture, their page, and what kind of music they make.
@@ -58,8 +58,8 @@ public final class ReplayArtistFacts: ReplayArtistFactsReading, @unchecked Senda
         var key: String
         var genres: [String] = []
         var genresAt: Int64 = 0
-        var image: String? = nil
-        var browseId: String? = nil
+        var image: String?
+        var browseId: String?
         var cardAt: Int64 = 0
     }
 
@@ -139,11 +139,11 @@ public final class ReplayArtistFacts: ReplayArtistFactsReading, @unchecked Senda
         let enabled = lock.withLock { genresEnabled }
         lock.withLock {
             let trimmed = artist.trimmingCharacters(in: .whitespacesAndNewlines)
-            let k = key(trimmed)
-            if k.isEmpty || k.count > Self.maxNameLength { return }
-            if let entry = known[k], !wants(entry, genresEnabled: enabled) { return }
-            if queued.contains(k) { return }
-            queued.insert(k)
+            let itemKey = key(trimmed)
+            if itemKey.isEmpty || itemKey.count > Self.maxNameLength { return }
+            if let entry = known[itemKey], !wants(entry, genresEnabled: enabled) { return }
+            if queued.contains(itemKey) { return }
+            queued.insert(itemKey)
             pending.append(trimmed)
         }
     }
@@ -176,13 +176,13 @@ public final class ReplayArtistFacts: ReplayArtistFactsReading, @unchecked Senda
                 let hit = await cardProvider(name)
                     .flatMap { $0.title.compare(name, options: .caseInsensitive) == .orderedSame ? $0 : nil }
                 lock.withLock {
-                    let k = key(name)
-                    var entry = known[k] ?? StoredArtist(key: k)
+                    let itemKey = key(name)
+                    var entry = known[itemKey] ?? StoredArtist(key: itemKey)
                     if let image = hit?.imageUrl { entry.image = image }
                     if let browseId = hit?.browseId { entry.browseId = browseId }
                     // A miss or a wrong-artist hit still counts as asked, or it is asked on every play.
                     entry.cardAt = nowMillis()
-                    known[k] = entry
+                    known[itemKey] = entry
                     dirty = true
                 }
             }
@@ -193,11 +193,11 @@ public final class ReplayArtistFacts: ReplayArtistFactsReading, @unchecked Senda
                     if !acc.contains(genre) { acc.append(genre) }
                 }.prefix(Self.maxGenresPerArtist)
                 lock.withLock {
-                    let k = key(name)
-                    var entry = known[k] ?? StoredArtist(key: k)
+                    let itemKey = key(name)
+                    var entry = known[itemKey] ?? StoredArtist(key: itemKey)
                     entry.genres = Array(genres)
                     entry.genresAt = nowMillis()
-                    known[k] = entry
+                    known[itemKey] = entry
                     dirty = true
                 }
             }
@@ -260,7 +260,7 @@ public final class ReplayArtistFacts: ReplayArtistFactsReading, @unchecked Senda
         "randb": "R&B", "edm": "EDM", "lo fi": "Lo-Fi", "hip hop": "Hip-Hop",
         "k pop": "K-Pop", "j pop": "J-Pop", "j rock": "J-Rock", "c pop": "C-Pop",
         "drum and bass": "Drum & Bass", "singer songwriter": "Singer-Songwriter",
-        "post punk": "Post-Punk", "post rock": "Post-Rock", "bossa nova": "Bossa Nova",
+        "post punk": "Post-Punk", "post rock": "Post-Rock", "bossa nova": "Bossa Nova"
     ]
 
     /// The genres a chart may name. A fixed list rather than a heuristic because the failure mode
@@ -286,11 +286,17 @@ public final class ReplayArtistFacts: ReplayArtistFactsReading, @unchecked Senda
             "dream pop", "art pop", "noise", "industrial", "gothic", "doom metal",
             "black metal", "death metal", "thrash metal", "metalcore", "post rock",
             "math rock", "jam band", "surf rock", "rockabilly", "boom bap",
-            "cloud rap", "conscious hip hop", "west coast rap", "east coast rap",
+            "cloud rap", "conscious hip hop", "west coast rap", "east coast rap"
         ]
-        return Dictionary(uniqueKeysWithValues: words.map { word in
-            (word, spellings[word] ?? word.split(separator: " ").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " "))
-        })
+        return Dictionary(
+            uniqueKeysWithValues: words.map { word in
+                (
+                    word,
+                    spellings[word]
+                        ?? word.split(separator: " ").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(
+                            separator: " ")
+                )
+            })
     }()
 
     /// Tags that are a genre in the vocabulary under another name.
@@ -312,6 +318,6 @@ public final class ReplayArtistFacts: ReplayArtistFactsReading, @unchecked Senda
         "hardcore punk": "hardcore", "orchestral": "classical", "film score": "soundtrack",
         "score": "soundtrack", "ost": "soundtrack", "chill": "chillout",
         "chillwave": "chillout", "worship": "christian", "rap rock": "rap",
-        "gangsta rap": "rap", "underground hip hop": "hip hop",
+        "gangsta rap": "rap", "underground hip hop": "hip hop"
     ]
 }

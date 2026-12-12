@@ -1,6 +1,7 @@
 import BitChordTestSupport
 import Foundation
 import XCTest
+
 @testable import NetworkLibrary
 
 /// RemoteArtworkStore caching: memory, then disk, then the ranged read.
@@ -10,14 +11,18 @@ final class RemoteArtworkStoreTests: XCTestCase {
     private func mp3WithCover(_ art: Data) -> Data {
         let payload = Data([0]) + Data("image/jpeg\0".utf8) + Data([3]) + Data("d\0".utf8) + art
         let size = payload.count
-        let frame = Data("APIC".utf8)
-            + Data([UInt8((size >> 24) & 0xFF), UInt8((size >> 16) & 0xFF), UInt8((size >> 8) & 0xFF), UInt8(size & 0xFF)])
+        let frame =
+            Data("APIC".utf8)
+            + Data([
+                UInt8((size >> 24) & 0xFF), UInt8((size >> 16) & 0xFF), UInt8((size >> 8) & 0xFF), UInt8(size & 0xFF)
+            ])
             + Data([0, 0]) + payload
         let tagSize = frame.count
-        let header = Data("ID3".utf8) + Data([3, 0, 0])
+        let header =
+            Data("ID3".utf8) + Data([3, 0, 0])
             + Data([
                 UInt8((tagSize >> 21) & 0x7F), UInt8((tagSize >> 14) & 0x7F),
-                UInt8((tagSize >> 7) & 0x7F), UInt8(tagSize & 0x7F),
+                UInt8((tagSize >> 7) & 0x7F), UInt8(tagSize & 0x7F)
             ])
         return header + frame + Data(repeating: 0, count: 256)
     }
@@ -33,7 +38,8 @@ final class RemoteArtworkStoreTests: XCTestCase {
         )
         var thumbnailed = song
         thumbnailed.thumbnailUrl = "https://h/cover.jpg"
-        let url = await store.resolveArt(thumbnailed, source: RemoteArtworkStore.Source(httpSession: stub.makeSession()))
+        let url = await store.resolveArt(
+            thumbnailed, source: RemoteArtworkStore.Source(httpSession: stub.makeSession()))
         XCTAssertEqual(url?.absoluteString, "https://h/cover.jpg")
         XCTAssertEqual(stub.requests.count, 0)
     }
@@ -94,7 +100,8 @@ final class RemoteArtworkStoreTests: XCTestCase {
         // The newest candidate, so only the size check passes it over.
         let empty = directory.appendingPathComponent("\(stem).jpg")
         try Data().write(to: empty)
-        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(60)], ofItemAtPath: empty.path)
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date().addingTimeInterval(60)], ofItemAtPath: empty.path)
 
         let store = RemoteArtworkStore(cacheDirectory: directory)
         let found = await store.resolveArt(song, source: RemoteArtworkStore.Source(httpSession: stub.makeSession()))

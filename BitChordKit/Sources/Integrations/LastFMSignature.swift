@@ -22,7 +22,8 @@ public enum LastFMSignature {
 
     /// Signs `params` with `secret` per the Last.fm `api_sig` rule.
     public static func signature(params: [String: String], secret: String) -> String {
-        let concatenated = params.keys.sorted(by: { $0.utf8.lexicographicallyPrecedes($1.utf8) })
+        let concatenated =
+            params.keys.sorted(by: { $0.utf8.lexicographicallyPrecedes($1.utf8) })
             .map { $0 + (params[$0] ?? "") }
             .joined() + secret
         return md5Hex(concatenated)

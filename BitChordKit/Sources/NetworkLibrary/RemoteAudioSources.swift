@@ -145,7 +145,9 @@ public struct WebDavAudioSource: Sendable {
     /// The largest range the cache asks for at once.
     public var maxRangeBytes: Int64 = 1 * 1024 * 1024
 
-    public init(fileURL: String, client: WebDavClient, credentials: WebDavCredentials, maxRangeBytes: Int64 = 1 * 1024 * 1024) {
+    public init(
+        fileURL: String, client: WebDavClient, credentials: WebDavCredentials, maxRangeBytes: Int64 = 1 * 1024 * 1024
+    ) {
         self.fileURL = fileURL
         self.client = client
         self.credentials = credentials

@@ -48,12 +48,14 @@ final class CurrentTrackLyrics {
     /// Follows `player` and `settings` from now on, loading as the key changes (and once now).
     func follow(player: PlayerController, settings: AppSettings) {
         tracker?.cancel()
-        tracker = ChangeTracker.track({ [weak player] in
-            Self.key(song: player?.currentSong, playerDuration: player?.duration ?? 0, settings: settings)
-        }) { [weak self, weak player] _ in
-            guard let self, let player else { return }
-            self.update(song: player.currentSong, playerDuration: player.duration, settings: settings)
-        }
+        tracker = ChangeTracker.track(
+            { [weak player] in
+                Self.key(song: player?.currentSong, playerDuration: player?.duration ?? 0, settings: settings)
+            },
+            apply: { [weak self, weak player] _ in
+                guard let self, let player else { return }
+                self.update(song: player.currentSong, playerDuration: player.duration, settings: settings)
+            })
     }
 
     func stopFollowing() {
@@ -89,8 +91,9 @@ final class CurrentTrackLyrics {
         }
         let durationMs = playerDuration > 0 ? Int(playerDuration * 1_000) : song.durationMillis
         session.load(
-            LyricsTrack(videoId: song.videoId, title: song.title, artist: song.artist, album: song.albumName,
-                        durationMs: durationMs, localFileURL: PlaybackSourceFactory.localFileURL(of: song)),
+            LyricsTrack(
+                videoId: song.videoId, title: song.title, artist: song.artist, album: song.albumName,
+                durationMs: durationMs, localFileURL: PlaybackSourceFactory.localFileURL(of: song)),
             preferences: LyricsPreferences(settings: settings)
         )
     }

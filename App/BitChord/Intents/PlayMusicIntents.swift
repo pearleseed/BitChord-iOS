@@ -37,7 +37,9 @@ struct PlaySearchIntent: AudioPlaybackIntent, ForegroundContinuableIntent {
 
     @Parameter(
         title: LocalizedStringResource("search", defaultValue: "Search", table: "Localizable"),
-        requestValueDialog: IntentDialog(LocalizedStringResource("search_hint", defaultValue: "Artists, Songs, Lyrics and More", table: "Localizable"))
+        requestValueDialog: IntentDialog(
+            LocalizedStringResource(
+                "search_hint", defaultValue: "Artists, Songs, Lyrics and More", table: "Localizable"))
     )
     var query: String
 
@@ -81,7 +83,7 @@ struct BitChordShortcuts: AppShortcutsProvider {
             phrases: [
                 "Play music in \(.applicationName)",
                 "Play \(.applicationName)",
-                "Resume \(.applicationName)",
+                "Resume \(.applicationName)"
             ],
             shortTitle: LocalizedStringResource("play", defaultValue: "Play", table: "Localizable"),
             systemImageName: "play.fill"
@@ -90,7 +92,7 @@ struct BitChordShortcuts: AppShortcutsProvider {
             intent: PlaySearchIntent(),
             phrases: [
                 "Play something in \(.applicationName)",
-                "Search \(.applicationName)",
+                "Search \(.applicationName)"
             ],
             shortTitle: LocalizedStringResource("search", defaultValue: "Search", table: "Localizable"),
             systemImageName: "magnifyingglass"

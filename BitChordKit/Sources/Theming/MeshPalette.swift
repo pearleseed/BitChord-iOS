@@ -22,7 +22,7 @@ public struct MeshPalette: Hashable, Sendable {
         ThemeColor(argb: 0xFF3A_1C71),
         ThemeColor(argb: 0xFFD7_6D77),
         ThemeColor(argb: 0xFF2B_5876),
-        ThemeColor(argb: 0xFFFF_AF7B),
+        ThemeColor(argb: 0xFFFF_AF7B)
     ]
 
     public static let fallback = MeshPalette(colors: fallbackColors)
@@ -73,11 +73,12 @@ public struct MeshPalette: Hashable, Sendable {
     /// Replay's story makes each card's backdrop visibly its own.
     public func rotated(degrees: Float) -> MeshPalette {
         if degrees == 0 { return self }
-        return MeshPalette(colors: colors.map { color in
-            var hsl = color.hsl
-            hsl.hue = (hsl.hue + degrees).truncatingRemainder(dividingBy: 360)
-            return ThemeColor(hsl: hsl)
-        })
+        return MeshPalette(
+            colors: colors.map { color in
+                var hsl = color.hsl
+                hsl.hue = (hsl.hue + degrees).truncatingRemainder(dividingBy: 360)
+                return ThemeColor(hsl: hsl)
+            })
     }
 
     /// Drops near-duplicates, so the four blobs don't collapse into one wash.
@@ -89,9 +90,9 @@ public struct MeshPalette: Hashable, Sendable {
         return kept
     }
 
-    static func isClose(_ a: ThemeColor, _ b: ThemeColor) -> Bool {
-        let first = a.hsl
-        let second = b.hsl
+    static func isClose(_ firstValue: ThemeColor, _ secondValue: ThemeColor) -> Bool {
+        let first = firstValue.hsl
+        let second = secondValue.hsl
         let gap = abs(first.hue - second.hue)
         let hueGap = min(gap, 360 - gap)
         return hueGap < 15 && abs(first.lightness - second.lightness) < 0.12
@@ -151,15 +152,19 @@ public struct MeshGradientColors: Hashable, Sendable {
 extension MeshGradientColors: ThemingInterpolatable {
     /// Each slot, and the floor, crossfade independently through Oklab — five
     /// `animateColorAsState`s on Android.
-    public static func interpolate(from: MeshGradientColors, to: MeshGradientColors, fraction: Double) -> MeshGradientColors {
-        let count = min(from.blobs.count, to.blobs.count)
-        var blobs = (0..<count).map { ThemeColor.interpolateOklab(from: from.blobs[$0], to: to.blobs[$0], fraction: fraction) }
-        if to.blobs.count > count {
-            blobs += to.blobs[count...]
+    public static func interpolate(
+        from: MeshGradientColors, to destination: MeshGradientColors, fraction: Double
+    ) -> MeshGradientColors {
+        let count = min(from.blobs.count, destination.blobs.count)
+        var blobs = (0..<count).map {
+            ThemeColor.interpolateOklab(from: from.blobs[$0], to: destination.blobs[$0], fraction: fraction)
+        }
+        if destination.blobs.count > count {
+            blobs += destination.blobs[count...]
         }
         return MeshGradientColors(
             blobs: blobs,
-            base: ThemeColor.interpolateOklab(from: from.base, to: to.base, fraction: fraction)
+            base: ThemeColor.interpolateOklab(from: from.base, to: destination.base, fraction: fraction)
         )
     }
 }
@@ -191,7 +196,7 @@ public enum MeshGradientLayout {
         CGPoint(x: 0.20, y: 0.25),
         CGPoint(x: 0.80, y: 0.20),
         CGPoint(x: 0.75, y: 0.80),
-        CGPoint(x: 0.25, y: 0.75),
+        CGPoint(x: 0.25, y: 0.75)
     ]
     /// Per-blob angular speed multipliers. Irrational-ish ratios, so a
     /// continuous orbit never repeats.
@@ -212,7 +217,7 @@ public enum MeshGradientLayout {
     /// Gentle scrim so white text stays legible over bright art.
     public static let scrimStops: [ThemeGradientStop] = [
         ThemeGradientStop(location: 0, color: ThemeColor.black.withAlpha(0.10)),
-        ThemeGradientStop(location: 1, color: ThemeColor.black.withAlpha(0.38)),
+        ThemeGradientStop(location: 1, color: ThemeColor.black.withAlpha(0.38))
     ]
 
     /// The blobs at drift `phase` (radians) on a surface of `size` (before the overscale).
@@ -220,10 +225,12 @@ public enum MeshGradientLayout {
         let radius = max(size.width, size.height) * radiusFraction
         return colors.blobs.prefix(anchors.count).enumerated().map { index, color in
             let anchor = anchors[index]
-            let i = Double(index)
-            let x = (anchor.x + driftAmplitude * cos(phase * speeds[index] + i * 1.7)) * size.width
-            let y = (anchor.y + driftAmplitude * sin(phase * speeds[index] * 0.9 + i * 2.3)) * size.height
-            return MeshBlob(center: CGPoint(x: x, y: y), radius: radius, color: color.withAlpha(blobCenterAlpha))
+            let itemIndex = Double(index)
+            let horizontal = (anchor.x + driftAmplitude * cos(phase * speeds[index] + itemIndex * 1.7)) * size.width
+            let vertical =
+                (anchor.y + driftAmplitude * sin(phase * speeds[index] * 0.9 + itemIndex * 2.3)) * size.height
+            return MeshBlob(
+                center: CGPoint(x: horizontal, y: vertical), radius: radius, color: color.withAlpha(blobCenterAlpha))
         }
     }
 }
@@ -249,13 +256,13 @@ public enum MeshGradientMotion {
     /// What the drift phase does when the player opens or the track key changes.
     public enum PhaseChange: Hashable, Sendable {
         /// Jump to this phase and stay.
-        case snap(to: Double)
+        case snap(phase: Double)
         /// Ease forward by `radians` over `duration` on ``ThemingMotion/fastOutSlowIn(_:)``, then rest.
-        case settle(by: Double, duration: TimeInterval)
+        case settle(radians: Double, duration: TimeInterval)
         /// Advance by a full turn over `duration` linearly, and repeat for as long
         /// as the surface is up. Restarted each lap rather than looped: the
         /// blobs' speeds keep the pattern from ever repeating.
-        case orbit(by: Double, duration: TimeInterval)
+        case orbit(radians: Double, duration: TimeInterval)
     }
 
     /// - Parameters:
@@ -270,9 +277,9 @@ public enum MeshGradientMotion {
         continuous: Bool,
         driftDuration: TimeInterval = defaultDriftDuration
     ) -> PhaseChange {
-        if !animated || reduceAnimation { return .snap(to: 0) }
-        if continuous { return .orbit(by: 2 * Double.pi, duration: driftDuration * 4) }
-        return .settle(by: driftRadians, duration: driftDuration)
+        if !animated || reduceAnimation { return .snap(phase: 0) }
+        if continuous { return .orbit(radians: 2 * Double.pi, duration: driftDuration * 4) }
+        return .settle(radians: driftRadians, duration: driftDuration)
     }
 }
 

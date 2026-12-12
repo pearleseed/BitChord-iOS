@@ -59,8 +59,10 @@ enum FloatPair {
     @inline(__always)
     static func unpack(_ word: Int64) -> (Float, Float) {
         let bits = UInt64(bitPattern: word)
-        return (Float(bitPattern: UInt32(truncatingIfNeeded: bits >> 32)),
-                Float(bitPattern: UInt32(truncatingIfNeeded: bits)))
+        return (
+            Float(bitPattern: UInt32(truncatingIfNeeded: bits >> 32)),
+            Float(bitPattern: UInt32(truncatingIfNeeded: bits))
+        )
     }
 }
 

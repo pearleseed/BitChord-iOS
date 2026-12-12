@@ -70,13 +70,18 @@ struct ReplayShareSheet: View {
     let page: ReplayStoryPage?
     @State private var model: ReplayShareModel
 
-    init(summary: ReplaySummary, periodLabel: String, holder: String, memberSince: String?, page: ReplayStoryPage?,
-         saver: @escaping ReplayPhotoSaver = ReplayPhotos.live) {
+    init(
+        summary: ReplaySummary, periodLabel: String, holder: String, memberSince: String?, page: ReplayStoryPage?,
+        saver: @escaping ReplayPhotoSaver = ReplayPhotos.live
+    ) {
         self.page = page
-        _model = State(initialValue: ReplayShareModel(draw: {
-            await ReplayPoster.render(summary: summary, periodLabel: periodLabel, holder: holder,
-                                      memberSince: memberSince, page: page)
-        }, saver: saver))
+        _model = State(
+            initialValue: ReplayShareModel(
+                draw: {
+                    await ReplayPoster.render(
+                        summary: summary, periodLabel: periodLabel, holder: holder,
+                        memberSince: memberSince, page: page)
+                }, saver: saver))
     }
 
     var body: some View {
@@ -93,15 +98,19 @@ struct ReplayShareSheet: View {
                 .padding(.top, 16)
 
             HStack(spacing: 12) {
-                ShareActionButton(title: model.saved ? L10n.saved : L10n.save,
-                                  symbol: model.saved ? "checkmark" : "square.and.arrow.down",
-                                  accent: false, enabled: model.canSave) {
+                ShareActionButton(
+                    title: model.saved ? L10n.saved : L10n.save,
+                    symbol: model.saved ? "checkmark" : "square.and.arrow.down",
+                    accent: false, enabled: model.canSave
+                ) {
                     Task { await model.save() }
                 }
                 .accessibilityIdentifier("replayShare.save")
                 if let poster = model.poster {
-                    ShareLink(item: Image(uiImage: poster),
-                              preview: SharePreview(L10n.shareYourReplay, image: Image(uiImage: poster))) {
+                    ShareLink(
+                        item: Image(uiImage: poster),
+                        preview: SharePreview(L10n.shareYourReplay, image: Image(uiImage: poster))
+                    ) {
                         ShareActionLabel(title: L10n.share, symbol: "square.and.arrow.up", accent: true, enabled: true)
                     }
                     .buttonStyle(.plain)
@@ -184,8 +193,10 @@ struct ShareActionLabel: View {
         .foregroundStyle(accent ? Color.white : Color.primary)
         .frame(maxWidth: .infinity)
         .padding(.vertical, 15)
-        .background((accent ? Color.accentColor : Color(.secondarySystemFill)).opacity(enabled ? 1 : 0.4),
-                    in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(
+            (accent ? Color.accentColor : Color(.secondarySystemFill)).opacity(enabled ? 1 : 0.4),
+            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+        )
         .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }

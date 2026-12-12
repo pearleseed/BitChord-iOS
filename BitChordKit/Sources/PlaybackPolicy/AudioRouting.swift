@@ -1,6 +1,7 @@
 import Foundation
+
 #if os(iOS)
-import AVFoundation
+    import AVFoundation
 #endif
 
 // Ports playback/AudioRouting.kt and the naming half of ui/player/AudioOutput.kt.
@@ -75,7 +76,9 @@ public enum AudioRouting {
         /// Whether the system's own Spatial Audio (head tracking) is on for this port.
         public var isSpatialAudioEnabled: Bool
 
-        public init(type: PortType, name: String, uid: String, channelCount: Int? = nil, isSpatialAudioEnabled: Bool = false) {
+        public init(
+            type: PortType, name: String, uid: String, channelCount: Int? = nil, isSpatialAudioEnabled: Bool = false
+        ) {
             self.type = type
             self.name = name
             self.uid = uid
@@ -241,62 +244,62 @@ public enum AudioRouting {
     }
 
     #if os(iOS)
-    /// The output ports of the audio session's current route.
-    public static func currentPorts(session: AVAudioSession = .sharedInstance()) -> [Port] {
-        session.currentRoute.outputs.map { description in
-            Port(
-                type: PortType(description.portType),
-                name: description.portName,
-                uid: description.uid,
-                channelCount: description.channels?.count,
-                isSpatialAudioEnabled: description.isSpatialAudioEnabled
-            )
+        /// The output ports of the audio session's current route.
+        public static func currentPorts(session: AVAudioSession = .sharedInstance()) -> [Port] {
+            session.currentRoute.outputs.map { description in
+                Port(
+                    type: PortType(description.portType),
+                    name: description.portName,
+                    uid: description.uid,
+                    channelCount: description.channels?.count,
+                    isSpatialAudioEnabled: description.isSpatialAudioEnabled
+                )
+            }
         }
-    }
 
-    /// The devices the music is reaching right now.
-    public static func currentOutputs(session: AVAudioSession = .sharedInstance()) -> [Device] {
-        devices(from: currentPorts(session: session))
-    }
+        /// The devices the music is reaching right now.
+        public static func currentOutputs(session: AVAudioSession = .sharedInstance()) -> [Device] {
+            devices(from: currentPorts(session: session))
+        }
 
-    /// The current outputs now, and again after every route change (headphones in or out,
-    /// AirPods connecting, AirPlay chosen in the route picker), until the task is cancelled.
-    public static func routeChanges(session: AVAudioSession = .sharedInstance()) -> AsyncStream<[Device]> {
-        AsyncStream { continuation in
-            continuation.yield(currentOutputs(session: session))
-            let observer = NotificationCenter.default.addObserver(
-                forName: AVAudioSession.routeChangeNotification,
-                object: session,
-                queue: nil
-            ) { _ in
+        /// The current outputs now, and again after every route change (headphones in or out,
+        /// AirPods connecting, AirPlay chosen in the route picker), until the task is cancelled.
+        public static func routeChanges(session: AVAudioSession = .sharedInstance()) -> AsyncStream<[Device]> {
+            AsyncStream { continuation in
                 continuation.yield(currentOutputs(session: session))
-            }
-            continuation.onTermination = { _ in
-                NotificationCenter.default.removeObserver(observer)
+                let observer = NotificationCenter.default.addObserver(
+                    forName: AVAudioSession.routeChangeNotification,
+                    object: session,
+                    queue: nil
+                ) { _ in
+                    continuation.yield(currentOutputs(session: session))
+                }
+                continuation.onTermination = { _ in
+                    NotificationCenter.default.removeObserver(observer)
+                }
             }
         }
-    }
     #endif
 }
 
 #if os(iOS)
-extension AudioRouting.PortType {
-    init(_ port: AVAudioSession.Port) {
-        switch port {
-        case .builtInSpeaker: self = .builtInSpeaker
-        case .builtInReceiver: self = .builtInReceiver
-        case .headphones: self = .headphones
-        case .lineOut: self = .lineOut
-        case .usbAudio: self = .usbAudio
-        case .bluetoothA2DP: self = .bluetoothA2DP
-        case .bluetoothLE: self = .bluetoothLE
-        case .bluetoothHFP: self = .bluetoothHFP
-        case .HDMI: self = .hdmi
-        case .displayPort: self = .displayPort
-        case .airPlay: self = .airPlay
-        case .carAudio: self = .carAudio
-        default: self = .other(port.rawValue)
+    extension AudioRouting.PortType {
+        init(_ port: AVAudioSession.Port) {
+            switch port {
+            case .builtInSpeaker: self = .builtInSpeaker
+            case .builtInReceiver: self = .builtInReceiver
+            case .headphones: self = .headphones
+            case .lineOut: self = .lineOut
+            case .usbAudio: self = .usbAudio
+            case .bluetoothA2DP: self = .bluetoothA2DP
+            case .bluetoothLE: self = .bluetoothLE
+            case .bluetoothHFP: self = .bluetoothHFP
+            case .HDMI: self = .hdmi
+            case .displayPort: self = .displayPort
+            case .airPlay: self = .airPlay
+            case .carAudio: self = .carAudio
+            default: self = .other(port.rawValue)
+            }
         }
     }
-}
 #endif

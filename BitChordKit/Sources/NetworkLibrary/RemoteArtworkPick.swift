@@ -16,7 +16,8 @@ public enum RemoteArtwork {
     public static func pick(_ siblingUrls: [String]) -> String? {
         guard !siblingUrls.isEmpty else { return nil }
         return siblingUrls.sorted {
-            let left = rank(of: $0), right = rank(of: $1)
+            let left = rank(of: $0)
+            let right = rank(of: $1)
             if left != right { return left < right }
             return stem(of: $0) < stem(of: $1)
         }.first

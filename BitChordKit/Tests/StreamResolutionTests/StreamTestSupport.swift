@@ -1,5 +1,7 @@
+import BitChordCore
 import Foundation
 import XCTest
+
 @testable import StreamResolution
 
 // Test helpers private to this target. BitChordTestSupport is still a placeholder while Core is
@@ -18,7 +20,7 @@ enum StreamFixture {
         return data
     }
 
-    static func string(_ name: String) -> String { String(decoding: data(name), as: UTF8.self) }
+    static func string(_ name: String) -> String { String(repairingUTF8: data(name)) }
 
     static func playerResponse(_ name: String) throws -> PlayerResponse { try PlayerResponse.decode(data(name)) }
 
@@ -26,7 +28,7 @@ enum StreamFixture {
     static let playerSource: String = {
         let compressed = data("player_ias_7460dd14.js.deflate") as NSData
         guard let inflated = try? compressed.decompressed(using: .zlib) else { fatalError("cannot inflate player") }
-        return String(decoding: inflated as Data, as: UTF8.self)
+        return String(repairingUTF8: inflated as Data)
     }()
 
     static let playerHash = "7460dd14"
@@ -112,8 +114,8 @@ final class StreamStubProtocol: URLProtocol {
         lock.withLock { servers[server.token] = server }
     }
 
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override static func canInit(with request: URLRequest) -> Bool { true }
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
         let token = request.value(forHTTPHeaderField: Self.tokenHeader) ?? ""
@@ -129,7 +131,8 @@ final class StreamStubProtocol: URLProtocol {
         }
         var headers = response.headers
         headers["Content-Length"] = headers["Content-Length"] ?? String(response.body.count)
-        let http = HTTPURLResponse(url: request.url!, statusCode: response.status, httpVersion: "HTTP/1.1", headerFields: headers)!
+        let http = HTTPURLResponse(
+            url: request.url!, statusCode: response.status, httpVersion: "HTTP/1.1", headerFields: headers)!
         client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)
         if response.stallAfterHeaders { return }
         // Delivered in slices so streaming readers see a stream, not one blob.

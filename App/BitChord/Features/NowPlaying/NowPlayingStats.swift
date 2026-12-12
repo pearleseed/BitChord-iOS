@@ -20,7 +20,9 @@ enum PlayerNerdStatsText {
     ///   - itemID: the playing item's engine id, rendition tag included (`PlayerQuality.playingItemID`).
     ///   - sourceOnDisk: who supplied a copy played off the disk with nothing resolved
     ///     (`PlayerController.sourceOnDisk`), named when there is no stream to name.
-    static func snapshot(stats: PlaybackStats?, stream: ResolvedStream?, itemID: String?, sourceOnDisk: String? = nil) -> NerdStats.Snapshot? {
+    static func snapshot(
+        stats: PlaybackStats?, stream: ResolvedStream?, itemID: String?, sourceOnDisk: String? = nil
+    ) -> NerdStats.Snapshot? {
         guard let stats, stats.itemID == itemID else { return nil }
         return NerdStats.Snapshot(
             mimeType: mimeType(forCodec: stats.codec),
@@ -104,7 +106,8 @@ extension PlaybackQualityBadge {
     /// Android.
     var playerLabel: String {
         switch self {
-        case .upgrading(let alreadyHighQuality): return alreadyHighQuality ? L10n.highQualityUpgrading : L10n.upgradingQuality
+        case .upgrading(let alreadyHighQuality):
+            return alreadyHighQuality ? L10n.highQualityUpgrading : L10n.upgradingQuality
         case .lossless: return L10n.lossless
         case .hiResLossless: return L10n.hiResLossless
         case .dolbyAtmos: return "Dolby Atmos"
@@ -148,7 +151,9 @@ enum PlayerOutputLabel {
     /// The name of whatever is playing the music, for the caption under the transport — derived
     /// from the same list the output sheet shows, so the two never disagree.
     static func activeName(of devices: [AudioRouting.Device], accountName: String?) -> String {
-        guard let active = devices.first(where: \.isActive) ?? devices.first else { return phone(accountName: accountName) }
+        guard let active = devices.first(where: \.isActive) ?? devices.first else {
+            return phone(accountName: accountName)
+        }
         return label(for: active, accountName: accountName)
     }
 

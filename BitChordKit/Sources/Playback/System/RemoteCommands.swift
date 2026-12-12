@@ -25,7 +25,9 @@ public final class SystemRemoteCommandCenter: RemoteCommandRegistering {
     /// screen; turn this off to keep previous there. CarPlay and the watch show them alongside.
     public var showsFeedbackCommands: Bool
 
-    public init(center: MPRemoteCommandCenter = .shared(), showsSkipIntervals: Bool = false, showsFeedbackCommands: Bool = true) {
+    public init(
+        center: MPRemoteCommandCenter = .shared(), showsSkipIntervals: Bool = false, showsFeedbackCommands: Bool = true
+    ) {
         self.center = center
         self.showsSkipIntervals = showsSkipIntervals
         self.showsFeedbackCommands = showsFeedbackCommands
@@ -57,7 +59,8 @@ public final class SystemRemoteCommandCenter: RemoteCommandRegistering {
         center.skipForwardCommand.preferredIntervals = [15]
         center.skipBackwardCommand.preferredIntervals = [15]
         add(center.skipForwardCommand) { event in .skipForward((event as? MPSkipIntervalCommandEvent)?.interval ?? 15) }
-        add(center.skipBackwardCommand) { event in .skipBackward((event as? MPSkipIntervalCommandEvent)?.interval ?? 15) }
+        add(center.skipBackwardCommand) { event in .skipBackward((event as? MPSkipIntervalCommandEvent)?.interval ?? 15)
+        }
         center.skipForwardCommand.isEnabled = showsSkipIntervals
         center.skipBackwardCommand.isEnabled = showsSkipIntervals
         center.likeCommand.localizedTitle = "Like"

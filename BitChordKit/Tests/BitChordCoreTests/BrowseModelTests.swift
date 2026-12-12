@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import BitChordCore
 
 /// Browse ids, search types and the other feed models. The browse-type cases are ported from
@@ -81,7 +82,8 @@ final class BrowseModelTests: XCTestCase {
         let results: [SearchResult] = [
             .topTrack(song),
             .track(song),
-            .browse(BrowseItem(browseId: "MPREb_1", title: "Album", subtitle: "Album • A", thumbnailUrl: nil, type: .album)),
+            .browse(
+                BrowseItem(browseId: "MPREb_1", title: "Album", subtitle: "Album • A", thumbnailUrl: nil, type: .album))
         ]
         let decoded = try JSONDecoder().decode([SearchResult].self, from: JSONEncoder().encode(results))
         XCTAssertEqual(decoded, results)
@@ -93,13 +95,21 @@ final class BrowseModelTests: XCTestCase {
     // MARK: Library and detail models
 
     func testAccountChannelKeyPrefersPageIdThenDataSyncIdThenName() {
-        XCTAssertEqual(AccountChannel(name: "Brand", subtitle: "", thumbnailUrl: nil, pageId: "p", dataSyncId: "d", activeOnWeb: false).key, "p")
-        XCTAssertEqual(AccountChannel(name: "Me", subtitle: "", thumbnailUrl: nil, pageId: nil, dataSyncId: "d", activeOnWeb: true).key, "d")
-        XCTAssertEqual(AccountChannel(name: "Me", subtitle: "", thumbnailUrl: nil, pageId: nil, dataSyncId: nil, activeOnWeb: true).key, "Me")
+        XCTAssertEqual(
+            AccountChannel(
+                name: "Brand", subtitle: "", thumbnailUrl: nil, pageId: "p", dataSyncId: "d", activeOnWeb: false
+            ).key, "p")
+        XCTAssertEqual(
+            AccountChannel(name: "Me", subtitle: "", thumbnailUrl: nil, pageId: nil, dataSyncId: "d", activeOnWeb: true)
+                .key, "d")
+        XCTAssertEqual(
+            AccountChannel(name: "Me", subtitle: "", thumbnailUrl: nil, pageId: nil, dataSyncId: nil, activeOnWeb: true)
+                .key, "Me")
     }
 
     func testUserPlaylistBrowseIdAddsVL() {
-        XCTAssertEqual(UserPlaylist(playlistId: "PL123", title: "Mine", subtitle: "", thumbnailUrl: nil).browseId, "VLPL123")
+        XCTAssertEqual(
+            UserPlaylist(playlistId: "PL123", title: "Mine", subtitle: "", thumbnailUrl: nil).browseId, "VLPL123")
     }
 
     func testPlaylistPrivacySendsYouTubesValues() {
@@ -109,16 +119,22 @@ final class BrowseModelTests: XCTestCase {
 
     func testLibraryPageIsEmptyOnlyWithNothingInIt() {
         XCTAssertTrue(LibraryPage(likedSongs: [], librarySongs: [], shelves: []).isEmpty)
-        XCTAssertFalse(LibraryPage(likedSongs: [], librarySongs: [], shelves: [HomeShelf(title: "Albums", items: [])]).isEmpty)
+        XCTAssertFalse(
+            LibraryPage(likedSongs: [], librarySongs: [], shelves: [HomeShelf(title: "Albums", items: [])]).isEmpty)
     }
 
     func testDetailPageWithLoadStateRoundTrips() throws {
         let pages = [
-            DetailPage(browseId: "MPREb_1", title: "Album", subtitle: "A", thumbnailUrl: nil, songs: .loading, type: .album),
-            DetailPage(browseId: "VLPL1", title: "List", subtitle: "B", thumbnailUrl: "x", songs: .success([Song(videoId: "v", title: "T", artist: "A")]),
-                       type: .playlist, library: LibraryState(playlistId: "PL1", saved: true)),
-            DetailPage(browseId: "UC1", title: "Artist", subtitle: "", thumbnailUrl: nil, songs: .error("Offline"), type: .artist,
-                       subscription: SubscriptionState(channelId: "UC1", subscribed: false)),
+            DetailPage(
+                browseId: "MPREb_1", title: "Album", subtitle: "A", thumbnailUrl: nil, songs: .loading, type: .album),
+            DetailPage(
+                browseId: "VLPL1", title: "List", subtitle: "B", thumbnailUrl: "x",
+                songs: .success([Song(videoId: "v", title: "T", artist: "A")]),
+                type: .playlist, library: LibraryState(playlistId: "PL1", saved: true)),
+            DetailPage(
+                browseId: "UC1", title: "Artist", subtitle: "", thumbnailUrl: nil, songs: .error("Offline"),
+                type: .artist,
+                subscription: SubscriptionState(channelId: "UC1", subscribed: false))
         ]
         XCTAssertEqual(try JSONDecoder().decode([DetailPage].self, from: JSONEncoder().encode(pages)), pages)
     }

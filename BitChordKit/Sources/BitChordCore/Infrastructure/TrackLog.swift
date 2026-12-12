@@ -28,11 +28,14 @@ import os
 /// builds, and every line of ``shared`` goes to the log file in every build (``DiagnosticLog``).
 public final class TrackLog: @unchecked Sendable {
     public enum Level: Character, Sendable {
-        case debug = "D", info = "I", warning = "W", error = "E"
+        case debug = "D"
+        case info = "I"
+        case warning = "W"
+        case error = "E"
     }
 
     public struct Line: Hashable, Sendable {
-        public let at: Date
+        public let timestamp: Date
         public let level: Level
         public let text: String
         /// The video id this line is about, or nil for lines about nothing in particular.
@@ -106,19 +109,19 @@ public final class TrackLog: @unchecked Sendable {
     /// Records a line (and mirrors it to os.Logger in debug builds and, for ``shared``, to the log file).
     public func log(_ level: Level, _ category: String, _ message: String, about: String? = TrackLog.currentTrack) {
         #if DEBUG
-        let logger = BitChordLogging.logger(category)
-        switch level {
-        case .debug: logger.debug("\(message, privacy: .public)")
-        case .info: logger.info("\(message, privacy: .public)")
-        case .warning: logger.warning("\(message, privacy: .public)")
-        case .error: logger.error("\(message, privacy: .public)")
-        }
+            let logger = BitChordLogging.logger(category)
+            switch level {
+            case .debug: logger.debug("\(message, privacy: .public)")
+            case .info: logger.info("\(message, privacy: .public)")
+            case .warning: logger.warning("\(message, privacy: .public)")
+            case .error: logger.error("\(message, privacy: .public)")
+            }
         #endif
         if writesDiagnosticLog {
             DiagnosticLog.shared.record(level, category: category, track: about, message: message)
         }
         let text = DiagnosticLog.cap(message, to: maxLineCharacters)
-        let line = Line(at: now(), level: level, text: text, track: about)
+        let line = Line(timestamp: now(), level: level, text: text, track: about)
         lock.withLock {
             lines.append(line)
             held += text.count
@@ -139,15 +142,16 @@ public final class TrackLog: @unchecked Sendable {
 
     /// Notes that `videoId` became the current track: a floor for tracks with no lines of their own.
     public func trackStarted(_ videoId: String) {
-        let at = now()
+        let timestamp = now()
         lock.withLock {
             // Only the oldest goes: emptying the map would forget the start of every track the
             // listener has just heard, and each of those logs would fall back to "everything held".
             if startedAt.count >= maxRemembered, startedAt[videoId] == nil,
-               let oldest = startedAt.min(by: { $0.value < $1.value })?.key {
+                let oldest = startedAt.min(by: { $0.value < $1.value })?.key
+            {
                 startedAt[oldest] = nil
             }
-            startedAt[videoId] = at
+            startedAt[videoId] = timestamp
         }
     }
 
@@ -177,11 +181,11 @@ public final class TrackLog: @unchecked Sendable {
     public func forTrack(_ song: Song, context: [String] = []) -> String {
         let (snapshot, started) = lock.withLock { (lines, startedAt[song.videoId]) }
         let candidates = [
-            snapshot.first(where: { $0.track == song.videoId })?.at,
-            started?.addingTimeInterval(-leadIn),
+            snapshot.first(where: { $0.track == song.videoId })?.timestamp,
+            started?.addingTimeInterval(-leadIn)
         ].compactMap { $0 }
         let from = candidates.min()
-        let since = snapshot.filter { from == nil || $0.at >= from! }
+        let since = snapshot.filter { from == nil || $0.timestamp >= from! }
         let window = since.filter { $0.track == nil || $0.track == song.videoId }
         let elsewhere = since.count - window.count
 
@@ -189,13 +193,14 @@ public final class TrackLog: @unchecked Sendable {
         out += "id=\(song.videoId) duration=\(song.durationText ?? "?") album=\(song.albumName ?? "?")\n"
         for line in context { out += line + "\n" }
         let windowStart = from.map(Self.clock) ?? "everything held"
-        out += "window: \(windowStart) → \(Self.clock(now())) (\(window.count) lines"
+        out +=
+            "window: \(windowStart) → \(Self.clock(now())) (\(window.count) lines"
             + (elsewhere > 0 ? ", \(elsewhere) for other tracks left out)\n" : ")\n")
         out += "build: \(Self.buildDescription())\n"
         out += "device: \(Self.deviceDescription())\n"
         out += "\n"
         for line in window {
-            out += "\(Self.clock(line.at)) \(line.level.rawValue) \(line.text)\n"
+            out += "\(Self.clock(line.timestamp)) \(line.level.rawValue) \(line.text)\n"
         }
         return out
     }
@@ -215,9 +220,9 @@ public final class TrackLog: @unchecked Sendable {
         let version = info["CFBundleShortVersionString"] as? String ?? "?"
         let build = info["CFBundleVersion"] as? String ?? "?"
         #if DEBUG
-        let type = "debug"
+            let type = "debug"
         #else
-        let type = "release"
+            let type = "release"
         #endif
         return "\(version) (\(build), \(type))"
     }
@@ -226,9 +231,9 @@ public final class TrackLog: @unchecked Sendable {
         var system = utsname()
         uname(&system)
         let machine = withUnsafeBytes(of: &system.machine) { raw in
-            String(decoding: raw.prefix(while: { $0 != 0 }), as: UTF8.self)
+            String(repairingUTF8: raw.prefix(while: { $0 != 0 }))
         }
-        let os = ProcessInfo.processInfo.operatingSystemVersionString
-        return "\(machine), \(os)"
+        let operatingSystem = ProcessInfo.processInfo.operatingSystemVersionString
+        return "\(machine), \(operatingSystem)"
     }
 }

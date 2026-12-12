@@ -1,6 +1,7 @@
 import AVFoundation
 import BitChordTestSupport
 import XCTest
+
 @testable import Playback
 
 final class SilenceMapTests: XCTestCase {
@@ -48,15 +49,17 @@ final class SilenceMapTests: XCTestCase {
         func feed(_ seconds: Double, _ level: Float) {
             let frames = Int(seconds * rate)
             let samples = [Float](repeating: level, count: frames * 2)
-            samples.withUnsafeBufferPointer { accumulator.feed(interleaved: $0, frames: frames, channels: 2, sampleRate: rate, start: nil) }
+            samples.withUnsafeBufferPointer {
+                accumulator.feed(interleaved: $0, frames: frames, channels: 2, sampleRate: rate, start: nil)
+            }
         }
         feed(1.5, 0)
         XCTAssertFalse(accumulator.hasHeardSound)
         feed(1, 0.5)
         XCTAssertTrue(accumulator.hasHeardSound)
-        feed(0.5, 0)        // a rest inside the music: kept
+        feed(0.5, 0) // a rest inside the music: kept
         feed(1, 0.5)
-        feed(2, 0.001)      // below −30 dBFS counts as silence
+        feed(2, 0.001) // below −30 dBFS counts as silence
         feed(1, 0.5)
         feed(1.2, 0)
         let map = accumulator.map(complete: true)
@@ -72,15 +75,16 @@ final class SilenceMapTests: XCTestCase {
 
     func testTheScannerMapsARealFileAndReportsTheIntroFirst() async throws {
         let directory = try makeTemporaryDirectory()
-        let url = try ToneFile.write([
-            .silence(seconds: 2),
-            .tone(frequency: 440, seconds: 1.5),
-            .silence(seconds: 0.4),
-            .tone(frequency: 440, seconds: 1),
-            .silence(seconds: 1.6),
-            .tone(frequency: 550, seconds: 1),
-            .silence(seconds: 2),
-        ], to: directory, name: "gaps")
+        let url = try ToneFile.write(
+            [
+                .silence(seconds: 2),
+                .tone(frequency: 440, seconds: 1.5),
+                .silence(seconds: 0.4),
+                .tone(frequency: 440, seconds: 1),
+                .silence(seconds: 1.6),
+                .tone(frequency: 550, seconds: 1),
+                .silence(seconds: 2)
+            ], to: directory, name: "gaps")
         let leading = LockedBox<SilenceMap?>(nil)
         let map = try await SilenceScanner.scan(asset: AVURLAsset(url: url), policy: policy) { leading.value = $0 }
         XCTAssertEqual(map.spans.count, 3, "\(map.spans)")
@@ -104,9 +108,13 @@ final class LiveSilenceDetectorTests: XCTestCase {
         func feed(_ level: Float, at start: TimeInterval, frames: Int = 100) {
             var samples = [Float](repeating: level, count: frames)
             samples.withUnsafeMutableBytes { raw in
-                var list = AudioBufferList(mNumberBuffers: 1, mBuffers: AudioBuffer(mNumberChannels: 1, mDataByteSize: UInt32(raw.count), mData: raw.baseAddress))
+                var list = AudioBufferList(
+                    mNumberBuffers: 1,
+                    mBuffers: AudioBuffer(mNumberChannels: 1, mDataByteSize: UInt32(raw.count), mData: raw.baseAddress))
                 withUnsafeMutablePointer(to: &list) { pointer in
-                    detector.feed(UnsafeMutableAudioBufferListPointer(pointer), frameCount: frames, format: format, sourceStart: start)
+                    detector.feed(
+                        UnsafeMutableAudioBufferListPointer(pointer), frameCount: frames, format: format,
+                        sourceStart: start)
                 }
             }
         }

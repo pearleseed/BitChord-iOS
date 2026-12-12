@@ -209,27 +209,30 @@ public final class LoudnessNormalizer: FloatAudioProcessor, @unchecked Sendable 
     }
 
     public func process(_ channels: DSPChannels) {
-        let rs = render
+        let renderState = render
         let word = published.load()
-        if word != rs.pointee.seenWord { adopt(word, ramp: true) }
+        if word != renderState.pointee.seenWord { adopt(word, ramp: true) }
         let frameCount = channels.frameCount
         let channelCount = channels.channelCount
-        guard rs.pointee.isActive, frameCount > 0, rs.pointee.sampleRate > 0,
-              channelCount == rs.pointee.channelCount else { return }
+        guard renderState.pointee.isActive, frameCount > 0, renderState.pointee.sampleRate > 0,
+            channelCount == renderState.pointee.channelCount
+        else { return }
 
         let stride = channels.stride
         let inverseScale = LoudnessCompressor.inverseScale
-        let peakLimit = rs.pointee.peakLimit
-        var compressor = rs.pointee.compressor
+        let peakLimit = renderState.pointee.peakLimit
+        var compressor = renderState.pointee.compressor
         if channelCount == 2 {
             let left = channels.base(of: 0)
             let right = channels.base(of: 1)
             var frame = 0
             while frame < frameCount {
                 let index = frame * stride
-                let inputAmplitude = rs.pointee.nextInputAmplitude()
-                let gain = compressor.gain(forPeak: max(abs(left[index] * inputAmplitude),
-                                                        abs(right[index] * inputAmplitude)))
+                let inputAmplitude = renderState.pointee.nextInputAmplitude()
+                let gain = compressor.gain(
+                    forPeak: max(
+                        abs(left[index] * inputAmplitude),
+                        abs(right[index] * inputAmplitude)))
                 left[index] =
                     LoudnessCompressor.limit(left[index] * inputAmplitude * gain, to: peakLimit) * inverseScale
                 right[index] =
@@ -240,7 +243,7 @@ public final class LoudnessNormalizer: FloatAudioProcessor, @unchecked Sendable 
             var frame = 0
             while frame < frameCount {
                 let index = frame * stride
-                let inputAmplitude = rs.pointee.nextInputAmplitude()
+                let inputAmplitude = renderState.pointee.nextInputAmplitude()
                 var peak: Float = 0
                 var channel = 0
                 while channel < channelCount {
@@ -258,7 +261,7 @@ public final class LoudnessNormalizer: FloatAudioProcessor, @unchecked Sendable 
                 frame += 1
             }
         }
-        rs.pointee.compressor = compressor
+        renderState.pointee.compressor = compressor
     }
 
     /// The session effect Android uses is not flushed on a seek, so neither is this.
@@ -274,24 +277,27 @@ public final class LoudnessNormalizer: FloatAudioProcessor, @unchecked Sendable 
     /// Takes a newly published setting: `LE_reset` on Android, which re-arms the
     /// compressor with the new target.
     private func adopt(_ word: Int64, ramp: Bool) {
-        let rs = render
-        let wasActive = rs.pointee.isActive
-        rs.pointee.seenWord = word
-        rs.pointee.isActive = (word >> 32) & 1 == 1
+        let renderState = render
+        let wasActive = renderState.pointee.isActive
+        renderState.pointee.seenWord = word
+        renderState.pointee.isActive = (word >> 32) & 1 == 1
         let millibels = Int32(truncatingIfNeeded: word)
         // `pow(10, mB / 2000.0f)`: millibels to a linear amplitude.
         let targetAmplitude = Float(pow(10.0, Double(Float(millibels) / 2000)))
-        rs.pointee.targetAmplitude = targetAmplitude * LoudnessCompressor.scale
-        rs.pointee.peakLimit = word < 0 ? 0.8912509 * LoudnessCompressor.scale : LoudnessCompressor.fixedPointLimit
-        if ramp, wasActive, rs.pointee.isActive, rs.pointee.sampleRate > 0 {
-            rs.pointee.rampFrames = max(1, Int(rs.pointee.sampleRate * 0.01))
-            rs.pointee.gainStep =
-                (rs.pointee.targetAmplitude - rs.pointee.inputAmplitude) / Float(rs.pointee.rampFrames)
+        renderState.pointee.targetAmplitude = targetAmplitude * LoudnessCompressor.scale
+        renderState.pointee.peakLimit =
+            word < 0 ? 0.8912509 * LoudnessCompressor.scale : LoudnessCompressor.fixedPointLimit
+        if ramp, wasActive, renderState.pointee.isActive, renderState.pointee.sampleRate > 0 {
+            renderState.pointee.rampFrames = max(1, Int(renderState.pointee.sampleRate * 0.01))
+            renderState.pointee.gainStep =
+                (renderState.pointee.targetAmplitude - renderState.pointee.inputAmplitude)
+                / Float(renderState.pointee.rampFrames)
         } else {
-            rs.pointee.rampFrames = 0
-            rs.pointee.inputAmplitude = rs.pointee.targetAmplitude
+            renderState.pointee.rampFrames = 0
+            renderState.pointee.inputAmplitude = renderState.pointee.targetAmplitude
         }
-        rs.pointee.compressor.initialize(targetGain: targetAmplitude, sampleRate: rs.pointee.sampleRate)
+        renderState.pointee.compressor.initialize(
+            targetGain: targetAmplitude, sampleRate: renderState.pointee.sampleRate)
     }
 }
 

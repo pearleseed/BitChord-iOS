@@ -1,7 +1,8 @@
-import Foundation
-import XCTest
 import BitChordCore
 import BitChordTestSupport
+import Foundation
+import XCTest
+
 @testable import Downloads
 
 @MainActor

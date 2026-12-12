@@ -1,6 +1,7 @@
-import XCTest
-import BitChordTestSupport
 import BitChordCore
+import BitChordTestSupport
+import XCTest
+
 @testable import Replay
 
 // Ports the threshold half of the recorder contract: what counts as a listen, and how sampling
@@ -33,7 +34,7 @@ final class ReplayRecorderThresholdTests: XCTestCase {
         clock.advance(by: 5_000)
         recorder.onSample(replaySong("a"), durationMs: 200_000)
         XCTAssertEqual(spy.samples.count, 1)
-        XCTAssertEqual(spy.samples[0].ms, 5_000)
+        XCTAssertEqual(spy.samples[0].milliseconds, 5_000)
     }
 
     func testStepCappedAcrossPause() {
@@ -44,7 +45,7 @@ final class ReplayRecorderThresholdTests: XCTestCase {
         clock.advance(by: 3_600_000)
         recorder.onSample(replaySong("a"), durationMs: 200_000)
         // An hour on the lock screen must not arrive as an hour of listening.
-        XCTAssertEqual(spy.samples.first?.ms, ReplayListeningRecorder.maxStepMs)
+        XCTAssertEqual(spy.samples.first?.milliseconds, ReplayListeningRecorder.maxStepMs)
     }
 
     func testZeroStepRecordsNothing() {
@@ -71,7 +72,7 @@ final class ReplayRecorderThresholdTests: XCTestCase {
         XCTAssertEqual(counted.count, 1)
         // The play lands once enough has gone by: 100 s / 6 s ticks, on the 17th sample.
         XCTAssertEqual(spy.samples.firstIndex(where: \.countsAsPlay), 16)
-        XCTAssertGreaterThanOrEqual(counted.first?.ms ?? 0, 0)
+        XCTAssertGreaterThanOrEqual(counted.first?.milliseconds ?? 0, 0)
     }
 
     func testShortTrackUsesFloor() {
@@ -146,17 +147,17 @@ final class ReplayRecorderThresholdTests: XCTestCase {
         let clock = ReplayFixedClock(start: 1_000_000)
         let recorder = ReplayListeningRecorder(sink: spy, nowMillis: clock.now)
         // Drive track A past its threshold, then switch: B must earn its own play.
-        let a = replaySong("a", duration: "1:00")
-        recorder.onSample(a, durationMs: 0)
+        let first = replaySong("a", duration: "1:00")
+        recorder.onSample(first, durationMs: 0)
         for _ in 0..<6 {
             clock.advance(by: 6_000)
-            recorder.onSample(a, durationMs: 0)
+            recorder.onSample(first, durationMs: 0)
         }
         XCTAssertEqual(spy.samples.filter(\.countsAsPlay).count, 1)
-        let b = replaySong("b", duration: "1:00")
-        recorder.onSample(b, durationMs: 0)
+        let second = replaySong("b", duration: "1:00")
+        recorder.onSample(second, durationMs: 0)
         clock.advance(by: 6_000)
-        recorder.onSample(b, durationMs: 0)
+        recorder.onSample(second, durationMs: 0)
         XCTAssertEqual(spy.samples.filter(\.countsAsPlay).count, 1)
     }
 }

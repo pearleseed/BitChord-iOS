@@ -61,6 +61,10 @@ public struct DashManifest: Sendable {
     public var tracks: [DashAudioTrack]
     public var isDynamic: Bool
 
+}
+
+extension DashManifest {
+
     /// Parses `data`, resolving every URL against `url` (the manifest's own address) and the
     /// `BaseURL` chain inside it.
     public static func parse(_ data: Data, url: URL) throws -> DashManifest {
@@ -81,7 +85,8 @@ public struct DashManifest: Sendable {
             for representation in adaptation.children(named: "Representation") {
                 let mimeType = representation.attributes["mimeType"] ?? adaptation.attributes["mimeType"]
                 let contentType = representation.attributes["contentType"] ?? adaptation.attributes["contentType"]
-                let isAudio = mimeType?.lowercased().hasPrefix("audio") == true
+                let isAudio =
+                    mimeType?.lowercased().hasPrefix("audio") == true
                     || contentType?.lowercased() == "audio"
                     || (mimeType == nil && contentType == nil && representation.attributes["audioSamplingRate"] != nil)
                 guard isAudio else { continue }
@@ -105,7 +110,7 @@ public struct DashManifest: Sendable {
 
     // MARK: Representations
 
-    private static func track(
+    static func track(
         representation: XMLTree,
         adaptation: XMLTree,
         period: XMLTree,
@@ -137,7 +142,8 @@ public struct DashManifest: Sendable {
         let lists = [period, adaptation, representation].compactMap { $0.children(named: "SegmentList").first }
 
         if !templates.isEmpty {
-            try fillFromTemplate(&track, templates: templates, base: base, periodDuration: periodDuration, budget: budget)
+            try fillFromTemplate(
+                &track, templates: templates, base: base, periodDuration: periodDuration, budget: budget)
         } else if !lists.isEmpty {
             try fillFromList(&track, lists: lists, base: base, periodDuration: periodDuration, budget: budget)
         } else {
@@ -166,7 +172,9 @@ public struct DashManifest: Sendable {
             startNumber = Int(number)
         }
         let presentationOffset = attribute("presentationTimeOffset").flatMap { Double($0) } ?? 0
-        guard let media = attribute("media") else { throw DashManifestError.unsupported("SegmentTemplate without media") }
+        guard let media = attribute("media") else {
+            throw DashManifestError.unsupported("SegmentTemplate without media")
+        }
 
         if let initialization = attribute("initialization") {
             let path = try substitute(initialization, track: track, number: nil, time: nil)
@@ -182,7 +190,8 @@ public struct DashManifest: Sendable {
         // than the manifest's budget, which its earlier representations have already drawn on.
         func add(number: Int, time: Double, duration: Double) throws {
             guard segments.count < budget else {
-                throw DashManifestError.unsupported("more than \(budget) segments left of the \(maxSegments) one manifest may describe")
+                throw DashManifestError.unsupported(
+                    "more than \(budget) segments left of the \(maxSegments) one manifest may describe")
             }
             guard let start = Int64(exactly: time.rounded(.towardZero)), start >= 0 else {
                 throw DashManifestError.unsupported("SegmentTimeline time out of range")
@@ -207,7 +216,8 @@ public struct DashManifest: Sendable {
                 var repeats = entry.attributes["r"].flatMap { Int($0) } ?? 0
                 if repeats < 0 {
                     // "Until the next S@t, or the end of the period."
-                    let until = entries.indices.contains(index + 1)
+                    let until =
+                        entries.indices.contains(index + 1)
                         ? entries[index + 1].attributes["t"].flatMap(Double.init)
                         : end
                     guard let until else { throw DashManifestError.unsupported("open-ended SegmentTimeline") }
@@ -259,12 +269,16 @@ public struct DashManifest: Sendable {
             throw DashManifestError.unsupported("SegmentList with no SegmentURL")
         }
         if let initialization = lists.reversed().lazy.compactMap({ $0.children(named: "Initialization").first }).first {
-            let url = initialization.attributes["sourceURL"].flatMap { URL(string: $0, relativeTo: base)?.absoluteURL } ?? base
-            track.initialization = .init(url: url, byteRange: initialization.attributes["range"].flatMap(byteRange), duration: 0)
+            let url =
+                initialization.attributes["sourceURL"].flatMap { URL(string: $0, relativeTo: base)?.absoluteURL }
+                ?? base
+            track.initialization = .init(
+                url: url, byteRange: initialization.attributes["range"].flatMap(byteRange), duration: 0)
         }
         let entries = list.children(named: "SegmentURL")
         guard entries.count <= budget else {
-            throw DashManifestError.unsupported("more than \(budget) segments left of the \(maxSegments) one manifest may describe")
+            throw DashManifestError.unsupported(
+                "more than \(budget) segments left of the \(maxSegments) one manifest may describe")
         }
         let fallbackDuration = segmentDuration ?? (periodDuration.map { $0 / Double(entries.count) } ?? 0)
         track.segments = try entries.map { entry in
@@ -277,131 +291,9 @@ public struct DashManifest: Sendable {
             } else {
                 url = base
             }
-            return .init(url: url, byteRange: entry.attributes["mediaRange"].flatMap(byteRange), duration: fallbackDuration)
+            return .init(
+                url: url, byteRange: entry.attributes["mediaRange"].flatMap(byteRange), duration: fallbackDuration)
         }
         track.totalDuration = track.segments.reduce(0) { $0 + $1.duration }
-    }
-
-    // MARK: Helpers
-
-    /// `$RepresentationID$`, `$Number$`, `$Number%05d$`, `$Bandwidth$`, `$Time$` and `$$`.
-    static func substitute(_ template: String, track: DashAudioTrack, number: Int?, time: Int64?) throws -> String {
-        var output = ""
-        var rest = Substring(template)
-        while let open = rest.firstIndex(of: "$") {
-            output += rest[..<open]
-            let afterOpen = rest.index(after: open)
-            guard let close = rest[afterOpen...].firstIndex(of: "$") else {
-                output += rest[open...]
-                rest = ""
-                break
-            }
-            let token = String(rest[afterOpen..<close])
-            rest = rest[rest.index(after: close)...]
-            if token.isEmpty {
-                output += "$"
-                continue
-            }
-            let name = token.before("%")
-            let format = token.contains("%") ? "%" + token.afterLast("%") : nil
-            func formatted(_ value: Int64) throws -> String {
-                guard let format else { return String(value) }
-                // `%05d` style widths only; anything else prints plainly. At most 20: Int64 has
-                // 19 digits, and the width is the manifest's own number. A wider one is refused,
-                // because clamping it would name a segment the server doesn't publish.
-                let digitsOfWidth = format.dropFirst().filter(\.isNumber)
-                let width = digitsOfWidth.isEmpty ? 0 : (Int(digitsOfWidth) ?? .max)
-                guard width <= 20 else { throw DashManifestError.unsupported("padding width over 20") }
-                let digits = String(value)
-                return digits.count >= width ? digits : String(repeating: "0", count: width - digits.count) + digits
-            }
-            switch name {
-            case "RepresentationID": output += track.representationId
-            case "Number": output += try number.map { try formatted(Int64($0)) } ?? ""
-            case "Time": output += try time.map(formatted) ?? ""
-            case "Bandwidth": output += try track.bandwidth.map { try formatted(Int64($0)) } ?? ""
-            default: output += "$\(token)$"
-            }
-        }
-        output += rest
-        return output
-    }
-
-    /// The URL an element's first `BaseURL` names, resolved against `base`; `base` when it has none.
-    private static func resolve(baseOf element: XMLTree, against base: URL) -> URL {
-        guard let text = element.children(named: "BaseURL").first?.text.trimmingCharacters(in: .whitespacesAndNewlines),
-              !text.isEmpty, let url = URL(string: text, relativeTo: base)?.absoluteURL else { return base }
-        return url
-    }
-
-    private static func byteRange(_ text: String) -> ClosedRange<Int64>? {
-        let parts = text.split(separator: "-")
-        guard parts.count == 2, let start = Int64(parts[0]), let end = Int64(parts[1]), end >= start else { return nil }
-        return start...end
-    }
-
-    /// An ISO-8601 duration (`PT3M48.577S`, `P0DT1H2M3S`) in seconds.
-    static func seconds(_ text: String) -> Double? {
-        let pattern = Pattern(#"^P(?:(\d+(?:\.\d+)?)D)?(?:T(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?)?$"#)
-        guard let match = pattern.firstMatch(in: text.trimmingCharacters(in: .whitespaces)) else { return nil }
-        let multipliers: [Double] = [86_400, 3_600, 60, 1]
-        var total = 0.0
-        for (offset, multiplier) in multipliers.enumerated() {
-            guard let range = Range(match.range(at: offset + 1), in: text.trimmingCharacters(in: .whitespaces)),
-                  let value = Double(text.trimmingCharacters(in: .whitespaces)[range]) else { continue }
-            total += value * multiplier
-        }
-        return total
-    }
-}
-
-/// A minimal DOM over `XMLParser`: names without namespace prefixes, attributes, text.
-final class XMLTree {
-    let name: String
-    let attributes: [String: String]
-    private(set) var elements: [XMLTree] = []
-    fileprivate(set) var text = ""
-
-    init(name: String, attributes: [String: String]) {
-        self.name = name
-        self.attributes = attributes
-    }
-
-    func children(named name: String) -> [XMLTree] { elements.filter { $0.name == name } }
-
-    static func parse(_ data: Data) throws -> XMLTree {
-        let builder = Builder()
-        let parser = XMLParser(data: data)
-        parser.shouldProcessNamespaces = true
-        parser.delegate = builder
-        guard parser.parse(), let root = builder.root else {
-            throw DashManifestError.unreadable(parser.parserError?.localizedDescription ?? "not XML")
-        }
-        return root
-    }
-
-    private final class Builder: NSObject, XMLParserDelegate {
-        var root: XMLTree?
-        private var stack: [XMLTree] = []
-
-        func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
-                    qualifiedName qName: String?, attributes attributeDict: [String: String] = [:]) {
-            let local = elementName.afterLast(":")
-            let node = XMLTree(name: local, attributes: attributeDict)
-            if let parent = stack.last {
-                parent.elements.append(node)
-            } else {
-                root = node
-            }
-            stack.append(node)
-        }
-
-        func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
-            _ = stack.popLast()
-        }
-
-        func parser(_ parser: XMLParser, foundCharacters string: String) {
-            stack.last?.text += string
-        }
     }
 }

@@ -1,6 +1,7 @@
 import MediaPlayer
 import UIKit
 import XCTest
+
 @testable import BitChord
 
 /// The volume bar in Now Playing (`PlayerVolumeRow`) and in the output sheet
@@ -24,8 +25,9 @@ final class VolumeBarAlignmentTests: XCTestCase {
             XCTAssertEqual(centred.minX, topAligned.minX, "row height \(height)")
         }
         let already = CGRect(x: 0, y: 4.5, width: 273, height: 23)
-        XCTAssertEqual(CentredVolumeView.centred(already, in: CGRect(x: 0, y: 0, width: 273, height: 32)), already,
-                       "a rect already centred stays put")
+        XCTAssertEqual(
+            CentredVolumeView.centred(already, in: CGRect(x: 0, y: 0, width: 273, height: 32)), already,
+            "a rect already centred stays put")
     }
 
     /// The view's own override applies it: the slider's place is the plain system view's rect

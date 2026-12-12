@@ -78,7 +78,10 @@ public final class AppSettings {
     public var upgradeLengthSlackSeconds: Int = AppSettings.defaultUpgradeLengthSlackSeconds {
         didSet {
             let clamped = upgradeLengthSlackSeconds.clamped(to: Self.upgradeLengthSlackRange)
-            if clamped != upgradeLengthSlackSeconds { upgradeLengthSlackSeconds = clamped; return }
+            if clamped != upgradeLengthSlackSeconds {
+                upgradeLengthSlackSeconds = clamped
+                return
+            }
             write(.upgradeLengthSlackSeconds, upgradeLengthSlackSeconds)
         }
     }
@@ -103,7 +106,10 @@ public final class AppSettings {
     public var crossfadeSeconds: Int = 0 {
         didSet {
             let clamped = crossfadeSeconds.clamped(to: Self.crossfadeRange)
-            if clamped != crossfadeSeconds { crossfadeSeconds = clamped; return }
+            if clamped != crossfadeSeconds {
+                crossfadeSeconds = clamped
+                return
+            }
             write(.crossfadeSeconds, crossfadeSeconds)
         }
     }
@@ -167,7 +173,10 @@ public final class AppSettings {
     public var playbackSpeed: Float = 1.0 {
         didSet {
             let clamped = playbackSpeed.clamped(to: Self.playbackSpeedRange)
-            if clamped != playbackSpeed { playbackSpeed = clamped; return }
+            if clamped != playbackSpeed {
+                playbackSpeed = clamped
+                return
+            }
             write(.playbackSpeed, playbackSpeed)
         }
     }
@@ -210,8 +219,12 @@ public final class AppSettings {
     /// Disk budget for cached audio, clamped to default…10 GB (the floor is the default, not zero).
     public var audioCacheLimitBytes: Int64 = AppSettings.defaultAudioCacheLimitBytes {
         didSet {
-            let clamped = audioCacheLimitBytes.clamped(to: Self.defaultAudioCacheLimitBytes...Self.maxAudioCacheLimitBytes)
-            if clamped != audioCacheLimitBytes { audioCacheLimitBytes = clamped; return }
+            let clamped = audioCacheLimitBytes.clamped(
+                to: Self.defaultAudioCacheLimitBytes...Self.maxAudioCacheLimitBytes)
+            if clamped != audioCacheLimitBytes {
+                audioCacheLimitBytes = clamped
+                return
+            }
             write(.audioCacheLimitBytes, audioCacheLimitBytes)
         }
     }
@@ -232,7 +245,10 @@ public final class AppSettings {
     public var equalizerToneX: Int = 0 {
         didSet {
             let clamped = equalizerToneX.clamped(to: -Self.equalizerToneSteps...Self.equalizerToneSteps)
-            if clamped != equalizerToneX { equalizerToneX = clamped; return }
+            if clamped != equalizerToneX {
+                equalizerToneX = clamped
+                return
+            }
             write(.equalizerToneX, equalizerToneX)
         }
     }
@@ -241,7 +257,10 @@ public final class AppSettings {
     public var equalizerToneY: Int = 0 {
         didSet {
             let clamped = equalizerToneY.clamped(to: -Self.equalizerToneSteps...Self.equalizerToneSteps)
-            if clamped != equalizerToneY { equalizerToneY = clamped; return }
+            if clamped != equalizerToneY {
+                equalizerToneY = clamped
+                return
+            }
             write(.equalizerToneY, equalizerToneY)
         }
     }
@@ -255,7 +274,10 @@ public final class AppSettings {
     public var equalizerBalance: Float = 0 {
         didSet {
             let clamped = equalizerBalance.clamped(to: -1...1)
-            if clamped != equalizerBalance { equalizerBalance = clamped; return }
+            if clamped != equalizerBalance {
+                equalizerBalance = clamped
+                return
+            }
             write(.equalizerBalance, equalizerBalance)
         }
     }
@@ -269,7 +291,10 @@ public final class AppSettings {
     public var equalizerBands: [Float] = Array(repeating: 0, count: AppSettings.equalizerBandCount) {
         didSet {
             let normalized = Self.normalizedBands(equalizerBands)
-            if normalized != equalizerBands { equalizerBands = normalized; return }
+            if normalized != equalizerBands {
+                equalizerBands = normalized
+                return
+            }
             // One string rather than seven keys, so a backup carries them as one thing.
             write(.equalizerBands, equalizerBands.map { $0.description }.joined(separator: ","))
         }
@@ -378,7 +403,10 @@ public final class AppSettings {
     public var lyricsOffsetMs: Int = 0 {
         didSet {
             let clamped = lyricsOffsetMs.clamped(to: Self.lyricsOffsetRangeMs)
-            if clamped != lyricsOffsetMs { lyricsOffsetMs = clamped; return }
+            if clamped != lyricsOffsetMs {
+                lyricsOffsetMs = clamped
+                return
+            }
             write(.lyricsOffsetMs, lyricsOffsetMs)
         }
     }
@@ -406,7 +434,10 @@ public final class AppSettings {
     public var lyricsSourceOrder: [LyricsSource] = LyricsSource.allCases {
         didSet {
             let normalized = Self.completedOrder(lyricsSourceOrder)
-            if normalized != lyricsSourceOrder { lyricsSourceOrder = normalized; return }
+            if normalized != lyricsSourceOrder {
+                lyricsSourceOrder = normalized
+                return
+            }
             write(.lyricsSourceOrder, Self.joinNames(lyricsSourceOrder))
         }
     }
@@ -491,7 +522,8 @@ public final class AppSettings {
         didSet { writeCredential(.webdavPassword, webdavPassword) }
     }
 
-    /// SMB host. Empty host or share means unconfigured. Change with ``configureSMB(host:share:basePath:username:password:)``.
+    /// SMB host. Empty host or share means unconfigured. Change with
+    /// ``configureSMB(host:share:basePath:username:password:)``.
     public private(set) var smbHost: String = "" {
         didSet { write(.smbHost, smbHost) }
     }
@@ -556,7 +588,10 @@ public final class AppSettings {
     /// "Now playing" updates. Can't be on while ``lastfmScrobbleEnabled`` is off.
     public var lastfmNowPlaying: Bool = false {
         didSet {
-            if lastfmNowPlaying && !lastfmScrobbleEnabled { lastfmNowPlaying = false; return }
+            if lastfmNowPlaying && !lastfmScrobbleEnabled {
+                lastfmNowPlaying = false
+                return
+            }
             write(.lastfmNowPlaying, lastfmNowPlaying)
         }
     }
@@ -857,7 +892,8 @@ public final class AppSettings {
         var out: [String: SettingValue] = [:]
         for key in Key.allCases where !key.isDeviceLocal {
             guard let object = defaults.object(forKey: key.rawValue),
-                  let value = SettingValue(defaultsObject: object, kind: key.kind) else { continue }
+                let value = SettingValue(defaultsObject: object, kind: key.kind)
+            else { continue }
             out[key.rawValue] = value
         }
         return out
@@ -880,7 +916,8 @@ public final class AppSettings {
             guard let key = Key(rawValue: name), !key.isDeviceLocal else { continue }
             // Pins are stored comma-joined, but a backup may carry them as a string set; a set has
             // no order, so sorting is the only stable one to restore.
-            let restored = key == .pinnedPlaylists
+            let restored =
+                key == .pinnedPlaylists
                 ? value.stringSetValue.map { $0.sorted().prefix(Self.maxPinnedPlaylists).joined(separator: ",") }
                 : nil
             guard let object = restored ?? value.defaultsObject(as: key.kind) else { continue }
@@ -1033,7 +1070,8 @@ public final class AppSettings {
     /// from before Queue only, or a backup from one or from Android): on is Always, off is Off.
     private func migrateDirectSourceStream() {
         guard defaults.object(forKey: Key.directSourceStream.rawValue) == nil,
-              let legacy = defaults.object(forKey: Key.directSourceStreamLegacy.rawValue) as? NSNumber else { return }
+            let legacy = defaults.object(forKey: Key.directSourceStreamLegacy.rawValue) as? NSNumber
+        else { return }
         let mode: DirectSourceStream = legacy.boolValue ? .always : .off
         defaults.set(mode.rawValue, forKey: Key.directSourceStream.rawValue)
     }
@@ -1058,7 +1096,8 @@ public final class AppSettings {
             guard let equals = entry.firstIndex(of: "=") else { continue }
             let id = String(entry[..<equals])
             guard !id.trimmingCharacters(in: .whitespaces).isEmpty,
-                  let sort = SongSort(rawValue: String(entry[entry.index(after: equals)...])) else { continue }
+                let sort = SongSort(rawValue: String(entry[entry.index(after: equals)...]))
+            else { continue }
             out[id] = sort
         }
         return out

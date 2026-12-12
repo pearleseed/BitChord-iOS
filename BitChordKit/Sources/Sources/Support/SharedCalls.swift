@@ -134,12 +134,13 @@ actor SharedCalls<Value: Sendable> {
     var size: Int { entries.count }
 
     private func prune() {
-        let at = now()
+        let timestamp = now()
         // Never an entry still running: dropping it would only hide it from the next caller, who
         // would start a second copy — the one thing this exists to prevent.
-        entries = entries.filter { !$0.value.finished || at - $0.value.startedAt < ttl }
+        entries = entries.filter { !$0.value.finished || timestamp - $0.value.startedAt < ttl }
         if entries.count >= Self.maxEntries,
-           let oldest = entries.filter({ $0.value.finished }).min(by: { $0.value.startedAt < $1.value.startedAt }) {
+            let oldest = entries.filter({ $0.value.finished }).min(by: { $0.value.startedAt < $1.value.startedAt })
+        {
             entries[oldest.key] = nil
         }
     }
@@ -180,7 +181,10 @@ final class ResumeOnce<Value: Sendable>: @unchecked Sendable {
 
     func resume(with value: Value) {
         lock.lock()
-        guard !done else { lock.unlock(); return }
+        guard !done else {
+            lock.unlock()
+            return
+        }
         guard let continuation else {
             if pending == nil { pending = value }
             lock.unlock()

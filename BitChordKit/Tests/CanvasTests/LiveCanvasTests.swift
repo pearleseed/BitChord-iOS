@@ -1,5 +1,6 @@
 import BitChordCore
 import XCTest
+
 @testable import Canvas
 
 /// Canvas against the real services, with well-known tracks. Skipped unless
@@ -26,7 +27,7 @@ final class LiveCanvasTests: XCTestCase {
         let tracks = [
             ("Blinding Lights", "The Weeknd", "After Hours"),
             ("As It Was", "Harry Styles", "Harry's House"),
-            ("Levitating", "Dua Lipa", "Future Nostalgia"),
+            ("Levitating", "Dua Lipa", "Future Nostalgia")
         ]
         var hits = 0
         for (title, artist, album) in tracks {
@@ -49,9 +50,9 @@ final class LiveCanvasTests: XCTestCase {
         // Fetch the live manifest, then ask for its first entries back: a healthy index must
         // find its own rows. This stays meaningful however the manifest's contents change.
         guard let manifestURL = URL(string: "https://vivimusicanvas.mkmdevilmi.workers.dev/canvas.json"),
-              let (data, _) = try? await URLSession.shared.data(from: manifestURL),
-              let text = String(data: data, encoding: .utf8),
-              !CommunityCanvas.parse(text).isEmpty
+            let (data, _) = try? await URLSession.shared.data(from: manifestURL),
+            let text = String(data: data, encoding: .utf8),
+            !CommunityCanvas.parse(text).isEmpty
         else {
             return XCTFail("community manifest unreachable or empty")
         }
@@ -72,7 +73,7 @@ final class LiveCanvasTests: XCTestCase {
         let tracks = [
             ("Blinding Lights", "The Weeknd", "After Hours"),
             ("SOS", "SZA", "SOS"),
-            ("As It Was", "Harry Styles", "Harry's House"),
+            ("As It Was", "Harry Styles", "Harry's House")
         ]
         var hits = 0
         for (title, artist, album) in tracks {

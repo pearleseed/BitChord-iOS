@@ -13,8 +13,12 @@ import PackageDescription
 //   PlaybackQueue     playback/{Queue*,LastPlayed,Autoplay,SleepTimer,PartyPersonalQueueStash}
 //   AudioDSP          playback/{Equalizer*,SpatialAudioProcessor,TransitionFilterProcessor}
 //   AudioCache        playback/{AudioCache,ChunkedDataSource,DynamicLruCacheEvictor}.kt
-//   PlaybackPolicy    playback/{QualityUpgrade,StreamChoice,StreamContainer,PlaybackFallback,OriginalVersion,AudioOutputStatus,AudioRouting}.kt, data/NerdStats.kt
-//   Playback          playback/{PlaybackService,PlayerConnection,CrossfadeController,SleepTimer,...}.kt (AVPlayer engine)
+//   PlaybackPolicy
+// playback/{QualityUpgrade,StreamChoice,StreamContainer,PlaybackFallback,OriginalVersion,
+//     AudioOutputStatus,AudioRouting}.kt,
+// data/NerdStats.kt
+//   Playback          playback/{PlaybackService,PlayerConnection,CrossfadeController,SleepTimer,...}.kt (AVPlayer
+// engine)
 //   Automix           playback/smart/*, native/analyzer/* (C++ in AutomixAnalyzer), app/src/main/assets/*.onnx
 //   Lyrics            data/lyrics/*
 //   Downloads         download/*
@@ -44,7 +48,8 @@ let onnxRuntimePackages: [Package.Dependency] = {
     return [.package(url: location, exact: "1.24.2")]
 }()
 
-let onnxRuntime: [Target.Dependency] = onnxRuntimeLocation == nil
+let onnxRuntime: [Target.Dependency] =
+    onnxRuntimeLocation == nil
     ? []
     : [.product(name: "onnxruntime", package: "onnxruntime-swift-package-manager")]
 
@@ -66,7 +71,7 @@ let modules: [(name: String, dependencies: [Target.Dependency])] = [
     ("Integrations", [core]),
     ("Replay", [core]),
     ("Canvas", [core]),
-    ("Theming", [core]),
+    ("Theming", [core])
 ]
 
 /// Test targets that need a module they don't already get from their target: a sibling the code
@@ -80,13 +85,13 @@ let extraTestDependencies: [String: [String]] = [
     "Downloads": ["StreamResolution"],
     // The Playback tests name AudioDSP's LoudnessReadout directly (the processor protocol hands one
     // to the engine); declaring it keeps that a contract rather than a transitive accident.
-    "Playback": ["AudioDSP"],
+    "Playback": ["AudioDSP"]
 ]
 
 // Resources a module ships, keyed by module name.
 let moduleResources: [String: [Resource]] = [
     // beat_this_int8.onnx and vocals_umxhq_int8.onnx, copied from app/src/main/assets.
-    "Automix": [.copy("Models")],
+    "Automix": [.copy("Models")]
 ]
 
 let package = Package(
@@ -94,11 +99,11 @@ let package = Package(
     defaultLocalization: "en",
     platforms: [.iOS(.v17), .macOS(.v14)],
     products: [
-        .library(name: "BitChordKit", targets: modules.map(\.name)),
+        .library(name: "BitChordKit", targets: modules.map(\.name))
     ],
     // NetworkLibrary streams SMB shares through AMSMB2 (LGPL-2.1, wraps libsmb2).
     dependencies: [
-        .package(url: "https://github.com/amosavian/AMSMB2.git", from: "4.0.0"),
+        .package(url: "https://github.com/amosavian/AMSMB2.git", from: "4.0.0")
     ] + onnxRuntimePackages,
     targets: modules.map { module in
         .target(name: module.name, dependencies: module.dependencies, resources: moduleResources[module.name])
@@ -111,15 +116,17 @@ let package = Package(
         .target(name: "AutomixAnalyzer", cxxSettings: [.unsafeFlags(["-O3"])]),
         // Shared test helpers (URLProtocol stubs, in-memory stores, fixture loading).
         // Only test targets depend on it; it never ships in the app.
-        .target(name: "BitChordTestSupport", dependencies: [core]),
-    ] + modules.map { module in
-        let extra = extraTestDependencies[module.name] ?? []
-        return .testTarget(
-            name: "\(module.name)Tests",
-            dependencies: [.target(name: module.name), "BitChordTestSupport"] + extra.map { Target.Dependency.target(name: $0) },
-            resources: [.copy("Fixtures")],
-            swiftSettings: extra.map { SwiftSetting.define("TEST_DEPENDENCY_\($0.uppercased())") }
-        )
-    },
+        .target(name: "BitChordTestSupport", dependencies: [core])
+    ]
+        + modules.map { module in
+            let extra = extraTestDependencies[module.name] ?? []
+            return .testTarget(
+                name: "\(module.name)Tests",
+                dependencies: [.target(name: module.name), "BitChordTestSupport"]
+                    + extra.map { Target.Dependency.target(name: $0) },
+                resources: [.copy("Fixtures")],
+                swiftSettings: extra.map { SwiftSetting.define("TEST_DEPENDENCY_\($0.uppercased())") }
+            )
+        },
     cxxLanguageStandard: .cxx17
 )

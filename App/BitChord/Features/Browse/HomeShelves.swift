@@ -51,7 +51,9 @@ struct HomeShelfRow: View {
                     ForEach(Array(shelf.items.enumerated()), id: \.offset) { index, item in
                         HomeShelfCard(item: item)
                             .cardGestures(item: item, onOpen: onOpen, onMenu: onMenu)
-                            .prefetchingCovers(after: index, in: shelf.items, ahead: 6, pixels: ArtworkSize.card) { [$0.thumbnailUrl] }
+                            .prefetchingCovers(after: index, in: shelf.items, ahead: 6, pixels: ArtworkSize.card) {
+                                [$0.thumbnailUrl]
+                            }
                     }
                 }
                 .padding(.horizontal, BrowseMetrics.gutter)
@@ -78,7 +80,8 @@ struct HomeShelfCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            CroppedArtwork(raw: item.thumbnailUrl, pixels: ArtworkSize.card, width: BrowseMetrics.shelfCardWidth, cornerRadius: 12)
+            CroppedArtwork(
+                raw: item.thumbnailUrl, pixels: ArtworkSize.card, width: BrowseMetrics.shelfCardWidth, cornerRadius: 12)
             Text(item.title)
                 .font(BrowseFont.title)
                 .foregroundStyle(.primary)
@@ -125,7 +128,9 @@ private struct HeroCardsRow: View {
                 ForEach(Array(items.enumerated()), id: \.offset) { index, item in
                     HeroCard(item: item, width: cardWidth)
                         .cardGestures(item: item, onOpen: onOpen, onMenu: onMenu)
-                        .prefetchingCovers(after: index, in: items, ahead: 2, pixels: ArtworkSize.header) { [$0.thumbnailUrl] }
+                        .prefetchingCovers(after: index, in: items, ahead: 2, pixels: ArtworkSize.header) {
+                            [$0.thumbnailUrl]
+                        }
                 }
             }
             .padding(.horizontal, BrowseMetrics.gutter)
@@ -156,23 +161,23 @@ struct HeroCard: View {
     }
 
     private var caption: some View {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.title)
-                    .font(BrowseFont.titleLarge)
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                if !item.subtitle.trimmingCharacters(in: .whitespaces).isEmpty {
-                    Text(ShelfLocalization.cardSubtitle(item.subtitle))
-                        .font(BrowseFont.body)
-                        .foregroundStyle(.white.opacity(0.72))
-                        .lineLimit(2)
-                }
+        VStack(alignment: .leading, spacing: 2) {
+            Text(item.title)
+                .font(BrowseFont.titleLarge)
+                .foregroundStyle(.white)
+                .lineLimit(1)
+            if !item.subtitle.trimmingCharacters(in: .whitespaces).isEmpty {
+                Text(ShelfLocalization.cardSubtitle(item.subtitle))
+                    .font(BrowseFont.body)
+                    .foregroundStyle(.white.opacity(0.72))
+                    .lineLimit(2)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 16)
-            .padding(.top, 34)
-            .padding(.bottom, 14)
-            .background(LinearGradient(colors: [.clear, .black.opacity(0.78)], startPoint: .top, endPoint: .bottom))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16)
+        .padding(.top, 34)
+        .padding(.bottom, 14)
+        .background(LinearGradient(colors: [.clear, .black.opacity(0.78)], startPoint: .top, endPoint: .bottom))
     }
 }
 
@@ -291,7 +296,9 @@ private struct RecentTrackRow: View {
 
 extension View {
     /// Tap opens a card; holding it (Android's `combinedClickable` long click) opens its menu.
-    func cardGestures(item: ShelfItem, onOpen: @escaping (ShelfItem) -> Void, onMenu: ((ShelfItem) -> Void)?) -> some View {
+    func cardGestures(
+        item: ShelfItem, onOpen: @escaping (ShelfItem) -> Void, onMenu: ((ShelfItem) -> Void)?
+    ) -> some View {
         self
             .contentShape(Rectangle())
             .onTapGesture { onOpen(item) }

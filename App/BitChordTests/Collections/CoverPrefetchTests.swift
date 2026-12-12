@@ -2,6 +2,7 @@ import BitChordCore
 import InnerTube
 import UIKit
 import XCTest
+
 @testable import BitChord
 
 /// A list loads the covers of the rows just below the screen, as UICollectionView prefetches, so a
@@ -17,8 +18,9 @@ final class CoverPrefetchTests: XCTestCase {
         return try (0..<60).map { index -> Song in
             let cover = folder.appending(path: "cover-\(index).png")
             try picture.write(to: cover)
-            return Song(videoId: "\(prefix)\(index)", title: String(format: "Track %02d", index), artist: "Artist",
-                        thumbnailUrl: cover.absoluteString)
+            return Song(
+                videoId: "\(prefix)\(index)", title: String(format: "Track %02d", index), artist: "Artist",
+                thumbnailUrl: cover.absoluteString)
         }
     }
 
@@ -31,7 +33,8 @@ final class CoverPrefetchTests: XCTestCase {
         let service = FakeCollectionsService()
         service.songPages[CollectionsFixtures.playlistId] = YTMusicRepository.SongPage(
             songs: songs, continuation: nil, library: nil,
-            header: InnerTubeParser.BrowseHeader(title: "Long", subtitle: "Playlist • Me", thumbnailUrl: nil), description: nil)
+            header: InnerTubeParser.BrowseHeader(title: "Long", subtitle: "Playlist • Me", thumbnailUrl: nil),
+            description: nil)
         let (model, _, _) = makeCollectionsTestModel(self, service: service)
 
         await host(AlbumPlaylistScreen(browseId: CollectionsFixtures.playlistId, seed: nil), model: model)
@@ -49,8 +52,9 @@ final class CoverPrefetchTests: XCTestCase {
         model.settings.downloadedMusicSort = .titleAsc
         model.settings.downloadedMusicViewType = .list
 
-        await host(LocalMusicView(title: L10n.downloads, browseId: LocalBrowseID.downloads, songs: songs, isDownloads: true),
-                   model: model)
+        await host(
+            LocalMusicView(title: L10n.downloads, browseId: LocalBrowseID.downloads, songs: songs, isDownloads: true),
+            model: model)
 
         await waitUntil("the first row draws its cover") { self.inMemory(songs[0]) }
         // About fourteen rows fit under the search field and the tabs; row 30 is well below them.

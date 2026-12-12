@@ -1,5 +1,5 @@
-import CryptoKit
 import BitChordCore
+import CryptoKit
 import Foundation
 
 /// Rich word timing, with line-synced fallback, from Musixmatch's web API.
@@ -8,19 +8,22 @@ import Foundation
 /// current web client carries (base64, reversed) in one of its JavaScript chunks. The key
 /// and the user token both rotate, so both are cached and refreshed once on an auth failure.
 public final class MusixmatchProvider: LyricsProvider, Sendable {
-    private static let base = "https://apic.musixmatch.com/ws/1.1"
-    private static let appID = "mobile-app-v1.0"
-    private static let searchPage = "https://www.musixmatch.com/search"
-    private static let browserAgent =
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    static let base = "https://apic.musixmatch.com/ws/1.1"
+    static let appID = "mobile-app-v1.0"
+    static let searchPage = "https://www.musixmatch.com/search"
+    static let browserAgent =
+        """
+        Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/\
+        131.0.0.0 Safari/537.36
+        """
     /// Used only if the public page serving the rotating key is briefly unavailable.
     static let fallbackSigningSecret = "f09016176ba43a1cfd1031fbd6b3d26c"
-    private static let deadline: TimeInterval = 8
+    static let deadline: TimeInterval = 8
 
-    private let http: LyricsHTTP
-    private let credentials = Credentials()
-    private let guid = UUID().uuidString.lowercased()
-    private let now: @Sendable () -> Date
+    let http: LyricsHTTP
+    let credentials = Credentials()
+    let guid = UUID().uuidString.lowercased()
+    let now: @Sendable () -> Date
 
     public init(session: URLSession = BitChordHTTP.session) {
         http = LyricsHTTP(session: session)
@@ -31,6 +34,16 @@ public final class MusixmatchProvider: LyricsProvider, Sendable {
         http = LyricsHTTP(session: session)
         self.now = now
     }
+
+    static let appScript = LyricsRegex(
+        #"src=["']([^"']*/_next/static/chunks/pages/_app-[^"']+\.js)["']"#,
+        caseInsensitive: true
+    )
+    static let encodedSecret = LyricsRegex(#"from\([ \t\n\x0B\f\r]*["']([^"']+)["'][ \t\n\x0B\f\r]*\.split"#)
+
+}
+
+extension MusixmatchProvider {
 
     public func lyrics(for request: LyricsProviderRequest) async throws -> LyricsProviderAnswer? {
         try await lyrics(title: request.title, artist: request.artist, durationMs: request.durationMs)?.answer
@@ -88,11 +101,13 @@ public final class MusixmatchProvider: LyricsProvider, Sendable {
 
     private func searchTrack(title: String, artist: String) async -> [Track]? {
         let response = await signedGet { token in
-            LyricsURL.string(Self.base + "/track.search", [
-                ("app_id", Self.appID), ("format", "json"), ("q_track", title), ("q_artist", artist),
-                ("f_has_lyrics", "1"), ("s_track_rating", "desc"), ("quorum_factor", "1"),
-                ("page_size", "10"), ("page", "1"), ("usertoken", token),
-            ])
+            LyricsURL.string(
+                Self.base + "/track.search",
+                [
+                    ("app_id", Self.appID), ("format", "json"), ("q_track", title), ("q_artist", artist),
+                    ("f_has_lyrics", "1"), ("s_track_rating", "desc"), ("quorum_factor", "1"),
+                    ("page_size", "10"), ("page", "1"), ("usertoken", token)
+                ])
         }
         return response.flatMap(Self.tracks(inSearch:))
     }
@@ -103,36 +118,41 @@ public final class MusixmatchProvider: LyricsProvider, Sendable {
         var tracks = [Track]()
         for wrapper in list {
             guard let track = wrapper["track"],
-                  let id = track["track_id"]?.long,
-                  let name = track["track_name"]?.content
+                let id = track["track_id"]?.long,
+                let name = track["track_name"]?.content
             else { return nil }
-            tracks.append(Track(
-                trackID: id,
-                trackName: name,
-                artistName: track["artist_name"]?.content ?? "",
-                trackLength: track["track_length"]?.long,
-                hasSubtitles: track["has_subtitles"]?.long,
-                hasRichSync: track["has_richsync"]?.long
-            ))
+            tracks.append(
+                Track(
+                    trackID: id,
+                    trackName: name,
+                    artistName: track["artist_name"]?.content ?? "",
+                    trackLength: track["track_length"]?.long,
+                    hasSubtitles: track["has_subtitles"]?.long,
+                    hasRichSync: track["has_richsync"]?.long
+                ))
         }
         return tracks
     }
 
     private func fetchSubtitle(_ trackID: Int) async -> String? {
         let response = await signedGet { token in
-            LyricsURL.string(Self.base + "/track.subtitle.get", [
-                ("app_id", Self.appID), ("format", "json"), ("track_id", String(trackID)),
-                ("subtitle_format", "mxm"), ("usertoken", token),
-            ])
+            LyricsURL.string(
+                Self.base + "/track.subtitle.get",
+                [
+                    ("app_id", Self.appID), ("format", "json"), ("track_id", String(trackID)),
+                    ("subtitle_format", "mxm"), ("usertoken", token)
+                ])
         }
         return response.flatMap { LyricsJSON.parse($0)?["message"]?["body"]?["subtitle"]?["subtitle_body"]?.content }
     }
 
     private func fetchRichSync(_ trackID: Int) async -> String? {
         let response = await signedGet { token in
-            LyricsURL.string(Self.base + "/track.richsync.get", [
-                ("app_id", Self.appID), ("format", "json"), ("track_id", String(trackID)), ("usertoken", token),
-            ])
+            LyricsURL.string(
+                Self.base + "/track.richsync.get",
+                [
+                    ("app_id", Self.appID), ("format", "json"), ("track_id", String(trackID)), ("usertoken", token)
+                ])
         }
         return response.flatMap { LyricsJSON.parse($0)?["message"]?["body"]?["richsync"]?["richsync_body"]?.content }
     }
@@ -157,12 +177,13 @@ public final class MusixmatchProvider: LyricsProvider, Sendable {
             let stated = (entry["x"]?.content ?? "").kTrimmed
             let text = stated.isEmpty ? words.map(\.text).joined(separator: " ") : stated
             if text.isEmpty { continue }
-            parsed.append(LyricLine(
-                timeMs: min(lineStart, words.first?.startMs ?? lineStart),
-                text: text,
-                words: words,
-                sungUntilMs: lineEnd > lineStart ? lineEnd : nil
-            ))
+            parsed.append(
+                LyricLine(
+                    timeMs: min(lineStart, words.first?.startMs ?? lineStart),
+                    text: text,
+                    words: words,
+                    sungUntilMs: lineEnd > lineStart ? lineEnd : nil
+                ))
         }
         return parsed.kSortedBy(\.timeMs).withInstrumentalGaps()
     }
@@ -233,123 +254,4 @@ public final class MusixmatchProvider: LyricsProvider, Sendable {
     }
 
     private static func milliseconds(_ seconds: Double) -> Int { kLong(seconds * 1_000.0) }
-
-    // MARK: Signing
-
-    /// Signs and issues the URL `build` makes for a token; an auth failure refreshes both
-    /// moving credentials once.
-    private func signedGet(_ build: (String) -> String) async -> String? {
-        let secret = await secret()
-        guard let token = await token(secret: secret) else { return nil }
-        if let first = await apiGet(Self.sign(build(token), secret: secret, date: now())), !Self.looksUnauthorized(first) {
-            return first
-        }
-        await credentials.reset()
-        let freshSecret = await self.secret()
-        guard let freshToken = await self.token(secret: freshSecret) else { return nil }
-        return await apiGet(Self.sign(build(freshToken), secret: freshSecret, date: now()))
-    }
-
-    /// Musixmatch reports an expired token inside a successful HTTP response.
-    static func looksUnauthorized(_ body: String) -> Bool {
-        guard let code = LyricsJSON.parse(body)?["message"]?["header"]?["status_code"]?.long else { return false }
-        return code == 401 || code == 402
-    }
-
-    private func token(secret: String) async -> String? {
-        await credentials.token {
-            let url = LyricsURL.string(Self.base + "/token.get", [
-                ("app_id", Self.appID), ("guid", self.guid), ("format", "json"),
-            ])
-            guard let body = await self.apiGet(Self.sign(url, secret: secret, date: self.now())) else { return nil }
-            return LyricsJSON.parse(body)?["message"]?["body"]?["user_token"]?.content
-        }
-    }
-
-    /// Reads the rotating signing key from the JavaScript linked by the current web client.
-    private func secret() async -> String {
-        await credentials.secret {
-            guard let page = await self.browserGet(Self.searchPage, accept: "text/html,application/xhtml+xml"),
-                  let script = Self.appScript.firstMatch(in: page)?.groupValues[1],
-                  let scriptURL = URL(string: script, relativeTo: URL(string: Self.searchPage))?.absoluteString,
-                  let javascript = await self.browserGet(scriptURL, accept: "*/*"),
-                  let encoded = Self.encodedSecret.firstMatch(in: javascript)?.groupValues[1],
-                  let data = Data(base64Encoded: String(encoded.reversed())),
-                  let key = String(data: data, encoding: .utf8), !key.kIsBlank
-            else { return Self.fallbackSigningSecret }
-            return key
-        }
-    }
-
-    /// `<url><UTC yyyyMMdd>` signed with HMAC-SHA256, matching the current web client.
-    static func sign(_ url: String, secret: String, date: Date) -> String {
-        let normalized = url.replacingOccurrences(of: "%20", with: "+").replacingOccurrences(of: " ", with: "+")
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "UTC")!
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
-        let day = String(format: "%04d%02d%02d", locale: Locale(identifier: "en_US_POSIX"), parts.year!, parts.month!, parts.day!)
-        let mac = HMAC<SHA256>.authenticationCode(
-            for: Data((normalized + day).utf8),
-            using: SymmetricKey(data: Data(secret.utf8))
-        )
-        let signature = Data(mac).base64EncodedString()
-        return normalized + "&signature=" + LyricsURL.formComponent(signature) + "&signature_protocol=sha256"
-    }
-
-    private func apiGet(_ url: String) async -> String? {
-        await request(url, accept: "application/json, text/plain, */*", cookie: nil)
-    }
-
-    private func browserGet(_ url: String, accept: String) async -> String? {
-        await request(url, accept: accept, cookie: "mxm_bab=AB")
-    }
-
-    private func request(_ url: String, accept: String, cookie: String?) async -> String? {
-        var headers = [
-            "User-Agent": Self.browserAgent,
-            "Accept": accept,
-            "Accept-Language": "en-US,en;q=0.9",
-        ]
-        if let cookie { headers["Cookie"] = cookie }
-        return await http.get(URL(string: url), headers: headers, deadline: Self.deadline)
-    }
-
-    private static let appScript = LyricsRegex(
-        #"src=["']([^"']*/_next/static/chunks/pages/_app-[^"']+\.js)["']"#,
-        caseInsensitive: true
-    )
-    private static let encodedSecret = LyricsRegex(#"from\([ \t\n\x0B\f\r]*["']([^"']+)["'][ \t\n\x0B\f\r]*\.split"#)
-
-    /// The signing key and user token, each fetched once and shared by concurrent lookups.
-    private actor Credentials {
-        private var cachedSecret: String?
-        private var cachedToken: String?
-        private var tokenTask: Task<String?, Never>?
-        private var secretTask: Task<String, Never>?
-
-        func secret(_ fetch: @escaping @Sendable () async -> String) async -> String {
-            if let cachedSecret { return cachedSecret }
-            let task = secretTask ?? Task { await fetch() }
-            secretTask = task
-            let value = await task.value
-            cachedSecret = value
-            secretTask = nil
-            return value
-        }
-
-        func token(_ fetch: @escaping @Sendable () async -> String?) async -> String? {
-            if let cachedToken { return cachedToken }
-            let task = tokenTask ?? Task { await fetch() }
-            tokenTask = task
-            let value = await task.value
-            if let value { cachedToken = value }
-            tokenTask = nil
-            return value
-        }
-
-        func reset() {
-            cachedSecret = nil
-            cachedToken = nil
-        }
-    }
 }

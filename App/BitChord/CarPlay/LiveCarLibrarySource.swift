@@ -31,7 +31,9 @@ final class LiveCarLibrarySource: CarLibrarySource {
         let feed = await withDeadline(.seconds(2.5)) { try? await repository.home() }
         return (feed?.shelves ?? []).flatMap(\.items).compactMap { item in
             guard let videoId = item.videoId else { return nil }
-            return Song(videoId: videoId, title: item.title, artist: InnerTubeParser.artistFromSubtitle(item.subtitle), thumbnailUrl: item.thumbnailUrl)
+            return Song(
+                videoId: videoId, title: item.title, artist: InnerTubeParser.artistFromSubtitle(item.subtitle),
+                thumbnailUrl: item.thumbnailUrl)
         }
     }
 
@@ -42,8 +44,11 @@ final class LiveCarLibrarySource: CarLibrarySource {
         var songs = (try? await repository.browseSongs(browseId: YTMusicRepository.likedMusicBrowseId).songs) ?? []
         if songs.isEmpty { songs = (try? await repository.browseSongs(browseId: "LM").songs) ?? [] }
         if songs.isEmpty,
-           let card = try? await repository.libraryPlaylists().first(where: { $0.browseId == "VLLM" || $0.title.localizedCaseInsensitiveContains("liked") }),
-           let browseId = card.browseId {
+            let card = try? await repository.libraryPlaylists().first(where: {
+                $0.browseId == "VLLM" || $0.title.localizedCaseInsensitiveContains("liked")
+            }),
+            let browseId = card.browseId
+        {
             songs = (try? await repository.browseSongs(browseId: browseId).songs) ?? []
         }
         if songs.isEmpty { songs = (try? await repository.browseSongs(browseId: "FEmusic_liked_videos").songs) ?? [] }
@@ -56,7 +61,9 @@ final class LiveCarLibrarySource: CarLibrarySource {
         let repository = model.repository
         if let cards = try? await repository.libraryPlaylists(), !cards.isEmpty { return cards }
         return try await repository.userPlaylists().map {
-            ShelfItem(title: $0.title, subtitle: $0.subtitle, thumbnailUrl: $0.thumbnailUrl, videoId: nil, browseId: $0.browseId)
+            ShelfItem(
+                title: $0.title, subtitle: $0.subtitle, thumbnailUrl: $0.thumbnailUrl, videoId: nil,
+                browseId: $0.browseId)
         }
     }
 

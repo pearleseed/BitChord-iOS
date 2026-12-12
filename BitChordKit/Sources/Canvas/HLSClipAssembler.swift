@@ -33,17 +33,18 @@ public enum HLSClipAssembler {
     // MARK: - Master playlist
 
     /// The stream variants of a master playlist, with URIs resolved against `base`.
-    public static func variants(master: String, base: URL) -> [Variant] {
+    public static func variants(in playlist: String, base: URL) -> [Variant] {
         var result: [Variant] = []
         var pending: [String: String]?
-        for raw in master.split(whereSeparator: \.isNewline) {
+        for raw in playlist.split(whereSeparator: \.isNewline) {
             let line = raw.trimmingCharacters(in: .whitespaces)
             if line.hasPrefix("#EXT-X-STREAM-INF:") {
                 pending = attributes(String(line.dropFirst("#EXT-X-STREAM-INF:".count)))
             } else if let attrs = pending, !line.isEmpty, !line.hasPrefix("#") {
                 pending = nil
                 guard let url = URL(string: line, relativeTo: base)?.absoluteURL,
-                      let size = attrs["RESOLUTION"], let (width, height) = resolution(size) else { continue }
+                    let size = attrs["RESOLUTION"], let (width, height) = resolution(size)
+                else { continue }
                 result.append(Variant(url: url, width: width, height: height, codecs: attrs["CODECS"] ?? ""))
             }
         }
@@ -80,11 +81,14 @@ public enum HLSClipAssembler {
                 if method.uppercased() != "NONE" { return nil }
             } else if line.hasPrefix("#EXT-X-MAP:") {
                 let attrs = attributes(String(line.dropFirst("#EXT-X-MAP:".count)))
-                guard let uri = attrs["URI"], let url = URL(string: uri, relativeTo: base)?.absoluteURL else { return nil }
+                guard let uri = attrs["URI"], let url = URL(string: uri, relativeTo: base)?.absoluteURL else {
+                    return nil
+                }
                 var range: Range<Int>?
                 if let spec = attrs["BYTERANGE"] {
                     guard let parsed = byteRange(spec),
-                          let bounds = span(parsed.offset ?? 0, parsed.length) else { return nil }
+                        let bounds = span(parsed.offset ?? 0, parsed.length)
+                    else { return nil }
                     range = bounds
                     lastEnd[url] = bounds.upperBound
                 }
@@ -105,7 +109,8 @@ public enum HLSClipAssembler {
                     // No offset continues where the last range of the same file ended (RFC 8216
                     // 4.3.2.2); with no earlier range there the playlist is invalid.
                     guard let start = pending.offset ?? lastEnd[url],
-                          let bounds = span(start, pending.length) else { return nil }
+                        let bounds = span(start, pending.length)
+                    else { return nil }
                     range = bounds
                     lastEnd[url] = bounds.upperBound
                 }
@@ -124,8 +129,9 @@ public enum HLSClipAssembler {
         var result: [Part] = []
         for part in parts {
             if let last = result.last, last.url == part.url,
-               let a = last.range, let b = part.range, a.upperBound == b.lowerBound {
-                result[result.count - 1].range = a.lowerBound..<b.upperBound
+                let first = last.range, let second = part.range, first.upperBound == second.lowerBound
+            {
+                result[result.count - 1].range = first.lowerBound..<second.upperBound
             } else {
                 result.append(part)
             }
@@ -135,12 +141,13 @@ public enum HLSClipAssembler {
 
     // MARK: - Download
 
-    /// The clip at `master` as one file's bytes, or nil when any step fails or it would be too big.
-    public static func assemble(master: URL, session: URLSession) async -> Data? {
-        guard let masterText = await text(master, session: session),
-              let variant = pick(variants(master: masterText, base: master)),
-              let mediaText = await text(variant.url, session: session),
-              let plan = parts(media: mediaText, base: variant.url).map(coalesce) else { return nil }
+    /// The clip at `playlist` as one file's bytes, or nil when any step fails or it would be too big.
+    public static func assemble(from playlist: URL, session: URLSession) async -> Data? {
+        guard let playlistText = await text(playlist, session: session),
+            let variant = pick(variants(in: playlistText, base: playlist)),
+            let mediaText = await text(variant.url, session: session),
+            let plan = parts(media: mediaText, base: variant.url).map(coalesce)
+        else { return nil }
         let sizes = plan.compactMap { $0.range?.count }
         // Each size is capped first, so their sum can't overflow on a hostile playlist.
         guard sizes.allSatisfy({ $0 <= maximumBytes }), sizes.reduce(0, +) <= maximumBytes else { return nil }
@@ -190,17 +197,22 @@ public enum HLSClipAssembler {
         _ request: URLRequest, session: URLSession
     ) async -> (status: Int, body: FileHandle, size: Int)? {
         guard let (file, response) = try? await session.download(for: request),
-              let status = (response as? HTTPURLResponse)?.statusCode else { return nil }
+            let status = (response as? HTTPURLResponse)?.statusCode
+        else { return nil }
         // The open handle keeps reading the file after its name is gone.
         defer { try? FileManager.default.removeItem(at: file) }
         guard let body = try? FileHandle(forReadingFrom: file) else { return nil }
-        guard let size = try? body.seekToEnd() else { try? body.close(); return nil }
+        guard let size = try? body.seekToEnd() else {
+            try? body.close()
+            return nil
+        }
         return (status, body, Int(size))
     }
 
     private static func read(_ body: FileHandle, _ range: Range<Int>) -> Data? {
         guard !range.isEmpty, (try? body.seek(toOffset: UInt64(range.lowerBound))) != nil,
-              let data = try? body.read(upToCount: range.count), data.count == range.count else { return nil }
+            let data = try? body.read(upToCount: range.count), data.count == range.count
+        else { return nil }
         return data
     }
 
@@ -216,7 +228,9 @@ public enum HLSClipAssembler {
         func flush() {
             let name = key.trimmingCharacters(in: .whitespaces)
             if !name.isEmpty { result[name] = value }
-            key = ""; value = ""; inKey = true
+            key = ""
+            value = ""
+            inKey = true
         }
         for character in list {
             if inKey {

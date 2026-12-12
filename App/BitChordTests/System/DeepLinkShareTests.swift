@@ -1,13 +1,15 @@
 import BitChordCore
 import UniformTypeIdentifiers
 import XCTest
+
 @testable import BitChord
 
 /// PORTING.md "Deep links and sharing into the app", the Share Extension half: a YouTube Music link
 /// shared from another app opens the right screen (MainActivity's `ACTION_SEND`).
 @MainActor
 final class DeepLinkShareTests: XCTestCase {
-    private let albumShare = URL(string: "https://music.youtube.com/playlist?list=OLAK5uy_kVyE3BHXL4Tzp7hVUbSgcUhOZpcj2GkpY&si=abc")!
+    private let albumShare = URL(
+        string: "https://music.youtube.com/playlist?list=OLAK5uy_kVyE3BHXL4Tzp7hVUbSgcUhOZpcj2GkpY&si=abc")!
 
     func testASharedAlbumLinkOpensThatAlbum() throws {
         let handoff = try XCTUnwrap(SharedLinkHandoff.appURL(link: albumShare, text: nil))
@@ -40,13 +42,19 @@ final class DeepLinkShareTests: XCTestCase {
         let handoff = try XCTUnwrap(SharedLinkHandoff.appURL(link: albumShare, text: nil))
 
         SharedLinkHandoff.save(handoff, to: defaults, now: Date(timeIntervalSince1970: 0))
-        XCTAssertNil(SharedLinkHandoff.take(from: defaults, now: Date(timeIntervalSince1970: SharedLinkHandoff.lifetime + 1)), "stale")
-        XCTAssertNil(SharedLinkHandoff.take(from: defaults, now: Date(timeIntervalSince1970: 0)), "and gone: even a clock inside its lifetime finds nothing")
+        XCTAssertNil(
+            SharedLinkHandoff.take(from: defaults, now: Date(timeIntervalSince1970: SharedLinkHandoff.lifetime + 1)),
+            "stale")
+        XCTAssertNil(
+            SharedLinkHandoff.take(from: defaults, now: Date(timeIntervalSince1970: 0)),
+            "and gone: even a clock inside its lifetime finds nothing")
 
         SharedLinkHandoff.save(handoff, to: defaults)
         let app = makeNowPlayingApp(settings: makeTestSettings())
         XCTAssertTrue(SharedLinkInbox.shared.drain(defaults: defaults, model: app))
-        XCTAssertEqual(app.router.path(for: app.router.selectedTab).last, AppRoute.browse("VLOLAK5uy_kVyE3BHXL4Tzp7hVUbSgcUhOZpcj2GkpY"))
+        XCTAssertEqual(
+            app.router.path(for: app.router.selectedTab).last,
+            AppRoute.browse("VLOLAK5uy_kVyE3BHXL4Tzp7hVUbSgcUhOZpcj2GkpY"))
         XCTAssertFalse(SharedLinkInbox.shared.drain(defaults: defaults, model: app), "served once")
     }
 
@@ -61,7 +69,9 @@ final class DeepLinkShareTests: XCTestCase {
         addTeardownBlock { SystemAppAccess.override = nil }
 
         XCTAssertTrue(SharedLinkInbox.shared.drain(defaults: defaults))
-        XCTAssertEqual(app.router.path(for: app.router.selectedTab).last, AppRoute.browse("VLOLAK5uy_kVyE3BHXL4Tzp7hVUbSgcUhOZpcj2GkpY"))
+        XCTAssertEqual(
+            app.router.path(for: app.router.selectedTab).last,
+            AppRoute.browse("VLOLAK5uy_kVyE3BHXL4Tzp7hVUbSgcUhOZpcj2GkpY"))
     }
 }
 

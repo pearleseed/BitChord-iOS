@@ -60,12 +60,15 @@ enum DeepLink: Hashable {
         let host = url.host(percentEncoded: false)?.lowercased() ?? ""
         let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
         func query(_ name: String) -> String? {
-            components?.queryItems?.first(where: { $0.name == name })?.value?.trimmingCharacters(in: .whitespacesAndNewlines)
+            components?.queryItems?.first(where: { $0.name == name })?.value?.trimmingCharacters(
+                in: .whitespacesAndNewlines)
         }
         let path = url.path(percentEncoded: false).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         switch host {
         case "open":
-            if let raw = query("url"), let inner = URL(string: raw), inner.scheme?.lowercased() != "bitchord" { return parse(inner) }
+            if let raw = query("url"), let inner = URL(string: raw), inner.scheme?.lowercased() != "bitchord" {
+                return parse(inner)
+            }
             if let text = query("text") { return parse(sharedText: text) }
             return nil
         case "watch", "track", "play":
@@ -77,8 +80,10 @@ enum DeepLink: Hashable {
             if host == "playlist", !id.hasPrefix("VL") { return .page(browseId: "VL\(id)") }
             return .page(browseId: id)
         case "search":
-            guard let q = query("q") ?? (path.isEmpty ? nil : path), !q.isEmpty else { return nil }
-            return .search(query: q, play: query("play") == "1" || query("play") == "true")
+            guard let qualityFactor = query("q") ?? (path.isEmpty ? nil : path), !qualityFactor.isEmpty else {
+                return nil
+            }
+            return .search(query: qualityFactor, play: query("play") == "1" || query("play") == "true")
         case "resume": return .resume
         case "settings": return .route(.settings)
         case "equalizer": return .route(.equalizer)
@@ -93,10 +98,12 @@ enum DeepLink: Hashable {
     }
 }
 
-private extension String {
+extension String {
     /// The first http(s) URL in the text.
-    var firstHTTPURL: URL? {
-        guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return nil }
+    fileprivate var firstHTTPURL: URL? {
+        guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else {
+            return nil
+        }
         let range = NSRange(startIndex..., in: self)
         return detector.matches(in: self, range: range)
             .compactMap(\.url)

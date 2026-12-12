@@ -1,6 +1,7 @@
 import Foundation
 import Network
 import XCTest
+
 @testable import Integrations
 
 /// Full gateway handshake against an in-process fake WebSocket server: an
@@ -43,7 +44,8 @@ final class DiscordGatewayHandshakeTests: XCTestCase {
             if server.identifyCount == 2 { connected = await socket.isConnected() }
         }
         await socket.close()
-        XCTAssertEqual(server.identifyCount, 2, "after the resume URL refused, the client must identify again on the gateway")
+        XCTAssertEqual(
+            server.identifyCount, 2, "after the resume URL refused, the client must identify again on the gateway")
         XCTAssertTrue(connected, "the fresh identify must open a session")
     }
 
@@ -143,7 +145,8 @@ private final class FakeDiscordGateway: Sendable {
     private let reconnectAfterFirstReady: Bool
 
     /// The interval sent in HELLO: Discord's own unless a test shortens it. The client's watchdog drops
-    /// a socket whose heartbeat goes unacked for one interval, and the ack for its first heartbeat is queued behind READY on the wire. At the 100 ms
+    /// a socket whose heartbeat goes unacked for one interval, and the ack for its first heartbeat is queued behind
+    /// READY on the wire. At the 100 ms
     /// this fake used to send, serializing a 3 MiB READY here and handling it in the client took 55-100 ms
     /// even on an idle runner, so on a busy one the watchdog dropped the session as it opened.
     private let heartbeatIntervalMs: Int
@@ -183,7 +186,9 @@ private final class FakeDiscordGateway: Sendable {
         }
         listener.start(queue: queue)
         if ready.wait(timeout: .now() + 5) == .timedOut {
-            throw NSError(domain: "FakeDiscordGateway", code: 1, userInfo: [NSLocalizedDescriptionKey: "listener not ready in 5 s (state=\(state.listenerState))"])
+            throw NSError(
+                domain: "FakeDiscordGateway", code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "listener not ready in 5 s (state=\(state.listenerState))"])
         }
         if let startError { throw startError }
     }
@@ -206,7 +211,7 @@ private final class FakeDiscordGateway: Sendable {
     }
 
     private func receive(on connection: NWConnection) {
-        connection.receiveMessage { [weak self] data, context, _, error in
+        connection.receiveMessage { [weak self] data, _, _, error in
             guard let self else { return }
             if let error {
                 self.state.lastError = "\(error)"
@@ -214,8 +219,7 @@ private final class FakeDiscordGateway: Sendable {
             }
             if let data, !data.isEmpty {
                 self.state.rawFrames += 1
-                if let payload = try? DiscordGatewayPayload.decode(String(data: data, encoding: .utf8) ?? "")
-                {
+                if let payload = try? DiscordGatewayPayload.decode(String(data: data, encoding: .utf8) ?? "") {
                     self.handle(payload, on: connection)
                 }
             }
@@ -224,7 +228,7 @@ private final class FakeDiscordGateway: Sendable {
     }
 
     private func handle(_ payload: DiscordGatewayPayload, on connection: NWConnection) {
-        switch payload.op {
+        switch payload.operation {
         case .identify:
             state.receivedIdentify = tokenMatches(payload)
             state.identifyCount += 1
@@ -232,8 +236,10 @@ private final class FakeDiscordGateway: Sendable {
             send(
                 event: "READY",
                 sequence: 1,
-                data: ["session_id": "SID", "resume_gateway_url": "wss://127.0.0.1:1",
-                       "user_settings_proto": String(repeating: "A", count: readyPadding)],
+                data: [
+                    "session_id": "SID", "resume_gateway_url": "wss://127.0.0.1:1",
+                    "user_settings_proto": String(repeating: "A", count: readyPadding)
+                ],
                 on: connection
             )
             if reconnectAfterFirstReady, state.identifyCount == 1 {
@@ -251,14 +257,14 @@ private final class FakeDiscordGateway: Sendable {
     }
 
     private func tokenMatches(_ payload: DiscordGatewayPayload) -> Bool {
-        guard let data = try? DiscordGatewayPayload.encoder.encode(payload.d),
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        guard let data = try? DiscordGatewayPayload.encoder.encode(payload.payloadData),
+            let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         else { return false }
         return object["token"] as? String == "TEST-TOKEN"
     }
 
     private func decodePresence(_ payload: DiscordGatewayPayload) -> DiscordPresence? {
-        guard let data = try? DiscordGatewayPayload.encoder.encode(payload.d) else { return nil }
+        guard let data = try? DiscordGatewayPayload.encoder.encode(payload.payloadData) else { return nil }
         return try? JSONDecoder().decode(DiscordPresence.self, from: data)
     }
 
@@ -267,8 +273,8 @@ private final class FakeDiscordGateway: Sendable {
         sendJSON(envelope, on: connection)
     }
 
-    private func send(op: Int, data: [String: Any], on connection: NWConnection) {
-        sendJSON(["op": op, "d": data], on: connection)
+    private func send(op operation: Int, data: [String: Any], on connection: NWConnection) {
+        sendJSON(["op": operation, "d": data], on: connection)
     }
 
     private func sendJSON(_ object: [String: Any], on connection: NWConnection) {

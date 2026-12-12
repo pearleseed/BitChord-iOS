@@ -25,10 +25,11 @@ struct ArtistScreen: View {
     private var store: CollectionsStore { CollectionsStore.shared(for: model) }
 
     private var page: DetailPage {
-        store.page(browseId) ?? DetailPage(
-            browseId: browseId, title: seed?.title ?? "", subtitle: seed?.subtitle ?? "",
-            thumbnailUrl: seed?.thumbnailUrl, songs: .loading, type: .artist
-        )
+        store.page(browseId)
+            ?? DetailPage(
+                browseId: browseId, title: seed?.title ?? "", subtitle: seed?.subtitle ?? "",
+                thumbnailUrl: seed?.thumbnailUrl, songs: .loading, type: .artist
+            )
     }
 
     var body: some View {
@@ -65,35 +66,35 @@ struct ArtistScreen: View {
             // The header outside the lazy stack, so its scroll reading survives it going out of
             // sight (see AlbumPlaylistScreen).
             VStack(spacing: 0) {
-            header(page: page, palette: palette, artHeight: artHeight)
-            LazyVStack(spacing: 0) {
-                if page.subscriberCountText != nil || page.monthlyListenerCount != nil {
-                    statsRow(page: page, palette: palette)
-                }
-                if !songs.isEmpty {
-                    actionRow(page: page, palette: palette, songs: songs)
-                        // Halved when About follows directly; its own top inset makes up the rest.
-                        .padding(.bottom, (page.description ?? "").isEmpty ? 22 : 11)
-                }
-                if let description = page.description, !description.isEmpty {
-                    AboutSection(title: L10n.aboutArtist, text: description, palette: palette)
-                }
-                switch page.songs {
-                case .loading:
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(0..<4, id: \.self) { _ in SongRowSkeleton() }
-                        ShelfSkeleton()
+                header(page: page, palette: palette, artHeight: artHeight)
+                LazyVStack(spacing: 0) {
+                    if page.subscriberCountText != nil || page.monthlyListenerCount != nil {
+                        statsRow(page: page, palette: palette)
                     }
-                case .error(let message):
-                    MessageState(message: message, textColor: palette.onBackgroundVariantColor)
-                case .success(let all):
-                    topSongs(CollectionsLimits.topSongs(of: all), page: page, palette: palette, width: size.width)
+                    if !songs.isEmpty {
+                        actionRow(page: page, palette: palette, songs: songs)
+                            // Halved when About follows directly; its own top inset makes up the rest.
+                            .padding(.bottom, (page.description ?? "").isEmpty ? 22 : 11)
+                    }
+                    if let description = page.description, !description.isEmpty {
+                        AboutSection(title: L10n.aboutArtist, text: description, palette: palette)
+                    }
+                    switch page.songs {
+                    case .loading:
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(0..<4, id: \.self) { _ in SongRowSkeleton() }
+                            ShelfSkeleton()
+                        }
+                    case .error(let message):
+                        MessageState(message: message, textColor: palette.onBackgroundVariantColor)
+                    case .success(let all):
+                        topSongs(CollectionsLimits.topSongs(of: all), page: page, palette: palette, width: size.width)
+                    }
+                    ForEach(Array(page.sections.enumerated()), id: \.offset) { _, shelf in
+                        releaseShelf(shelf, palette: palette)
+                            .padding(.top, 22)
+                    }
                 }
-                ForEach(Array(page.sections.enumerated()), id: \.offset) { _, shelf in
-                    releaseShelf(shelf, palette: palette)
-                        .padding(.top, 22)
-                }
-            }
             }
         }
         .collectionsListBottomInset()
@@ -102,8 +103,9 @@ struct ArtistScreen: View {
 
     private func header(page: DetailPage, palette: ArtworkPalette, artHeight: CGFloat) -> some View {
         ZStack(alignment: .bottom) {
-            DetailArtworkHeaderBackground(artwork: page.thumbnailUrl, palette: palette, artHeight: artHeight,
-                                          reduceBlur: settings.reduceDynamicBlur)
+            DetailArtworkHeaderBackground(
+                artwork: page.thumbnailUrl, palette: palette, artHeight: artHeight,
+                reduceBlur: settings.reduceDynamicBlur)
             Text(page.title)
                 .font(CollectionsType.display)
                 .foregroundStyle(palette.onBackgroundColor)
@@ -121,20 +123,26 @@ struct ArtistScreen: View {
         // Where the header sits against the page: past the foot of the artwork, its title is under
         // the bar and the bar takes it (MainActivity's `detailScrolled`). Read as geometry rather
         // than through a preference, which a scroll view does not re-send as it scrolls.
-        .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .named("artist")).minY }) { minY in
-            guard artHeight > 0 else { return }
-            let now = -minY > artHeight - 40
-            if now != scrolled { withAnimation(.easeInOut(duration: 0.2)) { scrolled = now } }
-        }
+        .onGeometryChange(
+            for: CGFloat.self, of: { $0.frame(in: .named("artist")).minY },
+            action: { minY in
+                guard artHeight > 0 else { return }
+                let now = -minY > artHeight - 40
+                if now != scrolled { withAnimation(.smooth(duration: 0.2)) { scrolled = now } }
+            })
     }
 
     private func statsRow(page: DetailPage, palette: ArtworkPalette) -> some View {
         HStack(spacing: 8) {
             if let subscribers = page.subscriberCountText {
-                StatChip(symbol: "person.fill", text: L10n.subscribers(DetailText.leadingNumber(subscribers)), palette: palette)
+                StatChip(
+                    symbol: "person.fill", text: L10n.subscribers(DetailText.leadingNumber(subscribers)),
+                    palette: palette)
             }
             if let listeners = page.monthlyListenerCount {
-                StatChip(symbol: "waveform", text: L10n.monthlyListeners(DetailText.leadingNumber(listeners)), palette: palette)
+                StatChip(
+                    symbol: "waveform", text: L10n.monthlyListeners(DetailText.leadingNumber(listeners)),
+                    palette: palette)
             }
         }
         .frame(maxWidth: .infinity)
@@ -147,16 +155,20 @@ struct ArtistScreen: View {
         return HStack(spacing: 10) {
             // Subscribing sits where saving does on a release, with the same pair of icons.
             if let subscription {
-                CircleIconButton(symbol: subscription.subscribed ? AppSymbol.check : AppSymbol.plus,
-                                 label: subscription.subscribed ? L10n.unsubscribe : L10n.subscribe,
-                                 haptic: subscription.subscribed ? .toggleOff : .toggleOn, identifier: "artist.subscribe") {
+                CircleIconButton(
+                    symbol: subscription.subscribed ? AppSymbol.check : AppSymbol.plus,
+                    label: subscription.subscribed ? L10n.unsubscribe : L10n.subscribe,
+                    haptic: subscription.subscribed ? .toggleOff : .toggleOn, identifier: "artist.subscribe"
+                ) {
                     Task { await store.toggleSubscription(browseId) }
                 }
             }
             PlayPill {
                 player.play(songs, startAt: 0, source: source(page))
             }
-            CircleIconButton(symbol: AppSymbol.shuffle, label: L10n.shuffle, haptic: .resume, identifier: "detail.shuffle") {
+            CircleIconButton(
+                symbol: AppSymbol.shuffle, label: L10n.shuffle, haptic: .resume, identifier: "detail.shuffle"
+            ) {
                 player.shufflePlay(songs, source: source(page))
             }
         }
@@ -197,7 +209,8 @@ struct ArtistScreen: View {
     private func releaseShelf(_ shelf: HomeShelf, palette: ArtworkPalette) -> some View {
         let (items, canShowAll) = CollectionsLimits.releaseRow(shelf.items)
         return VStack(alignment: .leading, spacing: 0) {
-            DetailSectionHeading(title: shelf.title, palette: palette, onShowAll: canShowAll ? { activeShelf = shelf } : nil)
+            DetailSectionHeading(
+                title: shelf.title, palette: palette, onShowAll: canShowAll ? { activeShelf = shelf } : nil)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 14) {
                     ForEach(Array(items.enumerated()), id: \.offset) { _, item in
@@ -225,8 +238,9 @@ struct ArtistScreen: View {
     /// "Fans might also like" artist or a "Featured on" playlist opens as what it is.
     static func route(for item: ShelfItem) -> AppRoute? {
         guard let id = item.browseId, !id.isEmpty else { return nil }
-        let seed = BrowseItem(browseId: id, title: item.title, subtitle: item.subtitle, thumbnailUrl: item.thumbnailUrl,
-                              type: BrowseType.of(browseId: id, fallback: .album))
+        let seed = BrowseItem(
+            browseId: id, title: item.title, subtitle: item.subtitle, thumbnailUrl: item.thumbnailUrl,
+            type: BrowseType.of(browseId: id, fallback: .album))
         return AppRoute.browse(id, seed: seed)
     }
 
@@ -269,7 +283,9 @@ struct ArtistShelfGridPage: View {
         GeometryReader { proxy in
             let available = proxy.size.width - CollectionsMetrics.gutter * 2
             let count = CollectionsMetrics.gridColumns(available: available)
-            let columns = Array(repeating: GridItem(.flexible(), spacing: CollectionsMetrics.gridSpacing, alignment: .top), count: count)
+            let columns = Array(
+                repeating: GridItem(.flexible(), spacing: CollectionsMetrics.gridSpacing, alignment: .top), count: count
+            )
             ScrollView {
                 LazyVGrid(columns: columns, spacing: 20) {
                     ForEach(Array(shelf.items.enumerated()), id: \.offset) { _, item in

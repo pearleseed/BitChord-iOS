@@ -18,7 +18,8 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             // The car can be what launched the app, with no phone window yet; SystemAppAccess
             // starts the app then, restoring the queue as a normal launch would.
             guard let model = SystemAppAccess.model() else { return }
-            let coordinator = CarPlayCoordinator(library: CarLibrary(source: LiveCarLibrarySource(model: model)), player: model.player)
+            let coordinator = CarPlayCoordinator(
+                library: CarLibrary(source: LiveCarLibrarySource(model: model)), player: model.player)
             self.coordinator = coordinator
             coordinator.connect(interfaceController)
         }

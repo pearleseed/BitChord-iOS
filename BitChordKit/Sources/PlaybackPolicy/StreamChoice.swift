@@ -1,5 +1,5 @@
-import Foundation
 import BitChordCore
+import Foundation
 
 // Ports playback/StreamChoice.kt.
 
@@ -46,7 +46,7 @@ public final class StreamChoice: @unchecked Sendable {
 
     private struct Choice {
         let stream: ResolvedStream
-        let at: TimeInterval
+        let timestamp: TimeInterval
         let substituted: Bool
     }
 
@@ -69,7 +69,7 @@ public final class StreamChoice: @unchecked Sendable {
     public func stream(for videoId: String) -> ResolvedStream? {
         lock.withLock {
             guard let choice = chosen[videoId] else { return nil }
-            if now() - choice.at > Self.ttl {
+            if now() - choice.timestamp > Self.ttl {
                 chosen[videoId] = nil
                 return nil
             }
@@ -85,7 +85,7 @@ public final class StreamChoice: @unchecked Sendable {
     ///   YouTube stream that fails has not.
     public func remember(_ stream: ResolvedStream, for videoId: String, substituted: Bool) {
         lock.withLock {
-            let at = now()
+            let timestamp = now()
             if chosen.count >= Self.maxRemembered {
                 // Drop what can no longer be honoured, and only then the oldest of what can. This
                 // used to empty the map, which is the one eviction capable of causing the corruption
@@ -93,13 +93,14 @@ public final class StreamChoice: @unchecked Sendable {
                 // cache entry will be finished by the stream that started filling it. Read-ahead
                 // pins the next track before it is reached, so a promise can outlive several other
                 // tracks' worth of entries and the blunt version became reachable.
-                chosen = chosen.filter { at - $0.value.at <= Self.ttl }
+                chosen = chosen.filter { timestamp - $0.value.timestamp <= Self.ttl }
                 if chosen.count >= Self.maxRemembered,
-                   let oldest = chosen.min(by: { $0.value.at < $1.value.at })?.key {
+                    let oldest = chosen.min(by: { $0.value.timestamp < $1.value.timestamp })?.key
+                {
                     chosen[oldest] = nil
                 }
             }
-            chosen[videoId] = Choice(stream: stream, at: at, substituted: substituted)
+            chosen[videoId] = Choice(stream: stream, timestamp: timestamp, substituted: substituted)
         }
     }
 
@@ -133,24 +134,25 @@ public final class StreamChoice: @unchecked Sendable {
     /// every track it touched.
     public func refuseSubstitutes(for videoId: String) {
         lock.withLock {
-            let at = now()
+            let timestamp = now()
             if refusedSubstitutes.count >= Self.maxRemembered {
                 // Same eviction as remember(): emptying the map would lift refusals still in force.
-                refusedSubstitutes = refusedSubstitutes.filter { at - $0.value <= Self.refusalPeriod }
+                refusedSubstitutes = refusedSubstitutes.filter { timestamp - $0.value <= Self.refusalPeriod }
                 if refusedSubstitutes.count >= Self.maxRemembered,
-                   let oldest = refusedSubstitutes.min(by: { $0.value < $1.value })?.key {
+                    let oldest = refusedSubstitutes.min(by: { $0.value < $1.value })?.key
+                {
                     refusedSubstitutes[oldest] = nil
                 }
             }
-            refusedSubstitutes[videoId] = at
+            refusedSubstitutes[videoId] = timestamp
         }
     }
 
     /// Whether a substitution has broken `videoId` recently enough to still count.
     public func substitutesRefused(for videoId: String) -> Bool {
         lock.withLock {
-            guard let at = refusedSubstitutes[videoId] else { return false }
-            if now() - at <= Self.refusalPeriod { return true }
+            guard let timestamp = refusedSubstitutes[videoId] else { return false }
+            if now() - timestamp <= Self.refusalPeriod { return true }
             refusedSubstitutes[videoId] = nil
             return false
         }

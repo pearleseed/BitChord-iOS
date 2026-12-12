@@ -1,5 +1,5 @@
-import Foundation
 import BitChordCore
+import Foundation
 
 // Ports the pure half of playback/QueueShuffle.kt and `queueStartIndex` from
 // playback/PlayerConnection.kt. The stateful toggle lives on PlaybackQueueController.
@@ -41,7 +41,8 @@ public enum QueueShuffle {
         let userQueue = rest.filter { $0.queueTier == .userQueue }
         let context = rest.filter { $0.queueTier == .context }
         let autoplay = rest.filter { $0.queueTier == .autoplay }
-        let queue = [songs[start]]
+        let queue =
+            [songs[start]]
             + userQueue
             + shuffler(Array(context.indices)).map { context[$0] }
             + shuffler(Array(autoplay.indices)).map { autoplay[$0] }

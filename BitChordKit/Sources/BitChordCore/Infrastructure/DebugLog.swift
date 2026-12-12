@@ -25,21 +25,21 @@ public enum BitChordLogging {
 public enum DebugLog {
     public static func d(_ category: String, _ message: @autoclosure () -> String) {
         #if DEBUG
-        let text = message()
-        BitChordLogging.logger(category).debug("\(text, privacy: .public)")
-        DiagnosticLog.shared.record(.debug, category: category, track: TrackLog.currentTrack, message: text)
+            let text = message()
+            BitChordLogging.logger(category).debug("\(text, privacy: .public)")
+            DiagnosticLog.shared.record(.debug, category: category, track: TrackLog.currentTrack, message: text)
         #else
-        file(.debug, category, message)
+            file(.debug, category, message)
         #endif
     }
 
     public static func i(_ category: String, _ message: @autoclosure () -> String) {
         #if DEBUG
-        let text = message()
-        BitChordLogging.logger(category).info("\(text, privacy: .public)")
-        DiagnosticLog.shared.record(.info, category: category, track: TrackLog.currentTrack, message: text)
+            let text = message()
+            BitChordLogging.logger(category).info("\(text, privacy: .public)")
+            DiagnosticLog.shared.record(.info, category: category, track: TrackLog.currentTrack, message: text)
         #else
-        file(.info, category, message)
+            file(.info, category, message)
         #endif
     }
 

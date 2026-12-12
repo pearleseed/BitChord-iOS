@@ -56,19 +56,19 @@ public struct GrowingWord: Sendable, Hashable {
         var shift = [Float](repeating: 0, count: chars)
         var rise = [Float](repeating: 0, count: chars)
         var bloom = [Float](repeating: 0, count: chars)
-        for i in 0..<chars {
-            let place: Float = chars > 1 ? Float(i) / Float(chars - 1) : 0
+        for index in 0..<chars {
+            let place: Float = chars > 1 ? Float(index) / Float(chars - 1) : 0
             let reach = earned * (1 - place * decay)
             let peak = 1 + base + reach * GrowConstants.scaleRange
-            scale[i] = peak * GrowConstants.scaleTrim
-            bloom[i] = (GrowConstants.bloomFloor + reach * GrowConstants.bloomRange) * bloomPace * bloomSpread
+            scale[index] = peak * GrowConstants.scaleTrim
+            bloom[index] = (GrowConstants.bloomFloor + reach * GrowConstants.bloomRange) * bloomPace * bloomSpread
             // The lift is read off the swell rather than set on its own: a letter that grows
             // more rises further, which keeps the two reading as one movement.
-            rise[i] = ((peak - 1) / GrowConstants.scaleCeiling) * liftPace
+            rise[index] = ((peak - 1) / GrowConstants.scaleCeiling) * liftPace
             // Letters lean away from the middle of the word as it swells, so it opens
             // outwards rather than every letter sliding the same way.
-            let centre = (Float(i) + 0.5) / Float(chars)
-            shift[i] = (centre - 0.5) * 2 * (peak - 1) * GrowConstants.shiftEm * GrowConstants.scaleTrim
+            let centre = (Float(index) + 0.5) / Float(chars)
+            shift[index] = (centre - 0.5) * 2 * (peak - 1) * GrowConstants.shiftEm * GrowConstants.scaleTrim
         }
         scalePeak = scale
         shiftPeak = shift
@@ -92,12 +92,12 @@ public struct GrowingWord: Sendable, Hashable {
         let phase = kClamp(elapsed / (span * GrowConstants.span), 0, 1)
         let peakScale = scalePeak[charIndex]
         if phase < GrowConstants.phaseIn {
-            let t = lyricSmooth(phase / GrowConstants.phaseIn)
+            let progress = lyricSmooth(phase / GrowConstants.phaseIn)
             return CharGrowth(
-                scale: 1 + (peakScale - 1) * t,
-                shift: shiftPeak[charIndex] * t,
-                rise: risePeak[charIndex] * t,
-                bloom: bloomPeak[charIndex] * t
+                scale: 1 + (peakScale - 1) * progress,
+                shift: shiftPeak[charIndex] * progress,
+                rise: risePeak[charIndex] * progress,
+                bloom: bloomPeak[charIndex] * progress
             )
         }
         if phase < GrowConstants.phaseHold {
@@ -109,12 +109,13 @@ public struct GrowingWord: Sendable, Hashable {
             )
         }
         if phase < GrowConstants.phaseOut {
-            let t = lyricSmooth((phase - GrowConstants.phaseHold) / (GrowConstants.phaseOut - GrowConstants.phaseHold))
+            let progress = lyricSmooth(
+                (phase - GrowConstants.phaseHold) / (GrowConstants.phaseOut - GrowConstants.phaseHold))
             return CharGrowth(
-                scale: peakScale + (1 - peakScale) * t,
-                shift: shiftPeak[charIndex] * (1 - t),
-                rise: risePeak[charIndex] + (GrowConstants.rest - risePeak[charIndex]) * t,
-                bloom: bloomPeak[charIndex] * (1 - t)
+                scale: peakScale + (1 - peakScale) * progress,
+                shift: shiftPeak[charIndex] * (1 - progress),
+                rise: risePeak[charIndex] + (GrowConstants.rest - risePeak[charIndex]) * progress,
+                bloom: bloomPeak[charIndex] * (1 - progress)
             )
         }
         return CharGrowth(scale: 1, shift: 0, rise: GrowConstants.rest, bloom: 0)
@@ -174,15 +175,15 @@ extension LyricWord {
     }
 }
 
-private extension UInt16 {
+extension UInt16 {
     /// Han, hiragana, katakana and Hangul syllables (Android: `isBlockScript`).
-    var isBlockScript: Bool {
+    fileprivate var isBlockScript: Bool {
         (0x4E00...0x9FFF).contains(self) || (0x3040...0x309F).contains(self)
             || (0x30A0...0x30FF).contains(self) || (0xAC00...0xD7AF).contains(self)
     }
 
     /// Hebrew and Arabic, U+0590–U+08FF (Android: `isJoinedScript`).
-    var isJoinedScript: Bool { (0x0590...0x08FF).contains(self) }
+    fileprivate var isJoinedScript: Bool { (0x0590...0x08FF).contains(self) }
 }
 
 /// How much of the movement is taken back off the later letters of a word.

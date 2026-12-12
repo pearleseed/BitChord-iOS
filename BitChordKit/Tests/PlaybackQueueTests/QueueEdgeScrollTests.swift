@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import PlaybackQueue
 
 /// Ports QueueEdgeScrollTest: how fast the queue list carries itself along under a row held at one
@@ -7,7 +8,8 @@ final class QueueEdgeScrollTests: XCTestCase {
 
     /// A 600 pt viewport, a 100 pt row, and a 50 pt zone at each end of it.
     private func speed(top: Double, viewportStart: Double = 0, viewportEnd: Double = 600) -> Double {
-        QueueDragAutoScroll.speed(top: top, bottom: top + 100, viewportStart: viewportStart, viewportEnd: viewportEnd, zone: 50, speed: 1000)
+        QueueDragAutoScroll.speed(
+            top: top, bottom: top + 100, viewportStart: viewportStart, viewportEnd: viewportEnd, zone: 50, speed: 1000)
     }
 
     func testARowInTheMiddleOfTheListScrollsItNeitherWay() {
@@ -59,12 +61,14 @@ final class QueueEdgeScrollTests: XCTestCase {
     }
 
     func testNoZoneIsNoAutoScroll() {
-        XCTAssertEqual(QueueDragAutoScroll.speed(top: 0, bottom: 100, viewportStart: 0, viewportEnd: 600, zone: 0, speed: 1000), 0)
+        XCTAssertEqual(
+            QueueDragAutoScroll.speed(top: 0, bottom: 100, viewportStart: 0, viewportEnd: 600, zone: 0, speed: 1000), 0)
     }
 
     func testTheDefaultsAreTheAndroidDensityIndependentValues() {
         XCTAssertEqual(QueueDragAutoScroll.zone, 40)
         XCTAssertEqual(QueueDragAutoScroll.speed, 340)
-        XCTAssertEqual(QueueDragAutoScroll.speed(top: 0, bottom: 60, viewportStart: 0, viewportEnd: 600), -340, accuracy: 0.01)
+        XCTAssertEqual(
+            QueueDragAutoScroll.speed(top: 0, bottom: 60, viewportStart: 0, viewportEnd: 600), -340, accuracy: 0.01)
     }
 }

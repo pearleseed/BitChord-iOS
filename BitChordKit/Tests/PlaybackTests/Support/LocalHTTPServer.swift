@@ -1,3 +1,4 @@
+import BitChordCore
 import Foundation
 import Network
 
@@ -60,12 +61,14 @@ final class LocalHTTPServer: @unchecked Sendable {
     }
 
     private func receiveHeaders(_ connection: NWConnection, buffer: Data) {
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { [weak self] data, _, complete, error in
+        connection.receive(
+            minimumIncompleteLength: 1, maximumLength: 64 * 1024
+        ) { [weak self] data, _, complete, error in
             guard let self else { return }
             var buffer = buffer
             if let data { buffer.append(data) }
             if let end = buffer.range(of: Data("\r\n\r\n".utf8)) {
-                self.respond(connection, head: String(decoding: buffer[..<end.lowerBound], as: UTF8.self))
+                self.respond(connection, head: String(repairingUTF8: buffer[..<end.lowerBound]))
             } else if complete || error != nil {
                 connection.cancel()
             } else {
@@ -81,7 +84,11 @@ final class LocalHTTPServer: @unchecked Sendable {
         let path = parts.count > 1 ? String(parts[1]).components(separatedBy: "?")[0] : "/"
         let range = lines.first { $0.lowercased().hasPrefix("range:") }
             .flatMap { $0.split(separator: "=").last }
-            .map { $0.split(separator: "-", omittingEmptySubsequences: false).map { Int64($0.trimmingCharacters(in: .whitespaces)) } }
+            .map {
+                $0.split(separator: "-", omittingEmptySubsequences: false).map {
+                    Int64($0.trimmingCharacters(in: .whitespaces))
+                }
+            }
         let file = lock.withLock { () -> File? in
             served.append(path)
             return files[path]

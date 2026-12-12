@@ -1,6 +1,7 @@
-import XCTest
-import BitChordTestSupport
 import BitChordCore
+import BitChordTestSupport
+import XCTest
+
 @testable import Replay
 
 // The shared picture's content: header, totals, columns, albums, genres, and each story card's
@@ -11,18 +12,23 @@ final class ReplayPosterContentTests: XCTestCase {
         ReplaySummary(
             period: .thisYear, label: "2026", totalMs: 9_000_000, totalPlays: 42,
             songs: [
-                ReplayRankedSong(song: replaySong("s1", title: "Top Song", artist: "Top Artist"), ms: 1_000_000, plays: 20),
-                ReplayRankedSong(song: replaySong("s2", title: "Second", artist: "Other"), ms: 500_000, plays: 10),
+                ReplayRankedSong(
+                    song: replaySong("s1", title: "Top Song", artist: "Top Artist"), ms: 1_000_000, plays: 20),
+                ReplayRankedSong(song: replaySong("s2", title: "Second", artist: "Other"), ms: 500_000, plays: 10)
             ],
             artists: [
-                ReplayRankedEntry(title: "Top Artist", artworkUrl: "https://example.test/face.jpg", browseId: "UC1", ms: 2_000_000, plays: 25),
+                ReplayRankedEntry(
+                    title: "Top Artist", artworkUrl: "https://example.test/face.jpg", browseId: "UC1", ms: 2_000_000,
+                    plays: 25)
             ],
             albums: [
-                ReplayRankedEntry(title: "Big Album", subtitle: "Top Artist", artworkUrl: "https://example.test/album.jpg", ms: 900_000, plays: 12),
+                ReplayRankedEntry(
+                    title: "Big Album", subtitle: "Top Artist", artworkUrl: "https://example.test/album.jpg",
+                    ms: 900_000, plays: 12)
             ],
             genres: [
                 ReplayRankedEntry(title: "Shoegaze", ms: 800_000, plays: 10),
-                ReplayRankedEntry(title: "Pop", ms: 100_000, plays: 2),
+                ReplayRankedEntry(title: "Pop", ms: 100_000, plays: 2)
             ],
             hourOfDay: Array(repeating: 0, count: 24),
             busiestDay: "2026-08-14", busiestDayMs: 900_000,
@@ -69,37 +75,37 @@ final class ReplayPosterContentTests: XCTestCase {
     }
 
     func testCardBodiesMatchScreenCards() {
-        let s = summary()
+        let text = summary()
         // Leaderboards carry the same five rows, artists circular.
-        if case .leaderboard(let rows, let circular) = replayPosterCard(for: s, page: .songs) {
+        if case .leaderboard(let rows, let circular) = replayPosterCard(for: text, page: .songs) {
             XCTAssertEqual(rows.map(\.title), ["Top Song", "Second"])
             XCTAssertFalse(circular)
         } else {
             XCTFail("songs card should be a leaderboard")
         }
-        if case .leaderboard(let rows, let circular) = replayPosterCard(for: s, page: .artists) {
+        if case .leaderboard(let rows, let circular) = replayPosterCard(for: text, page: .artists) {
             XCTAssertEqual(rows.map(\.title), ["Top Artist"])
             XCTAssertTrue(circular)
         } else {
             XCTFail("artists card should be a leaderboard")
         }
-        if case .genreList(let rows) = replayPosterCard(for: s, page: .genres) {
+        if case .genreList(let rows) = replayPosterCard(for: text, page: .genres) {
             XCTAssertEqual(rows.map(\.title), ["Shoegaze", "Pop"])
             XCTAssertTrue(rows.allSatisfy { $0.artworkUrl == nil })
         } else {
             XCTFail("genres card should be a genre list")
         }
-        if case .habits(let stats) = replayPosterCard(for: s, page: .habits) {
+        if case .habits(let stats) = replayPosterCard(for: text, page: .habits) {
             XCTAssertEqual(stats.map(\.value), ["4", "14 August"])
         } else {
             XCTFail("habits card should be habit stats")
         }
-        if case .recap(let lines) = replayPosterCard(for: s, page: .summary) {
+        if case .recap(let lines) = replayPosterCard(for: text, page: .summary) {
             XCTAssertEqual(lines.map(\.label), ["Minutes", "Top song", "Top artist", "Top album", "Top genre"])
         } else {
             XCTFail("summary card should be a recap")
         }
-        if case .collage(let squares, let faces) = replayPosterCard(for: s, page: .intro) {
+        if case .collage(let squares, let faces) = replayPosterCard(for: text, page: .intro) {
             XCTAssertEqual(squares, ["https://example.test/art.jpg"])
             XCTAssertEqual(faces, ["https://example.test/face.jpg"])
         } else {

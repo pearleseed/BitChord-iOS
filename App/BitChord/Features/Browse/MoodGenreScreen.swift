@@ -55,6 +55,7 @@ struct MoodGenreScreen: View {
     }
 
     private func open(_ item: ShelfItem) {
-        BrowseNavigator(app: model).openCard(item, source: QueueSource(title: moodGenre.title, type: .explore, id: moodGenre.browseId))
+        BrowseNavigator(app: model).openCard(
+            item, source: QueueSource(title: moodGenre.title, type: .explore, id: moodGenre.browseId))
     }
 }

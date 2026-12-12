@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import Theming
 
 /// The AndroidX Palette quantiser (`ColorCutQuantizer`) on synthetic images.
@@ -16,25 +17,30 @@ final class SwatchQuantizerTests: XCTestCase {
     }
 
     func testAlphaIsIgnored() {
-        let palette = ArtworkSwatchPalette(pixels: solidPixels(width: 4, height: 4, argb(200, 40, 40, alpha: 10)), filters: [])
+        let palette = ArtworkSwatchPalette(
+            pixels: solidPixels(width: 4, height: 4, argb(200, 40, 40, alpha: 10)), filters: [])
         XCTAssertEqual(palette.swatches.first?.argb, argb(200, 40, 40))
     }
 
     func testTwoColourSplitCountsEachSide() {
         // 70% blue on the left, 30% yellow on the right.
-        let pixels = makePixels(width: 10, height: 10) { x, _ in x < 7 ? argb(32, 64, 200) : argb(240, 200, 40) }
+        let pixels = makePixels(width: 10, height: 10) { column, _ in
+            column < 7 ? argb(32, 64, 200) : argb(240, 200, 40)
+        }
         let palette = ArtworkSwatchPalette(pixels: pixels)
         // Histogram order (ascending 5-5-5 index): blue's red word is lower, so it comes first.
-        XCTAssertEqual(palette.swatches, [
-            PaletteSwatch(argb: argb(32, 64, 200), population: 70),
-            PaletteSwatch(argb: argb(240, 200, 40), population: 30),
-        ])
+        XCTAssertEqual(
+            palette.swatches,
+            [
+                PaletteSwatch(argb: argb(32, 64, 200), population: 70),
+                PaletteSwatch(argb: argb(240, 200, 40), population: 30)
+            ])
         XCTAssertEqual(palette.dominantSwatch?.argb, argb(32, 64, 200))
     }
 
     func testDefaultFilterDropsNearBlackNearWhiteAndSkinTones() {
-        let pixels = makePixels(width: 4, height: 1) { x, _ in
-            [argb(8, 8, 8), argb(248, 248, 248), argb(200, 150, 120), argb(40, 120, 200)][x]
+        let pixels = makePixels(width: 4, height: 1) { column, _ in
+            [argb(8, 8, 8), argb(248, 248, 248), argb(200, 150, 120), argb(40, 120, 200)][column]
         }
         // Only the blue survives: black (L ≤ 0.05), white (L ≥ 0.95) and the
         // desaturated orange (hue 22°, S ≤ 0.82) are all filtered.
@@ -53,20 +59,22 @@ final class SwatchQuantizerTests: XCTestCase {
     func testMedianCutSplitsAtThePopulationMedianAndOrdersByVolume() {
         // Four reds of equal population along the red axis: 0, 8, 16, 31 (5-bit).
         let reds = [0, 64, 128, 248]
-        let pixels = makePixels(width: 4, height: 10) { x, _ in argb(reds[x], 0, 0) }
+        let pixels = makePixels(width: 4, height: 10) { column, _ in argb(reds[column], 0, 0) }
         let palette = ArtworkSwatchPalette(pixels: pixels, maximumColorCount: 2, filters: [])
         // Split after the second colour (cumulative 20 ≥ 40/2). The upper box
         // (volume 16) sorts ahead of the lower (volume 9) in the heap, and the
         // upper box's mean 23.5 rounds half-up to 24 → 192.
-        XCTAssertEqual(palette.swatches, [
-            PaletteSwatch(argb: argb(192, 0, 0), population: 20),
-            PaletteSwatch(argb: argb(32, 0, 0), population: 20),
-        ])
+        XCTAssertEqual(
+            palette.swatches,
+            [
+                PaletteSwatch(argb: argb(192, 0, 0), population: 20),
+                PaletteSwatch(argb: argb(32, 0, 0), population: 20)
+            ])
     }
 
     func testGradientIsCutToTheRequestedCountWithPopulationConserved() {
         // A red→blue gradient with far more than 16 distinct 5-bit colours.
-        let pixels = makePixels(width: 128, height: 8) { x, y in argb(255 - x * 2, y * 30, x * 2) }
+        let pixels = makePixels(width: 128, height: 8) { column, row in argb(255 - column * 2, row * 30, column * 2) }
         let palette = ArtworkSwatchPalette(pixels: pixels, maximumColorCount: 16, resizeArea: nil, filters: [])
         XCTAssertEqual(palette.swatches.count, 16)
         XCTAssertEqual(palette.swatches.reduce(0) { $0 + $1.population }, 128 * 8)
@@ -79,18 +87,23 @@ final class SwatchQuantizerTests: XCTestCase {
     func testAveragedBoxesAreFilteredAgain() {
         // Yellow and cyan are each allowed, but they share a box whose mean is a
         // green the filter rejects — so that box is dropped after averaging.
-        let pixels = makePixels(width: 3, height: 1) { x, _ in [argb(200, 200, 0), argb(0, 200, 200), argb(0, 0, 200)][x] }
+        let pixels = makePixels(width: 3, height: 1) { column, _ in
+            [argb(200, 200, 0), argb(0, 200, 200), argb(0, 0, 200)][column]
+        }
         let noGreens = PaletteFilter { _, hsl in !(100...140).contains(hsl.hue) }
         let palette = ArtworkSwatchPalette(pixels: pixels, maximumColorCount: 2, filters: [noGreens])
         XCTAssertEqual(palette.swatches.map(\.argb), [argb(0, 0, 200)])
     }
 
     func testLargeImagesAreShrunkToTheResizeArea() {
-        XCTAssertEqual(ArtworkSwatchPalette.scaledDown(solidPixels(width: 128, height: 128, 0), resizeArea: 112 * 112).width, 112)
+        XCTAssertEqual(
+            ArtworkSwatchPalette.scaledDown(solidPixels(width: 128, height: 128, 0), resizeArea: 112 * 112).width, 112)
         let wide = ArtworkSwatchPalette.scaledDown(solidPixels(width: 200, height: 100, 0), resizeArea: 112 * 112)
         XCTAssertEqual([wide.width, wide.height], [159, 80]) // ceil(200·0.7920), ceil(100·0.7920)
-        XCTAssertEqual(ArtworkSwatchPalette.scaledDown(solidPixels(width: 100, height: 100, 0), resizeArea: 112 * 112).width, 100)
-        XCTAssertEqual(ArtworkSwatchPalette.scaledDown(solidPixels(width: 500, height: 500, 0), resizeArea: nil).width, 500)
+        XCTAssertEqual(
+            ArtworkSwatchPalette.scaledDown(solidPixels(width: 100, height: 100, 0), resizeArea: 112 * 112).width, 100)
+        XCTAssertEqual(
+            ArtworkSwatchPalette.scaledDown(solidPixels(width: 500, height: 500, 0), resizeArea: nil).width, 500)
 
         // Populations are counted after the shrink.
         let palette = ArtworkSwatchPalette(pixels: solidPixels(width: 128, height: 128, argb(40, 120, 200)))
@@ -98,7 +111,7 @@ final class SwatchQuantizerTests: XCTestCase {
     }
 
     func testNearestNeighbourPicksThePixelUnderEachCentre() {
-        let pixels = makePixels(width: 4, height: 4) { x, y in argb(x * 10, y * 10, 0) }
+        let pixels = makePixels(width: 4, height: 4) { column, row in argb(column * 10, row * 10, 0) }
         let half = pixels.scaledNearestNeighbor(width: 2, height: 2)
         XCTAssertEqual(half.argb, [argb(10, 10, 0), argb(30, 10, 0), argb(10, 30, 0), argb(30, 30, 0)])
     }
@@ -123,8 +136,8 @@ final class SwatchTargetTests: XCTestCase {
     /// Four quadrants: a vivid red, a dark saturated blue, a light pastel pink and
     /// a greyish green.
     private func quadrants() -> ArtworkPixels {
-        makePixels(width: 20, height: 20) { x, y in
-            switch (x < 10, y < 10) {
+        makePixels(width: 20, height: 20) { column, row in
+            switch (column < 10, row < 10) {
             case (true, true): argb(230, 30, 30)
             case (false, true): argb(20, 30, 120)
             case (true, false): argb(240, 200, 210)
@@ -164,7 +177,8 @@ final class SwatchTargetTests: XCTestCase {
     func testPopulationBreaksCloseScores() {
         // Two vibrant reds of nearly equal saturation and lightness; the much more
         // populous one wins the vibrant target.
-        let pixels = makePixels(width: 10, height: 10) { x, _ in x < 9 ? argb(200, 40, 40) : argb(208, 40, 48) }
+        let pixels = makePixels(width: 10, height: 10) { column, _ in column < 9 ? argb(200, 40, 40) : argb(208, 40, 48)
+        }
         let palette = ArtworkSwatchPalette(pixels: pixels)
         XCTAssertEqual(palette.vibrantSwatch?.argb, argb(200, 40, 40))
     }

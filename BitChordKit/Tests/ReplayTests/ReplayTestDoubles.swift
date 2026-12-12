@@ -1,6 +1,7 @@
-import Foundation
-import BitChordTestSupport
 import BitChordCore
+import BitChordTestSupport
+import Foundation
+
 @testable import Replay
 
 // Shared doubles and clocks for the Replay tests. Everything is deterministic: a fixed UTC clock,
@@ -13,7 +14,7 @@ func replayUTCCalendar() -> Calendar {
 }
 
 func replayUTCDate(_ year: Int, _ month: Int, _ day: Int, _ hour: Int = 12, _ minute: Int = 0) -> Date {
-    var calendar = replayUTCCalendar()
+    let calendar = replayUTCCalendar()
     var components = DateComponents()
     components.year = year
     components.month = month
@@ -40,9 +41,9 @@ func replaySong(
 final class ReplaySinkSpy: ReplayListeningSink, @unchecked Sendable {
     struct Sample: Sendable {
         var song: Song
-        var ms: Int64
+        var milliseconds: Int64
         var countsAsPlay: Bool
-        var at: Date
+        var timestamp: Date
     }
 
     private let lock = NSLock()
@@ -50,7 +51,9 @@ final class ReplaySinkSpy: ReplayListeningSink, @unchecked Sendable {
     private(set) var flushes = 0
 
     func replayRecord(_ song: Song, playedMs: Int64, countsAsPlay: Bool, at date: Date) {
-        lock.withLock { samples.append(Sample(song: song, ms: playedMs, countsAsPlay: countsAsPlay, at: date)) }
+        lock.withLock {
+            samples.append(Sample(song: song, milliseconds: playedMs, countsAsPlay: countsAsPlay, timestamp: date))
+        }
     }
 
     func replayFlush() {

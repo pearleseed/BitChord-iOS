@@ -1,5 +1,7 @@
 import AVFoundation
+import BitChordCore
 import XCTest
+
 @testable import StreamResolution
 
 /// Against the real YouTube. Skipped unless BITCHORD_LIVE_TESTS=1.
@@ -39,7 +41,8 @@ final class StreamResolutionLiveTests: XCTestCase {
     private func searchSongIds(_ queries: [String], perQuery: Int) async throws -> [String] {
         var ids: [String] = []
         for query in queries {
-            var request = URLRequest(url: URL(string: "https://music.youtube.com/youtubei/v1/search?prettyPrint=false")!)
+            var request = URLRequest(
+                url: URL(string: "https://music.youtube.com/youtubei/v1/search?prettyPrint=false")!)
             request.httpMethod = "POST"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.setValue(StreamPlayerClient.webUserAgent, forHTTPHeaderField: "User-Agent")
@@ -47,15 +50,17 @@ final class StreamResolutionLiveTests: XCTestCase {
             request.setValue("67", forHTTPHeaderField: "X-YouTube-Client-Name")
             request.setValue(StreamClientProfile.webRemix.clientVersion, forHTTPHeaderField: "X-YouTube-Client-Version")
             request.httpBody = try JSONSerialization.data(withJSONObject: [
-                "context": ["client": [
-                    "clientName": "WEB_REMIX", "clientVersion": StreamClientProfile.webRemix.clientVersion,
-                    "hl": "en", "gl": "US",
-                ]],
+                "context": [
+                    "client": [
+                        "clientName": "WEB_REMIX", "clientVersion": StreamClientProfile.webRemix.clientVersion,
+                        "hl": "en", "gl": "US"
+                    ]
+                ],
                 "query": query,
-                "params": "EgWKAQIIAWoKEAoQCRADEAQQBQ%3D%3D",
+                "params": "EgWKAQIIAWoKEAoQCRADEAQQBQ%3D%3D"
             ])
             let (data, _) = try await URLSession.shared.data(for: request)
-            let text = String(decoding: data, as: UTF8.self)
+            let text = String(repairingUTF8: data)
             let regex = try NSRegularExpression(pattern: #""videoId":"([A-Za-z0-9_-]{11})""#)
             var found: [String] = []
             for match in regex.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
@@ -77,10 +82,14 @@ final class StreamResolutionLiveTests: XCTestCase {
     }
 
     /// The whole-file check the orchestrator's 64 KB probe missed: the last 64 KB must be served too.
-    private func assertWholeFileServed(_ stream: ResolvedYouTubeStream, file: StaticString = #filePath, line: UInt = #line) async throws {
+    private func assertWholeFileServed(
+        _ stream: ResolvedYouTubeStream, file: StaticString = #filePath, line: UInt = #line
+    ) async throws {
         let (status, head) = try await fetchRange(stream, 0...65_535)
         XCTAssertEqual(status, 206, "\(stream.videoId) head", file: file, line: line)
-        XCTAssertEqual(String(decoding: head.prefix(8).suffix(4), as: UTF8.self), "ftyp", "\(stream.videoId) is not MP4", file: file, line: line)
+        XCTAssertEqual(
+            String(repairingUTF8: head.prefix(8).suffix(4)), "ftyp", "\(stream.videoId) is not MP4",
+            file: file, line: line)
         if let length = stream.contentLength, length > 200_000 {
             let (tailStatus, tail) = try await fetchRange(stream, (length - 65_536)...(length - 1))
             XCTAssertEqual(tailStatus, 206, "\(stream.videoId) tail refused", file: file, line: line)
@@ -90,7 +99,8 @@ final class StreamResolutionLiveTests: XCTestCase {
 
     func testResolvesTenLiveSearchResultsToWholeMP4Streams() async throws {
         try requireLiveTests()
-        let ids = try await searchSongIds(["Daft Punk", "Taylor Swift", "Arijit Singh", "The Weeknd", "Billie Eilish"], perQuery: 3)
+        let ids = try await searchSongIds(
+            ["Daft Punk", "Taylor Swift", "Arijit Singh", "The Weeknd", "Billie Eilish"], perQuery: 3)
         XCTAssertGreaterThanOrEqual(ids.count, 10, "search returned too few songs: \(ids)")
         let resolver = makeResolver()
         var resolved = 0
@@ -103,9 +113,15 @@ final class StreamResolutionLiveTests: XCTestCase {
             XCTAssertNotNil(stream.contentLength)
             // The probe already passed inside resolve; this repeats it from outside.
             let verdict = await StreamURLProbe(session: .shared).probe(stream.url, headers: stream.mediaHeaders)
-            XCTAssertEqual(verdict, .ok, id)
+            XCTAssertEqual(verdict, .reachable, id)
             try await assertWholeFileServed(stream)
-            print("LIVE resolved \(id) via \(stream.profileId) itag \(stream.itag) \(stream.kbps)kbps loudness \(stream.loudnessDb.map { "\($0)" } ?? "-") in \(String(format: "%.2f", seconds))s")
+            print(
+                """
+                LIVE resolved \(id) via \(stream.profileId) itag \(stream.itag) \(stream.kbps)kbps\
+                 loudness \(stream.loudnessDb.map { "\($0)" } ?? "-") in\
+                 \(String(format: "%.2f", seconds))s
+                """
+            )
             resolved += 1
         }
         XCTAssertGreaterThanOrEqual(resolved, 10)
@@ -119,49 +135,49 @@ final class StreamResolutionLiveTests: XCTestCase {
     }
 
     #if os(macOS)
-    /// AVPlayer's own loader, with the minting client's headers, accepts the URL: this is what
-    /// "playable" means on iOS.
-    func testAVURLAssetLoadsAResolvedStreamWithAPositiveDuration() async throws {
-        try requireLiveTests()
-        let stream = try await makeResolver().resolve("dQw4w9WgXcQ")
-        let asset = AVURLAsset(url: stream.url, options: ["AVURLAssetHTTPHeaderFieldsKey": stream.mediaHeaders])
-        let (duration, playable) = try await asset.load(.duration, .isPlayable)
-        XCTAssertTrue(playable)
-        XCTAssertGreaterThan(duration.seconds, 60)
-        let tracks = try await asset.loadTracks(withMediaType: .audio)
-        XCTAssertFalse(tracks.isEmpty)
-        print("LIVE AVURLAsset duration \(duration.seconds)s via \(stream.profileId)")
-    }
+        /// AVPlayer's own loader, with the minting client's headers, accepts the URL: this is what
+        /// "playable" means on iOS.
+        func testAVURLAssetLoadsAResolvedStreamWithAPositiveDuration() async throws {
+            try requireLiveTests()
+            let stream = try await makeResolver().resolve("dQw4w9WgXcQ")
+            let asset = AVURLAsset(url: stream.url, options: ["AVURLAssetHTTPHeaderFieldsKey": stream.mediaHeaders])
+            let (duration, playable) = try await asset.load(.duration, .isPlayable)
+            XCTAssertTrue(playable)
+            XCTAssertGreaterThan(duration.seconds, 60)
+            let tracks = try await asset.loadTracks(withMediaType: .audio)
+            XCTAssertFalse(tracks.isEmpty)
+            print("LIVE AVURLAsset duration \(duration.seconds)s via \(stream.profileId)")
+        }
 
-    /// AVFoundation doubles the duration of YouTube's fragmented AAC; the init-segment patch
-    /// fixes it. Proven on the whole real file, fetched in client-sized ranges.
-    func testInitSegmentPatchGivesAVFoundationTheTrueDuration() async throws {
-        try requireLiveTests()
-        let stream = try await makeResolver().resolve("dQw4w9WgXcQ")
-        let length = try XCTUnwrap(stream.contentLength)
-        let expected = Double(try XCTUnwrap(stream.approxDurationMs)) / 1000
-        var file = Data()
-        while Int64(file.count) < length {
-            let start = Int64(file.count)
-            let end = min(start + stream.rangeChunkBytes, length) - 1
-            let (status, chunk) = try await fetchRange(stream, start...end)
-            XCTAssertEqual(status, 206)
-            file.append(chunk)
+        /// AVFoundation doubles the duration of YouTube's fragmented AAC; the init-segment patch
+        /// fixes it. Proven on the whole real file, fetched in client-sized ranges.
+        func testInitSegmentPatchGivesAVFoundationTheTrueDuration() async throws {
+            try requireLiveTests()
+            let stream = try await makeResolver().resolve("dQw4w9WgXcQ")
+            let length = try XCTUnwrap(stream.contentLength)
+            let expected = Double(try XCTUnwrap(stream.approxDurationMs)) / 1000
+            var file = Data()
+            while Int64(file.count) < length {
+                let start = Int64(file.count)
+                let end = min(start + stream.rangeChunkBytes, length) - 1
+                let (status, chunk) = try await fetchRange(stream, start...end)
+                XCTAssertEqual(status, 206)
+                file.append(chunk)
+            }
+            func duration(of data: Data) async throws -> Double {
+                let url = cacheDirectory.appendingPathComponent("\(UUID().uuidString).m4a")
+                try FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
+                try data.write(to: url)
+                return try await AVURLAsset(url: url).load(.duration).seconds
+            }
+            let unpatched = try await duration(of: file)
+            var patched = file
+            XCTAssertEqual(YouTubeMP4InitSegment.patchDurations(in: &patched), 3)
+            let fixed = try await duration(of: patched)
+            print("LIVE duration: catalogue \(expected)s, AVFoundation unpatched \(unpatched)s, patched \(fixed)s")
+            XCTAssertEqual(unpatched, expected * 2, accuracy: 2, "the quirk this patch exists for")
+            XCTAssertEqual(fixed, expected, accuracy: 1)
         }
-        func duration(of data: Data) async throws -> Double {
-            let url = cacheDirectory.appendingPathComponent("\(UUID().uuidString).m4a")
-            try FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
-            try data.write(to: url)
-            return try await AVURLAsset(url: url).load(.duration).seconds
-        }
-        let unpatched = try await duration(of: file)
-        var patched = file
-        XCTAssertEqual(YouTubeMP4InitSegment.patchDurations(in: &patched), 3)
-        let fixed = try await duration(of: patched)
-        print("LIVE duration: catalogue \(expected)s, AVFoundation unpatched \(unpatched)s, patched \(fixed)s")
-        XCTAssertEqual(unpatched, expected * 2, accuracy: 2, "the quirk this patch exists for")
-        XCTAssertEqual(fixed, expected, accuracy: 1)
-    }
     #endif
 
     /// Tier 1: the web identities alone, with signatures and `n` solved in JavaScriptCore.
@@ -189,12 +205,18 @@ final class StreamResolutionLiveTests: XCTestCase {
         XCTAssertGreaterThan(minted.playerRequestToken.count, 60)
         XCTAssertGreaterThan(minted.streamingDataToken.count, 60)
         XCTAssertNotNil(minted.streamingDataToken.range(of: #"^[A-Za-z0-9_=-]+$"#, options: .regularExpression))
-        print("LIVE PoTokens: player \(minted.playerRequestToken.count) chars, streaming \(minted.streamingDataToken.count) chars")
+        print(
+            """
+            LIVE PoTokens: player \(minted.playerRequestToken.count) chars, streaming\
+             \(minted.streamingDataToken.count) chars
+            """
+        )
 
         let cipher = StreamCipherSolver(cacheDirectory: cacheDirectory)
         var configuration = StreamResolver.Configuration()
         configuration.catalog = [.webRemix]
-        let resolver = StreamResolver(configuration: configuration, visitorData: visitor, cipher: cipher, poTokens: provider)
+        let resolver = StreamResolver(
+            configuration: configuration, visitorData: visitor, cipher: cipher, poTokens: provider)
         let stream = try await resolver.resolve("dQw4w9WgXcQ")
         XCTAssertNotNil(stream.url.streamQueryValue("pot"))
         try await assertWholeFileServed(stream)
@@ -210,7 +232,10 @@ final class StreamResolutionLiveTests: XCTestCase {
             session: .shared, catalog: [.androidVR], visitorData: visitor, cipher: nil, poTokens: nil, auth: nil,
             language: { "en" }, now: { Date() }
         )
-        guard case .found(let found) = await extractor.extract(videoId: "dQw4w9WgXcQ", selection: .playback(maxKbps: .max), skip: []) else {
+        guard
+            case .found(let found) = await extractor.extract(
+                videoId: "dQw4w9WgXcQ", selection: .playback(maxKbps: .max), skip: [])
+        else {
             return XCTFail("ANDROID_VR offered nothing")
         }
         let stream = found.resolved
@@ -218,7 +243,7 @@ final class StreamResolutionLiveTests: XCTestCase {
         let (lateStatus, _) = try await fetchRange(stream, (length - 65_536)...(length - 1))
         let verdict = await StreamURLProbe(session: .shared).probe(stream.url, headers: stream.mediaHeaders)
         print("LIVE ANDROID_VR late range HTTP \(lateStatus), probe \(verdict)")
-        XCTAssertEqual(verdict == .ok, lateStatus == 206)
+        XCTAssertEqual(verdict == .reachable, lateStatus == 206)
     }
 
     func testVisitorDataAndPlayerAreReadableToday() async throws {

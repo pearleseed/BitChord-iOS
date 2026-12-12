@@ -40,7 +40,8 @@ struct HomeScreen: View {
                     case .loading:
                         VStack(alignment: .leading, spacing: 0) {
                             if feed.recentlyPlayedLoading {
-                                RecentsSkeleton(listLayout: settings.homeRecentsViewType == .list, width: proxy.size.width)
+                                RecentsSkeleton(
+                                    listLayout: settings.homeRecentsViewType == .list, width: proxy.size.width)
                                 // Recents owns the leading layout while it loads, so the feed
                                 // behind it starts with ordinary shelves rather than a hero.
                                 FeedSkeleton(firstIsHero: false, width: proxy.size.width)
@@ -67,26 +68,32 @@ struct HomeScreen: View {
                 .padding(.bottom, 16)
             }
             .refreshable {
-                await feed.refresh(model.repository, listener: model.accounts.listenerKey, signedIn: model.accounts.isSignedIn)
+                await feed.refresh(
+                    model.repository, listener: model.accounts.listenerKey, signedIn: model.accounts.isSignedIn)
             }
         }
         .navigationTitle(L10n.listenNow)
         .navigationBarTitleDisplayMode(.large)
         .task {
             #if DEBUG
-            if BrowseDebugLaunch.take("explore") != nil || BrowseDebugLaunch.target == "moodGenre" {
-                model.router.select(.explore)
-            } else if let query = BrowseDebugLaunch.take("search:") {
-                model.router.select(.search)
-                model.router.pendingSearch = AppRouter.PendingSearch(query: query, play: false)
-            } else if BrowseDebugLaunch.target?.hasPrefix("typing:") == true {
-                model.router.select(.search)
-            } else if BrowseDebugLaunch.take("recents") != nil {
-                for song in BrowseDebugLaunch.sampleRecents { model.searchHistory.record(SearchHistoryEntity(song: song)) }
-                model.searchHistory.record(SearchHistoryEntity(item: BrowseItem(
-                    browseId: "UC_kRDKYrUlrbtrSiyu5Tflg", title: "Daft Punk", subtitle: "", thumbnailUrl: nil, type: .artist)))
-                model.router.select(.search)
-            }
+                if BrowseDebugLaunch.take("explore") != nil || BrowseDebugLaunch.target == "moodGenre" {
+                    model.router.select(.explore)
+                } else if let query = BrowseDebugLaunch.take("search:") {
+                    model.router.select(.search)
+                    model.router.pendingSearch = AppRouter.PendingSearch(query: query, play: false)
+                } else if BrowseDebugLaunch.target?.hasPrefix("typing:") == true {
+                    model.router.select(.search)
+                } else if BrowseDebugLaunch.take("recents") != nil {
+                    for song in BrowseDebugLaunch.sampleRecents {
+                        model.searchHistory.record(SearchHistoryEntity(song: song))
+                    }
+                    model.searchHistory.record(
+                        SearchHistoryEntity(
+                            item: BrowseItem(
+                                browseId: "UC_kRDKYrUlrbtrSiyu5Tflg", title: "Daft Punk", subtitle: "",
+                                thumbnailUrl: nil, type: .artist)))
+                    model.router.select(.search)
+                }
             #endif
         }
         .task(id: model.accounts.listenerKey) {
@@ -190,7 +197,8 @@ struct SignInBanner: View {
     var body: some View {
         // Side by side as on Android; at the accessibility text sizes the button drops under the
         // text, or the pair runs off the screen's edge.
-        let layout = typeSize.isAccessibilitySize
+        let layout =
+            typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
             : AnyLayout(HStackLayout(spacing: 12))
         layout {

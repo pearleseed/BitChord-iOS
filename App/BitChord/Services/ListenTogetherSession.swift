@@ -75,10 +75,13 @@ final class ListenTogetherSession {
     // MARK: Membership
 
     @discardableResult
-    func createParty(nickname: String? = nil, maxMembers: Int = PartyLimits.defaultMaxMembers, autoplayEnabled: Bool? = nil) async -> Result<String, PartyClientError> {
+    func createParty(
+        nickname: String? = nil, maxMembers: Int = PartyLimits.defaultMaxMembers, autoplayEnabled: Bool? = nil
+    ) async -> Result<String, PartyClientError> {
         await run { [client, player] in
-            await client.createParty(nickname: nickname, maxMembers: maxMembers,
-                                     autoplayEnabled: autoplayEnabled ?? player?.settings.autoplay ?? true)
+            await client.createParty(
+                nickname: nickname, maxMembers: maxMembers,
+                autoplayEnabled: autoplayEnabled ?? player?.settings.autoplay ?? true)
         }
     }
 
@@ -109,7 +112,9 @@ final class ListenTogetherSession {
         await client.previewParty(code: code, server: server)
     }
 
-    private func run(_ body: @escaping () async -> Result<String, PartyClientError>) async -> Result<String, PartyClientError> {
+    private func run(_ body: @escaping () async -> Result<String, PartyClientError>) async -> Result<
+        String, PartyClientError
+    > {
         isBusy = true
         lastError = nil
         defer { isBusy = false }
@@ -207,7 +212,9 @@ final class ListenTogetherSession {
         return AutoplayPartyContext(
             code: state.code,
             yourMemberId: state.you?.memberId,
-            members: state.members.map { AutoplayPartyContext.Member(memberId: $0.memberId, isHost: $0.isHost, connected: $0.connected) },
+            members: state.members.map {
+                AutoplayPartyContext.Member(memberId: $0.memberId, isHost: $0.isHost, connected: $0.connected)
+            },
             partyAutoplayEnabled: state.playback.autoplayEnabled,
             hostOnlyControl: state.hostOnlyControl,
             controlsLocked: state.controlsLocked,
@@ -247,7 +254,8 @@ final class ListenTogetherSession {
             return false
         }
         player.partySeekIntent = { Task { await sync.noteLocalIntent() } }
-        // A call, Siri or unplugged headphones pausing the engine is not the listener's press: stop following until they
+        // A call, Siri or unplugged headphones pausing the engine is not the listener's press: stop following until
+        // they
         // ask back (and not resume a device the system chose to leave silent), as Android does.
         player.engine.onAudioSessionEvent = { event in
             switch event {
@@ -259,7 +267,9 @@ final class ListenTogetherSession {
         player.playedBy = { [weak self] song in
             guard let self, self.state.inParty else { return nil }
             let playback = self.state.playback
-            guard playback.track?.videoId == song.videoId, playback.startedBy != self.state.you?.memberId else { return nil }
+            guard playback.track?.videoId == song.videoId, playback.startedBy != self.state.you?.memberId else {
+                return nil
+            }
             return playback.startedByName
         }
     }

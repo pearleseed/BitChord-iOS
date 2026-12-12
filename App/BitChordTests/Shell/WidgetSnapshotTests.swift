@@ -1,6 +1,7 @@
 import BitChordCore
 import PlaybackQueue
 import XCTest
+
 @testable import BitChord
 
 /// The widget's now-playing snapshot in the App Group (PORTING.md "Home-screen widgets", app side).
@@ -51,9 +52,10 @@ final class WidgetSnapshotTests: XCTestCase {
         let suite = "bitchord.shell.widget.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
-        var snapshot = NowPlayingSnapshot(videoId: "v", title: "t", artist: "a", isPlaying: true, isLiked: false, shuffleEnabled: false,
-                                          repeatMode: "OFF", hasNext: true, hasPrevious: false, positionMs: 1_000, durationMs: 200_000,
-                                          updatedAt: Date(timeIntervalSince1970: 1_000))
+        var snapshot = NowPlayingSnapshot(
+            videoId: "v", title: "t", artist: "a", isPlaying: true, isLiked: false, shuffleEnabled: false,
+            repeatMode: "OFF", hasNext: true, hasPrevious: false, positionMs: 1_000, durationMs: 200_000,
+            updatedAt: Date(timeIntervalSince1970: 1_000))
         snapshot.save(to: defaults)
         XCTAssertEqual(NowPlayingSnapshot.load(from: defaults), snapshot)
         snapshot.version = 99

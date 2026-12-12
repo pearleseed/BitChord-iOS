@@ -19,6 +19,7 @@ struct SongRow: View {
 
     @Environment(PlayerController.self) private var player
     @Environment(AppRouter.self) private var router
+    @Environment(\.prefersReducedMotion) private var reduceMotion
 
     var body: some View {
         let isCurrent = player.currentSong?.isSameTrackAs(song) == true
@@ -58,9 +59,11 @@ struct SongRow: View {
             Haptics.shared.play(.tap)
             router.present(.songActions(song))
         }
-        .modifier(SwipeToQueue(enabled: swipeToQueue, playNext: player.settings.swipeToPlayNext) {
-            player.queueFromSwipe(song)
-        })
+        .modifier(
+            SwipeToQueue(enabled: swipeToQueue, playNext: player.settings.swipeToPlayNext) {
+                player.queueFromSwipe(song)
+            }
+        )
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("songRow")
@@ -76,6 +79,7 @@ struct SongRow: View {
                 if isCurrent {
                     Image(systemName: "waveform")
                         .symbolEffect(.variableColor.iterative, isActive: player.isPlaying)
+                        .symbolEffectsRemoved(reduceMotion)
                         .foregroundStyle(Color.accentColor)
                 } else {
                     Text("\(number)")
@@ -89,10 +93,12 @@ struct SongRow: View {
                 .frame(width: 48, height: 48)
                 .overlay {
                     if isCurrent {
-                        RoundedRectangle(cornerRadius: AppTheme.artCorner, style: .continuous).fill(.black.opacity(0.35))
+                        RoundedRectangle(cornerRadius: AppTheme.artCorner, style: .continuous).fill(
+                            .black.opacity(0.35))
                         Image(systemName: "waveform")
                             .foregroundStyle(.white)
                             .symbolEffect(.variableColor.iterative, isActive: player.isPlaying)
+                            .symbolEffectsRemoved(reduceMotion)
                     }
                 }
         }
@@ -150,10 +156,10 @@ struct SwipeToQueue: ViewModifier {
                 .simultaneousGesture(
                     DragGesture(minimumDistance: 18)
                         .onChanged { value in
-                            let dx = value.translation.width
-                            guard dx > 0, abs(dx) > abs(value.translation.height) * 1.5 else { return }
-                            offset = min(dx, Self.threshold * 1.4)
-                            let nowArmed = dx >= Self.threshold
+                            let deltaX = value.translation.width
+                            guard deltaX > 0, abs(deltaX) > abs(value.translation.height) * 1.5 else { return }
+                            offset = min(deltaX, Self.threshold * 1.4)
+                            let nowArmed = deltaX >= Self.threshold
                             if nowArmed != armed {
                                 armed = nowArmed
                                 if nowArmed { Haptics.shared.play(.tick) }

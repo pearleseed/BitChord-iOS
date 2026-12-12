@@ -20,7 +20,8 @@ struct SheetActionRow: View {
 
     var body: some View {
         Button(action: action) {
-            SheetActionRowLabel(symbol: symbol, label: label, value: value, tint: tint, accent: accent, enabled: enabled)
+            SheetActionRowLabel(
+                symbol: symbol, label: label, value: value, tint: tint, accent: accent, enabled: enabled)
         }
         .buttonStyle(SheetRowButtonStyle())
         .disabled(!enabled)
@@ -176,10 +177,11 @@ struct TintedSheetBackground: View {
                     .opacity(0.55)
                     .mask(LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom))
             }
-            LinearGradient(stops: [
-                .init(color: palette.wash.withAlpha(0.35).color, location: 0),
-                .init(color: palette.background.color, location: 0.75),
-            ], startPoint: .top, endPoint: .bottom)
+            LinearGradient(
+                stops: [
+                    .init(color: palette.wash.withAlpha(0.35).color, location: 0),
+                    .init(color: palette.background.color, location: 0.75)
+                ], startPoint: .top, endPoint: .bottom)
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)
@@ -247,7 +249,8 @@ struct RenamePlaylistForm: View {
         VStack(spacing: 0) {
             SheetPanelHeader(title: L10n.renamePlaylist, onBack: onBack)
             SheetDivider()
-            PillNameField(placeholder: L10n.playlistName, text: $name, focused: $focused, showsClear: false, onSubmit: submit)
+            PillNameField(
+                placeholder: L10n.playlistName, text: $name, focused: $focused, showsClear: false, onSubmit: submit)
             Button(action: submit) {
                 Text(L10n.saveName).font(CollectionsType.title).frame(maxWidth: .infinity)
             }

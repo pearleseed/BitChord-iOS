@@ -1,6 +1,6 @@
 import AVFoundation
-import Foundation
 import BitChordCore
+import Foundation
 
 /// Serves converted DASH playlists (`bitchord-hls://playlist/…`) to AVFoundation.
 ///
@@ -53,7 +53,8 @@ public final class SourcePlaylistLoader: NSObject, AVAssetResourceLoaderDelegate
         if let dataRequest = loadingRequest.dataRequest {
             let start = Int(max(0, dataRequest.currentOffset))
             if start < data.count {
-                let end = dataRequest.requestsAllDataToEndOfResource
+                let end =
+                    dataRequest.requestsAllDataToEndOfResource
                     ? data.count
                     : min(data.count, start + dataRequest.requestedLength)
                 dataRequest.respond(with: data.subdata(in: start..<end))

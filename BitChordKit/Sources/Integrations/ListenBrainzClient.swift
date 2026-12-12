@@ -35,14 +35,14 @@ public actor ListenBrainzClient {
         let durationMs = durationMsOverride ?? ScrobbleTiming.parseDurationMs(song.durationText)
         var additionalInfo: [String: Any] = [
             "position_ms": positionMs,
-            "submission_client": submissionClient,
+            "submission_client": submissionClient
         ]
         if durationMs > 0 { additionalInfo["duration_ms"] = durationMs }
         let metadata: [String: Any] = [
             "artist_name": primaryArtistOnly ? ArtistCredit.primary(of: song.artist) : song.artist,
             "track_name": song.title,
             "release_name": song.albumName ?? "",
-            "additional_info": additionalInfo,
+            "additional_info": additionalInfo
         ]
         // Kotlin always emits release_name (possibly empty); keep the wire shape identical.
         let body: [String: Any] = ["listen_type": "playing_now", "payload": [["track_metadata": metadata]]]
@@ -67,14 +67,14 @@ public actor ListenBrainzClient {
         var additionalInfo: [String: Any] = [
             "start_ms": startMs,
             "end_ms": endMs,
-            "submission_client": submissionClient,
+            "submission_client": submissionClient
         ]
         if durationMs > 0 { additionalInfo["duration_ms"] = durationMs }
         let metadata: [String: Any] = [
             "artist_name": primaryArtistOnly ? ArtistCredit.primary(of: song.artist) : song.artist,
             "track_name": song.title,
             "release_name": song.albumName ?? "",
-            "additional_info": additionalInfo,
+            "additional_info": additionalInfo
         ]
         let payloadEntry: [String: Any] = ["listened_at": listenedAt, "track_metadata": metadata]
         let body: [String: Any] = ["listen_type": "single", "payload": [payloadEntry]]
@@ -94,10 +94,10 @@ public actor ListenBrainzClient {
         primaryArtistOnly: Bool = false
     ) async -> Bool {
         guard !token.isEmpty, let song,
-              let body = Self.playingNowBody(
-                  song: song, positionMs: positionMs,
-                  durationMsOverride: durationMsOverride, primaryArtistOnly: primaryArtistOnly
-              )
+            let body = Self.playingNowBody(
+                song: song, positionMs: positionMs,
+                durationMsOverride: durationMsOverride, primaryArtistOnly: primaryArtistOnly
+            )
         else { return false }
         return await post(token: token, body: body)
     }
@@ -114,10 +114,10 @@ public actor ListenBrainzClient {
         primaryArtistOnly: Bool = false
     ) async -> Bool {
         guard !token.isEmpty, let song,
-              let body = Self.finishedBody(
-                  song: song, startMs: startMs, endMs: endMs,
-                  durationMsOverride: durationMsOverride, primaryArtistOnly: primaryArtistOnly
-              )
+            let body = Self.finishedBody(
+                song: song, startMs: startMs, endMs: endMs,
+                durationMsOverride: durationMsOverride, primaryArtistOnly: primaryArtistOnly
+            )
         else { return false }
         return await post(token: token, body: body)
     }
@@ -130,7 +130,7 @@ public actor ListenBrainzClient {
         request.httpBody = body
         do {
             let (_, response) = try await session.data(for: request)
-            return (response as? HTTPURLResponse).map { (200 ... 299).contains($0.statusCode) } ?? false
+            return (response as? HTTPURLResponse).map { (200...299).contains($0.statusCode) } ?? false
         } catch {
             return false
         }

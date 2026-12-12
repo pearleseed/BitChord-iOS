@@ -16,7 +16,7 @@ struct AudioPipelineSheet: View {
     var isPlaying: Bool
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.prefersReducedMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 0) {
@@ -61,7 +61,8 @@ struct AudioPipelineSheet: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("pipeline.done")
         }
-        .accessibilityIdentifier(pipeline.isSignalAltered ? "nowPlaying.pipelineSheet.altered" : "nowPlaying.pipelineSheet")
+        .accessibilityIdentifier(
+            pipeline.isSignalAltered ? "nowPlaying.pipelineSheet.altered" : "nowPlaying.pipelineSheet")
     }
 
     /// The pipeline for what's playing: the measured stream, the output route, and the DSP settings
@@ -141,16 +142,16 @@ private struct SignalBus: View {
                         .frame(width: 2)
                         .frame(maxWidth: .infinity)
                     if flowing, local >= 0, local <= 1 {
-                        let y = proxy.size.height * local
+                        let vertical = proxy.size.height * local
                         LinearGradient(colors: [.clear, .white.opacity(0.95)], startPoint: .top, endPoint: .bottom)
                             .frame(width: 2.5, height: 38)
-                            .offset(y: y - 38)
+                            .offset(y: vertical - 38)
                             .frame(maxWidth: .infinity)
                         Circle()
                             .fill(Color.white)
                             .frame(width: 4, height: 4)
                             .shadow(color: .white.opacity(0.7), radius: 4)
-                            .offset(y: y - 2)
+                            .offset(y: vertical - 2)
                     }
                 }
                 .frame(height: proxy.size.height, alignment: .top)

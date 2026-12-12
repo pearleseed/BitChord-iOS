@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import PlaybackQueue
 
 /// Ports QueueHistoryTest: how much of the played queue is kept, live and on disk.

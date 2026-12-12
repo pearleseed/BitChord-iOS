@@ -1,6 +1,7 @@
-import XCTest
 import BitChordCore
 import BitChordTestSupport
+import XCTest
+
 @testable import PlaybackQueue
 
 /// Ports PartyPersonalQueueStashTest: the personal queue put aside for a party and given back after.
@@ -21,7 +22,7 @@ final class PartyPersonalQueueStashTests: XCTestCase {
         let songs = [
             Song(videoId: "vid1", title: "Song 1", artist: "Artist 1", thumbnailUrl: "url1"),
             Song(videoId: "vid2", title: "Song 2", artist: "Artist 2", thumbnailUrl: "url2"),
-            Song(videoId: "vid3", title: "Song 3", artist: "Artist 3", thumbnailUrl: "url3"),
+            Song(videoId: "vid3", title: "Song 3", artist: "Artist 3", thumbnailUrl: "url3")
         ]
         stash.stash(songs: songs, index: 1, positionMs: 45_000, wasPlaying: true)
 
@@ -34,7 +35,9 @@ final class PartyPersonalQueueStashTests: XCTestCase {
     }
 
     func testClearRemovesTheStash() {
-        stash.stash(songs: [Song(videoId: "vid1", title: "Song 1", artist: "Artist 1")], index: 0, positionMs: 1_200, wasPlaying: false)
+        stash.stash(
+            songs: [Song(videoId: "vid1", title: "Song 1", artist: "Artist 1")], index: 0, positionMs: 1_200,
+            wasPlaying: false)
         XCTAssertTrue(stash.hasStash())
         stash.clear()
         XCTAssertFalse(stash.hasStash())
@@ -48,7 +51,9 @@ final class PartyPersonalQueueStashTests: XCTestCase {
     }
 
     func testIndexClamping() throws {
-        let songs = [Song(videoId: "vid1", title: "Song 1", artist: "A"), Song(videoId: "vid2", title: "Song 2", artist: "A")]
+        let songs = [
+            Song(videoId: "vid1", title: "Song 1", artist: "A"), Song(videoId: "vid2", title: "Song 2", artist: "A")
+        ]
         stash.stash(songs: songs, index: 99, positionMs: -5, wasPlaying: false)
         let snapshot = try XCTUnwrap(stash.load())
         XCTAssertEqual(snapshot.index, 1)
@@ -56,7 +61,9 @@ final class PartyPersonalQueueStashTests: XCTestCase {
     }
 
     func testMidAlbumPartyEntryStashesTheFullContextAndRestoresItOnExit() throws {
-        let album = (0..<15).map { Song(videoId: "track-\($0)", title: "Song \($0)", artist: "Artist", albumName: "Album 1") }
+        let album = (0..<15).map {
+            Song(videoId: "track-\($0)", title: "Song \($0)", artist: "Artist", albumName: "Album 1")
+        }
         stash.stash(songs: album, index: 4, positionMs: 30_000, wasPlaying: true)
         let restored = try XCTUnwrap(stash.load())
         XCTAssertEqual(restored.songs.count, 15)
@@ -69,7 +76,10 @@ final class PartyPersonalQueueStashTests: XCTestCase {
     }
 
     func testAJoinersPersonalQueueIsStashedAndRestoredOnExit() throws {
-        let personal = [Song(videoId: "personal-1", title: "P1", artist: "Artist"), Song(videoId: "personal-2", title: "P2", artist: "Artist")]
+        let personal = [
+            Song(videoId: "personal-1", title: "P1", artist: "Artist"),
+            Song(videoId: "personal-2", title: "P2", artist: "Artist")
+        ]
         stash.stash(songs: personal, index: 0, positionMs: 15_000, wasPlaying: false)
         let restored = try XCTUnwrap(stash.load())
         XCTAssertEqual(restored.songs.map(\.videoId), ["personal-1", "personal-2"])
@@ -84,7 +94,7 @@ final class PartyPersonalQueueStashTests: XCTestCase {
             Song(videoId: "file:///var/mobile/a.m4a", title: "Local A", artist: "Me"),
             Song(videoId: "ipod-library://item/item.m4a?id=1", title: "Library", artist: "Me"),
             Song(videoId: "yt1", title: "One", artist: "X"),
-            Song(videoId: "yt2", title: "Two", artist: "X"),
+            Song(videoId: "yt2", title: "Two", artist: "X")
         ]
         XCTAssertTrue(stash.stash(queue: queue, currentIndex: 3, positionMs: 9_000, wasPlaying: true, lastPlayed: nil))
         let snapshot = try XCTUnwrap(stash.load())
@@ -109,8 +119,9 @@ final class PartyPersonalQueueStashTests: XCTestCase {
         XCTAssertEqual(snapshot.positionMs, 7_000)
         XCTAssertFalse(snapshot.wasPlaying)
 
-        XCTAssertFalse(PartyPersonalQueueStash(store: JSONFileStore(directory: try makeTemporaryDirectory()))
-            .stash(queue: [], currentIndex: 0, positionMs: 0, wasPlaying: false, lastPlayed: nil))
+        XCTAssertFalse(
+            PartyPersonalQueueStash(store: JSONFileStore(directory: try makeTemporaryDirectory()))
+                .stash(queue: [], currentIndex: 0, positionMs: 0, wasPlaying: false, lastPlayed: nil))
     }
 
     func testTheRestartSnapshotFallbackLeavesDeviceFilesOutToo() throws {
@@ -144,7 +155,8 @@ final class PartyPersonalQueueStashTests: XCTestCase {
         let personal = controller.state.songs
 
         XCTAssertTrue(controller.stashPersonalQueueForParty())
-        controller.party = AutoplayPartyContext(code: "ABC123", yourMemberId: "me", members: [.init(memberId: "me", isHost: true)])
+        controller.party = AutoplayPartyContext(
+            code: "ABC123", yourMemberId: "me", members: [.init(memberId: "me", isHost: true)])
         controller.setItems([testSong("party-1"), testSong("party-2")], startIndex: 0, playback: .play)
         XCTAssertEqual(controller.state.ids, ["party-1", "party-2"])
 

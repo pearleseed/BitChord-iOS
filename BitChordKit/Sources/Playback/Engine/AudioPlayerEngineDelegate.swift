@@ -99,7 +99,9 @@ public protocol AudioPlayerEngineDelegate: AnyObject {
 
 extension AudioPlayerEngineDelegate {
     public func audioPlayerEngine(_ engine: AudioPlayerEngine, itemAfter item: PlayableItem) -> PlayableItem? { nil }
-    public func audioPlayerEngine(_ engine: AudioPlayerEngine, didChangeItemTo item: PlayableItem, reason: ItemChangeReason) {}
+    public func audioPlayerEngine(
+        _ engine: AudioPlayerEngine, didChangeItemTo item: PlayableItem, reason: ItemChangeReason
+    ) {}
     public func audioPlayerEngine(_ engine: AudioPlayerEngine, didFinishQueueAfter item: PlayableItem) {}
     public func audioPlayerEngine(_ engine: AudioPlayerEngine, didFail error: PlaybackError, willRetry: Bool) {}
     public func audioPlayerEngine(_ engine: AudioPlayerEngine, handle command: RemoteCommand) -> RemoteCommandResult {

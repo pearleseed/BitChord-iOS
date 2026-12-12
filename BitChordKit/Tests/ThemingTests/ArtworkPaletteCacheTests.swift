@@ -1,5 +1,6 @@
 import CoreGraphics
 import XCTest
+
 @testable import Theming
 
 /// The per-URL colour cache: sizing, sharing, retries, eviction.
@@ -63,7 +64,9 @@ final class ArtworkPaletteCacheTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(mesh).controlPoints.first, ArtworkMesh.lifted(argb(30, 30, 200)))
         XCTAssertEqual(cache.cachedMesh(for: art), mesh)
         // Seeded by the artwork URL's Java hash, as on Android.
-        let expected = ArtworkMesh(pixels: try XCTUnwrap(loader.lastServed(url: sized, side: 120)), seed: ArtworkMesh.seed(forArtworkURL: art.absoluteString))
+        let expected = ArtworkMesh(
+            pixels: try XCTUnwrap(loader.lastServed(url: sized, side: 120)),
+            seed: ArtworkMesh.seed(forArtworkURL: art.absoluteString))
         XCTAssertEqual(mesh, expected)
     }
 
@@ -101,7 +104,9 @@ final class ArtworkPaletteCacheTests: XCTestCase {
 
     func testBlurredArtworkIsPreparedOnce() async throws {
         let loader = StubArtworkLoader()
-        let source = makePixels(width: 256, height: 256) { x, _ in x < 128 ? argb(0, 0, 0) : argb(240, 240, 240) }
+        let source = makePixels(width: 256, height: 256) { horizontal, _ in
+            horizontal < 128 ? argb(0, 0, 0) : argb(240, 240, 240)
+        }
         loader.serve(source, at: sized)
         let cache = ArtworkPaletteCache(loader: loader)
         let blurredResult = await cache.blurredArtwork(for: art, artPixels: 480)
@@ -130,7 +135,9 @@ final class ArtworkPaletteCacheTests: XCTestCase {
     }
 
     func testYouTubeMusicSizing() {
-        XCTAssertEqual(ArtworkSizing.youTubeMusic(art, 120).absoluteString, "https://yt3.googleusercontent.com/cover=w120-h120-l90-rj")
+        XCTAssertEqual(
+            ArtworkSizing.youTubeMusic(art, 120).absoluteString,
+            "https://yt3.googleusercontent.com/cover=w120-h120-l90-rj")
         let thumbnail = URL(string: "https://i.ytimg.com/vi/abc/hqdefault.jpg")!
         XCTAssertEqual(ArtworkSizing.youTubeMusic(thumbnail, 120), thumbnail)
         let file = URL(fileURLWithPath: "/tmp/cover.jpg")
@@ -142,17 +149,19 @@ final class ArtworkPaletteCacheTests: XCTestCase {
 /// The real `URLSession` loader, against stubbed responses.
 final class URLSessionArtworkLoaderTests: XCTestCase {
     private func cover() -> Data {
-        pngData(makeCGImage(width: 200, height: 200) { context in
-            context.setFillColor(CGColor(srgbRed: 0.8, green: 0.2, blue: 0.2, alpha: 1))
-            context.fill(CGRect(x: 0, y: 0, width: 200, height: 200))
-        })
+        pngData(
+            makeCGImage(width: 200, height: 200) { context in
+                context.setFillColor(CGColor(srgbRed: 0.8, green: 0.2, blue: 0.2, alpha: 1))
+                context.fill(CGRect(x: 0, y: 0, width: 200, height: 200))
+            })
     }
 
     func testDecodesAThumbnailOffTheWire() async throws {
         let body = cover()
         StubURLProtocol.register(host: "art.ok.test") { _ in (200, body) }
         let loader = URLSessionArtworkLoader(session: StubURLProtocol.session())
-        let pixels = try await loader.loadArtwork(from: URL(string: "https://art.ok.test/cover.png")!, fittingLongestSide: 64)
+        let pixels = try await loader.loadArtwork(
+            from: URL(string: "https://art.ok.test/cover.png")!, fittingLongestSide: 64)
         XCTAssertEqual([pixels.width, pixels.height], [64, 64])
         assertColor(ThemeColor(argb: pixels.argb[0]), argb(204, 51, 51), tolerance: 1)
     }

@@ -1,5 +1,5 @@
-import Foundation
 import BitChordCore
+import Foundation
 
 // Ports the playback-URI half of playback/PlayerConnection.kt (`Song.toMediaItem`'s choice of URI,
 // `matchQuery`, `toDirectYouTubeMediaItem`, `DIRECT_YOUTUBE_PARAMETER`) — the pieces every rule in

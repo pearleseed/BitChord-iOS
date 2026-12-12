@@ -1,24 +1,23 @@
-/*
- * Ported from Orchard (https://github.com/SFG5453/Orchard).
- *
- * Copyright (C) 2026 SFG545 (original Orchard implementation)
- * Copyright (C) 2026 Kushagra Singh (BitChord adaptation)
- *
- * Orchard's original source is licensed under the GNU Affero General Public
- * License, version 3 or later. Per AGPLv3 section 13, this file is combined
- * here into BitChord -- a work licensed under the GNU General Public
- * License, version 3 or later -- and remains itself governed by the AGPLv3
- * as part of that combination.
- *
- * This program is distributed in the hope that it will be useful, but
- * WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero
- * General Public License for more details.
- *
- * You should have received a copy of the GNU Affero General Public License
- * along with this program. If not, see <https://www.gnu.org/licenses/>.
- */
+// Ported from Orchard (https://github.com/SFG5453/Orchard).
+//
+// Copyright (C) 2026 SFG545 (original Orchard implementation)
+// Copyright (C) 2026 Kushagra Singh (BitChord adaptation)
+//
+// Orchard's original source is licensed under the GNU Affero General Public
+// License, version 3 or later. Per AGPLv3 section 13, this file is combined
+// here into BitChord -- a work licensed under the GNU General Public
+// License, version 3 or later -- and remains itself governed by the AGPLv3
+// as part of that combination.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero
+// General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+import BitChordCore
 import Foundation
 import os
 
@@ -33,7 +32,7 @@ import os
 /// Everything here is optional. A missing model, an unreadable graph, a rate mismatch, too few
 /// peaks, all resolve to nil, and the caller keeps whatever it had.
 final class BeatTracker: @unchecked Sendable {
-    private static let logger = Logger(subsystem: "com.music.bitchord", category: "Automix")
+    private static let logger = BitChordLogging.logger("Automix")
 
     /// A tracked grid on the analysed audio's own timeline, in seconds.
     struct Grid: Sendable, Equatable {
@@ -81,7 +80,12 @@ final class BeatTracker: @unchecked Sendable {
         var downbeatLogits = [Float](repeating: 0, count: spectrogram.frames)
         let inferStarted = Date()
         if !infer(spectrogram, beatLogits: &beatLogits, downbeatLogits: &downbeatLogits) { return nil }
-        Self.logger.debug("mel \(melMs)ms (\(spectrogram.frames) frames) infer \(Int(Date().timeIntervalSince(inferStarted) * 1000))ms")
+        Self.logger.debug(
+            """
+            mel \(melMs)ms (\(spectrogram.frames) frames) infer\
+             \(Int(Date().timeIntervalSince(inferStarted) * 1000))ms
+            """
+        )
 
         return Self.grid(beatLogits: beatLogits, downbeatLogits: downbeatLogits, offsetSeconds: offsetSeconds)
     }

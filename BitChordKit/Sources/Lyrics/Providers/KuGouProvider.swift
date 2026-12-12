@@ -17,10 +17,15 @@ public struct KuGouProvider: LyricsProvider {
     }
 
     public func lyrics(for request: LyricsProviderRequest) async throws -> LyricsProviderAnswer? {
-        try await lyrics(title: request.title, artist: request.artist, durationMs: request.durationMs, album: request.album)?.answer
+        try await lyrics(
+            title: request.title, artist: request.artist, durationMs: request.durationMs, album: request.album)?.answer
     }
 
-    public func lyrics(title: String, artist: String, durationMs: Int, album: String? = nil) async throws -> [LyricLine]? {
+    public func lyrics(
+        title: String, artist: String, durationMs: Int, album: String? = nil
+    ) async throws
+        -> [LyricLine]?
+    {
         let keyword = Self.keyword(title: title, artist: artist, album: album)
         let seconds = durationMs / 1000
 
@@ -36,7 +41,9 @@ public struct KuGouProvider: LyricsProvider {
         if candidate == nil {
             candidate = await searchLyrics(keyword: keyword, seconds: seconds)?.first
         }
-        guard let candidate, let lrc = await download(id: candidate.id, accessKey: candidate.accessKey) else { return nil }
+        guard let candidate, let lrc = await download(id: candidate.id, accessKey: candidate.accessKey) else {
+            return nil
+        }
         return LRCFormat.parse(lrc).nonEmpty
     }
 
@@ -49,9 +56,11 @@ public struct KuGouProvider: LyricsProvider {
     /// track being played — otherwise the first result for a common title is as likely to be
     /// a cover or a remix as the right recording — and ordered closest match first.
     private func searchSongs(_ keyword: String, seconds: Int) async -> [String]? {
-        let url = LyricsURL.make("https://mobileservice.kugou.com/api/v3/search/song", [
-            ("version", "9108"), ("plat", "0"), ("pagesize", "8"), ("showtype", "0"), ("keyword", keyword),
-        ])
+        let url = LyricsURL.make(
+            "https://mobileservice.kugou.com/api/v3/search/song",
+            [
+                ("version", "9108"), ("plat", "0"), ("pagesize", "8"), ("showtype", "0"), ("keyword", keyword)
+            ])
         guard let body = await http.get(url) else { return nil }
         return Self.songHashes(body, seconds: seconds)
     }
@@ -65,7 +74,8 @@ public struct KuGouProvider: LyricsProvider {
             guard let hash = item["hash"]?.content else { return [] }
             entries.append((hash, item["duration"]?.long ?? -1))
         }
-        return entries
+        return
+            entries
             .filter { seconds <= 0 || abs($0.duration - seconds) <= durationToleranceSeconds }
             .kSortedBy { abs($0.duration - seconds) }
             .map(\.hash)
@@ -97,9 +107,12 @@ public struct KuGouProvider: LyricsProvider {
     }
 
     private func download(id: String, accessKey: String) async -> String? {
-        let url = LyricsURL.make("https://lyrics.kugou.com/download", [
-            ("fmt", "lrc"), ("charset", "utf8"), ("client", "pc"), ("ver", "1"), ("id", id), ("accesskey", accessKey),
-        ])
+        let url = LyricsURL.make(
+            "https://lyrics.kugou.com/download",
+            [
+                ("fmt", "lrc"), ("charset", "utf8"), ("client", "pc"), ("ver", "1"), ("id", id),
+                ("accesskey", accessKey)
+            ])
         guard let body = await http.get(url) else { return nil }
         return Self.decodeDownload(body)
     }
@@ -108,7 +121,7 @@ public struct KuGouProvider: LyricsProvider {
         guard let root = LyricsJSON.parse(body)?.object else { return nil }
         let content = root["content"]?.content ?? ""
         guard let data = Data(base64Encoded: content, options: .ignoreUnknownCharacters) else { return nil }
-        return stripCredits(String(decoding: data, as: UTF8.self))
+        return stripCredits(String(repairingUTF8: data))
     }
 
     static func keyword(title: String, artist: String, album: String?) -> String {
@@ -131,10 +144,13 @@ public struct KuGouProvider: LyricsProvider {
         let lines = text.kLines.filter { stamped.matches($0) }
         if lines.isEmpty { return "" }
         let headLimit = min(30, lines.count - 1)
-        let headCut = (stride(from: headLimit, through: 0, by: -1).first { credit.matches(lines[$0]) }).map { $0 + 1 } ?? 0
+        let headCut =
+            (stride(from: headLimit, through: 0, by: -1).first { credit.matches(lines[$0]) }).map { $0 + 1 } ?? 0
         let body = Array(lines.dropFirst(headCut))
         let tailLimit = min(30, body.count - 1)
-        let tailCut = tailLimit < 0 ? 0 : ((0...tailLimit).first { credit.matches(body[body.count - 1 - $0]) }).map { $0 + 1 } ?? 0
+        let tailCut =
+            tailLimit < 0
+            ? 0 : ((0...tailLimit).first { credit.matches(body[body.count - 1 - $0]) }).map { $0 + 1 } ?? 0
         return body.dropLast(tailCut).joined(separator: "\n")
     }
 

@@ -3,6 +3,7 @@ import InnerTube
 import PlaybackQueue
 import SwiftUI
 import XCTest
+
 @testable import BitChord
 
 /// PORTING.md "Explore": the Moods & Genres grid, and a category's playlists.
@@ -25,7 +26,9 @@ final class ExploreTests: XCTestCase {
 
     func testCoversAreFetchedAtMostFourAtATime() async throws {
         let catalog = ScriptedCatalog()
-        let items = (0..<10).map { MoodGenre(title: "M\($0)", browseId: "FEmusic_moods_and_genres_category", params: "p\($0)") }
+        let items = (0..<10).map {
+            MoodGenre(title: "M\($0)", browseId: "FEmusic_moods_and_genres_category", params: "p\($0)")
+        }
         catalog.moodsAnswer = { [MoodGenreSection(title: "Moods", items: items)] }
         let counter = ConcurrencyCounter()
         catalog.artworkAnswer = { params in
@@ -58,7 +61,8 @@ final class ExploreTests: XCTestCase {
 
     func testACategoryOpensItsPlaylistShelves() async throws {
         let repository = makeStubbedRepository()
-        let chill = MoodGenre(title: "Chill", browseId: "FEmusic_moods_and_genres_category", params: "ggMPOg1uX1JOQWZFeDByc2Jm")
+        let chill = MoodGenre(
+            title: "Chill", browseId: "FEmusic_moods_and_genres_category", params: "ggMPOg1uX1JOQWZFeDByc2Jm")
         let page = MoodGenreModel()
 
         await page.load(chill, catalog: repository)
@@ -96,12 +100,15 @@ final class ExploreTests: XCTestCase {
 
     func testAMoodPageRendersItsShelves() async {
         let app = makeBrowseTestApp()
-        let chill = MoodGenre(title: "Chill", browseId: "FEmusic_moods_and_genres_category", params: "ggMPOg1uX1JOQWZFeDByc2Jm")
+        let chill = MoodGenre(
+            title: "Chill", browseId: "FEmusic_moods_and_genres_category", params: "ggMPOg1uX1JOQWZFeDByc2Jm")
         await host(MoodGenreScreen(moodGenre: chill), app: app) {
             InnerTubeStub.requests.contains { $0.contains("FEmusic_moods_and_genres_category") }
         }
         XCTAssertTrue(InnerTubeStub.requests.contains { $0.contains("FEmusic_moods_and_genres_category") })
-        await host(MoodGenreScreen(moodGenre: chill).environment(\.layoutDirection, .rightToLeft), app: app, colorScheme: .light, timeout: 1)
+        await host(
+            MoodGenreScreen(moodGenre: chill).environment(\.layoutDirection, .rightToLeft), app: app,
+            colorScheme: .light, timeout: 1)
     }
 }
 

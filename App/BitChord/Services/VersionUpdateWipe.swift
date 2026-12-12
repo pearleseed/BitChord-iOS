@@ -16,8 +16,9 @@ enum AppBuild {
     /// 0.9.0 shipped as build 1, as a 1.0.0 that forgot to bump it would.
     static var versionCode: Int {
         let info = Bundle.main.infoDictionary ?? [:]
-        return versionCode(marketing: info["CFBundleShortVersionString"] as? String,
-                           build: info["CFBundleVersion"] as? String)
+        return versionCode(
+            marketing: info["CFBundleShortVersionString"] as? String,
+            build: info["CFBundleVersion"] as? String)
     }
 
     /// `marketing (build)` hashed to an integer. The wipe only asks whether the build changed, not
@@ -47,7 +48,7 @@ enum VersionUpdateWipe {
             AudioCacheRenditions.defaultLinkDirectory,
             ArtworkImageCache.defaultDirectory,
             PlayerCanvasClips.directory,
-            RemoteCoverLoader.sharedDirectory,
+            RemoteCoverLoader.sharedDirectory
         ]
     }
 
@@ -61,8 +62,10 @@ enum VersionUpdateWipe {
     /// that the app quit before finishing is picked up again on the next launch. Each directory is
     /// made again, empty, so a cache that's already open still has somewhere to write.
     @MainActor @discardableResult
-    static func run(settings: AppSettings, versionCode: Int = AppBuild.versionCode,
-                    directories: [URL] = cacheDirectories) -> Bool {
+    static func run(
+        settings: AppSettings, versionCode: Int = AppBuild.versionCode,
+        directories: [URL] = cacheDirectories
+    ) -> Bool {
         let manager = FileManager.default
         let stale = manager.temporaryDirectory.appending(path: "stale-caches", directoryHint: .isDirectory)
         defer {
@@ -89,7 +92,8 @@ enum VersionUpdateWipe {
         // Recorded last, and only when every directory went: a launch killed mid-wipe, or a
         // directory that wouldn't clear, leaves the old build on record so the next launch retries.
         if failed == 0 { settings.recordVersionCode(versionCode) }
-        DebugLog.i("App", "a build other than the one on record: cleared \(cleared) of \(directories.count) cache directories")
+        DebugLog.i(
+            "App", "a build other than the one on record: cleared \(cleared) of \(directories.count) cache directories")
         return true
     }
 }

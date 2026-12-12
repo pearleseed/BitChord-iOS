@@ -1,5 +1,6 @@
 import CoreAudio
 import XCTest
+
 @testable import AudioDSP
 
 /// The render path's promise: no heap allocation while processing, even with
@@ -11,9 +12,12 @@ final class RealTimeSafetyTests: XCTestCase {
 
     func testProcessingAllocatesNothing() throws {
         let chain = DSPChain()
-        chain.apply(AudioDSPSettings(equalizer: EqualizerSettings(isEnabled: true, mode: .manual,
-                                                                  bandsDb: EqualizerPreset.rock.bandsDb),
-                                     spatialAudio: true, loudnessNormalization: true, skipSilence: true))
+        chain.apply(
+            AudioDSPSettings(
+                equalizer: EqualizerSettings(
+                    isEnabled: true, mode: .manual,
+                    bandsDb: EqualizerPreset.rock.bandsDb),
+                spatialAudio: true, loudnessNormalization: true, skipSilence: true))
         chain.loudness.setTrackLoudness(-2)
         chain.transition.setCutoffs(lowPassHz: 5_000, highPassHz: 60)
         chain.configure(sampleRate: sampleRate, channelCount: 2)
@@ -31,10 +35,12 @@ final class RealTimeSafetyTests: XCTestCase {
         var allocations = 0
         left.withUnsafeMutableBufferPointer { leftBuffer in
             right.withUnsafeMutableBufferPointer { rightBuffer in
-                list[0] = AudioBuffer(mNumberChannels: 1, mDataByteSize: UInt32(frames * 4),
-                                      mData: UnsafeMutableRawPointer(leftBuffer.baseAddress!))
-                list[1] = AudioBuffer(mNumberChannels: 1, mDataByteSize: UInt32(frames * 4),
-                                      mData: UnsafeMutableRawPointer(rightBuffer.baseAddress!))
+                list[0] = AudioBuffer(
+                    mNumberChannels: 1, mDataByteSize: UInt32(frames * 4),
+                    mData: UnsafeMutableRawPointer(leftBuffer.baseAddress!))
+                list[1] = AudioBuffer(
+                    mNumberChannels: 1, mDataByteSize: UInt32(frames * 4),
+                    mData: UnsafeMutableRawPointer(rightBuffer.baseAddress!))
                 let pointer = list.unsafeMutablePointer
                 // Warm up once so lazily initialised statics are in place, as they
                 // would be after the first render callback.
@@ -50,7 +56,8 @@ final class RealTimeSafetyTests: XCTestCase {
                         rightBuffer[frame] = loud ? tone[frame] : 0
                     }
                     let counted = AllocationCounter.allocations {
-                        chain.process(bufferList: pointer, frameCount: frames, sourceFramePosition: Int64(block * frames))
+                        chain.process(
+                            bufferList: pointer, frameCount: frames, sourceFramePosition: Int64(block * frames))
                         if block % 97 == 0 { chain.flush() }
                     }
                     guard let counted else { return }
@@ -100,10 +107,13 @@ final class RealTimeSafetyTests: XCTestCase {
         let presets = EqualizerPreset.selectable
         DispatchQueue.global().async {
             for index in 0..<2_000 {
-                chain.apply(AudioDSPSettings(equalizer: EqualizerSettings(isEnabled: index % 3 != 0, mode: .manual,
-                                                                          balance: Float(index % 5) / 5 - 0.4,
-                                                                          bandsDb: presets[index % presets.count].bandsDb),
-                                             spatialAudio: index % 2 == 0, skipSilence: index % 7 == 0))
+                chain.apply(
+                    AudioDSPSettings(
+                        equalizer: EqualizerSettings(
+                            isEnabled: index % 3 != 0, mode: .manual,
+                            balance: Float(index % 5) / 5 - 0.4,
+                            bandsDb: presets[index % presets.count].bandsDb),
+                        spatialAudio: index % 2 == 0, skipSilence: index % 7 == 0))
                 chain.loudness.setTrackLoudness(Double(index % 12) - 6)
                 chain.transition.setCutoffs(lowPassHz: Float(500 + index), highPassHz: Float(index % 300))
             }

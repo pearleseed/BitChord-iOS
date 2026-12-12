@@ -1,8 +1,13 @@
 import XCTest
+
 @testable import Automix
 
 /// Two analysed tracks in, a plan out: the plan has to respect every constraint the policy sets.
 final class TransitionPlannerTests: XCTestCase {
+
+}
+
+extension TransitionPlannerTests {
 
     private func smartPlan(
         _ outgoing: TrackAnalysis,
@@ -77,7 +82,9 @@ final class TransitionPlannerTests: XCTestCase {
         XCTAssertTrue(plan.bassSwap)
         XCTAssertEqual(plan.filterSweep, 0)
         XCTAssertTrue((0.5...0.85).contains(plan.bassSwapFraction))
-        XCTAssertEqual((plan.bassSwapFraction * Double(plan.transitionBeats)).rounded(), plan.bassSwapFraction * Double(plan.transitionBeats), accuracy: 1e-9, "the swap lands on a beat")
+        XCTAssertEqual(
+            (plan.bassSwapFraction * Double(plan.transitionBeats)).rounded(),
+            plan.bassSwapFraction * Double(plan.transitionBeats), accuracy: 1e-9, "the swap lands on a beat")
         XCTAssertEqual(plan.vocalOverlap, 0)
         XCTAssertTrue(plan.isRealMix)
     }
@@ -102,7 +109,7 @@ final class TransitionPlannerTests: XCTestCase {
         XCTAssertLessThan(clashing.fadeSeconds, clean.fadeSeconds)
         XCTAssertGreaterThan(clashing.vocalOverlap, TransitionPolicy.vocalClashTolerance)
 
-        if case let .planned(wsola) = TransitionPlanner.planWsolaTransition(outgoing, incoming) {
+        if case .planned(let wsola) = TransitionPlanner.planWsolaTransition(outgoing, incoming) {
             XCTAssertTrue(wsola.vocalClash)
         } else {
             XCTFail("a clash shortens the phrase switch, it does not refuse it")
@@ -113,7 +120,8 @@ final class TransitionPlannerTests: XCTestCase {
         // Outgoing stops singing 14 beats before its shifted exit; incoming's intro sings.
         let beat = 60.0 / 124
         let exit = 210 - 8 * beat
-        let outgoing = AnalysisFixtures.track(id: "out", bpm: 124, duration: 210, key: "A minor", vocal: { $0 < exit - 14 * beat ? 0.9 : 0.1 })
+        let outgoing = AnalysisFixtures.track(
+            id: "out", bpm: 124, duration: 210, key: "A minor", vocal: { $0 < exit - 14 * beat ? 0.9 : 0.1 })
         let incoming = AnalysisFixtures.track(id: "in", bpm: 126, duration: 200, key: "A minor", vocal: { _ in 0.9 })
         let plan = smartPlan(outgoing, incoming)
         XCTAssertEqual(plan.transitionBeats, 12, "16 beats reach back into the outgoing vocal; 12 do not")
@@ -167,7 +175,10 @@ final class TransitionPlannerTests: XCTestCase {
     func testAnInteriorAnchorThePlayheadHasPassedFallsBackToTheEndOfContent() {
         let outgoing = AnalysisFixtures.track(
             id: "out", bpm: 124, duration: 200,
-            mixOut: [MixCandidate(time: 150, score: 0.95, type: "energy_cliff"), MixCandidate(time: 200, score: 0.75, type: "content_end")],
+            mixOut: [
+                MixCandidate(time: 150, score: 0.95, type: "energy_cliff"),
+                MixCandidate(time: 200, score: 0.75, type: "content_end")
+            ],
             energy: { $0 < 150 ? 1 : 0.001 }
         )
         let incoming = AnalysisFixtures.track(id: "in", bpm: 124, duration: 200, key: "A minor")
@@ -212,7 +223,8 @@ final class TransitionPlannerTests: XCTestCase {
             XCTAssertTrue(plan.blocked, title)
             XCTAssertEqual(plan.reason, "blocked-speech-or-live")
         }
-        XCTAssertFalse(smartPlan(outgoing, incoming, outgoingInfo: AnalysisFixtures.info(outgoing, title: "Alive")).blocked)
+        XCTAssertFalse(
+            smartPlan(outgoing, incoming, outgoingInfo: AnalysisFixtures.info(outgoing, title: "Alive")).blocked)
     }
 
     func testAnAlbumPlayedThroughIsGapless() {
@@ -224,7 +236,8 @@ final class TransitionPlannerTests: XCTestCase {
         XCTAssertEqual(gapless.fadeSeconds, 0.12)
         XCTAssertEqual(gapless.transitionStart, 210 - 0.45, accuracy: 1e-9)
 
-        let shuffled = smartPlan(outgoing, incoming, outgoingInfo: outInfo, incomingInfo: inInfo, albumSequential: false)
+        let shuffled = smartPlan(
+            outgoing, incoming, outgoingInfo: outInfo, incomingInfo: inInfo, albumSequential: false)
         XCTAssertNotEqual(shuffled.transitionStyle, .gapless, "album siblings in a playlist are mixed")
     }
 
@@ -244,6 +257,9 @@ final class TransitionPlannerTests: XCTestCase {
         XCTAssertEqual(window.start, plan.transitionStart / 210, accuracy: 1e-9)
         XCTAssertEqual(window.end, plan.transitionEnd / 210, accuracy: 1e-9)
     }
+}
+
+extension TransitionPlannerTests {
 
     // MARK: - WSOLA refusals and keys
 
@@ -258,7 +274,8 @@ final class TransitionPlannerTests: XCTestCase {
         let farApart = AnalysisFixtures.track(bpm: 100)
         XCTAssertEqual(TransitionPlanner.planWsolaTransition(farApart, incoming), .refused("tempo-distance"))
 
-        let coldOpen = AnalysisFixtures.track(id: "in", bpm: 126, duration: 200, mixIn: [MixCandidate(time: 0.5, score: 0.9, type: "pickup")])
+        let coldOpen = AnalysisFixtures.track(
+            id: "in", bpm: 126, duration: 200, mixIn: [MixCandidate(time: 0.5, score: 0.9, type: "pickup")])
         XCTAssertEqual(TransitionPlanner.planWsolaTransition(outgoing, coldOpen), .refused("incoming-no-intro"))
     }
 
@@ -266,7 +283,7 @@ final class TransitionPlannerTests: XCTestCase {
         // Downbeats only over the opening (the model's head window), none near the exit.
         var outgoing = matchedPair.0
         outgoing.downbeats = outgoing.downbeats.filter { $0 < 30 }
-        guard case let .planned(plan) = TransitionPlanner.planWsolaTransition(outgoing, matchedPair.1) else {
+        guard case .planned(let plan) = TransitionPlanner.planWsolaTransition(outgoing, matchedPair.1) else {
             return XCTFail("still a phrase switch")
         }
         let beat = 60.0 / 124
@@ -276,7 +293,7 @@ final class TransitionPlannerTests: XCTestCase {
 
     func testTheStartSnapsBackToADownbeatWithinABar() throws {
         let (outgoing, incoming) = matchedPair
-        guard case let .planned(plan) = TransitionPlanner.planWsolaTransition(outgoing, incoming) else {
+        guard case .planned(let plan) = TransitionPlanner.planWsolaTransition(outgoing, incoming) else {
             return XCTFail("a phrase switch")
         }
         let beat = 60.0 / 124
@@ -291,7 +308,8 @@ final class TransitionPlannerTests: XCTestCase {
         XCTAssertTrue(TransitionPlanner.harmonicallyCompatible("C major", "D major"), "a tone")
         XCTAssertTrue(TransitionPlanner.harmonicallyCompatible("E♭ major", "D♯ major"), "enharmonic spellings")
         XCTAssertTrue(TransitionPlanner.harmonicallyCompatible("A minor", "B♭ major"), "a semitone across modes")
-        XCTAssertFalse(TransitionPlanner.harmonicallyCompatible("C major", "A minor"), "relative keys differ in mode by three")
+        XCTAssertFalse(
+            TransitionPlanner.harmonicallyCompatible("C major", "A minor"), "relative keys differ in mode by three")
         XCTAssertFalse(TransitionPlanner.harmonicallyCompatible("C major", "F♯ major"), "a tritone")
         XCTAssertFalse(TransitionPlanner.harmonicallyCompatible("", "C major"), "no key is no evidence")
         XCTAssertEqual(TransitionPlanner.keyDistance("C major", "C minor"), 1)

@@ -1,6 +1,6 @@
+import BitChordCore
 import CryptoKit
 import Foundation
-import BitChordCore
 
 /// One finished HTTP transfer: the body on disk, and what the server said about it.
 public struct TransportResult: Sendable {
@@ -73,7 +73,9 @@ public protocol DownloadTransport: AnyObject, Sendable {
 /// if nobody is waiting for it — the app was suspended or killed when it landed — the next
 /// ``download(_:key:progress:)`` for that key picks it up from disk instead of asking the network
 /// again.
-public final class URLSessionDownloadTransport: NSObject, DownloadTransport, URLSessionDownloadDelegate, @unchecked Sendable {
+public final class URLSessionDownloadTransport: NSObject, DownloadTransport, URLSessionDownloadDelegate,
+    @unchecked Sendable
+{
     /// The identifier the app's background session uses.
     public static let defaultBackgroundIdentifier = "com.music.bitchord.downloads"
 
@@ -111,7 +113,8 @@ public final class URLSessionDownloadTransport: NSObject, DownloadTransport, URL
         identifier: String = defaultBackgroundIdentifier,
         stagingDirectory: URL
     ) -> URLSessionDownloadTransport {
-        URLSessionDownloadTransport(configuration: backgroundConfiguration(identifier: identifier), stagingDirectory: stagingDirectory)
+        URLSessionDownloadTransport(
+            configuration: backgroundConfiguration(identifier: identifier), stagingDirectory: stagingDirectory)
     }
 
     /// The app's background session configuration.
@@ -234,7 +237,7 @@ public final class URLSessionDownloadTransport: NSObject, DownloadTransport, URL
             waiters.removeAll()
             return all
         }
-        released.forEach { $0.continuation.resume(throwing: CancellationError()) }
+        for waiter in released { waiter.continuation.resume(throwing: CancellationError()) }
     }
 
     public func discardResults(keepingPrefixes prefixes: Set<String>) {
@@ -252,7 +255,9 @@ public final class URLSessionDownloadTransport: NSObject, DownloadTransport, URL
             // Bodies whose metadata never got written belong to nobody.
             for name in names where name.hasSuffix(".body") {
                 let stem = String(name.dropLast(5))
-                if !fileManager.fileExists(atPath: stagingDirectory.appending(path: stem + ".json").path(percentEncoded: false)) {
+                if !fileManager.fileExists(
+                    atPath: stagingDirectory.appending(path: stem + ".json").path(percentEncoded: false))
+                {
                     try? fileManager.removeItem(at: stagingDirectory.appending(path: name))
                 }
             }
@@ -279,7 +284,9 @@ public final class URLSessionDownloadTransport: NSObject, DownloadTransport, URL
         handler?(totalBytesWritten, totalBytesExpectedToWrite > 0 ? totalBytesExpectedToWrite : nil)
     }
 
-    public func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+    public func urlSession(
+        _ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL
+    ) {
         guard let key = downloadTask.taskDescription else { return }
         // The system deletes `location` as soon as this returns, so the move has to happen here.
         let response = downloadTask.response as? HTTPURLResponse
@@ -368,8 +375,9 @@ public final class URLSessionDownloadTransport: NSObject, DownloadTransport, URL
     private func takeStaged(_ key: String) -> TransportResult? {
         let metaURL = metaURL(key)
         guard let data = try? Data(contentsOf: metaURL),
-              let meta = try? JSONDecoder().decode(StagedMeta.self, from: data),
-              meta.key == key else { return nil }
+            let meta = try? JSONDecoder().decode(StagedMeta.self, from: data),
+            meta.key == key
+        else { return nil }
         let body = bodyURL(key)
         try? FileManager.default.removeItem(at: metaURL)
         guard FileManager.default.fileExists(atPath: body.path(percentEncoded: false)) else { return nil }

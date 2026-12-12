@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import Integrations
 
 /// `api_sig` vectors (Last.fm signing rule: sorted `key+value` pairs plus the
@@ -15,10 +16,10 @@ final class LastFMSignatureTests: XCTestCase {
 
     func testSignatureSortsKeysBeforeHashing() {
         // Order of the input dict must not matter: keys sort byte-wise.
-        let a = LastFMSignature.signature(params: ["method": "auth.getToken", "api_key": "key"], secret: "secret")
-        let b = LastFMSignature.signature(params: ["api_key": "key", "method": "auth.getToken"], secret: "secret")
-        XCTAssertEqual(a, b)
-        XCTAssertEqual(a, "b4705499705a550b07ca058a15bde9b0")
+        let first = LastFMSignature.signature(params: ["method": "auth.getToken", "api_key": "key"], secret: "secret")
+        let second = LastFMSignature.signature(params: ["api_key": "key", "method": "auth.getToken"], secret: "secret")
+        XCTAssertEqual(first, second)
+        XCTAssertEqual(first, "b4705499705a550b07ca058a15bde9b0")
     }
 
     func testSignatureIncludesSessionKeyAndExtra() {
@@ -29,7 +30,7 @@ final class LastFMSignatureTests: XCTestCase {
                 "method": "track.updateNowPlaying",
                 "sk": "SESSION123",
                 "track": "Believe",
-                "trackNumber": "5",
+                "trackNumber": "5"
             ],
             secret: "b5f3cr3t"
         )
@@ -58,9 +59,9 @@ final class LastFMSignatureTests: XCTestCase {
         let query = String(data: body, encoding: .utf8) ?? ""
         var params: [String: String] = [:]
         for pair in query.split(separator: "&") {
-            let kv = pair.split(separator: "=", maxSplits: 1)
-            guard kv.count == 2 else { continue }
-            params[kv[0].removingPercentEncoding ?? ""] = kv[1].removingPercentEncoding ?? ""
+            let localPair = pair.split(separator: "=", maxSplits: 1)
+            guard localPair.count == 2 else { continue }
+            params[localPair[0].removingPercentEncoding ?? ""] = localPair[1].removingPercentEncoding ?? ""
         }
         let apiSig = params.removeValue(forKey: "api_sig")
         params.removeValue(forKey: "format")

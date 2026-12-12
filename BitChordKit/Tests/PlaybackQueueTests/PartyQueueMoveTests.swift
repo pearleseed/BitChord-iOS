@@ -1,5 +1,6 @@
-import XCTest
 import BitChordCore
+import XCTest
+
 @testable import PlaybackQueue
 
 /// Ports the queue-logic half of PartyQueueMoveTest: recognising a drag as a single move so a
@@ -9,17 +10,20 @@ import BitChordCore
 final class PartyQueueMoveTests: XCTestCase {
 
     func testDetectsASingleMoveForward() throws {
-        let delta = try XCTUnwrap(QueueCoordinator.detectSingleMove(oldList: ["A", "B", "C", "D"], newList: ["A", "C", "D", "B"]))
+        let delta = try XCTUnwrap(
+            QueueCoordinator.detectSingleMove(oldList: ["A", "B", "C", "D"], newList: ["A", "C", "D", "B"]))
         XCTAssertEqual(delta, .init(fromIndex: 1, toIndex: 3, videoId: "B"))
     }
 
     func testDetectsASingleMoveBackward() throws {
-        let delta = try XCTUnwrap(QueueCoordinator.detectSingleMove(oldList: ["A", "C", "D", "B"], newList: ["A", "B", "C", "D"]))
+        let delta = try XCTUnwrap(
+            QueueCoordinator.detectSingleMove(oldList: ["A", "C", "D", "B"], newList: ["A", "B", "C", "D"]))
         XCTAssertEqual(delta, .init(fromIndex: 3, toIndex: 1, videoId: "B"))
     }
 
     func testDetectsASingleMoveWithABaseOffset() throws {
-        let delta = try XCTUnwrap(QueueCoordinator.detectSingleMove(oldList: ["B", "C", "D"], newList: ["D", "B", "C"], baseOffset: 5))
+        let delta = try XCTUnwrap(
+            QueueCoordinator.detectSingleMove(oldList: ["B", "C", "D"], newList: ["D", "B", "C"], baseOffset: 5))
         XCTAssertEqual(delta, .init(fromIndex: 7, toIndex: 5, videoId: "D"))
     }
 
@@ -58,7 +62,8 @@ final class PartyQueueMoveTests: XCTestCase {
         let before = controller.state.upcomingIds
         controller.moveInQueue(from: 1, to: 2)
         controller.moveInQueue(from: 2, to: 3)
-        let delta = try XCTUnwrap(QueueCoordinator.detectSingleMove(oldList: before, newList: controller.state.upcomingIds, baseOffset: 1))
+        let delta = try XCTUnwrap(
+            QueueCoordinator.detectSingleMove(oldList: before, newList: controller.state.upcomingIds, baseOffset: 1))
         XCTAssertEqual(delta, .init(fromIndex: 1, toIndex: 3, videoId: "A"))
     }
 
@@ -90,7 +95,9 @@ final class PartyQueueMoveTests: XCTestCase {
         let timeline = QueueCoordinator.buildPartyPlaybackQueue(
             tappedSong: testSong("tapped"),
             source: QueueSource(title: "Search", type: .search),
-            upcomingPartyTracks: [WireTrack(videoId: "m", fromAutoplay: false), WireTrack(videoId: "a", fromAutoplay: true)]
+            upcomingPartyTracks: [
+                WireTrack(videoId: "m", fromAutoplay: false), WireTrack(videoId: "a", fromAutoplay: true)
+            ]
         )
         XCTAssertEqual(timeline.map(\.videoId), ["tapped", "m"])
         XCTAssertNotNil(timeline[1].queueEntryId)

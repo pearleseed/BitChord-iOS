@@ -1,3 +1,4 @@
+import BitChordCore
 import Foundation
 
 // Ports the stored shapes of data/stats/ListeningStats.kt (TrackEntry, NameEntry, StoredBucket)
@@ -9,6 +10,11 @@ import Foundation
 
 /// One track's totals inside a monthly bucket.
 public struct ReplayTrackEntry: Codable, Hashable, Sendable {
+    private enum CodingKeys: String, CodingKey {
+        case id, title, artist, album, albumId, artistId, art, plays, last
+        case milliseconds = "ms"
+    }
+
     public var id: String
     public var title: String
     public var artist: String
@@ -16,14 +22,14 @@ public struct ReplayTrackEntry: Codable, Hashable, Sendable {
     public var albumId: String?
     public var artistId: String?
     public var art: String?
-    public var ms: Int64
+    public var milliseconds: Int64
     public var plays: Int
     public var last: Int64
 
     public init(
         id: String, title: String = "", artist: String = "",
         album: String? = nil, albumId: String? = nil, artistId: String? = nil, art: String? = nil,
-        ms: Int64 = 0, plays: Int = 0, last: Int64 = 0
+        ms milliseconds: Int64 = 0, plays: Int = 0, last: Int64 = 0
     ) {
         self.id = id
         self.title = title
@@ -32,28 +38,28 @@ public struct ReplayTrackEntry: Codable, Hashable, Sendable {
         self.albumId = albumId
         self.artistId = artistId
         self.art = art
-        self.ms = ms
+        self.milliseconds = milliseconds
         self.plays = plays
         self.last = last
     }
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        id = try c.decode(String.self, forKey: .id)
-        title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
-        artist = try c.decodeIfPresent(String.self, forKey: .artist) ?? ""
-        album = try c.decodeIfPresent(String.self, forKey: .album)
-        albumId = try c.decodeIfPresent(String.self, forKey: .albumId)
-        artistId = try c.decodeIfPresent(String.self, forKey: .artistId)
-        art = try c.decodeIfPresent(String.self, forKey: .art)
-        ms = try c.decodeIfPresent(Int64.self, forKey: .ms) ?? 0
-        plays = try c.decodeIfPresent(Int.self, forKey: .plays) ?? 0
-        last = try c.decodeIfPresent(Int64.self, forKey: .last) ?? 0
+        let codingContainer = try decoder.container(keyedBy: CodingKeys.self)
+        id = try codingContainer.decode(String.self, forKey: .id)
+        title = try codingContainer.decodeIfPresent(String.self, forKey: .title) ?? ""
+        artist = try codingContainer.decodeIfPresent(String.self, forKey: .artist) ?? ""
+        album = try codingContainer.decodeIfPresent(String.self, forKey: .album)
+        albumId = try codingContainer.decodeIfPresent(String.self, forKey: .albumId)
+        artistId = try codingContainer.decodeIfPresent(String.self, forKey: .artistId)
+        art = try codingContainer.decodeIfPresent(String.self, forKey: .art)
+        milliseconds = try codingContainer.decodeIfPresent(Int64.self, forKey: .milliseconds) ?? 0
+        plays = try codingContainer.decodeIfPresent(Int.self, forKey: .plays) ?? 0
+        last = try codingContainer.decodeIfPresent(Int64.self, forKey: .last) ?? 0
     }
 
     /// Folds `other` into this entry. Missing metadata fills in from whoever has it; totals add.
     public mutating func absorb(_ other: ReplayTrackEntry) {
-        ms += other.ms
+        milliseconds += other.milliseconds
         plays += other.plays
         last = max(last, other.last)
         if album == nil { album = other.album }
@@ -71,40 +77,45 @@ public struct ReplayTrackEntry: Codable, Hashable, Sendable {
 /// build kept its old key forever, so the same artist ended up in two rows the moment the spelling
 /// changed. Recomputing on load means a change heals itself.
 public struct ReplayNameEntry: Codable, Hashable, Sendable {
+    private enum CodingKeys: String, CodingKey {
+        case name, sub, art, id, plays, key
+        case milliseconds = "ms"
+    }
+
     public var name: String
     public var sub: String?
     public var art: String?
     public var id: String?
-    public var ms: Int64
+    public var milliseconds: Int64
     public var plays: Int
     public var key: String?
 
     public init(
         name: String = "", sub: String? = nil, art: String? = nil, id: String? = nil,
-        ms: Int64 = 0, plays: Int = 0, key: String? = nil
+        ms milliseconds: Int64 = 0, plays: Int = 0, key: String? = nil
     ) {
         self.name = name
         self.sub = sub
         self.art = art
         self.id = id
-        self.ms = ms
+        self.milliseconds = milliseconds
         self.plays = plays
         self.key = key
     }
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
-        sub = try c.decodeIfPresent(String.self, forKey: .sub)
-        art = try c.decodeIfPresent(String.self, forKey: .art)
-        id = try c.decodeIfPresent(String.self, forKey: .id)
-        ms = try c.decodeIfPresent(Int64.self, forKey: .ms) ?? 0
-        plays = try c.decodeIfPresent(Int.self, forKey: .plays) ?? 0
-        key = try c.decodeIfPresent(String.self, forKey: .key)
+        let codingContainer = try decoder.container(keyedBy: CodingKeys.self)
+        name = try codingContainer.decodeIfPresent(String.self, forKey: .name) ?? ""
+        sub = try codingContainer.decodeIfPresent(String.self, forKey: .sub)
+        art = try codingContainer.decodeIfPresent(String.self, forKey: .art)
+        id = try codingContainer.decodeIfPresent(String.self, forKey: .id)
+        milliseconds = try codingContainer.decodeIfPresent(Int64.self, forKey: .milliseconds) ?? 0
+        plays = try codingContainer.decodeIfPresent(Int.self, forKey: .plays) ?? 0
+        key = try codingContainer.decodeIfPresent(String.self, forKey: .key)
     }
 
     public mutating func absorb(_ other: ReplayNameEntry) {
-        ms += other.ms
+        milliseconds += other.milliseconds
         plays += other.plays
         if art == nil { art = other.art }
         if id == nil { id = other.id }
@@ -138,14 +149,14 @@ public struct ReplayStoredBucket: Codable, Hashable, Sendable {
     }
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 1
-        month = try c.decode(String.self, forKey: .month)
-        tracks = try c.decodeIfPresent([ReplayTrackEntry].self, forKey: .tracks) ?? []
-        artists = try c.decodeIfPresent([ReplayNameEntry].self, forKey: .artists) ?? []
-        albums = try c.decodeIfPresent([ReplayNameEntry].self, forKey: .albums) ?? []
-        hours = try c.decodeIfPresent([Int64].self, forKey: .hours) ?? Array(repeating: 0, count: 24)
-        days = try c.decodeIfPresent([Int: Int64].self, forKey: .days) ?? [:]
+        let codingContainer = try decoder.container(keyedBy: CodingKeys.self)
+        version = try codingContainer.decodeIfPresent(Int.self, forKey: .version) ?? 1
+        month = try codingContainer.decode(String.self, forKey: .month)
+        tracks = try codingContainer.decodeIfPresent([ReplayTrackEntry].self, forKey: .tracks) ?? []
+        artists = try codingContainer.decodeIfPresent([ReplayNameEntry].self, forKey: .artists) ?? []
+        albums = try codingContainer.decodeIfPresent([ReplayNameEntry].self, forKey: .albums) ?? []
+        hours = try codingContainer.decodeIfPresent([Int64].self, forKey: .hours) ?? Array(repeating: 0, count: 24)
+        days = try codingContainer.decodeIfPresent([Int: Int64].self, forKey: .days) ?? [:]
     }
 }
 
@@ -165,7 +176,7 @@ private let replayCreditSeparators: NSRegularExpression = {
     // name — "Florence and the Machine" — so they are left alone. A name is still split wrongly
     // now and then ("Simon & Garfunkel"), which costs one duplicated chart row; not splitting at
     // all costs a row for every collaboration anyone has ever recorded.
-    try! NSRegularExpression(
+    compiledPattern(
         pattern: #"\s*,\s*|\s+&\s+|\s+x\s+|\s+feat\.?\s+|\s+ft\.?\s+|\s+featuring\s+"#,
         options: .caseInsensitive
     )
@@ -181,7 +192,8 @@ public func replayLeadArtist(of credit: String) -> String? {
     let range = NSRange(credit.startIndex..., in: credit)
     let first: String
     if let match = replayCreditSeparators.firstMatch(in: credit, range: range),
-       let matchRange = Range(match.range, in: credit) {
+        let matchRange = Range(match.range, in: credit)
+    {
         first = String(credit[..<matchRange.lowerBound])
     } else {
         first = credit

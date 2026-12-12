@@ -94,12 +94,12 @@ extension LyricLine {
 
     /// Index of the word starting at UTF-16 offset `offset` in the joined text.
     private static func indexOfWord(startingAt offset: Int, in words: [LyricWord]) -> Int? {
-        var at = 0
+        var cursor = 0
         for (index, word) in words.enumerated() {
-            if at == offset { return index }
-            if at > offset { return nil }
+            if cursor == offset { return index }
+            if cursor > offset { return nil }
             // The space that joins this word to the next one.
-            at += word.text.kLength + 1
+            cursor += word.text.kLength + 1
         }
         return nil
     }
@@ -154,13 +154,15 @@ func lineAlignments(singers: [String?], types: [String: String]) -> [LyricAlignm
     let sides = singers.map { singer -> LyricAlignment in
         guard let singer, !singer.isEmpty else { return .start }
         // Apple's two reserved ids carry no declaration of their own.
-        let type = types[singer] ?? {
-            switch singer {
-            case AgentType.groupAgent: return AgentType.group
-            case AgentType.otherAgent: return AgentType.other
-            default: return AgentType.person
-            }
-        }()
+        let type =
+            types[singer]
+            ?? {
+                switch singer {
+                case AgentType.groupAgent: return AgentType.group
+                case AgentType.otherAgent: return AgentType.other
+                default: return AgentType.person
+                }
+            }()
         placed += 1
         if type == AgentType.group { return .start }
 

@@ -44,7 +44,7 @@ public enum DiscordAccountService {
         superPropertiesBase64: String? = nil
     ) async -> DiscordUserInfo? {
         guard !token.isEmpty,
-              let url = URL(string: "https://discord.com/api/v9/users/@me")
+            let url = URL(string: "https://discord.com/api/v9/users/@me")
         else { return nil }
         var request = URLRequest(url: url)
         request.setValue(token, forHTTPHeaderField: "Authorization")
@@ -54,23 +54,24 @@ public enum DiscordAccountService {
         }
         do {
             let (data, response) = try await session.data(for: request)
-            guard (response as? HTTPURLResponse).map({ (200 ... 299).contains($0.statusCode) }) ?? false else {
+            guard (response as? HTTPURLResponse).map({ (200...299).contains($0.statusCode) }) ?? false else {
                 return nil
             }
-            let me = try JSONDecoder().decode(DiscordMeResponse.self, from: data)
+            let localMember = try JSONDecoder().decode(DiscordMeResponse.self, from: data)
             let avatar: String?
-            if let hash = me.avatar, !hash.isEmpty, hash != "null" {
-                avatar = "https://cdn.discordapp.com/avatars/\(me.id)/\(hash).png"
+            if let hash = localMember.avatar, !hash.isEmpty, hash != "null" {
+                avatar = "https://cdn.discordapp.com/avatars/\(localMember.id)/\(hash).png"
             } else {
                 avatar = nil
             }
             let displayName: String
-            if let global = me.globalName, !global.isEmpty, global != "null" {
+            if let global = localMember.globalName, !global.isEmpty, global != "null" {
                 displayName = global
             } else {
-                displayName = me.username
+                displayName = localMember.username
             }
-            return DiscordUserInfo(id: me.id, username: me.username, name: displayName, avatar: avatar)
+            return DiscordUserInfo(
+                id: localMember.id, username: localMember.username, name: displayName, avatar: avatar)
         } catch {
             return nil
         }
@@ -83,6 +84,7 @@ public enum DiscordAccountService {
         userAgent: String? = nil,
         superPropertiesBase64: String? = nil
     ) async -> Bool {
-        await fetchUserInfo(session: session, token: token, userAgent: userAgent, superPropertiesBase64: superPropertiesBase64) != nil
+        await fetchUserInfo(
+            session: session, token: token, userAgent: userAgent, superPropertiesBase64: superPropertiesBase64) != nil
     }
 }

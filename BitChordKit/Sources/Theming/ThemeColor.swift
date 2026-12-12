@@ -101,12 +101,12 @@ public struct ThemeColor: Hashable, Sendable, CustomStringConvertible {
     /// for opaque colours, so it is the right blend for layer crossfades (see
     /// ``ArtworkMeshCrossfade``). Animated colour *values* use ``interpolateOklab(from:to:fraction:)``.
     public func mixed(with other: ThemeColor, fraction: Double) -> ThemeColor {
-        let t = min(max(fraction, 0), 1)
+        let progress = min(max(fraction, 0), 1)
         return ThemeColor(
-            red: red + (other.red - red) * t,
-            green: green + (other.green - green) * t,
-            blue: blue + (other.blue - blue) * t,
-            alpha: alpha + (other.alpha - alpha) * t
+            red: red + (other.red - red) * progress,
+            green: green + (other.green - green) * progress,
+            blue: blue + (other.blue - blue) * progress,
+            alpha: alpha + (other.alpha - alpha) * progress
         )
     }
 
@@ -159,60 +159,60 @@ extension ThemeColor {
     /// grey halfway; the Android crossfades never showed that, so neither should
     /// these. L is clamped to `0...1` and a/b to `-0.5...0.5` on the way back, as
     /// `Color.VectorConverter` clamps them.
-    public static func interpolateOklab(from: ThemeColor, to: ThemeColor, fraction: Double) -> ThemeColor {
+    public static func interpolateOklab(from: ThemeColor, to destination: ThemeColor, fraction: Double) -> ThemeColor {
         if fraction <= 0 { return from }
-        if fraction >= 1 { return to }
-        let a = Oklab(from)
-        let b = Oklab(to)
-        let t = fraction
+        if fraction >= 1 { return destination }
+        let first = Oklab(from)
+        let second = Oklab(destination)
+        let progress = fraction
         let mixed = Oklab(
-            l: min(max(a.l + (b.l - a.l) * t, 0), 1),
-            a: min(max(a.a + (b.a - a.a) * t, -0.5), 0.5),
-            b: min(max(a.b + (b.b - a.b) * t, -0.5), 0.5)
+            l: min(max(first.lightness + (second.lightness - first.lightness) * progress, 0), 1),
+            a: min(max(first.greenRed + (second.greenRed - first.greenRed) * progress, -0.5), 0.5),
+            b: min(max(first.blueYellow + (second.blueYellow - first.blueYellow) * progress, -0.5), 0.5)
         )
-        let alpha = min(max(from.alpha + (to.alpha - from.alpha) * t, 0), 1)
+        let alpha = min(max(from.alpha + (destination.alpha - from.alpha) * progress, 0), 1)
         return mixed.color(alpha: alpha)
     }
 }
 
 /// Björn Ottosson's Oklab, from linear sRGB.
 struct Oklab: Equatable {
-    var l: Double
-    var a: Double
-    var b: Double
+    var lightness: Double
+    var greenRed: Double
+    var blueYellow: Double
 
-    init(l: Double, a: Double, b: Double) {
-        self.l = l
-        self.a = a
-        self.b = b
+    init(l lightness: Double, a first: Double, b second: Double) {
+        self.lightness = lightness
+        self.greenRed = first
+        self.blueYellow = second
     }
 
     init(_ color: ThemeColor) {
-        let r = srgbToLinear(color.red)
-        let g = srgbToLinear(color.green)
-        let bl = srgbToLinear(color.blue)
-        let lms0 = cbrt(0.412_221_470_8 * r + 0.536_332_536_3 * g + 0.051_445_992_9 * bl)
-        let lms1 = cbrt(0.211_903_498_2 * r + 0.680_699_545_1 * g + 0.107_396_956_6 * bl)
-        let lms2 = cbrt(0.088_302_461_9 * r + 0.281_718_837_6 * g + 0.629_978_700_5 * bl)
-        l = 0.210_454_255_3 * lms0 + 0.793_617_785_0 * lms1 - 0.004_072_046_8 * lms2
-        a = 1.977_998_495_1 * lms0 - 2.428_592_205_0 * lms1 + 0.450_593_709_9 * lms2
-        b = 0.025_904_037_1 * lms0 + 0.782_771_766_2 * lms1 - 0.808_675_766_0 * lms2
+        let localRed = srgbToLinear(color.red)
+        let localGreen = srgbToLinear(color.green)
+        let localBlue = srgbToLinear(color.blue)
+        let lms0 = cbrt(0.412_221_470_8 * localRed + 0.536_332_536_3 * localGreen + 0.051_445_992_9 * localBlue)
+        let lms1 = cbrt(0.211_903_498_2 * localRed + 0.680_699_545_1 * localGreen + 0.107_396_956_6 * localBlue)
+        let lms2 = cbrt(0.088_302_461_9 * localRed + 0.281_718_837_6 * localGreen + 0.629_978_700_5 * localBlue)
+        lightness = 0.210_454_255_3 * lms0 + 0.793_617_785_0 * lms1 - 0.004_072_046_8 * lms2
+        greenRed = 1.977_998_495_1 * lms0 - 2.428_592_205_0 * lms1 + 0.450_593_709_9 * lms2
+        blueYellow = 0.025_904_037_1 * lms0 + 0.782_771_766_2 * lms1 - 0.808_675_766_0 * lms2
     }
 
     func color(alpha: Double) -> ThemeColor {
-        let lms0 = l + 0.396_337_777_4 * a + 0.215_803_757_3 * b
-        let lms1 = l - 0.105_561_345_8 * a - 0.063_854_172_8 * b
-        let lms2 = l - 0.089_484_177_5 * a - 1.291_485_548_0 * b
-        let l3 = lms0 * lms0 * lms0
-        let m3 = lms1 * lms1 * lms1
-        let s3 = lms2 * lms2 * lms2
-        let r = 4.076_741_662_1 * l3 - 3.307_711_591_3 * m3 + 0.230_969_929_2 * s3
-        let g = -1.268_438_004_6 * l3 + 2.609_757_401_1 * m3 - 0.341_319_396_5 * s3
-        let b = -0.004_196_086_3 * l3 - 0.703_418_614_7 * m3 + 1.707_614_701_0 * s3
+        let lms0 = lightness + 0.396_337_777_4 * greenRed + 0.215_803_757_3 * blueYellow
+        let lms1 = lightness - 0.105_561_345_8 * greenRed - 0.063_854_172_8 * blueYellow
+        let lms2 = lightness - 0.089_484_177_5 * greenRed - 1.291_485_548_0 * blueYellow
+        let cubedL = lms0 * lms0 * lms0
+        let cubedM = lms1 * lms1 * lms1
+        let cubedS = lms2 * lms2 * lms2
+        let localRed = 4.076_741_662_1 * cubedL - 3.307_711_591_3 * cubedM + 0.230_969_929_2 * cubedS
+        let localGreen = -1.268_438_004_6 * cubedL + 2.609_757_401_1 * cubedM - 0.341_319_396_5 * cubedS
+        let second = -0.004_196_086_3 * cubedL - 0.703_418_614_7 * cubedM + 1.707_614_701_0 * cubedS
         return ThemeColor(
-            red: linearToSRGB(min(max(r, 0), 1)),
-            green: linearToSRGB(min(max(g, 0), 1)),
-            blue: linearToSRGB(min(max(b, 0), 1)),
+            red: linearToSRGB(min(max(localRed, 0), 1)),
+            green: linearToSRGB(min(max(localGreen, 0), 1)),
+            blue: linearToSRGB(min(max(second, 0), 1)),
             alpha: alpha
         )
     }

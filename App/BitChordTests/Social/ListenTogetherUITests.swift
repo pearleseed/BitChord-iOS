@@ -2,6 +2,7 @@ import BitChordCore
 import ListenTogether
 import SwiftUI
 import XCTest
+
 @testable import BitChord
 
 /// Listen Together (PORTING.md §2.9): create or join with a 6-character code, a QR code or a link;
@@ -34,7 +35,9 @@ final class ListenTogetherFlowTests: XCTestCase {
         model.setCode("abc123")
         await model.submitCode()
         XCTAssertEqual(service.previews.first?.code, "ABC123")
-        guard case .confirm(let preview, let server)? = model.sheet else { return XCTFail("expected the confirm sheet") }
+        guard case .confirm(let preview, let server)? = model.sheet else {
+            return XCTFail("expected the confirm sheet")
+        }
         XCTAssertNil(server)
         XCTAssertTrue(service.joins.isEmpty, "a preview is not a join")
 
@@ -50,7 +53,9 @@ final class ListenTogetherFlowTests: XCTestCase {
         service.joinResult = .failure(PartyClientError(code: "party_full", message: "That party is full."))
         let model = model(service)
         await model.openPartyPreview(code: "ABC123", server: nil)
-        guard case .confirm(let preview, _)? = model.sheet else { return XCTFail() }
+        guard case .confirm(let preview, _)? = model.sheet else {
+            return XCTFail("Expected the party confirmation sheet")
+        }
         await model.confirmJoin(preview, server: nil)
         XCTAssertEqual(model.failure, "That party is full.")
         XCTAssertNotNil(model.sheet)
@@ -72,7 +77,9 @@ final class ListenTogetherFlowTests: XCTestCase {
         XCTAssertEqual(service.creates, [4])
         XCTAssertEqual(model.sheet, .invite)
         XCTAssertEqual(model.state.code, "NEW123")
-        XCTAssertEqual(model.shareMessage, "https://bitchord.kushagrasingh.in/invite/NEW123\n\n" + L10n.listenTogetherShareText("NEW123"))
+        XCTAssertEqual(
+            model.shareMessage,
+            "https://bitchord.kushagrasingh.in/invite/NEW123\n\n" + L10n.listenTogetherShareText("NEW123"))
     }
 
     func testAnInviteLinkOpensTheConfirmSheetWithoutJoining() async {
@@ -133,14 +140,18 @@ final class ListenTogetherFlowTests: XCTestCase {
         let service = FakePartyService()
         let model = model(service)
         await model.handleInvite(code: "ABC123", server: "https://party.friend.example/")
-        XCTAssertEqual(model.pendingServerSwitch, PendingServerSwitch(code: "ABC123", server: "https://party.friend.example"))
+        XCTAssertEqual(
+            model.pendingServerSwitch, PendingServerSwitch(code: "ABC123", server: "https://party.friend.example"))
         XCTAssertTrue(service.previews.isEmpty, "consent comes before talking to another server")
 
         await model.acceptServerSwitch()
         XCTAssertEqual(service.previews.first?.server, "https://party.friend.example")
-        guard case .confirm(let preview, let server)? = model.sheet else { return XCTFail() }
+        guard case .confirm(let preview, let server)? = model.sheet else {
+            return XCTFail("Expected the party confirmation sheet")
+        }
         await model.confirmJoin(preview, server: server)
-        XCTAssertEqual(service.switches.first?.server, "https://party.friend.example", "the server named on the invite wins")
+        XCTAssertEqual(
+            service.switches.first?.server, "https://party.friend.example", "the server named on the invite wins")
         XCTAssertTrue(service.joins.isEmpty)
     }
 
@@ -162,7 +173,9 @@ final class ListenTogetherFlowTests: XCTestCase {
         service.switchResult = .targetFailedRecovered(partyCode: "OLD111", targetError: "No party with that code")
         let model = model(service)
         await model.openPartyPreview(code: "ABC123", server: nil)
-        guard case .confirm(let preview, _)? = model.sheet else { return XCTFail() }
+        guard case .confirm(let preview, _)? = model.sheet else {
+            return XCTFail("Expected the party confirmation sheet")
+        }
         await model.confirmJoin(preview, server: nil)
         XCTAssertEqual(service.switches.first?.server, service.idle)
         XCTAssertEqual(model.failure, "No party with that code")
@@ -210,7 +223,9 @@ final class ListenTogetherFlowTests: XCTestCase {
         var state = FakePartyService.party(code: "ABC123", host: true)
         XCTAssertEqual(PartyText.nowPlayingSubtitle(state, positionMs: 0), L10n.listenTogetherInSync(12))
         state.playback.track = PartyTrack(videoId: "v", title: "Song", artist: "Artist", durationMs: 200_000)
-        XCTAssertEqual(PartyText.nowPlayingSubtitle(state, positionMs: 61_500), "Artist · 1:01 / 3:20\n" + L10n.listenTogetherInSync(12))
+        XCTAssertEqual(
+            PartyText.nowPlayingSubtitle(state, positionMs: 61_500),
+            "Artist · 1:01 / 3:20\n" + L10n.listenTogetherInSync(12))
         state.connection = .connecting
         XCTAssertTrue(PartyText.nowPlayingSubtitle(state, positionMs: 0).hasSuffix(L10n.listenTogetherReconnecting))
 
@@ -232,7 +247,9 @@ final class ListenTogetherFlowTests: XCTestCase {
         let rects = PartyQRModules.moduleRects(matrix, side: 132)
         XCTAssertEqual(rects.count, matrix.darkModuleCount)
         let cell = 132 / CGFloat(matrix.dimension)
-        XCTAssertEqual(rects[0].width, cell * 0.86, accuracy: 0.001, "dots are smaller than their cells so a rounded code still scans")
+        XCTAssertEqual(
+            rects[0].width, cell * 0.86, accuracy: 0.001,
+            "dots are smaller than their cells so a rounded code still scans")
         XCTAssertTrue(rects.allSatisfy { $0.maxX <= 132 && $0.maxY <= 132 })
     }
 }
@@ -289,17 +306,21 @@ final class ListenTogetherRenderTests: XCTestCase {
     func testTheLandingAndThePartyPageRender() {
         let app = makeSocialApp()
         let landing = FakePartyService()
-        assertSocialRendered(hostSocial(NavigationStack { ListenTogetherPage(service: landing) }.socialEnvironment(app)))
+        assertSocialRendered(
+            hostSocial(NavigationStack { ListenTogetherPage(service: landing) }.socialEnvironment(app)))
 
         let signedOut = FakePartyService()
         signedOut.signedIn = false
-        assertSocialRendered(hostSocial(NavigationStack { ListenTogetherPage(service: signedOut) }.socialEnvironment(app)))
+        assertSocialRendered(
+            hostSocial(NavigationStack { ListenTogetherPage(service: signedOut) }.socialEnvironment(app)))
 
         let host = FakePartyService()
         host.state = FakePartyService.party(code: "ABC123", host: true, members: 3)
         host.activity = [PartyActivity(action: "skip", by: "B", atMs: 0)]
-        assertSocialRendered(hostSocial(NavigationStack { ListenTogetherPage(service: host) }.socialEnvironment(app)
-            .environment(\.layoutDirection, .rightToLeft).environment(\.dynamicTypeSize, .accessibility2)))
+        assertSocialRendered(
+            hostSocial(
+                NavigationStack { ListenTogetherPage(service: host) }.socialEnvironment(app)
+                    .environment(\.layoutDirection, .rightToLeft).environment(\.dynamicTypeSize, .accessibility2)))
     }
 
     func testTheSheetsTheEditorAndTheMembersDrawerRender() {
@@ -309,11 +330,17 @@ final class ListenTogetherRenderTests: XCTestCase {
         let model = ListenTogetherModel(service: service)
         assertSocialRendered(hostSocial(CreatePartySheet(model: model).socialEnvironment(app)))
         assertSocialRendered(hostSocial(JoinPartySheet(model: model).socialEnvironment(app)))
-        let preview = PartyPreview(code: "ABC123", hostName: "Host", memberCount: 6, maxMembers: 10,
-                                   members: [PartyPreviewMember(displayName: "A"), PartyPreviewMember(displayName: "B")])
-        assertSocialRendered(hostSocial(JoinConfirmSheet(model: model, preview: preview, server: nil).socialEnvironment(app)))
-        assertSocialRendered(hostSocial(InviteSheet(code: "ABC123", link: "https://bitchord.kushagrasingh.in/invite/ABC123",
-                                                    shareMessage: "hi", onCopyCode: {}).socialEnvironment(app)))
+        let preview = PartyPreview(
+            code: "ABC123", hostName: "Host", memberCount: 6, maxMembers: 10,
+            members: [PartyPreviewMember(displayName: "A"), PartyPreviewMember(displayName: "B")])
+        assertSocialRendered(
+            hostSocial(JoinConfirmSheet(model: model, preview: preview, server: nil).socialEnvironment(app)))
+        assertSocialRendered(
+            hostSocial(
+                InviteSheet(
+                    code: "ABC123", link: "https://bitchord.kushagrasingh.in/invite/ABC123",
+                    shareMessage: "hi", onCopyCode: {}
+                ).socialEnvironment(app)))
         assertSocialRendered(hostSocial(PartyServerEditor(service: service) { _ in }.socialEnvironment(app)))
         assertSocialRendered(hostSocial(PartyMembersDrawer(session: service.state) {}.socialEnvironment(app)))
     }

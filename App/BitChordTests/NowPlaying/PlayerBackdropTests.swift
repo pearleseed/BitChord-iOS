@@ -2,6 +2,7 @@ import BitChordCore
 import SwiftUI
 import Theming
 import XCTest
+
 @testable import BitChord
 
 /// PORTING.md 2.3 "Artwork-driven background" — done: the background colours change with each new
@@ -39,8 +40,10 @@ final class ArtworkBackgroundTests: XCTestCase {
         for seam in [CGFloat(0), 420] {
             let host = hostAndLayOut(PlayerMeshBackdrop(mesh: mesh, seam: seam), size: window)
             defer { host.view.window?.isHidden = true }
-            for band in [CGRect(x: 0, y: 300, width: 393, height: 40), CGRect(x: 0, y: 405, width: 393, height: 30),
-                         CGRect(x: 0, y: 500, width: 393, height: 40)] {
+            for band in [
+                CGRect(x: 0, y: 300, width: 393, height: 40), CGRect(x: 0, y: 405, width: 393, height: 30),
+                CGRect(x: 0, y: 500, width: 393, height: 40)
+            ] {
                 let red = host.view.drawnBounds(in: band) { red, green, blue in red > green + 25 && red > blue + 25 }
                 XCTAssertGreaterThan(red?.width ?? 0, 300, "no red across y \(band.minY) with the seam at \(seam)")
             }

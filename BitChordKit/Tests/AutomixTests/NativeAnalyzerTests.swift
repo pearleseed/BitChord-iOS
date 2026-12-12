@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import Automix
 
 /// The C++ analyzer through its C bridge, on synthetic audio whose answers are known.
@@ -52,7 +53,9 @@ final class NativeAnalyzerTests: XCTestCase {
             if index % 4 == 0 {
                 SyntheticAudio.addKick(into: &samples, at: time, sampleRate: rate, gain: 0.9)
             } else {
-                SyntheticAudio.addNoiseBurst(into: &samples, at: time, sampleRate: rate, seconds: 0.08, gain: 0.45, random: &random, highPass: true)
+                SyntheticAudio.addNoiseBurst(
+                    into: &samples, at: time, sampleRate: rate, seconds: 0.08, gain: 0.45, random: &random,
+                    highPass: true)
             }
             index += 1
             time = 0.5 + Double(index) * beat
@@ -66,7 +69,8 @@ final class NativeAnalyzerTests: XCTestCase {
     func testSilenceIsNeverTrustedAsAGrid() throws {
         // The tempo search's prior still names a number for silence; what matters is that the
         // confidence it comes with is far below anything the policy will act on.
-        let features = try XCTUnwrap(TrackFeatures.analyze([Float](repeating: 0, count: Int(30 * rate)), durationSeconds: 30))
+        let features = try XCTUnwrap(
+            TrackFeatures.analyze([Float](repeating: 0, count: Int(30 * rate)), durationSeconds: 30))
         XCTAssertLessThan(features.beatConfidence, TransitionPolicy.minDJConfidence)
         XCTAssertTrue(features.mixInCandidates.allSatisfy { $0.time.isFinite })
         XCTAssertNil(TrackFeatures.analyze([], durationSeconds: 10))
@@ -85,19 +89,28 @@ final class NativeAnalyzerTests: XCTestCase {
         let drop = start + 32 * beat
         let end = seconds - 3
         var random = SyntheticAudio.Random(seed: 9)
-        SyntheticAudio.addTone(into: &samples, frequency: 330, start: start, seconds: end - start, sampleRate: rate, gain: 0.1, harmonics: 3)
+        SyntheticAudio.addTone(
+            into: &samples, frequency: 330, start: start, seconds: end - start, sampleRate: rate, gain: 0.1,
+            harmonics: 3)
         var index = 0
         var time = start
         while time < end - 1e-9 {
             let main = time >= drop - 1e-9
-            SyntheticAudio.addNoiseBurst(into: &samples, at: time, sampleRate: rate, seconds: 0.03, gain: 0.2, random: &random, highPass: true)
-            SyntheticAudio.addNoiseBurst(into: &samples, at: time + beat / 2, sampleRate: rate, seconds: 0.03, gain: 0.15, random: &random, highPass: true)
+            SyntheticAudio.addNoiseBurst(
+                into: &samples, at: time, sampleRate: rate, seconds: 0.03, gain: 0.2, random: &random, highPass: true)
+            SyntheticAudio.addNoiseBurst(
+                into: &samples, at: time + beat / 2, sampleRate: rate, seconds: 0.03, gain: 0.15, random: &random,
+                highPass: true)
             if main {
                 if index % 4 == 0 {
                     SyntheticAudio.addKick(into: &samples, at: time, sampleRate: rate, gain: 0.9)
-                    SyntheticAudio.addTone(into: &samples, frequency: 55, start: time, seconds: min(beat * 3.8, end - time), sampleRate: rate, gain: 0.25)
+                    SyntheticAudio.addTone(
+                        into: &samples, frequency: 55, start: time, seconds: min(beat * 3.8, end - time),
+                        sampleRate: rate, gain: 0.25)
                 } else if index % 2 == 1 {
-                    SyntheticAudio.addNoiseBurst(into: &samples, at: time, sampleRate: rate, seconds: 0.09, gain: 0.45, random: &random, highPass: false)
+                    SyntheticAudio.addNoiseBurst(
+                        into: &samples, at: time, sampleRate: rate, seconds: 0.09, gain: 0.45, random: &random,
+                        highPass: false)
                 }
             }
             index += 1
@@ -110,7 +123,8 @@ final class NativeAnalyzerTests: XCTestCase {
         let bpm = 120.0
         let beat = 60 / bpm
         let seconds = 90.0
-        let features = try XCTUnwrap(TrackFeatures.analyze(structuredTrack(bpm: bpm, seconds: seconds), durationSeconds: seconds))
+        let features = try XCTUnwrap(
+            TrackFeatures.analyze(structuredTrack(bpm: bpm, seconds: seconds), durationSeconds: seconds))
 
         // The analyzer looks for a sustained run (four of six 250 ms windows active), so its
         // pickup can sit up to two windows plus its 0.1 s lead before the first sound.
@@ -125,7 +139,8 @@ final class NativeAnalyzerTests: XCTestCase {
         XCTAssertEqual(features.mixInCandidates.first?.time ?? -1, features.audibleStartTime, accuracy: 1e-9)
         let introDrop = try XCTUnwrap(features.mixInCandidates.first { $0.type == "intro_drop" })
         let firstDownbeat = try XCTUnwrap(features.downbeats.first)
-        XCTAssertEqual(introDrop.time, firstDownbeat + 32 * beat, accuracy: beat / 2, "eight bars after the first downbeat")
+        XCTAssertEqual(
+            introDrop.time, firstDownbeat + 32 * beat, accuracy: beat / 2, "eight bars after the first downbeat")
         XCTAssertEqual(introDrop.time, 3.0 + 32 * beat, accuracy: 0.1, "which is where the kit comes in")
         XCTAssertTrue(features.downbeats.contains { abs($0 - introDrop.time) < 1e-6 }, "cue snapped to a downbeat")
 
@@ -145,8 +160,12 @@ final class NativeAnalyzerTests: XCTestCase {
         // Full kit to 70 s, two seconds of silence, then eight more seconds of music to the end.
         let bpm = 124.0
         var samples = [Float](repeating: 0, count: Int(80 * rate))
-        SyntheticAudio.addDrums(SyntheticAudio.DrumPattern(bpm: bpm, bassGain: 0.25), into: &samples, sampleRate: rate, start: 0.5, end: 70, seed: 1)
-        SyntheticAudio.addDrums(SyntheticAudio.DrumPattern(bpm: bpm, bassGain: 0.25), into: &samples, sampleRate: rate, start: 72, end: 79.8, seed: 2)
+        SyntheticAudio.addDrums(
+            SyntheticAudio.DrumPattern(bpm: bpm, bassGain: 0.25), into: &samples, sampleRate: rate, start: 0.5, end: 70,
+            seed: 1)
+        SyntheticAudio.addDrums(
+            SyntheticAudio.DrumPattern(bpm: bpm, bassGain: 0.25), into: &samples, sampleRate: rate, start: 72,
+            end: 79.8, seed: 2)
         let features = try XCTUnwrap(TrackFeatures.analyze(samples, durationSeconds: 80))
 
         let cliff = try XCTUnwrap(features.mixOutCandidates.first { $0.type == "energy_cliff" })
@@ -176,7 +195,7 @@ final class NativeAnalyzerTests: XCTestCase {
             [92.50, 185.00, 233.08, 277.18], // F♯ A♯ C♯
             [123.47, 246.94, 311.13, 369.99], // B D♯ F♯
             [138.59, 277.18, 349.23, 415.30], // C♯ E♯ G♯
-            [92.50, 185.00, 233.08, 277.18],
+            [92.50, 185.00, 233.08, 277.18]
         ]
         let seconds = 32.0
         var samples = [Float](repeating: 0, count: Int(seconds * rate))
@@ -184,7 +203,9 @@ final class NativeAnalyzerTests: XCTestCase {
             for (index, chord) in triads.enumerated() {
                 let start = Double(repetition * 4 + index) * 4
                 for frequency in chord {
-                    SyntheticAudio.addTone(into: &samples, frequency: frequency, start: start, seconds: 4, sampleRate: rate, gain: 0.12, harmonics: 3)
+                    SyntheticAudio.addTone(
+                        into: &samples, frequency: frequency, start: start, seconds: 4, sampleRate: rate, gain: 0.12,
+                        harmonics: 3)
                 }
             }
         }
@@ -200,11 +221,11 @@ final class NativeAnalyzerTests: XCTestCase {
 
     func testParsingIsForgivingLikeOptDouble() throws {
         let json = #"""
-        {"duration": 200, "bpm": null, "beatInterval": "x", "key": "E♭ minor",
-         "downbeats": [1, null, 2.5, "3"],
-         "energyCurve": [{"t": 0, "e": 0.5}, {"t": null, "e": 1}, {"t": 1}, 7],
-         "mixInCandidates": [{"t": 4, "s": 0.9, "y": "intro_drop"}, {"s": 1}, {"t": 5}]}
-        """#
+            {"duration": 200, "bpm": null, "beatInterval": "x", "key": "E♭ minor",
+             "downbeats": [1, null, 2.5, "3"],
+             "energyCurve": [{"t": 0, "e": 0.5}, {"t": null, "e": 1}, {"t": 1}, 7],
+             "mixInCandidates": [{"t": 4, "s": 0.9, "y": "intro_drop"}, {"s": 1}, {"t": 5}]}
+            """#
         let features = try XCTUnwrap(TrackFeatures.parse(Data(json.utf8)))
         XCTAssertEqual(features.duration, 200)
         XCTAssertEqual(features.bpm, 0)
@@ -212,10 +233,12 @@ final class NativeAnalyzerTests: XCTestCase {
         XCTAssertEqual(features.key, "E♭ minor")
         XCTAssertEqual(features.downbeats, [1, 2.5])
         XCTAssertEqual(features.energyCurve, [EnergySample(time: 0, energy: 0.5)])
-        XCTAssertEqual(features.mixInCandidates, [
-            MixCandidate(time: 4, score: 0.9, type: "intro_drop"),
-            MixCandidate(time: 5, score: 0, type: ""),
-        ])
+        XCTAssertEqual(
+            features.mixInCandidates,
+            [
+                MixCandidate(time: 4, score: 0.9, type: "intro_drop"),
+                MixCandidate(time: 5, score: 0, type: "")
+            ])
         XCTAssertTrue(features.mixOutCandidates.isEmpty)
         XCTAssertNil(TrackFeatures.parse(Data("[1,2]".utf8)))
     }

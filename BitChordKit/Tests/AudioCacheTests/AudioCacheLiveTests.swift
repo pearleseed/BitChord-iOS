@@ -1,7 +1,8 @@
 import AVFoundation
-import XCTest
 import BitChordCore
 import BitChordTestSupport
+import XCTest
+
 @testable import AudioCache
 
 /// Against real googlevideo. Skipped unless `BITCHORD_LIVE_TESTS=1`.
@@ -15,7 +16,9 @@ final class AudioCacheLiveTests: XCTestCase {
     private let session = URLSession(configuration: BitChordHTTP.makeConfiguration())
 
     override func setUpWithError() throws {
-        try XCTSkipUnless(ProcessInfo.processInfo.environment["BITCHORD_LIVE_TESTS"] == "1", "set BITCHORD_LIVE_TESTS=1 to run live tests")
+        try XCTSkipUnless(
+            ProcessInfo.processInfo.environment["BITCHORD_LIVE_TESTS"] == "1",
+            "set BITCHORD_LIVE_TESTS=1 to run live tests")
     }
 
     func testRealStreamIsCachedWholeAndReplaysInAirplaneMode() async throws {
@@ -100,18 +103,30 @@ final class AudioCacheLiveTests: XCTestCase {
             userAgent = "com.google.visionos.youtube/1.02(RealityDevice14,1; U; CPU visionOS 25_6_0 like Mac OS X; US)"
             context.merge([
                 "clientName": "VISIONOS", "clientVersion": "1.02", "clientScreen": "WATCH", "platform": "MOBILE",
-                "deviceMake": "Apple", "deviceModel": "RealityDevice14,1", "osName": "visionOS", "osVersion": "25.6.0.23O471",
+                "deviceMake": "Apple", "deviceModel": "RealityDevice14,1", "osName": "visionOS",
+                "osVersion": "25.6.0.23O471"
             ]) { $1 }
             headers["X-YouTube-Client-Name"] = "101"
             headers["X-YouTube-Client-Version"] = "1.02"
             headers["X-Goog-Api-Format-Version"] = "2"
-            url = URL(string: "https://youtubei.googleapis.com/youtubei/v1/player?prettyPrint=false&t=\(UUID().uuidString.prefix(12))&id=\(videoId)")!
+            url = URL(
+                string:
+                    """
+                    https://youtubei.googleapis.com/youtubei/v1/\
+                    player?prettyPrint=false&t=\(UUID().uuidString.prefix(12))&id=\(videoId)
+                    """
+            )!
         case .androidVR:
-            userAgent = "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
+            userAgent =
+                """
+                com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user\
+                 Build/SQ3A.220605.009.A1) gzip
+                """
             let visitorData = try await visitorData(session: session)
             context.merge([
-                "clientName": "ANDROID_VR", "clientVersion": "1.65.10", "deviceMake": "Oculus", "deviceModel": "Quest 3",
-                "osName": "Android", "osVersion": "12L", "androidSdkVersion": 32, "visitorData": visitorData,
+                "clientName": "ANDROID_VR", "clientVersion": "1.65.10", "deviceMake": "Oculus",
+                "deviceModel": "Quest 3",
+                "osName": "Android", "osVersion": "12L", "androidSdkVersion": 32, "visitorData": visitorData
             ]) { $1 }
             headers["X-YouTube-Client-Name"] = "28"
             headers["X-YouTube-Client-Version"] = "1.65.10"
@@ -121,10 +136,11 @@ final class AudioCacheLiveTests: XCTestCase {
         context["userAgent"] = userAgent
         headers["User-Agent"] = userAgent
         let body: [String: Any] = [
-            "context": ["client": context, "request": ["useSsl": true], "user": ["lockedSafetyMode": false]] as [String: Any],
+            "context": ["client": context, "request": ["useSsl": true], "user": ["lockedSafetyMode": false]]
+                as [String: Any],
             "videoId": videoId,
             "contentCheckOk": true,
-            "racyCheckOk": true,
+            "racyCheckOk": true
         ]
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -133,7 +149,10 @@ final class AudioCacheLiveTests: XCTestCase {
         let (data, _) = try await session.data(for: request)
 
         struct Player: Decodable {
-            struct Status: Decodable { let status: String; let reason: String? }
+            struct Status: Decodable {
+                let status: String
+                let reason: String?
+            }
             struct Streaming: Decodable { let adaptiveFormats: [Format] }
             struct Format: Decodable {
                 let itag: Int
@@ -147,9 +166,11 @@ final class AudioCacheLiveTests: XCTestCase {
         }
         let player = try JSONDecoder().decode(Player.self, from: data)
         guard player.playabilityStatus.status == "OK",
-              let format = player.streamingData?.adaptiveFormats.first(where: { $0.itag == itag }),
-              let mediaURL = format.url.flatMap(URL.init(string:)) else {
-            throw AudioCacheError.badResponse("\(client) player: \(player.playabilityStatus.status) \(player.playabilityStatus.reason ?? "")")
+            let format = player.streamingData?.adaptiveFormats.first(where: { $0.itag == itag }),
+            let mediaURL = format.url.flatMap(URL.init(string:))
+        else {
+            throw AudioCacheError.badResponse(
+                "\(client) player: \(player.playabilityStatus.status) \(player.playabilityStatus.reason ?? "")")
         }
         let stream = ResolvedStream(
             url: mediaURL,
@@ -165,9 +186,14 @@ final class AudioCacheLiveTests: XCTestCase {
     /// The music.youtube.com shell's `VISITOR_DATA`, which ANDROID_VR won't answer without.
     private static func visitorData(session: URLSession) async throws -> String {
         var request = URLRequest(url: URL(string: "https://music.youtube.com/")!)
-        request.setValue("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36", forHTTPHeaderField: "User-Agent")
+        request.setValue(
+            """
+            Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/\
+            141.0.0.0 Safari/537.36
+            """,
+            forHTTPHeaderField: "User-Agent")
         let (data, _) = try await session.data(for: request)
-        let html = String(decoding: data, as: UTF8.self)
+        let html = String(repairingUTF8: data)
         guard let match = html.range(of: #""VISITOR_DATA":"([^"]+)""#, options: .regularExpression) else {
             throw AudioCacheError.badResponse("no VISITOR_DATA on music.youtube.com")
         }

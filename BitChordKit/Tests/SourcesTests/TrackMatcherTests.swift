@@ -1,5 +1,6 @@
-import XCTest
 import BitChordCore
+import XCTest
+
 @testable import Sources
 
 /// The cross-source matcher: the one piece of the source layer whose failure isn't visible — a bad
@@ -25,13 +26,19 @@ final class TrackMatcherTests: XCTestCase {
     /// YouTube files the track under its film and credits the lead singer; the catalogue holds the
     /// bare title credited to the duet.
     func testMatchesAFilmCreditAgainstABareCatalogueListing() {
-        XCTAssertTrue(matches(song("Paniyon Sa", "Atif Aslam, Tulsi Kumar", "4:07"), "Paniyon Sa (From \"Satyameva Jayate\")", "Atif Aslam", 247))
-        XCTAssertTrue(matches(song("Paniyon Sa (From \"Satyameva Jayate\")", "Atif Aslam"), "Paniyon Sa", "Atif Aslam, Tulsi Kumar"))
+        XCTAssertTrue(
+            matches(
+                song("Paniyon Sa", "Atif Aslam, Tulsi Kumar", "4:07"), "Paniyon Sa (From \"Satyameva Jayate\")",
+                "Atif Aslam", 247))
+        XCTAssertTrue(
+            matches(
+                song("Paniyon Sa (From \"Satyameva Jayate\")", "Atif Aslam"), "Paniyon Sa", "Atif Aslam, Tulsi Kumar"))
     }
 
     func testStripsUploadLabellingFromEitherSide() {
         XCTAssertTrue(matches(song("Tum Hi Ho", "Arijit Singh"), "Tum Hi Ho Full Song", "Arijit Singh"))
-        XCTAssertTrue(matches(song("Kesariya", "Arijit Singh"), "Kesariya - Brahmastra | Official Video", "Arijit Singh"))
+        XCTAssertTrue(
+            matches(song("Kesariya", "Arijit Singh"), "Kesariya - Brahmastra | Official Video", "Arijit Singh"))
         // "Artist - Title" uploads: the head is the credit, not the song.
         XCTAssertTrue(matches(song("Believer", "Imagine Dragons"), "Imagine Dragons - Believer", "Imagine Dragons"))
     }
@@ -77,10 +84,11 @@ final class TrackMatcherTests: XCTestCase {
         XCTAssertFalse(matches(song("Creep (Live)", "Radiohead"), "Creep", "Radiohead"))
         XCTAssertFalse(matches(song("Faded", "Alan Walker"), "Faded (Slowed + Reverb)", "Alan Walker"))
         // A stem carries the right title and artist and is not the song.
-        XCTAssertFalse(matches(
-            song("Apna Bana Le - Arijit Singh Vocals Only", "Arijit Singh, Sachin-Jigar"),
-            "Apna Bana Le (From \"Bhediya\")", "Arijit Singh"
-        ))
+        XCTAssertFalse(
+            matches(
+                song("Apna Bana Le - Arijit Singh Vocals Only", "Arijit Singh, Sachin-Jigar"),
+                "Apna Bana Le (From \"Bhediya\")", "Arijit Singh"
+            ))
         XCTAssertFalse(matches(song("Kesariya (Instrumental)", "Arijit Singh"), "Kesariya", "Arijit Singh"))
         // Both sides saying the same thing is still a match.
         XCTAssertTrue(matches(song("Creep (Live)", "Radiohead"), "Creep [Live]", "Radiohead"))
@@ -116,7 +124,8 @@ final class TrackMatcherTests: XCTestCase {
 
     /// JioSaavn lists these under the same title and artist though they are different recordings.
     func testUsesTheAlbumToSeparateDuplicateJioSaavnRecordings() {
-        let target = TrackMatcher.Target("Brown Rang", "Yo Yo Honey Singh", durationSec: 175, album: "International Villager")
+        let target = TrackMatcher.Target(
+            "Brown Rang", "Yo Yo Honey Singh", durationSec: 175, album: "International Villager")
         var wanted = song("Brown Rang", "Yo Yo Honey Singh", "2:59")
         wanted.albumName = "International Villager"
         var wrongButCloser = song("Brown Rang", "Yo Yo Honey Singh", "2:54")
@@ -146,9 +155,11 @@ final class TrackMatcherTests: XCTestCase {
         original.albumName = "Padmaavat"
         var compilation = song("Ek Dil Ek Jaan", "Shivam Pathak", "3:39")
         compilation.albumName = "Top 20 - Romantic Songs 2018"
-        var fromCompilation = song("Ek Dil Ek Jaan (From Padmaavat)", "Shivam Pathak, Sanjay Leela Bhansali, A.M. Turaz", "3:39")
+        var fromCompilation = song(
+            "Ek Dil Ek Jaan (From Padmaavat)", "Shivam Pathak, Sanjay Leela Bhansali, A.M. Turaz", "3:39")
         fromCompilation.albumName = "Bollywood Magic Mix"
-        XCTAssertEqual(TrackMatcher.uniquelyMostCreditedCloseMatch([original, compilation, fromCompilation], target), original)
+        XCTAssertEqual(
+            TrackMatcher.uniquelyMostCreditedCloseMatch([original, compilation, fromCompilation], target), original)
     }
 
     func testRetainsJioSaavnRefusalWhenConflictingReleasesTieOnCreditCoverage() {
@@ -248,7 +259,8 @@ final class TrackMatcherTests: XCTestCase {
     }
 
     func testKeepsTheVersionMarkerInTheQuery() {
-        XCTAssertEqual(TrackMatcher.queries(TrackMatcher.Target("Shape of You (Acoustic)", "")), ["shape of you acoustic"])
+        XCTAssertEqual(
+            TrackMatcher.queries(TrackMatcher.Target("Shape of You (Acoustic)", "")), ["shape of you acoustic"])
     }
 
     func testHasNothingToAskForWithoutATitle() {
@@ -263,7 +275,9 @@ final class TrackMatcherTests: XCTestCase {
         XCTAssertTrue(TrackMatcher.withinSeconds(song("Jo Tere Sang", "x", "5:04"), playing, 2))
         XCTAssertFalse(TrackMatcher.withinSeconds(song("Jo Tere Sang", "x", "5:12"), playing, 2))
         XCTAssertFalse(TrackMatcher.withinSeconds(song("Jo Tere Sang", "x"), playing, 2))
-        XCTAssertFalse(TrackMatcher.withinSeconds(song("Jo Tere Sang", "x", "5:06"), TrackMatcher.Target("Jo Tere Sang", "Jeet Gannguli"), 2))
+        XCTAssertFalse(
+            TrackMatcher.withinSeconds(
+                song("Jo Tere Sang", "x", "5:06"), TrackMatcher.Target("Jo Tere Sang", "Jeet Gannguli"), 2))
     }
 
     func testReadsARuntimeOffAQueueRow() {

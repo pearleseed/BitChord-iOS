@@ -1,6 +1,7 @@
-import XCTest
 import BitChordCore
 import BitChordTestSupport
+import XCTest
+
 @testable import AudioCache
 
 /// Resolved URLs expire and get refused; the source re-mints them through the injected resolver
@@ -11,7 +12,12 @@ final class ExpiredURLRefreshTests: XCTestCase {
         private var value = 0
         private var refusals: [(URL, Int)] = []
 
-        func next() -> Int { lock.withLock { value += 1; return value } }
+        func next() -> Int {
+            lock.withLock {
+                value += 1
+                return value
+            }
+        }
         var count: Int { lock.withLock { value } }
         func refused(_ url: URL, _ code: Int) { lock.withLock { refusals.append((url, code)) } }
         var refused: [(URL, Int)] { lock.withLock { refusals } }
@@ -28,7 +34,10 @@ final class ExpiredURLRefreshTests: XCTestCase {
         let source = HTTPAudioSource(
             stream: stream(first, length: body.count),
             session: server.session,
-            refresh: { counter.next(); return stream(second, length: body.count) },
+            refresh: {
+                _ = counter.next()
+                return stream(second, length: body.count)
+            },
             onRefused: { url, code in counter.refused(url, code) }
         )
 
@@ -49,7 +58,8 @@ final class ExpiredURLRefreshTests: XCTestCase {
         let url = googlevideoURL(client: "IOS", length: 1_000)
         server.refuse(url, status: 410)
         let counter = Counter()
-        let source = HTTPAudioSource(stream: stream(url, length: 1_000), session: server.session, onRefused: { counter.refused($0, $1) })
+        let source = HTTPAudioSource(
+            stream: stream(url, length: 1_000), session: server.session, onRefused: { counter.refused($0, $1) })
 
         do {
             _ = try await source.read(0..<1_000)
@@ -83,10 +93,12 @@ final class ExpiredURLRefreshTests: XCTestCase {
         let url = googlevideoURL(client: "IOS", length: 1_000)
         server.refuse(url, status: 403)
         let counter = Counter()
-        let source = HTTPAudioSource(stream: stream(url, length: 1_000), session: server.session, refresh: {
-            counter.next()
-            return stream(url, length: 1_000)
-        })
+        let source = HTTPAudioSource(
+            stream: stream(url, length: 1_000), session: server.session,
+            refresh: {
+                _ = counter.next()
+                return stream(url, length: 1_000)
+            })
 
         do {
             _ = try await source.read(0..<1_000)
@@ -101,14 +113,17 @@ final class ExpiredURLRefreshTests: XCTestCase {
     func testURLPastItsExpiryIsReMintedBeforeUse() async throws {
         let server = RangeServer()
         let body = patternData(count: 50_000)
-        let stale = googlevideoURL(client: "IOS", length: body.count, id: "stale", expire: Date().addingTimeInterval(-10))
+        let stale = googlevideoURL(
+            client: "IOS", length: body.count, id: "stale", expire: Date().addingTimeInterval(-10))
         let fresh = googlevideoURL(client: "IOS", length: body.count, id: "fresh")
         server.host(body, at: fresh)
         let counter = Counter()
-        let source = HTTPAudioSource(stream: stream(stale, length: body.count), session: server.session, refresh: {
-            counter.next()
-            return stream(fresh, length: body.count)
-        })
+        let source = HTTPAudioSource(
+            stream: stream(stale, length: body.count), session: server.session,
+            refresh: {
+                _ = counter.next()
+                return stream(fresh, length: body.count)
+            })
 
         let data = try await source.read(0..<50_000)
 
@@ -123,9 +138,11 @@ final class ExpiredURLRefreshTests: XCTestCase {
         let other = googlevideoURL(client: "IOS", length: 380_000, id: "b")
         server.host(patternData(count: 400_000), at: first)
         server.host(patternData(count: 380_000, seed: 9), at: other)
-        let source = HTTPAudioSource(stream: stream(first, length: 400_000), session: server.session, refresh: {
-            stream(other, length: 380_000)
-        })
+        let source = HTTPAudioSource(
+            stream: stream(first, length: 400_000), session: server.session,
+            refresh: {
+                stream(other, length: 380_000)
+            })
         _ = try await source.read(0..<10)
         server.refuse(first)
 
@@ -144,7 +161,7 @@ final class ExpiredURLRefreshTests: XCTestCase {
         server.host(body, at: url)
         let counter = Counter()
         let source = HTTPAudioSource(session: server.session) {
-            counter.next()
+            _ = counter.next()
             return stream(url, length: body.count)
         }
         XCTAssertEqual(counter.count, 0)
@@ -169,7 +186,7 @@ final class ExpiredURLRefreshTests: XCTestCase {
 
         let counter = Counter()
         let lazy = HTTPAudioSource(session: server.session) {
-            counter.next()
+            _ = counter.next()
             throw URLError(.notConnectedToInternet)
         }
         let data = try await readThroughCache(cache, key: key, source: lazy, range: 0..<300_000)
@@ -187,9 +204,11 @@ final class ExpiredURLRefreshTests: XCTestCase {
         server.host(body, at: second)
         let cache = try makeCache()
         let key = AudioCacheKey.youtube(videoId: "refused")
-        let source = HTTPAudioSource(stream: stream(first, length: body.count), session: server.session, refresh: {
-            stream(second, length: body.count)
-        })
+        let source = HTTPAudioSource(
+            stream: stream(first, length: body.count), session: server.session,
+            refresh: {
+                stream(second, length: body.count)
+            })
         let head = try await readThroughCache(cache, key: key, source: source, range: 0..<300_000)
         server.refuse(first)
 

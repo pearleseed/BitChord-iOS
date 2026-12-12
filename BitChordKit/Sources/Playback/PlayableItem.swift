@@ -116,9 +116,9 @@ extension PlayableItem: Equatable {
     /// Identity and metadata; factories can't be compared, so two ``Source/asset(_:)`` sources are
     /// treated as the same source.
     public static func == (lhs: PlayableItem, rhs: PlayableItem) -> Bool {
-        lhs.id == rhs.id && lhs.title == rhs.title && lhs.artist == rhs.artist && lhs.album == rhs.album &&
-            lhs.artworkURL == rhs.artworkURL && lhs.duration == rhs.duration && lhs.fileURL == rhs.fileURL &&
-            lhs.loudnessDb == rhs.loudnessDb && lhs.isVideoOrigin == rhs.isVideoOrigin
+        lhs.id == rhs.id && lhs.title == rhs.title && lhs.artist == rhs.artist && lhs.album == rhs.album
+            && lhs.artworkURL == rhs.artworkURL && lhs.duration == rhs.duration && lhs.fileURL == rhs.fileURL
+            && lhs.loudnessDb == rhs.loudnessDb && lhs.isVideoOrigin == rhs.isVideoOrigin
     }
 }
 
@@ -153,10 +153,13 @@ extension PlayableItem.Source {
             return OpenedAudio(asset: try await factory(), loudnessDb: nil, declaredFormat: nil)
         case .stream(let factory):
             let stream = try await factory()
-            return OpenedAudio(asset: Self.asset(for: stream), loudnessDb: stream.loudnessDb, declaredFormat: Self.declared(stream))
+            return OpenedAudio(
+                asset: Self.asset(for: stream), loudnessDb: stream.loudnessDb, declaredFormat: Self.declared(stream))
         case .resolvedAsset(let factory):
             let (asset, stream) = try await factory()
-            return OpenedAudio(asset: asset, loudnessDb: stream?.loudnessDb, declaredFormat: stream.flatMap(Self.declared), settlesFormat: true)
+            return OpenedAudio(
+                asset: asset, loudnessDb: stream?.loudnessDb, declaredFormat: stream.flatMap(Self.declared),
+                settlesFormat: true)
         }
     }
 

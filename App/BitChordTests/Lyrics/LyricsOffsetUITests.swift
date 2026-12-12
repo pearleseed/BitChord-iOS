@@ -2,6 +2,7 @@ import BitChordCore
 import Lyrics
 import SwiftUI
 import XCTest
+
 @testable import BitChord
 
 /// PORTING.md "Lyrics offset": the listener shifts lyric timing.
@@ -26,7 +27,8 @@ final class LyricsOffsetUITests: XCTestCase {
         XCTAssertEqual(model.scrollLine, 4, "without an offset the new line is lit")
         model.update(positionMs: LyricsOffset.adjustedPosition(positionMs: playback, offsetMs: settings.lyricsOffsetMs))
         XCTAssertNotEqual(model.scrollLine, 4, "with +500 ms it isn't yet")
-        model.update(positionMs: LyricsOffset.adjustedPosition(positionMs: playback + 500, offsetMs: settings.lyricsOffsetMs))
+        model.update(
+            positionMs: LyricsOffset.adjustedPosition(positionMs: playback + 500, offsetMs: settings.lyricsOffsetMs))
         XCTAssertEqual(model.scrollLine, 4, "…and lights half a second later")
 
         // Tapping the line seeks to where it lands with the offset applied.

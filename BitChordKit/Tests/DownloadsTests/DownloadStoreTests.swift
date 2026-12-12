@@ -1,13 +1,16 @@
-import XCTest
 import BitChordCore
 import BitChordTestSupport
+import XCTest
+
 @testable import Downloads
 
 /// Ports DownloadStoreTest: the decisions a download makes before a byte is fetched — what the file
 /// is called, whether this device will keep one of it at all, and what goes into the record.
 final class DownloadNamingTests: XCTestCase {
     func testOldDownloadMetadataRemainsReadableWithoutAnAddedDate() throws {
-        let old = try JSONDecoder().decode(SavedTrackRecord.self, from: Data(#"{"videoId":"abc","title":"Song","artist":"Artist","path":"Tracks/song.m4a"}"#.utf8))
+        let old = try JSONDecoder().decode(
+            SavedTrackRecord.self,
+            from: Data(#"{"videoId":"abc","title":"Song","artist":"Artist","path":"Tracks/song.m4a"}"#.utf8))
         XCTAssertNil(old.dateAddedSeconds)
         XCTAssertNil(old.albumName)
         XCTAssertEqual(old.origin, .download)
@@ -67,21 +70,27 @@ final class DownloadNamingTests: XCTestCase {
     }
 
     func testTheNameIsArtistThenTitleAndCarriesTheExtensionAskedFor() {
-        XCTAssertEqual(DownloadStore.fileName(for: song("abc123", title: "Kesariya", artist: "Arijit Singh"), extension: "flac"),
-                       "Arijit Singh - Kesariya.flac")
+        XCTAssertEqual(
+            DownloadStore.fileName(for: song("abc123", title: "Kesariya", artist: "Arijit Singh"), extension: "flac"),
+            "Arijit Singh - Kesariya.flac")
     }
 
     func testCharactersAVolumeOrAShellWouldObjectToAreReplaced() {
-        XCTAssertEqual(DownloadStore.fileName(for: song("abc123", title: "A/B: C?", artist: "D|E"), extension: "m4a"), "D E - A B C.m4a")
+        XCTAssertEqual(
+            DownloadStore.fileName(for: song("abc123", title: "A/B: C?", artist: "D|E"), extension: "m4a"),
+            "D E - A B C.m4a")
     }
 
     func testARowWithNothingToNameItFallsBackToTheVideoId() {
-        XCTAssertEqual(DownloadStore.fileName(for: song("xyz789", title: "", artist: ""), extension: "m4a"), "xyz789.m4a")
-        XCTAssertEqual(DownloadStore.fileName(for: song("xyz789", title: "Only", artist: ""), extension: "m4a"), "Only.m4a")
+        XCTAssertEqual(
+            DownloadStore.fileName(for: song("xyz789", title: "", artist: ""), extension: "m4a"), "xyz789.m4a")
+        XCTAssertEqual(
+            DownloadStore.fileName(for: song("xyz789", title: "Only", artist: ""), extension: "m4a"), "Only.m4a")
     }
 
     func testVeryLongNamesAreCutShortOfTheFilenameCeiling() {
-        let name = DownloadStore.fileName(for: song("x", title: String(repeating: "a", count: 300), artist: "B"), extension: "m4a")
+        let name = DownloadStore.fileName(
+            for: song("x", title: String(repeating: "a", count: 300), artist: "B"), extension: "m4a")
         XCTAssertEqual(name.count, 120 + ".m4a".count)
     }
 
@@ -97,7 +106,9 @@ final class DownloadNamingTests: XCTestCase {
     func testBackupExclusionFollowsWhetherAFileCanBeFetchedAgain() throws {
         let store = DownloadStore(root: try makeTemporaryDirectory())
         try store.prepare()
-        func excluded(_ url: URL) -> Bool? { try? url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup }
+        func excluded(_ url: URL) -> Bool? {
+            try? url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup
+        }
         XCTAssertEqual(excluded(store.tracksDirectory), true)
         XCTAssertEqual(excluded(store.artworkDirectory), true)
         XCTAssertEqual(excluded(store.importedDirectory), false)
@@ -132,7 +143,9 @@ final class DownloadNamingTests: XCTestCase {
 final class DownloadQualityRequestTests: XCTestCase {
     /// Only the top rung is worth a source's own file; Standard is YouTube's capped AAC rung.
     func testEachRungAsksTheResolverForTheMatchingRequest() async throws {
-        let cases: [(DownloadQuality, StreamRequest.Tier)] = [(.lossless, .lossless), (.high, .best), (.standard, .capped(kbps: 128))]
+        let cases: [(DownloadQuality, StreamRequest.Tier)] = [
+            (.lossless, .lossless), (.high, .best), (.standard, .capped(kbps: 128))
+        ]
         for (quality, tier) in cases {
             let harness = DownloadHarness(root: try makeTemporaryDirectory())
             harness.settings.downloadQuality = quality
@@ -178,7 +191,9 @@ final class DownloadQualityRequestTests: XCTestCase {
         let harness = DownloadHarness(root: try makeTemporaryDirectory(), chunkBytes: 1_000)
         harness.settings.downloadQuality = .high
         harness.resolver.answer { song, _ in
-            ResolvedStream(url: googleVideoURL(song.videoId, length: body.count), origin: .youtube, mimeType: "audio/mp4", format: StreamFormat(codec: "aac", kbps: 128))
+            ResolvedStream(
+                url: googleVideoURL(song.videoId, length: body.count), origin: .youtube, mimeType: "audio/mp4",
+                format: StreamFormat(codec: "aac", kbps: 128))
         }
         harness.stub.register(host: "rr1---sn-test.googlevideo.com") { request in
             if request.value(forHTTPHeaderField: "Range") == "bytes=1000-1999", refusedOnce.set() {

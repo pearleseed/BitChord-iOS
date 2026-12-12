@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import StreamResolution
 
 /// Recorded `/player` answers (2026-09-26) read the way the walk reads them.
@@ -28,9 +29,11 @@ final class PlayerResponseParsingTests: XCTestCase {
     func testEveryClientsLoudnessFigureIsOnTheSameScale() throws {
         let visionOS = try StreamFixture.playerResponse("player_visionos_ok.json")
         let webRemix = try StreamFixture.playerResponse("player_web_remix_cipher.json")
-        let a = try XCTUnwrap(visionOS.audioFormats.first { $0.itag == 140 })
-        let b = try XCTUnwrap(webRemix.audioFormats.first { $0.itag == 140 })
-        XCTAssertEqual(try XCTUnwrap(webRemix.loudnessDb(for: b)), try XCTUnwrap(visionOS.loudnessDb(for: a)), accuracy: 0.05)
+        let firstValue = try XCTUnwrap(visionOS.audioFormats.first { $0.itag == 140 })
+        let second = try XCTUnwrap(webRemix.audioFormats.first { $0.itag == 140 })
+        XCTAssertEqual(
+            try XCTUnwrap(webRemix.loudnessDb(for: second)), try XCTUnwrap(visionOS.loudnessDb(for: firstValue)),
+            accuracy: 0.05)
     }
 
     func testAndroidVRAnswerCarriesDirectURLsWithItsClientName() throws {
@@ -80,15 +83,27 @@ final class PlayerResponseParsingTests: XCTestCase {
     }
 
     func testTrackingElapsedSecondsAcceptsStringOrNumber() throws {
-        let json = #"{"playbackTracking":{"videostatsPlaybackUrl":{"baseUrl":"https://s.youtube.com/api/stats/playback?a=1"},"atrUrl":{"baseUrl":"https://s.youtube.com/api/stats/atr","elapsedMediaTimeSeconds":"7"}}}"#
+        let json =
+            #"""
+            {"playbackTracking":{"videostatsPlaybackUrl":{"baseUrl":"https://s.youtube.com/api/\#
+            stats/playback?a=1"},"atrUrl":{"baseUrl":"https://s.youtube.com/api/stats/atr",\#
+            "elapsedMediaTimeSeconds":"7"}}}
+            """#
         let response = try PlayerResponse.decode(Data(json.utf8))
         let tracking = try XCTUnwrap(PlaybackTrackingURLs(response.playbackTracking))
         XCTAssertEqual(tracking.atrAfterSeconds, 7)
         XCTAssertNil(tracking.watchtimeURL)
         let numeric = try PlayerResponse.decode(Data(json.replacingOccurrences(of: "\"7\"", with: "9").utf8))
         XCTAssertEqual(PlaybackTrackingURLs(numeric.playbackTracking)?.atrAfterSeconds, 9)
-        let missing = try PlayerResponse.decode(Data(#"{"playbackTracking":{"videostatsPlaybackUrl":{"baseUrl":"https://s.youtube.com/x"},"atrUrl":{"baseUrl":"https://s.youtube.com/atr"}}}"#.utf8))
-        XCTAssertEqual(PlaybackTrackingURLs(missing.playbackTracking)?.atrAfterSeconds, PlaybackTrackingURLs.defaultAtrSeconds)
+        let missing = try PlayerResponse.decode(
+            Data(
+                #"""
+                {"playbackTracking":{"videostatsPlaybackUrl":{"baseUrl":"https://s.youtube.com/x"},\#
+                "atrUrl":{"baseUrl":"https://s.youtube.com/atr"}}}
+                """#
+                .utf8))
+        XCTAssertEqual(
+            PlaybackTrackingURLs(missing.playbackTracking)?.atrAfterSeconds, PlaybackTrackingURLs.defaultAtrSeconds)
     }
 
     func testMissingFieldsReadAsAbsentNotAsAFailure() throws {
@@ -102,11 +117,12 @@ final class PlayerResponseParsingTests: XCTestCase {
     /// and a client that answers usable audio only there must not read as "no usable format".
     func testProgressiveAudioFormatsCountToo() throws {
         let json = """
-        {"playabilityStatus":{"status":"OK"},"streamingData":{"adaptiveFormats":[],"formats":[
-        {"itag":18,"mimeType":"audio/mp4; codecs=\\"mp4a.40.2\\"","bitrate":96000,"averageBitrate":96000,
-        "contentLength":"960000","url":"https://rr1---sn-abc.googlevideo.com/videoplayback?c=TVHTML5&cver=1.0&clen=960000"}
-        ]}}
-        """
+            {"playabilityStatus":{"status":"OK"},"streamingData":{"adaptiveFormats":[],"formats":[
+            {"itag":18,"mimeType":"audio/mp4; codecs=\\"mp4a.40.2\\"","bitrate":96000,"averageBitrate":96000,
+            "contentLength":"960000","url":"https://rr1---sn-abc.googlevideo.com/\
+            videoplayback?c=TVHTML5&cver=1.0&clen=960000"}
+            ]}}
+            """
         let response = try PlayerResponse.decode(Data(json.utf8))
         let picked = try XCTUnwrap(StreamSelection.playback(maxKbps: .max).pick(from: response.audioFormats))
         XCTAssertEqual(picked.itag, 18)

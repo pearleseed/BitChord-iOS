@@ -1,6 +1,7 @@
 import Lyrics
 import QuartzCore
 import XCTest
+
 @testable import BitChord
 
 /// The lyric clock when frames stop coming — the Simulator window covered, the app inactive or in
@@ -55,7 +56,8 @@ final class LyricClockResyncTests: XCTestCase {
         engine.positionMs = 13_500
         clock.advance()
         XCTAssertEqual(clock.positionMs, 13_500, accuracy: 20)
-        XCTAssertEqual(line(at: clock.positionMs), line(at: engine.positionMs), "the engine's line right after resuming")
+        XCTAssertEqual(
+            line(at: clock.positionMs), line(at: engine.positionMs), "the engine's line right after resuming")
         XCTAssertEqual(line(at: clock.positionMs), 4, "\"I hear you over the water\"")
     }
 
@@ -116,7 +118,10 @@ final class LyricClockResyncTests: XCTestCase {
         let clock = makeClock(engine: engine, now: { now })
         clock.advance()
         var reads = 0
-        clock.source = { reads += 1; return (engine.positionMs, engine.isPlaying) }
+        clock.source = {
+            reads += 1
+            return (engine.positionMs, engine.isPlaying)
+        }
         for _ in 0..<30 {
             now += 1.0 / 60
             clock.advance()

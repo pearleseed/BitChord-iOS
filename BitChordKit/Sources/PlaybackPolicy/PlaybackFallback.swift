@@ -1,5 +1,5 @@
-import Foundation
 import BitChordCore
+import Foundation
 
 // Ports playback/PlaybackFallback.kt, plus `Song.hasYouTubeOriginal` from PlayerConnection.kt.
 
@@ -37,21 +37,22 @@ public enum PlaybackFallback {
         var kept: [String] = []
         if let queryAt {
             let query = withoutFragment[withoutFragment.index(after: queryAt)...]
-            kept = query
+            kept =
+                query
                 .split(separator: "&", omittingEmptySubsequences: false)
                 .map(String.init)
                 .filter { part in
                     let key = String(part.before("="))
-                    return key != PlaybackURI.directYouTubeParameter &&
-                        key != PlaybackURI.renditionParameter &&
-                        key != PlaybackURI.manifestReopenParameter
+                    return key != PlaybackURI.directYouTubeParameter && key != PlaybackURI.renditionParameter
+                        && key != PlaybackURI.manifestReopenParameter
                 }
                 .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
         }
-        let params = kept + [
-            "\(PlaybackURI.directYouTubeParameter)=1",
-            "\(PlaybackURI.renditionParameter)=original",
-        ]
+        let params =
+            kept + [
+                "\(PlaybackURI.directYouTubeParameter)=1",
+                "\(PlaybackURI.renditionParameter)=original"
+            ]
         return "\(base)?\(params.joined(separator: "&"))\(fragment)"
     }
 
@@ -68,12 +69,9 @@ public enum PlaybackFallback {
     /// catalogue (a `src:` key), a file on the device, and a music video — which *is* the upload.
     public static func hasYouTubeOriginal(_ song: Song) -> Bool {
         let id = song.videoId
-        return !id.trimmingCharacters(in: .whitespaces).isEmpty &&
-            !id.hasPrefix("content://") &&
-            !id.hasPrefix("file://") &&
-            !id.hasPrefix("ipod-library://") &&
-            !song.isVideo &&
-            SourceTrackKey.parse(id) == nil
+        return !id.trimmingCharacters(in: .whitespaces).isEmpty && !id.hasPrefix("content://")
+            && !id.hasPrefix("file://") && !id.hasPrefix("ipod-library://") && !song.isVideo
+            && SourceTrackKey.parse(id) == nil
     }
 
     /// The URI to rebuild a failed queue entry on, as a direct YouTube request with no stale

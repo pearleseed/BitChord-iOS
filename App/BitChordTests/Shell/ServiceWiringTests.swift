@@ -4,6 +4,7 @@ import InnerTube
 import Integrations
 import NetworkLibrary
 import XCTest
+
 @testable import BitChord
 
 // The app's own wiring between the player, the settings and the services behind them. Each test
@@ -36,7 +37,12 @@ func makeAppModel(_ test: XCTestCase, settings: AppSettings? = nil, innerTube: I
 /// "Likes and dislikes": the heart and the thumbs-down on a song reach the signed-in account.
 @MainActor
 final class RatingsReachTheAccountTests: XCTestCase {
-    private let likeAnswer = #"{"responseContext":{},"actions":[{"addToToastAction":{"item":{"notificationTextRenderer":{"successResponseText":{"runs":[{"text":"Saved to liked music"}]}}}}}]}"#
+    private let likeAnswer =
+        #"""
+        {"responseContext":{},"actions":[{"addToToastAction":{"item":\#
+        {"notificationTextRenderer":{"successResponseText":{"runs":[{"text":"Saved to liked\#
+         music"}]}}}}}]}
+        """#
 
     func testLikingAndDislikingASongSendsTheRatingToYouTubeMusic() async throws {
         let answer = likeAnswer
@@ -56,7 +62,9 @@ final class RatingsReachTheAccountTests: XCTestCase {
         XCTAssertEqual(target?["videoId"] as? String, song.videoId)
 
         app.player.toggleDislike(song)
-        await waitUntil("the dislike reaches the account") { !http.requests(toPath: "/youtubei/v1/like/dislike").isEmpty }
+        await waitUntil("the dislike reaches the account") {
+            !http.requests(toPath: "/youtubei/v1/like/dislike").isEmpty
+        }
         let disliked = http.requests(toPath: "/youtubei/v1/like/dislike").last?.json["target"] as? [String: Any]
         XCTAssertEqual(disliked?["videoId"] as? String, song.videoId)
     }
@@ -73,19 +81,26 @@ final class NetworkSourceWiringTests: XCTestCase {
         let server = try LoopbackHTTPServer { request in
             guard request.path == "/dav/Music/Song.flac" else { return .status(404) }
             let headers = ["Content-Type": "audio/flac", "Accept-Ranges": "bytes"]
-            let bounds = request.headers["range"].map { $0.dropFirst("bytes=".count).split(separator: "-").compactMap { Int($0) } } ?? []
+            let bounds =
+                request.headers["range"].map {
+                    $0.dropFirst("bytes=".count).split(separator: "-").compactMap { Int($0) }
+                } ?? []
             guard bounds.count == 2 else { return StubbedHTTPResponse(headers: headers, body: audio) }
             let end = min(bounds[1], audio.count - 1)
-            return StubbedHTTPResponse(status: 206, headers: headers.merging(["Content-Range": "bytes \(bounds[0])-\(end)/\(audio.count)"]) { $1 },
-                                       body: audio.subdata(in: bounds[0]..<(end + 1)))
+            return StubbedHTTPResponse(
+                status: 206,
+                headers: headers.merging(["Content-Range": "bytes \(bounds[0])-\(end)/\(audio.count)"]) { $1 },
+                body: audio.subdata(in: bounds[0]..<(end + 1)))
         }
         try await server.start(for: self)
         let settings = makeTestSettings()
         let app = makeAppModel(self, settings: settings)
-        let row = WebDavConfig.songFor(fileUrl: server.baseURL.appending(path: "dav/Music/Song.flac").absoluteString, albumName: "Music")
+        let row = WebDavConfig.songFor(
+            fileUrl: server.baseURL.appending(path: "dav/Music/Song.flac").absoluteString, albumName: "Music")
         XCTAssertNil(app.player.sources.networkSource(row), "no server saved yet")
 
-        settings.configureWebDAV(url: server.baseURL.appending(path: "dav").absoluteString, username: "nas-user", password: "nas-pass")
+        settings.configureWebDAV(
+            url: server.baseURL.appending(path: "dav").absoluteString, username: "nas-user", password: "nas-pass")
         let source = try XCTUnwrap(app.player.sources.networkSource(row), "the row has no source to read")
 
         let info = try await source.contentInfo()
@@ -94,7 +109,8 @@ final class NetworkSourceWiringTests: XCTestCase {
         XCTAssertEqual(bytes, audio.subdata(in: 16..<48))
         let login = "Basic " + Data("nas-user:nas-pass".utf8).base64EncodedString()
         XCTAssertFalse(server.requests.isEmpty)
-        XCTAssertTrue(server.requests.allSatisfy { $0.headers["authorization"] == login }, "\(server.requests.map(\.headers))")
+        XCTAssertTrue(
+            server.requests.allSatisfy { $0.headers["authorization"] == login }, "\(server.requests.map(\.headers))")
     }
 
     /// An `smb://` row has a source while a share is saved and no other row gets one, and the
@@ -104,12 +120,16 @@ final class NetworkSourceWiringTests: XCTestCase {
         let app = makeAppModel(self, settings: settings)
         let first = Data((0..<200).map { UInt8($0) })
         let second = Data((0..<120).map { UInt8(255 - $0) })
-        app.smbSessionFactory = MemorySmbFactory(share: MemorySmbShare(files: [
-            "Daft Punk/Discovery/01 One More Time.flac": first,
-            "Daft Punk/Discovery/02 Aerodynamic.flac": second,
-        ]))
-        let row = SmbConfig.songFor(host: "nas.local", share: "music", path: "Daft Punk/Discovery/01 One More Time.flac", albumName: "Discovery")
-        let other = SmbConfig.songFor(host: "nas.local", share: "music", path: "Daft Punk/Discovery/02 Aerodynamic.flac", albumName: "Discovery")
+        app.smbSessionFactory = MemorySmbFactory(
+            share: MemorySmbShare(files: [
+                "Daft Punk/Discovery/01 One More Time.flac": first,
+                "Daft Punk/Discovery/02 Aerodynamic.flac": second
+            ]))
+        let row = SmbConfig.songFor(
+            host: "nas.local", share: "music", path: "Daft Punk/Discovery/01 One More Time.flac", albumName: "Discovery"
+        )
+        let other = SmbConfig.songFor(
+            host: "nas.local", share: "music", path: "Daft Punk/Discovery/02 Aerodynamic.flac", albumName: "Discovery")
         XCTAssertNil(app.player.sources.networkSource(row), "no share saved yet")
 
         settings.configureSMB(host: "nas.local", share: "music", basePath: "", username: "me", password: "pw")
@@ -123,7 +143,9 @@ final class NetworkSourceWiringTests: XCTestCase {
         let otherBytes = try await otherSource.read(10..<40)
         XCTAssertEqual(sourceBytes, first.subdata(in: 10..<40))
         XCTAssertEqual(otherBytes, second.subdata(in: 10..<40))
-        XCTAssertNil(app.player.sources.networkSource(Song(videoId: "dQw4w9WgXcQ", title: "Song", artist: "Artist")), "a YouTube row is not a share's")
+        XCTAssertNil(
+            app.player.sources.networkSource(Song(videoId: "dQw4w9WgXcQ", title: "Song", artist: "Artist")),
+            "a YouTube row is not a share's")
     }
 
     func testEachSmbCredentialsSetKeepsItsOwnPoolWhenAnotherIsUsed() {

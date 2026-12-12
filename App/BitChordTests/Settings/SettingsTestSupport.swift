@@ -4,6 +4,7 @@ import InnerTube
 import Sources
 import SwiftUI
 import XCTest
+
 @testable import BitChord
 
 // Helpers for the Settings tests. Names carry "Settings" so they can't collide with helpers other
@@ -29,7 +30,8 @@ func makeSettingsTestApp(settings: AppSettings) -> AppModel {
     return AppModel(
         settings: settings,
         likeState: LikeState(),
-        searchHistory: SearchHistory(defaults: UserDefaults(suiteName: "bitchord.settings.history.\(UUID().uuidString)")!),
+        searchHistory: SearchHistory(
+            defaults: UserDefaults(suiteName: "bitchord.settings.history.\(UUID().uuidString)")!),
         network: NetworkMonitor(),
         innerTube: InnerTubeClient(),
         audioCache: nil,
@@ -53,8 +55,10 @@ extension View {
 /// Hosts `view` in a window, forces layout, lets SwiftUI settle, and checks something was drawn.
 @MainActor
 @discardableResult
-func settingsHostAndLayOut<V: View>(_ view: V, size: CGSize = CGSize(width: 393, height: 852),
-                                    file: StaticString = #filePath, line: UInt = #line) -> UIHostingController<V> {
+func settingsHostAndLayOut<V: View>(
+    _ view: V, size: CGSize = CGSize(width: 393, height: 852),
+    file: StaticString = #filePath, line: UInt = #line
+) -> UIHostingController<V> {
     let host = UIHostingController(rootView: view)
     let window = UIWindow(frame: CGRect(origin: .zero, size: size))
     window.rootViewController = host
@@ -82,8 +86,9 @@ func makeSettingsTestRegistry(_ extra: [SourceConfig] = []) -> SourceRegistry {
         session: URLSession(configuration: configuration),
         deviceCodecs: .fixed(true),
         dolbyAtmosEnabled: { true },
-        manifestFiles: SourceManifestFiles(directory: FileManager.default.temporaryDirectory
-            .appending(path: "settings-manifests-\(UUID().uuidString)", directoryHint: .isDirectory))
+        manifestFiles: SourceManifestFiles(
+            directory: FileManager.default.temporaryDirectory
+                .appending(path: "settings-manifests-\(UUID().uuidString)", directoryHint: .isDirectory))
     )
     let registry = SourceRegistry(store: nil, environment: environment)
     extra.forEach(registry.add)
@@ -109,15 +114,16 @@ final class SettingsStubURLProtocol: URLProtocol {
         lock.withLock { replies = [:] }
     }
 
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override static func canInit(with request: URLRequest) -> Bool { true }
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
         let url = request.url!
         let key = (url.host() ?? "") + url.path(percentEncoded: true)
         let reply = Self.lock.withLock { Self.replies[key] } ?? Reply(status: 404, body: Data())
-        let response = HTTPURLResponse(url: url, statusCode: reply.status, httpVersion: "HTTP/1.1",
-                                       headerFields: ["Content-Type": reply.contentType])!
+        let response = HTTPURLResponse(
+            url: url, statusCode: reply.status, httpVersion: "HTTP/1.1",
+            headerFields: ["Content-Type": reply.contentType])!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: reply.body)
         client?.urlProtocolDidFinishLoading(self)

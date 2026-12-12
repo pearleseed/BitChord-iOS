@@ -1,3 +1,4 @@
+import BitChordCore
 import Foundation
 
 // Ports download/Mp4Tagger.kt.
@@ -133,18 +134,18 @@ public enum Mp4Tagger {
             let base = table.contentOffset + 4
             guard base + 4 <= table.end else { continue }
             let count = Int(readU32(bytes, base))
-            var p = base + 4
+            var point = base + 4
             let width = table.type == "co64" ? 8 : 4
-            guard count >= 0, p + count * width <= table.end else { return nil }
+            guard count >= 0, point + count * width <= table.end else { return nil }
             for _ in 0..<count {
                 if width == 4 {
-                    let value = shifted(UInt64(readU32(bytes, p)))
+                    let value = shifted(UInt64(readU32(bytes, point)))
                     guard value <= UInt64(UInt32.max) else { return nil }
-                    writeU32(&out, moved(p), UInt32(value))
+                    writeU32(&out, moved(point), UInt32(value))
                 } else {
-                    writeU64(&out, moved(p), shifted(readU64(bytes, p)))
+                    writeU64(&out, moved(point), shifted(readU64(bytes, point)))
                 }
-                p += width
+                point += width
             }
         }
 
@@ -192,10 +193,10 @@ public enum Mp4Tagger {
         let count = Int(readU32(bytes, start + 12))
         let wide = version == 1
         let entry = (wide ? 16 : 8) + trafBytes + trunBytes + sampleBytes
-        var p = start + 16
-        guard count >= 0, p + count * entry <= box.end else { return false }
+        var point = start + 16
+        guard count >= 0, point + count * entry <= box.end else { return false }
         for _ in 0..<count {
-            let offsetAt = p + (wide ? 8 : 4)
+            let offsetAt = point + (wide ? 8 : 4)
             if wide {
                 writeU64(&out, moved(offsetAt), shifted(readU64(bytes, offsetAt)))
             } else {
@@ -203,7 +204,7 @@ public enum Mp4Tagger {
                 guard value <= UInt64(UInt32.max) else { return false }
                 writeU32(&out, moved(offsetAt), UInt32(value))
             }
-            p += entry
+            point += entry
         }
         return true
     }
@@ -215,7 +216,9 @@ public enum Mp4Tagger {
         guard let ilst = children.first(where: { $0.type == "ilst" }) else { return [] }
         return parseBoxes(bytes, ilst.contentOffset, ilst.end).compactMap { item in
             if ownedItems.contains(item.type) { return nil }
-            if item.type == "----", let name = freeformName(bytes, item), name == (freeformMean, wordLyricsField) { return nil }
+            if item.type == "----", let name = freeformName(bytes, item), name == (freeformMean, wordLyricsField) {
+                return nil
+            }
             return Array(bytes[item.offset..<item.end])
         }
     }
@@ -224,7 +227,7 @@ public enum Mp4Tagger {
         var mean: String?
         var name: String?
         for child in parseBoxes(bytes, item.contentOffset, item.end) where child.contentOffset + 4 <= child.end {
-            let text = String(decoding: bytes[(child.contentOffset + 4)..<child.end], as: UTF8.self)
+            let text = String(repairingUTF8: bytes[(child.contentOffset + 4)..<child.end])
             if child.type == "mean" { mean = text }
             if child.type == "name" { name = text }
         }
@@ -344,29 +347,29 @@ public enum Mp4Tagger {
 
 // MARK: - Byte helpers (module-internal)
 
-func readU32(_ b: [UInt8], _ off: Int) -> UInt32 {
-    UInt32(b[off]) << 24 | UInt32(b[off + 1]) << 16 | UInt32(b[off + 2]) << 8 | UInt32(b[off + 3])
+func readU32(_ second: [UInt8], _ off: Int) -> UInt32 {
+    UInt32(second[off]) << 24 | UInt32(second[off + 1]) << 16 | UInt32(second[off + 2]) << 8 | UInt32(second[off + 3])
 }
 
-func readU64(_ b: [UInt8], _ off: Int) -> UInt64 {
+func readU64(_ second: [UInt8], _ off: Int) -> UInt64 {
     var value: UInt64 = 0
-    for i in 0..<8 { value = value << 8 | UInt64(b[off + i]) }
+    for index in 0..<8 { value = value << 8 | UInt64(second[off + index]) }
     return value
 }
 
-func writeU32(_ b: inout [UInt8], _ off: Int, _ value: UInt32) {
-    b[off] = UInt8(truncatingIfNeeded: value >> 24)
-    b[off + 1] = UInt8(truncatingIfNeeded: value >> 16)
-    b[off + 2] = UInt8(truncatingIfNeeded: value >> 8)
-    b[off + 3] = UInt8(truncatingIfNeeded: value)
+func writeU32(_ second: inout [UInt8], _ off: Int, _ value: UInt32) {
+    second[off] = UInt8(truncatingIfNeeded: value >> 24)
+    second[off + 1] = UInt8(truncatingIfNeeded: value >> 16)
+    second[off + 2] = UInt8(truncatingIfNeeded: value >> 8)
+    second[off + 3] = UInt8(truncatingIfNeeded: value)
 }
 
-func writeU64(_ b: inout [UInt8], _ off: Int, _ value: UInt64) {
-    for i in 0..<8 { b[off + i] = UInt8(truncatingIfNeeded: value >> (8 * UInt64(7 - i))) }
+func writeU64(_ second: inout [UInt8], _ off: Int, _ value: UInt64) {
+    for index in 0..<8 { second[off + index] = UInt8(truncatingIfNeeded: value >> (8 * UInt64(7 - index))) }
 }
 
-func fourCC(_ b: [UInt8], _ off: Int) -> String {
-    String(decoding: [UInt16](b[off..<(off + 4)].map { UInt16($0) }), as: UTF16.self)
+func fourCC(_ second: [UInt8], _ off: Int) -> String {
+    String(decoding: [UInt16](second[off..<(off + 4)].map { UInt16($0) }), as: UTF16.self)
 }
 
 extension String {

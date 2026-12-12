@@ -30,12 +30,12 @@ public struct AddonManifest: Decodable, Hashable, Sendable {
     }
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: AnyCodingKey.self)
-        id = c.lenientString("id") ?? ""
-        name = c.lenientString("name") ?? ""
-        version = c.lenientString("version") ?? ""
-        resources = c.lenientStrings("resources")
-        settings = c.lenientArray("settings", of: AddonSetting.self)
+        let codingContainer = try decoder.container(keyedBy: AnyCodingKey.self)
+        id = codingContainer.lenientString("id") ?? ""
+        name = codingContainer.lenientString("name") ?? ""
+        version = codingContainer.lenientString("version") ?? ""
+        resources = codingContainer.lenientStrings("resources")
+        settings = codingContainer.lenientArray("settings", of: AddonSetting.self)
     }
 
     public func declares(_ resource: String) -> Bool {
@@ -59,10 +59,10 @@ struct AddonSetting: Decodable, Hashable, Sendable {
     var options: [String]
 
     init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: AnyCodingKey.self)
-        key = c.lenientString("key") ?? ""
-        defaultValue = c.json("default")?.queryValue
-        options = c.lenientArray("options", of: JSONValue.self).compactMap { option in
+        let codingContainer = try decoder.container(keyedBy: AnyCodingKey.self)
+        key = codingContainer.lenientString("key") ?? ""
+        defaultValue = codingContainer.json("default")?.queryValue
+        options = codingContainer.lenientArray("options", of: JSONValue.self).compactMap { option in
             option.objectValue?["value"]?.queryValue
         }
     }
@@ -75,8 +75,8 @@ struct AddonSearchResponse: Decodable, Sendable {
     var tracks: [AddonTrack]
 
     init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: AnyCodingKey.self)
-        tracks = c.lenientArray("tracks", of: AddonTrack.self)
+        let codingContainer = try decoder.container(keyedBy: AnyCodingKey.self)
+        tracks = codingContainer.lenientArray("tracks", of: AddonTrack.self)
     }
 }
 
@@ -102,20 +102,20 @@ struct AddonTrack: Decodable, Hashable, Sendable {
     var streamURL: String?
 
     init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: AnyCodingKey.self)
-        id = c.lenientString("id") ?? ""
-        title = c.lenientString("title") ?? ""
-        artist = c.lenientString("artist") ?? ""
-        album = c.lenientString("album") ?? ""
-        duration = c.lenientDouble("duration")
-        artworkURL = c.lenientString("artworkURL")
-        albumArtworkURL = c.lenientString("albumArtworkURL")
-        format = c.lenientString("format") ?? ""
-        audioQuality = c.lenientString("audioQuality") ?? ""
-        audioMode = c.lenientString("audioMode")
-        audioModes = c.lenientStrings("audioModes")
-        atmos = c.lenientBool("atmos")
-        streamURL = c.lenientString("streamURL")
+        let codingContainer = try decoder.container(keyedBy: AnyCodingKey.self)
+        id = codingContainer.lenientString("id") ?? ""
+        title = codingContainer.lenientString("title") ?? ""
+        artist = codingContainer.lenientString("artist") ?? ""
+        album = codingContainer.lenientString("album") ?? ""
+        duration = codingContainer.lenientDouble("duration")
+        artworkURL = codingContainer.lenientString("artworkURL")
+        albumArtworkURL = codingContainer.lenientString("albumArtworkURL")
+        format = codingContainer.lenientString("format") ?? ""
+        audioQuality = codingContainer.lenientString("audioQuality") ?? ""
+        audioMode = codingContainer.lenientString("audioMode")
+        audioModes = codingContainer.lenientStrings("audioModes")
+        atmos = codingContainer.lenientBool("atmos")
+        streamURL = codingContainer.lenientString("streamURL")
     }
 
     var durationSec: Int? {
@@ -137,9 +137,10 @@ struct AddonTrack: Decodable, Hashable, Sendable {
     /// Same recording, different ids, and the immersive row filed under `LOW` — read on
     /// `audioQuality` alone it is the worst thing on offer rather than the best.
     var isDolbyAtmos: Bool {
-        atmos == true || addonAtmosHint.contains(
-            in: "\(audioQuality) \(audioMode ?? "") \(audioModes.joined(separator: " ")) \(format)"
-        )
+        atmos == true
+            || addonAtmosHint.contains(
+                in: "\(audioQuality) \(audioMode ?? "") \(audioModes.joined(separator: " ")) \(format)"
+            )
     }
 }
 
@@ -194,26 +195,26 @@ struct AddonStream: Decodable, Hashable, Sendable {
     }
 
     init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: AnyCodingKey.self)
-        url = c.lenientString("url") ?? ""
-        format = c.lenientString("format") ?? ""
-        quality = c.lenientString("quality") ?? ""
-        streamQuality = c.lenientString("streamQuality") ?? ""
-        audioQuality = c.lenientString("audioQuality") ?? ""
-        codec = c.lenientString("codec")
-        fileCodec = c.lenientString("fileCodec")
-        container = c.lenientString("container")
-        containerFormat = c.lenientString("containerFormat")
-        manifest = c.lenientString("manifest")
-        mediaType = c.lenientString("mediaType")
-        mimeType = c.lenientString("mimeType")
-        encrypted = c.json("encrypted")
-        sampleRate = c.lenientDouble("sampleRate")
-        bitDepth = c.lenientDouble("bitDepth")
-        bitrate = c.lenientDouble("bitrate")
-        audioMode = c.lenientString("audioMode")
-        audioModes = c.lenientStrings("audioModes")
-        error = c.lenientString("error")
+        let codingContainer = try decoder.container(keyedBy: AnyCodingKey.self)
+        url = codingContainer.lenientString("url") ?? ""
+        format = codingContainer.lenientString("format") ?? ""
+        quality = codingContainer.lenientString("quality") ?? ""
+        streamQuality = codingContainer.lenientString("streamQuality") ?? ""
+        audioQuality = codingContainer.lenientString("audioQuality") ?? ""
+        codec = codingContainer.lenientString("codec")
+        fileCodec = codingContainer.lenientString("fileCodec")
+        container = codingContainer.lenientString("container")
+        containerFormat = codingContainer.lenientString("containerFormat")
+        manifest = codingContainer.lenientString("manifest")
+        mediaType = codingContainer.lenientString("mediaType")
+        mimeType = codingContainer.lenientString("mimeType")
+        encrypted = codingContainer.json("encrypted")
+        sampleRate = codingContainer.lenientDouble("sampleRate")
+        bitDepth = codingContainer.lenientDouble("bitDepth")
+        bitrate = codingContainer.lenientDouble("bitrate")
+        audioMode = codingContainer.lenientString("audioMode")
+        audioModes = codingContainer.lenientStrings("audioModes")
+        error = codingContainer.lenientString("error")
     }
 
     /// Whichever codec field the addon filled in, lowercased.
@@ -264,14 +265,17 @@ struct AddonStream: Decodable, Hashable, Sendable {
             // Some publishers state kHz where the field is specified in Hz.
             return sampleRate < 1_000 ? Int(sampleRate * 1_000) : Int(sampleRate)
         }
-        guard let label = Self.khzLabel.firstGroup(in: qualityText), let khz = Double(label), khz > 0 else { return nil }
+        guard let label = Self.khzLabel.firstGroup(in: qualityText), let khz = Double(label), khz > 0 else {
+            return nil
+        }
         return Int(exactly: (khz * 1_000).rounded(.towardZero))
     }
 
     var bits: Int? {
         if let bitDepth, bitDepth > 0 { return Int(bitDepth) }
         guard let label = Self.bitDepthLabel.firstGroup(in: qualityText), let depth = Int(label),
-              (8...32).contains(depth) else { return nil }
+            (8...32).contains(depth)
+        else { return nil }
         return depth
     }
 

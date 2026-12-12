@@ -1,5 +1,6 @@
-import Foundation
+import BitChordCore
 import CryptoKit
+import Foundation
 
 // Ports auth/AccountSessions.kt.
 
@@ -73,7 +74,8 @@ public struct YouTubeProfile: Hashable, Sendable, Identifiable {
 
     public var id: String { profileId }
 
-    /// Whether this profile's id is the provisional, name-derived one (``YouTubeAccounts/profileId(pageId:dataSyncId:name:)``)
+    /// Whether this profile's id is the provisional, name-derived one
+    /// (``YouTubeAccounts/profileId(pageId:dataSyncId:name:)``)
     /// rather than an id Google reported.
     public var isPlaceholder: Bool { profileId.hasPrefix("profile:") }
 }
@@ -93,7 +95,9 @@ public struct YouTubeProfileRef: Hashable, Sendable {
 public enum YouTubeAccounts {
     /// Stable selector/swipe order: account insertion order, then profile order.
     public static func flattenedProfiles(_ accounts: [GoogleAccountSession]) -> [YouTubeProfileRef] {
-        accounts.flatMap { account in account.profiles.map { YouTubeProfileRef(accountId: account.accountId, profileId: $0.profileId) } }
+        accounts.flatMap { account in
+            account.profiles.map { YouTubeProfileRef(accountId: account.accountId, profileId: $0.profileId) }
+        }
     }
 
     /// The profile before or after the given one, or nil at either end (no wrapping — the avatar
@@ -133,25 +137,26 @@ public enum YouTubeAccounts {
                 "id": .string(session.accountId),
                 "cookie": .string(session.cookie),
                 "name": .string(session.name),
-                "email": .string(session.email),
+                "email": .string(session.email)
             ])
             if let active = session.activeProfileId { object["activeProfileId"] = .string(active) }
-            object["profiles"] = .array(session.profiles.map { profile in
-                var value = InnerTubeJSONObject([
-                    "id": .string(profile.profileId),
-                    "name": .string(profile.name),
-                    "handle": .string(profile.handle),
-                ])
-                if let avatar = profile.avatar { value["avatar"] = .string(avatar) }
-                if let pageId = profile.pageId { value["pageId"] = .string(pageId) }
-                if let dataSyncId = profile.dataSyncId { value["dataSyncId"] = .string(dataSyncId) }
-                if let authUser = profile.authUser { value["authUser"] = .string(authUser) }
-                value["brand"] = .bool(profile.isBrandAccount)
-                return .object(value)
-            })
+            object["profiles"] = .array(
+                session.profiles.map { profile in
+                    var value = InnerTubeJSONObject([
+                        "id": .string(profile.profileId),
+                        "name": .string(profile.name),
+                        "handle": .string(profile.handle)
+                    ])
+                    if let avatar = profile.avatar { value["avatar"] = .string(avatar) }
+                    if let pageId = profile.pageId { value["pageId"] = .string(pageId) }
+                    if let dataSyncId = profile.dataSyncId { value["dataSyncId"] = .string(dataSyncId) }
+                    if let authUser = profile.authUser { value["authUser"] = .string(authUser) }
+                    value["brand"] = .bool(profile.isBrandAccount)
+                    return .object(value)
+                })
             return .object(object)
         }
-        return String(decoding: InnerTubeJSON.array(array).serialized(), as: UTF8.self)
+        return String(repairingUTF8: InnerTubeJSON.array(array).serialized())
     }
 
     /// The registry from JSON: lenient (missing fields default, entries without a cookie are

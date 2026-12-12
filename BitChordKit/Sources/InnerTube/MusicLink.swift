@@ -111,7 +111,8 @@ public enum MusicLink {
     /// `Uri.getQueryParameter`.
     private static func queryParameter(_ name: String, in url: URL) -> String? {
         guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              let item = components.percentEncodedQueryItems?.first(where: { $0.name == name }) else { return nil }
+            let item = components.percentEncodedQueryItems?.first(where: { $0.name == name })
+        else { return nil }
         let raw = (item.value ?? "").replacingOccurrences(of: "+", with: "%20")
         return raw.removingPercentEncoding ?? raw
     }

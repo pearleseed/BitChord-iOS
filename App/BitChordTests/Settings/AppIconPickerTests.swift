@@ -1,5 +1,6 @@
 import UIKit
 import XCTest
+
 @testable import BitChord
 
 /// The App icon row (Android 1.8.2 AppIcon.kt): what it offers must be what the build ships.
@@ -11,10 +12,13 @@ final class AppIconPickerTests: XCTestCase {
     func testEveryChoiceShipsAsAnAlternateIcon() throws {
         let offered = Set(AppIconChoice.allCases.compactMap(\.alternateName))
         // The iPhone key always; the iPad one wherever the build writes it.
-        let keys = ["CFBundleIcons"] + (Bundle.main.object(forInfoDictionaryKey: "CFBundleIcons~ipad") == nil ? [] : ["CFBundleIcons~ipad"])
+        let keys =
+            ["CFBundleIcons"]
+            + (Bundle.main.object(forInfoDictionaryKey: "CFBundleIcons~ipad") == nil ? [] : ["CFBundleIcons~ipad"])
         for key in keys {
             let icons = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: key) as? [String: Any], key)
-            let alternates = try XCTUnwrap(icons["CFBundleAlternateIcons"] as? [String: Any], "\(key) lists no alternates")
+            let alternates = try XCTUnwrap(
+                icons["CFBundleAlternateIcons"] as? [String: Any], "\(key) lists no alternates")
             XCTAssertEqual(Set(alternates.keys), offered, key)
         }
         XCTAssertNil(AppIconChoice.default.alternateName, "the default is the primary icon, set back with nil")
@@ -27,7 +31,8 @@ final class AppIconPickerTests: XCTestCase {
             UIImage(named: choice.preview, in: .main, compatibleWith: UITraitCollection(userInterfaceStyle: style))
         }
         for choice in AppIconChoice.allCases {
-            let light = tile(choice, .light), dark = tile(choice, .dark)
+            let light = tile(choice, .light)
+            let dark = tile(choice, .dark)
             XCTAssertEqual(light?.size, CGSize(width: 68, height: 68), "\(choice) light: a 68 pt tile at 3x")
             XCTAssertEqual(dark?.size, CGSize(width: 68, height: 68), "\(choice) dark: a 68 pt tile at 3x")
             XCTAssertNotEqual(light?.pngData(), dark?.pngData(), "\(choice): the dark tile fell back to the light one")
@@ -52,7 +57,8 @@ final class AppIconPickerTests: XCTestCase {
 
     /// Mac Catalyst keeps one Dock icon (`supportsAlternateIcons` is false), so no row there.
     func testNoRowWhereTheIconCantChange() {
-        let all = SettingsCatalog.groups(visibility: SettingsVisibility(alternateIcons: false), search: SettingsSearch(""))
+        let all = SettingsCatalog.groups(
+            visibility: SettingsVisibility(alternateIcons: false), search: SettingsSearch(""))
         XCTAssertFalse(all.flatMap(\.rows).map(\.id).contains(.appIcon))
     }
 }

@@ -16,8 +16,9 @@ final class LyricsShareVerifyTests: XCTestCase {
         try playASong(app)
 
         app.descendants(matching: .any).matching(identifier: "miniPlayer").firstMatch.tap()
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "screen.nowPlaying").firstMatch
-            .waitForExistence(timeout: 15), "the mini player did not open the player")
+        XCTAssertTrue(
+            app.descendants(matching: .any).matching(identifier: "screen.nowPlaying").firstMatch
+                .waitForExistence(timeout: 15), "the mini player did not open the player")
         capture(app, "1-player")
 
         app.buttons["nowPlaying.lyrics"].firstMatch.tap()
@@ -29,19 +30,23 @@ final class LyricsShareVerifyTests: XCTestCase {
         rows.element(boundBy: 0).press(forDuration: 0.8)
         let share = app.buttons["lyrics.pick.share"]
         XCTAssertTrue(share.waitForExistence(timeout: 5), "a long press on a line did not open the pick bar")
-        XCTAssertEqual(app.buttons["nowPlaying.more"].label, "Cancel",
-                       "the header disc is the menu, not the way out of a pick")
-        XCTAssertTrue(waitForValue("Selected", on: rows.element(boundBy: 0)),
-                      "the long-pressed line does not say it was chosen")
+        XCTAssertEqual(
+            app.buttons["nowPlaying.more"].label, "Cancel",
+            "the header disc is the menu, not the way out of a pick")
+        XCTAssertTrue(
+            waitForValue("Selected", on: rows.element(boundBy: 0)),
+            "the long-pressed line does not say it was chosen")
         capture(app, "3-long-press-started-picking")
 
         rows.element(boundBy: 1).tap()
         // The second line has to join the pick: the first one already lit Share, so the row marking
         // is the only thing that says this tap landed.
-        XCTAssertTrue(waitForValue("Selected", on: rows.element(boundBy: 1)),
-                      "the tapped second line was not added to the pick")
-        XCTAssertTrue(waitForValue("Selected", on: rows.element(boundBy: 0)),
-                      "the first line fell out of the pick")
+        XCTAssertTrue(
+            waitForValue("Selected", on: rows.element(boundBy: 1)),
+            "the tapped second line was not added to the pick")
+        XCTAssertTrue(
+            waitForValue("Selected", on: rows.element(boundBy: 0)),
+            "the first line fell out of the pick")
         capture(app, "4-second-line-picked")
 
         XCTAssertTrue(share.isEnabled, "Share is dim with two lines chosen")
@@ -55,7 +60,8 @@ final class LyricsShareVerifyTests: XCTestCase {
         XCTAssertTrue(story.waitForExistence(timeout: 5))
         XCTAssertEqual(story.label, "Make it a story")
         story.tap()
-        XCTAssertTrue(waitForLabel("Back to the card", on: story), "the story toggle did not redraw the card: \(story.label)")
+        XCTAssertTrue(
+            waitForLabel("Back to the card", on: story), "the story toggle did not redraw the card: \(story.label)")
         capture(app, "6-story")
 
         story.tap()
@@ -63,8 +69,9 @@ final class LyricsShareVerifyTests: XCTestCase {
         capture(app, "7-back-to-the-card")
 
         saveToPhotos(app)
-        XCTAssertTrue(waitForLabel("Saved!", on: app.buttons["lyricsShare.save"]),
-                      "the card was not written to Photos: \(app.buttons["lyricsShare.save"].label)")
+        XCTAssertTrue(
+            waitForLabel("Saved!", on: app.buttons["lyricsShare.save"]),
+            "the card was not written to Photos: \(app.buttons["lyricsShare.save"].label)")
         capture(app, "8-saved")
     }
 
@@ -80,8 +87,9 @@ final class LyricsShareVerifyTests: XCTestCase {
         let row = app.descendants(matching: .any).matching(identifier: "songRow").firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 30), "no song row 30 s after searching")
         row.tap()
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "miniPlayer").firstMatch
-            .waitForExistence(timeout: 30), "the mini player never appeared")
+        XCTAssertTrue(
+            app.descendants(matching: .any).matching(identifier: "miniPlayer").firstMatch
+                .waitForExistence(timeout: 30), "the mini player never appeared")
     }
 
     /// Save asks Photos for add-only access the first time; the system alert belongs to SpringBoard,
@@ -90,7 +98,9 @@ final class LyricsShareVerifyTests: XCTestCase {
         app.buttons["lyricsShare.save"].tap()
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         // The add-only prompt's accept button has been labelled differently across releases.
-        let allow = springboard.buttons.matching(NSPredicate(format: "label IN %@", ["Allow", "Add Photos", "Allow Access to All Photos"])).firstMatch
+        let allow = springboard.buttons.matching(
+            NSPredicate(format: "label IN %@", ["Allow", "Add Photos", "Allow Access to All Photos"])
+        ).firstMatch
         if allow.waitForExistence(timeout: 6) { allow.tap() }
     }
 

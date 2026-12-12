@@ -1,3 +1,4 @@
+import BitChordCore
 import Foundation
 
 /// A parsed JSON document, modelled the way kotlinx.serialization's `JsonElement` is.
@@ -16,6 +17,17 @@ indirect enum LyricsJSON: Sendable, Equatable {
     case bool(Bool)
     case null
 
+    // MARK: Access (the kotlinx accessors this code leans on)
+
+    subscript(key: String) -> LyricsJSON? {
+        if case .object(let object) = self { return object[key] }
+        return nil
+    }
+
+}
+
+extension LyricsJSON {
+
     // MARK: Parsing
 
     /// The document in [text], or nil if it is not exactly one JSON value.
@@ -25,13 +37,6 @@ indirect enum LyricsJSON: Sendable, Equatable {
         guard let value = reader.value(depth: 0) else { return nil }
         reader.skipWhitespace()
         return reader.atEnd ? value : nil
-    }
-
-    // MARK: Access (the kotlinx accessors this code leans on)
-
-    subscript(key: String) -> LyricsJSON? {
-        if case .object(let object) = self { return object[key] }
-        return nil
     }
 
     var object: LyricsJSONObject? {
@@ -85,7 +90,8 @@ indirect enum LyricsJSON: Sendable, Equatable {
         case .string(let value): return Self.quote(value)
         case .array(let values): return "[" + values.map(\.serialized).joined(separator: ",") + "]"
         case .object(let object):
-            return "{" + object.entries.map { Self.quote($0.key) + ":" + $0.value.serialized }
+            return "{"
+                + object.entries.map { Self.quote($0.key) + ":" + $0.value.serialized }
                 .joined(separator: ",") + "}"
         }
     }
@@ -111,6 +117,9 @@ indirect enum LyricsJSON: Sendable, Equatable {
         }
         return out + "\""
     }
+}
+
+extension LyricsJSON {
 
     // MARK: Reader
 
@@ -150,12 +159,18 @@ indirect enum LyricsJSON: Sendable, Equatable {
             let start = index
             if index < bytes.count, bytes[index] == UInt8(ascii: "-") { index += 1 }
             var digits = 0
-            while index < bytes.count, (0x30...0x39).contains(bytes[index]) { index += 1; digits += 1 }
+            while index < bytes.count, (0x30...0x39).contains(bytes[index]) {
+                index += 1
+                digits += 1
+            }
             guard digits > 0 else { return nil }
             if index < bytes.count, bytes[index] == UInt8(ascii: ".") {
                 index += 1
                 var fraction = 0
-                while index < bytes.count, (0x30...0x39).contains(bytes[index]) { index += 1; fraction += 1 }
+                while index < bytes.count, (0x30...0x39).contains(bytes[index]) {
+                    index += 1
+                    fraction += 1
+                }
                 guard fraction > 0 else { return nil }
             }
             if index < bytes.count, bytes[index] == UInt8(ascii: "e") || bytes[index] == UInt8(ascii: "E") {
@@ -164,10 +179,13 @@ indirect enum LyricsJSON: Sendable, Equatable {
                     index += 1
                 }
                 var exponent = 0
-                while index < bytes.count, (0x30...0x39).contains(bytes[index]) { index += 1; exponent += 1 }
+                while index < bytes.count, (0x30...0x39).contains(bytes[index]) {
+                    index += 1
+                    exponent += 1
+                }
                 guard exponent > 0 else { return nil }
             }
-            return .number(String(decoding: bytes[start..<index], as: UTF8.self))
+            return .number(String(repairingUTF8: bytes[start..<index]))
         }
 
         private mutating func string() -> String? {
@@ -187,7 +205,7 @@ indirect enum LyricsJSON: Sendable, Equatable {
                 case UInt8(ascii: "\""):
                     index += 1
                     flushHigh(&out)
-                    return String(decoding: out, as: UTF8.self)
+                    return String(repairingUTF8: out)
                 case UInt8(ascii: "\\"):
                     index += 1
                     guard index < bytes.count else { return nil }
@@ -195,7 +213,7 @@ indirect enum LyricsJSON: Sendable, Equatable {
                     index += 1
                     if escape == UInt8(ascii: "u") {
                         guard index + 4 <= bytes.count,
-                              let code = UInt32(String(decoding: bytes[index..<index + 4], as: UTF8.self), radix: 16)
+                            let code = UInt32(String(repairingUTF8: bytes[index..<index + 4]), radix: 16)
                         else { return nil }
                         index += 4
                         if (0xD800...0xDBFF).contains(code) {
@@ -206,7 +224,9 @@ indirect enum LyricsJSON: Sendable, Equatable {
                         if (0xDC00...0xDFFF).contains(code), let high = pendingHigh {
                             pendingHigh = nil
                             let combined = 0x10000 + ((high - 0xD800) << 10) + (code - 0xDC00)
-                            if let scalar = Unicode.Scalar(combined) { out.append(contentsOf: Array(String(scalar).utf8)) }
+                            if let scalar = Unicode.Scalar(combined) {
+                                out.append(contentsOf: Array(String(scalar).utf8))
+                            }
                             continue
                         }
                         flushHigh(&out)
@@ -249,8 +269,14 @@ indirect enum LyricsJSON: Sendable, Equatable {
                 values.append(value)
                 skipWhitespace()
                 guard index < bytes.count else { return nil }
-                if bytes[index] == UInt8(ascii: ",") { index += 1; continue }
-                if bytes[index] == UInt8(ascii: "]") { index += 1; return .array(values) }
+                if bytes[index] == UInt8(ascii: ",") {
+                    index += 1
+                    continue
+                }
+                if bytes[index] == UInt8(ascii: "]") {
+                    index += 1
+                    return .array(values)
+                }
                 return nil
             }
         }
@@ -274,8 +300,14 @@ indirect enum LyricsJSON: Sendable, Equatable {
                 object[key] = value
                 skipWhitespace()
                 guard index < bytes.count else { return nil }
-                if bytes[index] == UInt8(ascii: ",") { index += 1; continue }
-                if bytes[index] == UInt8(ascii: "}") { index += 1; return .object(object) }
+                if bytes[index] == UInt8(ascii: ",") {
+                    index += 1
+                    continue
+                }
+                if bytes[index] == UInt8(ascii: "}") {
+                    index += 1
+                    return .object(object)
+                }
                 return nil
             }
         }

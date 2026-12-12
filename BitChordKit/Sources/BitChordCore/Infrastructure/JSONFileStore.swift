@@ -42,7 +42,9 @@ public struct JSONFileStore: Sendable {
 
     /// The decoded value, or nil when no file exists. Throws when the file exists but can't be read
     /// or decoded, so a caller can tell "never saved" from "corrupt".
-    public func load<Value: Decodable>(_ type: Value.Type, from name: String, decoder: JSONDecoder = JSONFileStore.makeDecoder()) throws -> Value? {
+    public func load<Value: Decodable>(
+        _ type: Value.Type, from name: String, decoder: JSONDecoder = JSONFileStore.makeDecoder()
+    ) throws -> Value? {
         let file = url(for: name)
         let data: Data
         do {
@@ -54,7 +56,9 @@ public struct JSONFileStore: Sendable {
     }
 
     /// Encodes and writes `value` atomically, creating the directory if needed.
-    public func save<Value: Encodable>(_ value: Value, to name: String, encoder: JSONEncoder = JSONFileStore.makeEncoder()) throws {
+    public func save<Value: Encodable>(
+        _ value: Value, to name: String, encoder: JSONEncoder = JSONFileStore.makeEncoder()
+    ) throws {
         let data = try encoder.encode(value)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try data.write(to: url(for: name), options: [.atomic])

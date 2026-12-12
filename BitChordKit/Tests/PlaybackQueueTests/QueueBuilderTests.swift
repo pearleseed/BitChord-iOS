@@ -1,5 +1,6 @@
-import XCTest
 import BitChordCore
+import XCTest
+
 @testable import PlaybackQueue
 
 /// Ports QueueBuilderTest: which of a radio's tracks are worth queueing.
@@ -10,9 +11,9 @@ final class QueueBuilderTests: XCTestCase {
     }
 
     private func video(_ id: String, _ title: String, _ artist: String = "Arijit Singh") -> Song {
-        var s = song(id, title, artist)
-        s.isVideo = true
-        return s
+        var text = song(id, title, artist)
+        text.isVideo = true
+        return text
     }
 
     func testTheMusicVideoCutOfAMixIsLeftOut() {
@@ -21,7 +22,7 @@ final class QueueBuilderTests: XCTestCase {
             candidates: [
                 song("aaa", "Dildaara (Stand By Me)", "Vishal-Shekhar"),
                 video("bbb", "Lyrical Video: Dildara Song", "Shafqat Amanat Ali"),
-                song("ccc", "Sajni"),
+                song("ccc", "Sajni")
             ],
             limit: 10
         )
@@ -29,7 +30,8 @@ final class QueueBuilderTests: XCTestCase {
     }
 
     func testAMixOfNothingButVideosStillPlays() {
-        let extra = QueueBuilder.extend(existing: [], candidates: [video("aaa", "One", "A"), video("bbb", "Two", "B")], limit: 10)
+        let extra = QueueBuilder.extend(
+            existing: [], candidates: [video("aaa", "One", "A"), video("bbb", "Two", "B")], limit: 10)
         XCTAssertEqual(extra.map(\.videoId), ["aaa", "bbb"])
     }
 
@@ -38,10 +40,11 @@ final class QueueBuilderTests: XCTestCase {
     }
 
     func testMatchesAcrossALongerBillingOfTheSameCredit() {
-        XCTAssertTrue(QueueBuilder.isSameRecording(
-            song("aaa", "Kesariya", "Arijit Singh"),
-            song("bbb", "Kesariya | Official Video", "Arijit Singh, Pritam")
-        ))
+        XCTAssertTrue(
+            QueueBuilder.isSameRecording(
+                song("aaa", "Kesariya", "Arijit Singh"),
+                song("bbb", "Kesariya | Official Video", "Arijit Singh, Pritam")
+            ))
     }
 
     func testARemixIsNotTheOriginal() {
@@ -49,14 +52,16 @@ final class QueueBuilderTests: XCTestCase {
     }
 
     func testSameTitleFromADifferentArtistIsADifferentSong() {
-        XCTAssertFalse(QueueBuilder.isSameRecording(song("aaa", "Perfect", "Ed Sheeran"), song("bbb", "Perfect", "One Direction")))
+        XCTAssertFalse(
+            QueueBuilder.isSameRecording(song("aaa", "Perfect", "Ed Sheeran"), song("bbb", "Perfect", "One Direction")))
     }
 
     func testAReorderedCreditIsTheSameRecording() {
-        XCTAssertTrue(QueueBuilder.isSameRecording(
-            song("aaa", "Kalank (Duet)", "Pritam, Arijit Singh & Shilpa Rao"),
-            song("bbb", "Kalank (Duet)", "Shilpa Rao, Arijit Singh, & Pritam")
-        ))
+        XCTAssertTrue(
+            QueueBuilder.isSameRecording(
+                song("aaa", "Kalank (Duet)", "Pritam, Arijit Singh & Shilpa Rao"),
+                song("bbb", "Kalank (Duet)", "Shilpa Rao, Arijit Singh, & Pritam")
+            ))
     }
 
     func testTopicChannelsAndCasingDoNotAffectTheCredit() {
@@ -66,14 +71,18 @@ final class QueueBuilderTests: XCTestCase {
 
     func testExtendDropsTheSeedAndAnythingAlreadyQueued() {
         let seed = song("aaa", "Kesariya")
-        let extra = QueueBuilder.extend(existing: [seed], candidates: [seed, song("bbb", "Tum Hi Ho"), song("aaa", "Kesariya")], limit: 10)
+        let extra = QueueBuilder.extend(
+            existing: [seed], candidates: [seed, song("bbb", "Tum Hi Ho"), song("aaa", "Kesariya")], limit: 10)
         XCTAssertEqual(extra.map(\.videoId), ["bbb"])
     }
 
     func testExtendDropsADuplicateThatOnlyDiffersByVideoCut() {
         let extra = QueueBuilder.extend(
             existing: [],
-            candidates: [song("aaa", "Channa Mereya"), song("bbb", "Channa Mereya (Official Video)"), song("ccc", "Ae Dil Hai Mushkil")],
+            candidates: [
+                song("aaa", "Channa Mereya"), song("bbb", "Channa Mereya (Official Video)"),
+                song("ccc", "Ae Dil Hai Mushkil")
+            ],
             limit: 10
         )
         XCTAssertEqual(extra.map(\.videoId), ["aaa", "ccc"])
@@ -86,7 +95,8 @@ final class QueueBuilderTests: XCTestCase {
 
     func testOneArtistCannotTakeOverTheStation() {
         let candidates = (1...6).map { song("v\($0)", "Song \($0)", "Badshah") }
-        let extra = QueueBuilder.extend(existing: [song("seed", "Seed", "Diljit Dosanjh")], candidates: candidates, limit: 10)
+        let extra = QueueBuilder.extend(
+            existing: [song("seed", "Seed", "Diljit Dosanjh")], candidates: candidates, limit: 10)
         XCTAssertEqual(extra.count, 2)
     }
 
@@ -101,9 +111,10 @@ final class QueueBuilderTests: XCTestCase {
         let candidates = [
             song("v1", "One", "Pritam, Arijit Singh"),
             song("v2", "Two", "Arijit Singh, Pritam"),
-            song("v3", "Three", "Pritam & Arijit Singh"),
+            song("v3", "Three", "Pritam & Arijit Singh")
         ]
-        XCTAssertEqual(QueueBuilder.extend(existing: [seed], candidates: candidates, limit: 10).map(\.videoId), ["v1", "v2"])
+        XCTAssertEqual(
+            QueueBuilder.extend(existing: [seed], candidates: candidates, limit: 10).map(\.videoId), ["v1", "v2"])
     }
 
     // MARK: Beyond the Kotlin tests
@@ -121,7 +132,9 @@ final class QueueBuilderTests: XCTestCase {
         // Combining vowel signs aren't letters to either regex engine, so Devanagari normalises to
         // its consonants on both platforms. What matters is that the two cuts still match and a
         // different title doesn't.
-        XCTAssertTrue(QueueBuilder.isSameRecording(song("a", "तुम ही हो", "अरिजीत सिंह"), song("b", "तुम ही हो (Official Video)", "अरिजीत सिंह")))
+        XCTAssertTrue(
+            QueueBuilder.isSameRecording(
+                song("a", "तुम ही हो", "अरिजीत सिंह"), song("b", "तुम ही हो (Official Video)", "अरिजीत सिंह")))
         XCTAssertFalse(QueueBuilder.isSameRecording(song("a", "तुम ही हो", "अरिजीत सिंह"), song("b", "चन्ना मेरेया", "अरिजीत सिंह")))
         XCTAssertEqual(QueueBuilder.normalisedTitle("米津玄師 - Lemon (Official Video)"), "米津玄師 lemon")
         XCTAssertEqual(QueueBuilder.artistSet("アイナ・ジ・エンド × 米津玄師"), ["アイナ ジ エンド 米津玄師"])
@@ -135,6 +148,8 @@ final class QueueBuilderTests: XCTestCase {
     }
 
     func testMissingCreditsMatchOnTitleAlone() {
-        XCTAssertTrue(QueueBuilder.isSameRecording(song("a", "Kesariya", ""), song("b", "Kesariya (Lyric Video)", "Arijit Singh")))
+        XCTAssertTrue(
+            QueueBuilder.isSameRecording(song("a", "Kesariya", ""), song("b", "Kesariya (Lyric Video)", "Arijit Singh"))
+        )
     }
 }

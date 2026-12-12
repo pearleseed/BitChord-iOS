@@ -3,6 +3,7 @@ import Automix
 import BitChordCore
 import Downloads
 import XCTest
+
 @testable import BitChord
 
 /// The first launch of a different build empties the caches the previous build wrote, as
@@ -39,7 +40,8 @@ final class VersionUpdateWipeTests: XCTestCase {
     /// and leaves each directory in place, empty, for the cache to write to.
     func testUpdatingFrom090EmptiesEveryCache() throws {
         let caches = try seededCaches()
-        XCTAssertTrue(VersionUpdateWipe.run(settings: settings(lastLaunched: nil), versionCode: 100_000_002, directories: caches))
+        XCTAssertTrue(
+            VersionUpdateWipe.run(settings: settings(lastLaunched: nil), versionCode: 100_000_002, directories: caches))
         for directory in caches {
             XCTAssertEqual(contents(of: directory), [], "\(directory.lastPathComponent) was not emptied")
         }
@@ -50,7 +52,8 @@ final class VersionUpdateWipeTests: XCTestCase {
         let caches = try seededCaches()
         XCTAssertFalse(VersionUpdateWipe.run(settings: settings(lastLaunched: 2), versionCode: 2, directories: caches))
         for directory in caches {
-            XCTAssertEqual(contents(of: directory), ["entry"], "\(directory.lastPathComponent) was cleared without an update")
+            XCTAssertEqual(
+                contents(of: directory), ["entry"], "\(directory.lastPathComponent) was cleared without an update")
         }
     }
 
@@ -67,9 +70,12 @@ final class VersionUpdateWipeTests: XCTestCase {
         XCTAssertEqual(contents(of: caches[0]), ["entry"], "an immutable directory should have kept the cache")
 
         try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: stuck)
-        XCTAssertTrue(VersionUpdateWipe.run(settings: recorded, versionCode: 2, directories: caches), "the failed wipe was not retried")
+        XCTAssertTrue(
+            VersionUpdateWipe.run(settings: recorded, versionCode: 2, directories: caches),
+            "the failed wipe was not retried")
         XCTAssertEqual(contents(of: caches[0]), [])
-        XCTAssertFalse(VersionUpdateWipe.run(settings: recorded, versionCode: 2, directories: caches), "a finished wipe runs once")
+        XCTAssertFalse(
+            VersionUpdateWipe.run(settings: recorded, versionCode: 2, directories: caches), "a finished wipe runs once")
     }
 
     /// The live list is the audio cache, where it lives now (Application Support, out of iOS's
@@ -77,21 +83,26 @@ final class VersionUpdateWipeTests: XCTestCase {
     /// store, which must survive every update.
     func testTheWipeNeverReachesDownloadsOrTheAnalysisStore() {
         func isInside(_ child: URL, _ parent: URL) -> Bool {
-            let child = child.standardizedFileURL.pathComponents, parent = parent.standardizedFileURL.pathComponents
+            let child = child.standardizedFileURL.pathComponents
+            let parent = parent.standardizedFileURL.pathComponents
             return child.count > parent.count && Array(child.prefix(parent.count)) == parent
         }
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         let audio = AudioStreamCache.Configuration.standard().directory
         XCTAssertTrue(VersionUpdateWipe.cacheDirectories.contains(audio), "the wipe follows the audio cache")
-        XCTAssertTrue(VersionUpdateWipe.cacheDirectories.contains(AudioStreamCache.legacyDirectory),
-                      "and clears the old one a failed move left behind")
+        XCTAssertTrue(
+            VersionUpdateWipe.cacheDirectories.contains(AudioStreamCache.legacyDirectory),
+            "and clears the old one a failed move left behind")
         XCTAssertFalse(isInside(audio, caches), "the audio cache is out of Caches, which iOS purges")
         let userData = [DownloadStore.applicationSupport().root, AutomixAnalysisStore.defaultDirectory]
         for directory in VersionUpdateWipe.cacheDirectories {
-            XCTAssertTrue(directory == audio || isInside(directory, caches), "\(directory.path) is not a cache under \(caches.path)")
+            XCTAssertTrue(
+                directory == audio || isInside(directory, caches),
+                "\(directory.path) is not a cache under \(caches.path)")
             for kept in userData {
-                XCTAssertFalse(kept.standardizedFileURL == directory.standardizedFileURL || isInside(kept, directory),
-                               "wiping \(directory.path) would delete \(kept.path)")
+                XCTAssertFalse(
+                    kept.standardizedFileURL == directory.standardizedFileURL || isInside(kept, directory),
+                    "wiping \(directory.path) would delete \(kept.path)")
             }
         }
     }
@@ -100,10 +111,13 @@ final class VersionUpdateWipeTests: XCTestCase {
     /// number or both: 0.9.0 and a 1.0.0 that kept build 1 must still differ, and so must a
     /// pre-release and its release.
     func testEveryReleaseHasItsOwnVersionCode() {
-        let releases = [("0.9.0", "1"), ("1.0.0", "1"), ("1.0.0", "2"), ("1.0.1", "1"), ("1.1", "1"), ("1.1.0", "1"),
-                        ("1.0.0-beta.2", "1"), ("1.0.0", "1.1")]
+        let releases = [
+            ("0.9.0", "1"), ("1.0.0", "1"), ("1.0.0", "2"), ("1.0.1", "1"), ("1.1", "1"), ("1.1.0", "1"),
+            ("1.0.0-beta.2", "1"), ("1.0.0", "1.1")
+        ]
         let codes = releases.map { AppBuild.versionCode(marketing: $0.0, build: $0.1) }
         XCTAssertEqual(Set(codes).count, codes.count, "two releases share a version code: \(codes)")
-        XCTAssertEqual(AppBuild.versionCode(marketing: "1.0.0", build: "2"), codes[2], "the same build reads the same code")
+        XCTAssertEqual(
+            AppBuild.versionCode(marketing: "1.0.0", build: "2"), codes[2], "the same build reads the same code")
     }
 }

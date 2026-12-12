@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import Lyrics
 
 /// Translation and romanization, with the recorded Google answers for two lines of
@@ -12,7 +13,7 @@ final class LyricsTranslationTests: XCTestCase {
         [
             LyricLine(timeMs: 1_410, text: "道りちほう春まいましちほう", sungUntilMs: 6_830),
             LyricLine(timeMs: 6_830, text: ""),
-            LyricLine(timeMs: 8_920, text: "皿庭くまや魚ふ庭ふふ雨う", sungUntilMs: 15_680, alignment: .end),
+            LyricLine(timeMs: 8_920, text: "皿庭くまや魚ふ庭ふふ雨う", sungUntilMs: 15_680, alignment: .end)
         ]
     }
 
@@ -33,7 +34,12 @@ final class LyricsTranslationTests: XCTestCase {
         guard case .translated(let lines, let source, let fromCache) = result else { return XCTFail("\(result)") }
         XCTAssertEqual(source, "ja")
         XCTAssertFalse(fromCache)
-        XCTAssertEqual(lines.map(\.text), ["Grand fiddle daisy laugh lucky", "", "Pillow garden collar wallet press paint tulip flag press pocket fast stair"])
+        XCTAssertEqual(
+            lines.map(\.text),
+            [
+                "Grand fiddle daisy laugh lucky", "",
+                "Pillow garden collar wallet press paint tulip flag press pocket fast stair"
+            ])
         XCTAssertEqual(lines.map(\.timeMs), japanese.map(\.timeMs))
         XCTAssertEqual(lines.map(\.sungUntilMs), japanese.map(\.sungUntilMs))
         XCTAssertEqual(lines.map(\.alignment), japanese.map(\.alignment))
@@ -58,10 +64,12 @@ final class LyricsTranslationTests: XCTestCase {
     }
 
     func testTheDiskCacheOutlivesTheTranslator() async throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("translations-" + UUID().uuidString)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "translations-" + UUID().uuidString)
         addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
         let (session, id) = StubURLProtocol.session(try Self.recorded())
-        _ = await LyricsTranslator(session: session, cacheDirectory: directory).translate(trackId: "yoru", lines: japanese, targetLanguage: "en")
+        _ = await LyricsTranslator(session: session, cacheDirectory: directory).translate(
+            trackId: "yoru", lines: japanese, targetLanguage: "en")
         let files = try FileManager.default.contentsOfDirectory(atPath: directory.path)
         XCTAssertEqual(files.count, 1)
         XCTAssertTrue(files[0].hasSuffix(".json.deflate"))
@@ -77,11 +85,17 @@ final class LyricsTranslationTests: XCTestCase {
     func testWordSyncedLinesSweepTheTranslationOnTheOriginalsClock() async throws {
         let words = [
             LyricWord(startMs: 1_000, endMs: 3_000, text: "道りちほう"),
-            LyricWord(startMs: 3_000, endMs: 4_000, text: "春まいましちほう"),
+            LyricWord(startMs: 3_000, endMs: 4_000, text: "春まいましちほう")
         ]
-        let source = [LyricLine(timeMs: 1_000, text: "道りちほう春まいましちほう", words: words), LyricLine(timeMs: 5_000, text: "皿庭くまや魚ふ庭ふふ雨う")]
+        let source = [
+            LyricLine(timeMs: 1_000, text: "道りちほう春まいましちほう", words: words),
+            LyricLine(timeMs: 5_000, text: "皿庭くまや魚ふ庭ふふ雨う")
+        ]
         let (translator, _) = translator(try Self.recorded())
-        guard case .translated(let lines, _, _) = await translator.translate(trackId: "w", lines: source, targetLanguage: "en") else {
+        guard
+            case .translated(let lines, _, _) = await translator.translate(
+                trackId: "w", lines: source, targetLanguage: "en")
+        else {
             return XCTFail("not translated")
         }
         let line = lines[0]
@@ -102,27 +116,40 @@ final class LyricsTranslationTests: XCTestCase {
         let result = await translator.romanize(trackId: "yoru", lines: japanese, targetLanguage: "en")
         guard case .romanized(let lines, let source, _) = result else { return XCTFail("\(result)") }
         XCTAssertEqual(source, "ja")
-        XCTAssertEqual(lines.map(\.text), ["Open slide bring corner short slide bring", "", "hammer short fetch tablet stair nod bring"])
+        XCTAssertEqual(
+            lines.map(\.text),
+            ["Open slide bring corner short slide bring", "", "hammer short fetch tablet stair nod bring"])
         XCTAssertEqual(lines.map(\.timeMs), japanese.map(\.timeMs))
         XCTAssertEqual(StubURLProtocol.requests(id).first?.formField("dt"), "rm")
     }
 
     func testLatinLyricsAreAlreadyRomanizedWithoutAsking() async {
         let (translator, id) = translator { _ in .ok("[]") }
-        let result = await translator.romanize(trackId: "x", lines: lineSynced("already latin", "déjà"), targetLanguage: "en")
+        let result = await translator.romanize(
+            trackId: "x", lines: lineSynced("already latin", "déjà"), targetLanguage: "en")
         XCTAssertEqual(result, .alreadyRomanized)
         XCTAssertTrue(StubURLProtocol.requests(id).isEmpty)
     }
 
     func testLyricsAlreadyInTheTargetLanguageNeedNoTranslation() async {
-        let (translator, _) = translator { _ in .ok(#"[[["hello\n","hello\n",null],["\uE0000001\uE001\n","\uE0000001\uE001\n",null],["world","world",null]],null,"en"]"#) }
-        let result = await translator.translate(trackId: "x", lines: lineSynced("hello", "world"), targetLanguage: "en-GB")
+        let (translator, _) = translator { _ in
+            .ok(
+                #"""
+                [[["hello\n","hello\n",null],["\uE0000001\uE001\n","\uE0000001\uE001\n",null],["world",\#
+                "world",null]],null,"en"]
+                """#
+            )
+        }
+        let result = await translator.translate(
+            trackId: "x", lines: lineSynced("hello", "world"), targetLanguage: "en-GB")
         XCTAssertEqual(result, .sameLanguage("en"))
     }
 
     func testAPartialAnswerIsDiscardedRatherThanMappedToTheWrongLines() async {
         // The marker came back missing: two slots, one part.
-        let (translator, _) = translator { _ in .ok(#"[[["Grand fiddle daisy laugh lucky Pillow garden collar","x",null]],null,"ja"]"#) }
+        let (translator, _) = translator { _ in
+            .ok(#"[[["Grand fiddle daisy laugh lucky Pillow garden collar","x",null]],null,"ja"]"#)
+        }
         let result = await translator.translate(trackId: "x", lines: japanese, targetLanguage: "en")
         XCTAssertEqual(result, .unavailable)
     }
@@ -141,7 +168,8 @@ final class LyricsTranslationTests: XCTestCase {
         XCTAssertEqual(empty, .unavailable)
         let blank = await translator.translate(trackId: "x", lines: japanese, targetLanguage: "  ")
         XCTAssertEqual(blank, .unavailable)
-        let gaps = await translator.translate(trackId: "x", lines: [LyricLine(timeMs: 0, text: "")], targetLanguage: "en")
+        let gaps = await translator.translate(
+            trackId: "x", lines: [LyricLine(timeMs: 0, text: "")], targetLanguage: "en")
         XCTAssertEqual(gaps, .unavailable)
     }
 
@@ -157,11 +185,14 @@ final class LyricsTranslationTests: XCTestCase {
             }
             return .ok(#"[[["tera hone laga hoon","tera hone laga hoon",null]],null,"hi"]"#)
         }
-        let result = await translator.translate(trackId: "x", lines: [LyricLine(timeMs: 1_000, text: "tera hone laga hoon")], targetLanguage: "en")
+        let result = await translator.translate(
+            trackId: "x", lines: [LyricLine(timeMs: 1_000, text: "tera hone laga hoon")], targetLanguage: "en")
         guard case .translated(let lines, let source, _) = result else { return XCTFail("\(result)") }
         XCTAssertEqual(source, "hi")
         XCTAssertEqual(lines.first?.text, "I am becoming yours")
-        XCTAssertEqual(StubURLProtocol.requests(id).first(where: { $0.url?.host == "inputtools.google.com" })?.formField("itc"), "hi-t-i0-und")
+        XCTAssertEqual(
+            StubURLProtocol.requests(id).first(where: { $0.url?.host == "inputtools.google.com" })?.formField("itc"),
+            "hi-t-i0-und")
     }
 
     // MARK: Slots and batches
@@ -169,7 +200,7 @@ final class LyricsTranslationTests: XCTestCase {
     func testSectionHeadersAndBackgroundVocalsAreTranslatedAsTheirOwnSlots() {
         let lines = [
             LyricLine(timeMs: 0, text: "[Chorus]"),
-            LyricLine(timeMs: 1_000, text: "lead", background: LyricLine(timeMs: 1_500, text: "(echo)")),
+            LyricLine(timeMs: 1_000, text: "lead", background: LyricLine(timeMs: 1_500, text: "(echo)"))
         ]
         let slots = LyricsTranslator.flatten(lines)
         XCTAssertEqual(slots.map(\.text), ["Chorus", "lead", "(echo)"])
@@ -186,7 +217,8 @@ final class LyricsTranslationTests: XCTestCase {
         let batches = LyricsTranslator.batches(LyricsTranslator.flatten(lines))
         XCTAssertGreaterThan(batches.count, 1)
         XCTAssertEqual(batches.map(\.slots.count).reduce(0, +), 40)
-        XCTAssertTrue(batches.allSatisfy { $0.payload.utf16.count <= LyricsTranslator.maxBatchChars + 8 * $0.slots.count })
+        XCTAssertTrue(
+            batches.allSatisfy { $0.payload.utf16.count <= LyricsTranslator.maxBatchChars + 8 * $0.slots.count })
         XCTAssertTrue(batches[0].payload.contains("\u{E000}0001\u{E001}"))
     }
 
@@ -215,7 +247,7 @@ final class LyricsTranslationTests: XCTestCase {
 final class LyricsTranslationToggleTests: XCTestCase {
     private let lines = [
         LyricLine(timeMs: 1_410, text: "道りちほう春まいましちほう"),
-        LyricLine(timeMs: 8_920, text: "皿庭くまや魚ふ庭ふふ雨う"),
+        LyricLine(timeMs: 8_920, text: "皿庭くまや魚ふ庭ふふ雨う")
     ]
 
     private func controller(_ route: @escaping StubURLProtocol.Route) -> (LyricsTranslationController, String) {
@@ -258,7 +290,9 @@ final class LyricsTranslationToggleTests: XCTestCase {
     }
 
     func testSameLanguageAndFailureAreReportedAndLeaveTheOriginal() async {
-        let (same, _) = controller { _ in .ok(#"[[["a\n","a\n",null],["\uE0000001\uE001\n","\uE0000001\uE001\n",null],["b","b",null]],null,"ja"]"#) }
+        let (same, _) = controller { _ in
+            .ok(#"[[["a\n","a\n",null],["\uE0000001\uE001\n","\uE0000001\uE001\n",null],["b","b",null]],null,"ja"]"#)
+        }
         same.configure(trackId: "t", lines: lines, preferredLanguage: "ja", appLanguageTag: "en")
         same.toggleTranslation()
         await same.settle()
@@ -281,7 +315,8 @@ final class LyricsTranslationToggleTests: XCTestCase {
     func testRomanizationIsOneModeAtATimeWithTranslation() async throws {
         let translated = try Fixture.data("translate-ja-en.json")
         let romanized = try Fixture.data("translate-ja-romanize.json")
-        let (controller, _) = controller { request in request.formField("dt") == "rm" ? .ok(romanized) : .ok(translated) }
+        let (controller, _) = controller { request in request.formField("dt") == "rm" ? .ok(romanized) : .ok(translated)
+        }
         controller.configure(trackId: "yoru", lines: lines, preferredLanguage: "en", appLanguageTag: "en")
         controller.toggleRomanization()
         await controller.settle()
@@ -329,7 +364,8 @@ final class TranslationLanguageTests: XCTestCase {
         XCTAssertEqual(TranslationLanguage.displayName(for: "ja", in: Locale(identifier: "en")), "Japanese")
         XCTAssertEqual(TranslationLanguage.displayName(for: "ja", in: Locale(identifier: "es")), "Japonés")
         // Script subtags are named by the curated table, not as a country.
-        XCTAssertEqual(TranslationLanguage.displayName(for: "zh-CN", in: Locale(identifier: "en")), "Chinese (Simplified)")
+        XCTAssertEqual(
+            TranslationLanguage.displayName(for: "zh-CN", in: Locale(identifier: "en")), "Chinese (Simplified)")
         // Unknown to everyone: legible rather than blank.
         XCTAssertEqual(TranslationLanguage.displayName(for: "xx-Nope", in: Locale(identifier: "en")), "Xx-Nope")
     }

@@ -85,9 +85,12 @@ public struct ArtworkPalette: Hashable, Sendable {
 extension ArtworkPalette: ThemingInterpolatable {
     /// Every colour crossfades on its own through Oklab, as seven
     /// `animateColorAsState`s do on Android.
-    public static func interpolate(from: ArtworkPalette, to: ArtworkPalette, fraction: Double) -> ArtworkPalette {
+    public static func interpolate(
+        from: ArtworkPalette, to destination: ArtworkPalette, fraction: Double
+    ) -> ArtworkPalette {
         func mix(_ keyPath: KeyPath<ArtworkPalette, ThemeColor>) -> ThemeColor {
-            ThemeColor.interpolateOklab(from: from[keyPath: keyPath], to: to[keyPath: keyPath], fraction: fraction)
+            ThemeColor.interpolateOklab(
+                from: from[keyPath: keyPath], to: destination[keyPath: keyPath], fraction: fraction)
         }
         return ArtworkPalette(
             background: mix(\.background),
@@ -180,7 +183,9 @@ public struct ArtworkSeed: Hashable, Sendable {
     static func bottomEdgeColor(_ pixels: ArtworkPixels) -> ThemeColor {
         let band = constrain(Int(Float(pixels.height) * edgeBand), 1, pixels.height)
         let start = (pixels.height - band) * pixels.width
-        var red = 0, green = 0, blue = 0
+        var red = 0
+        var green = 0
+        var blue = 0
         for pixel in pixels.argb[start...] {
             red += redOf(pixel)
             green += greenOf(pixel)
@@ -255,7 +260,8 @@ public struct ArtworkSeed: Hashable, Sendable {
         }
     }
 
-    /// Scrim opacity for the status bar over this sleeve — see ``StatusBarContrast/topBandScrimAlpha(artworkLuminance:)``.
+    /// Scrim opacity for the status bar over this sleeve — see
+    /// ``StatusBarContrast/topBandScrimAlpha(artworkLuminance:)``.
     public var statusBarScrimAlpha: Double {
         StatusBarContrast.topBandScrimAlpha(artworkLuminance: topBandLuminance)
     }
@@ -282,10 +288,10 @@ extension Sequence {
         var best: Element?
         var bestKey = -Float.infinity
         for element in self {
-            let k = key(element)
-            if best == nil || bestKey < k {
+            let itemKey = key(element)
+            if best == nil || bestKey < itemKey {
                 best = element
-                bestKey = k
+                bestKey = itemKey
             }
         }
         return best

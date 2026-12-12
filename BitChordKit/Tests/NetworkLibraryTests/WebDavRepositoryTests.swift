@@ -1,5 +1,6 @@
 import BitChordTestSupport
 import XCTest
+
 @testable import NetworkLibrary
 
 /// WebDavRepository rows and artwork matching against stubbed PROPFIND.
@@ -22,7 +23,10 @@ final class WebDavRepositoryTests: XCTestCase {
     }
 
     private func multistatus(_ rows: String...) -> String {
-        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<d:multistatus xmlns:d=\"DAV:\">\n\(rows.joined(separator: "\n"))\n</d:multistatus>"
+        """
+        <?xml version=\"1.0\" encoding=\"utf-8\"?>\n<d:multistatus xmlns:\
+        d=\"DAV:\">\n\(rows.joined(separator: "\n"))\n</d:multistatus>
+        """
     }
 
     private func collection(href: String) -> String {
@@ -40,15 +44,15 @@ final class WebDavRepositoryTests: XCTestCase {
     private func file(href: String, mime: String, display: String? = nil) -> String {
         let name = display ?? (href.split(separator: "/").last.map(String.init) ?? href)
         return """
-          <d:response>
-            <d:href>/\(href)</d:href>
-            <d:propstat><d:prop>
-              <d:displayname>\(name)</d:displayname>
-              <d:resourcetype/>
-              <d:getcontenttype>\(mime)</d:getcontenttype>
-            </d:prop></d:propstat>
-          </d:response>
-        """
+              <d:response>
+                <d:href>/\(href)</d:href>
+                <d:propstat><d:prop>
+                  <d:displayname>\(name)</d:displayname>
+                  <d:resourcetype/>
+                  <d:getcontenttype>\(mime)</d:getcontenttype>
+                </d:prop></d:propstat>
+              </d:response>
+            """
     }
 
     func testSongsSplitTitleAndParentAlbum() async throws {
@@ -101,7 +105,8 @@ final class WebDavRepositoryTests: XCTestCase {
             ),
             "https://cloud.example.com/Music/Album/a.jpg"
         )
-        XCTAssertNil(WebDavRepository.artworkFor(fileUrl: "https://cloud.example.com/Music/Album/song.mp3", siblings: []))
+        XCTAssertNil(
+            WebDavRepository.artworkFor(fileUrl: "https://cloud.example.com/Music/Album/song.mp3", siblings: []))
     }
 
     func testDerivesParentFolder() {

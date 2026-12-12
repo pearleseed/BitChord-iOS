@@ -2,6 +2,7 @@ import InnerTube
 import SwiftUI
 import WebKit
 import XCTest
+
 @testable import BitChord
 
 /// Covering a sign-in screen (a tab switch, a sheet over it) tears its web view down; uncovering it
@@ -17,21 +18,29 @@ import XCTest
 final class SignInResumeTests: XCTestCase {
     func testUncoveringTheDiscordLoginOpensTheInterruptedPageAsAGet() async throws {
         let controller = DiscordLoginWebController()
-        let recorder = NavigationRecorder(original: controller) { controller.webView($0, decidePolicyFor: $1, decisionHandler: $2) }
-        try await assertResumeOpensInterruptedPage(webView: controller.webView, recorder: recorder,
-                                                   isTornDown: { controller.isTornDown }, cover: controller.tearDown, uncover: controller.resume) {
-            DiscordLoginScreen(startsLoading: false, controller: controller)
+        let recorder = NavigationRecorder(original: controller) {
+            controller.webView($0, decidePolicyFor: $1, decisionHandler: $2)
         }
+        try await assertResumeOpensInterruptedPage(
+            webView: controller.webView, recorder: recorder,
+            isTornDown: { controller.isTornDown }, cover: controller.tearDown, uncover: controller.resume,
+            screen: {
+                DiscordLoginScreen(startsLoading: false, controller: controller)
+            })
     }
 
     func testUncoveringTheGoogleSignInOpensTheInterruptedPageAsAGet() async throws {
         let controller = YouTubeLoginWebController(mode: .signIn, dataStore: .nonPersistent())
         let session = GoogleSignInModel(controller: controller)
-        let recorder = NavigationRecorder(original: controller) { controller.webView($0, decidePolicyFor: $1, decisionHandler: $2) }
-        try await assertResumeOpensInterruptedPage(webView: controller.webView, recorder: recorder,
-                                                   isTornDown: { controller.isTornDown }, cover: controller.tearDown, uncover: controller.resume) {
-            GoogleSignInScreen(startsLoading: false, session: session)
+        let recorder = NavigationRecorder(original: controller) {
+            controller.webView($0, decidePolicyFor: $1, decisionHandler: $2)
         }
+        try await assertResumeOpensInterruptedPage(
+            webView: controller.webView, recorder: recorder,
+            isTornDown: { controller.isTornDown }, cover: controller.tearDown, uncover: controller.resume,
+            screen: {
+                GoogleSignInScreen(startsLoading: false, session: session)
+            })
     }
 
     /// Starts a load of `/step` that never answers, covers the screen, uncovers it, and expects
@@ -46,7 +55,8 @@ final class SignInResumeTests: XCTestCase {
         let gate = DispatchSemaphore(value: 0)
         let server = try LoopbackHTTPServer { _ in
             _ = gate.wait(timeout: .now() + 30)
-            return StubbedHTTPResponse(headers: ["Content-Type": "text/html"], body: Data("<html><body>ok</body></html>".utf8))
+            return StubbedHTTPResponse(
+                headers: ["Content-Type": "text/html"], body: Data("<html><body>ok</body></html>".utf8))
         }
         try await server.start(for: self)
         addTeardownBlock { gate.signal() }
@@ -64,7 +74,8 @@ final class SignInResumeTests: XCTestCase {
 
         uncover()
         await settle { recorder.actions.count == 2 }
-        let resumed = try XCTUnwrap(recorder.actions.dropFirst().first, "uncovering the screen opens a page", file: file, line: line)
+        let resumed = try XCTUnwrap(
+            recorder.actions.dropFirst().first, "uncovering the screen opens a page", file: file, line: line)
         XCTAssertEqual(resumed.url, step, "the interrupted page, not the start page", file: file, line: line)
         XCTAssertEqual(resumed.method, "GET", "as a plain GET", file: file, line: line)
         XCTAssertNotEqual(resumed.type, .reload, "not a reload of the last committed request", file: file, line: line)
@@ -86,10 +97,16 @@ private final class NavigationRecorder: NSObject, WKNavigationDelegate {
     private(set) var actions: [Action] = []
     // Read from the forwarding overrides, which NSObject calls from any thread; set once in init.
     nonisolated(unsafe) private weak var original: NSObject?
-    private let decide: @MainActor (WKWebView, WKNavigationAction, @escaping @MainActor (WKNavigationActionPolicy) -> Void) -> Void
+    private let decide:
+        @MainActor (WKWebView, WKNavigationAction, @escaping @MainActor (WKNavigationActionPolicy) -> Void) -> Void
 
-    init(original: NSObject,
-         decide: @escaping @MainActor (WKWebView, WKNavigationAction, @escaping @MainActor (WKNavigationActionPolicy) -> Void) -> Void) {
+    init(
+        original: NSObject,
+        decide:
+            @escaping @MainActor (
+                WKWebView, WKNavigationAction, @escaping @MainActor (WKNavigationActionPolicy) -> Void
+            ) -> Void
+    ) {
         self.original = original
         self.decide = decide
     }
@@ -102,11 +119,15 @@ private final class NavigationRecorder: NSObject, WKNavigationDelegate {
         original
     }
 
-    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
-                 decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
+    func webView(
+        _ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+        decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void
+    ) {
         if navigationAction.targetFrame?.isMainFrame == true {
-            actions.append(Action(url: navigationAction.request.url, method: navigationAction.request.httpMethod,
-                                  type: navigationAction.navigationType))
+            actions.append(
+                Action(
+                    url: navigationAction.request.url, method: navigationAction.request.httpMethod,
+                    type: navigationAction.navigationType))
         }
         decide(webView, navigationAction, decisionHandler)
     }
@@ -121,4 +142,3 @@ private func settle(timeout: TimeInterval = 10, until condition: () -> Bool) asy
         try? await Task.sleep(for: .milliseconds(50))
     }
 }
-

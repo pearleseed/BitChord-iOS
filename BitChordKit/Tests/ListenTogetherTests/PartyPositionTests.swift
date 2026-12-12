@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import ListenTogether
 
 /// The playhead arithmetic: anchor + elapsed while playing, frozen while paused, clamped
@@ -54,9 +55,10 @@ final class PartyPositionTests: XCTestCase {
         let client = PartyClient(store: store, urlSession: .shared, clock: clock)
         await client.commitMembershipForTesting(
             serverBase: "https://default.example.com",
-            membership: PartyTestFixtures.membership(playback: PartyPlayback(
-                seq: 1, track: PartyTrack(videoId: "v", durationMs: 212_000),
-                isPlaying: true, positionMs: 42_000, anchorMs: anchor, effectivePositionMs: 42_350)))
+            membership: PartyTestFixtures.membership(
+                playback: PartyPlayback(
+                    seq: 1, track: PartyTrack(videoId: "v", durationMs: 212_000),
+                    isPlaying: true, positionMs: 42_000, anchorMs: anchor, effectivePositionMs: 42_350)))
 
         let before = await client.partyPositionMs()
         XCTAssertEqual(42_350, before)
@@ -72,11 +74,19 @@ final class PartyPositionTests: XCTestCase {
     /// numbers past Int64 (`1e19`, `-9.3e18`), which trapped in decoding.
     func testHostileNumbersInAStateFrameNeitherTrapNorOverflow() throws {
         let anchor: Int64 = 1_757_630_001_234
-        let seek = #"{"type":"state","playback":{"isPlaying":true,"positionMs":9223372036854774784,"anchorMs":\#(anchor),"track":{"videoId":"v"}}}"#
+        let seek =
+            #"""
+            {"type":"state","playback":{"isPlaying":true,"positionMs":9223372036854774784,\#
+            "anchorMs":\#(anchor),"track":{"videoId":"v"}}}
+            """#
         let seeked = try PartySessionState(code: "J4M001", playback: decodePlayback(seek), clockSynced: true)
         XCTAssertEqual(partyMaxExactInteger + 5_000, seeked.positionMs(serverNowMs: anchor + 5_000))
 
-        let wild = #"{"type":"state","serverMs":1e300,"playback":{"seq":1e19,"isPlaying":true,"positionMs":1e19,"anchorMs":-9.3e18,"track":{"videoId":"v","durationMs":9223372036854775807}}}"#
+        let wild =
+            #"""
+            {"type":"state","serverMs":1e300,"playback":{"seq":1e19,"isPlaying":true,"positionMs":\#
+            1e19,"anchorMs":-9.3e18,"track":{"videoId":"v","durationMs":9223372036854775807}}}
+            """#
         let state = try PartySessionState(code: "J4M001", playback: decodePlayback(wild), clockSynced: true)
         XCTAssertEqual(partyMaxExactInteger, state.playback.seq)
         XCTAssertEqual(-partyMaxExactInteger, state.playback.anchorMs)

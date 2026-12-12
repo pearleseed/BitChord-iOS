@@ -23,20 +23,22 @@ enum EqualizerMath {
     /// Which step of the pad `point` is over, clamped to the grid. `inset` is the puck radius: the
     /// puck's centre never leaves the pad. Screen y grows downwards and the control does not: up
     /// is more contour.
-    static func toneStep(at point: CGPoint, in size: CGSize, inset: CGFloat, steps: Int = toneSteps) -> (x: Int, y: Int) {
+    static func toneStep(
+        at point: CGPoint, in size: CGSize, inset: CGFloat, steps: Int = toneSteps
+    ) -> (x: Int, y: Int) {
         let usableWidth = max(size.width - inset * 2, 1)
         let usableHeight = max(size.height - inset * 2, 1)
-        let fx = min(max((point.x - inset) / usableWidth, 0), 1)
-        let fy = min(max((point.y - inset) / usableHeight, 0), 1)
-        let x = Int((fx * CGFloat(steps * 2)).rounded()) - steps
-        let y = steps - Int((fy * CGFloat(steps * 2)).rounded())
-        return (x, y)
+        let fractionX = min(max((point.x - inset) / usableWidth, 0), 1)
+        let fractionY = min(max((point.y - inset) / usableHeight, 0), 1)
+        let horizontal = Int((fractionX * CGFloat(steps * 2)).rounded()) - steps
+        let vertical = steps - Int((fractionY * CGFloat(steps * 2)).rounded())
+        return (horizontal, vertical)
     }
 
     /// The gain a fader reports for a touch `fraction` of the way down its travel (0 = top).
     static func gain(atFraction fraction: CGFloat, range: Float = rangeDb) -> Float {
-        let f = Float(min(max(fraction, 0), 1))
-        return snapGain((1 - f * 2) * range, range: range)
+        let localFraction = Float(min(max(fraction, 0), 1))
+        return snapGain((1 - localFraction * 2) * range, range: range)
     }
 
     /// Half-decibel steps, with a wider one at zero: flat is the value a band gets dragged back to
@@ -65,10 +67,10 @@ enum EqualizerMath {
     }
 
     /// "60", "2.5k", "14k" — the labels a hardware equaliser prints.
-    static func formatFrequency(_ hz: Float) -> String {
-        if hz < 1_000 { return String(Int(hz.rounded())) }
-        if hz.truncatingRemainder(dividingBy: 1_000) == 0 { return "\(Int((hz / 1_000).rounded()))k" }
-        return String(format: "%.1fk", locale: LanguageBundle.locale, hz / 1_000)
+    static func formatFrequency(_ frequencyHz: Float) -> String {
+        if frequencyHz < 1_000 { return String(Int(frequencyHz.rounded())) }
+        if frequencyHz.truncatingRemainder(dividingBy: 1_000) == 0 { return "\(Int((frequencyHz / 1_000).rounded()))k" }
+        return String(format: "%.1fk", locale: LanguageBundle.locale, frequencyHz / 1_000)
     }
 
     /// Zero has no sign; anything else wears one, so the direction reads at a glance.

@@ -85,8 +85,8 @@ public final class SleepTimer {
     /// "m:ss" until the timer fires, for the picker's subtitle and the menu row; nil when no timed
     /// preset runs.
     public func countdownText() -> String? {
-        guard let ms = remainingMs() else { return nil }
-        let seconds = ms / 1_000
+        guard let milliseconds = remainingMs() else { return nil }
+        let seconds = milliseconds / 1_000
         let secs = seconds % 60
         return "\(seconds / 60):\(secs < 10 ? "0" : "")\(secs)"
     }

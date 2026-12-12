@@ -1,5 +1,6 @@
 import BitChordCore
 import XCTest
+
 @testable import Integrations
 
 /// Port of `DiscordAudioQualityTest.kt`: the Discord quality line reflects

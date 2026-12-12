@@ -1,5 +1,5 @@
-import Foundation
 import BitChordCore
+import Foundation
 
 // The value types the download queue, the Downloads page and the app share. Ports the data classes
 // at the bottom of download/Downloads.kt (DownloadState, DownloadTarget, SavedCollection,
@@ -91,14 +91,14 @@ public struct SavedCollection: Codable, Hashable, Sendable, Identifiable {
     }
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        id = try c.decode(String.self, forKey: .id)
-        title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
-        subtitle = try c.decodeIfPresent(String.self, forKey: .subtitle) ?? ""
-        thumbnailUrl = try c.decodeIfPresent(String.self, forKey: .thumbnailUrl)
-        artworkPath = try c.decodeIfPresent(String.self, forKey: .artworkPath)
-        playlist = try c.decodeIfPresent(Bool.self, forKey: .playlist) ?? false
-        videoIds = try c.decodeIfPresent([String].self, forKey: .videoIds) ?? []
+        let codingContainer = try decoder.container(keyedBy: CodingKeys.self)
+        id = try codingContainer.decode(String.self, forKey: .id)
+        title = try codingContainer.decodeIfPresent(String.self, forKey: .title) ?? ""
+        subtitle = try codingContainer.decodeIfPresent(String.self, forKey: .subtitle) ?? ""
+        thumbnailUrl = try codingContainer.decodeIfPresent(String.self, forKey: .thumbnailUrl)
+        artworkPath = try codingContainer.decodeIfPresent(String.self, forKey: .artworkPath)
+        playlist = try codingContainer.decodeIfPresent(Bool.self, forKey: .playlist) ?? false
+        videoIds = try codingContainer.decodeIfPresent([String].self, forKey: .videoIds) ?? []
     }
 }
 
@@ -185,18 +185,18 @@ public struct SavedTrackRecord: Codable, Hashable, Sendable {
     /// Lenient: fields added after the fact (album, date added, origin) decode as absent, so a
     /// record written before they existed still loads.
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        videoId = try c.decode(String.self, forKey: .videoId)
-        title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
-        artist = try c.decodeIfPresent(String.self, forKey: .artist) ?? ""
-        thumbnailUrl = try c.decodeIfPresent(String.self, forKey: .thumbnailUrl)
-        artworkPath = try c.decodeIfPresent(String.self, forKey: .artworkPath)
-        durationText = try c.decodeIfPresent(String.self, forKey: .durationText)
-        albumName = try c.decodeIfPresent(String.self, forKey: .albumName)
-        path = try c.decode(String.self, forKey: .path)
-        downloadFormat = try c.decodeIfPresent(String.self, forKey: .downloadFormat)
-        dateAddedSeconds = try c.decodeIfPresent(Int64.self, forKey: .dateAddedSeconds)
-        origin = (try? c.decodeIfPresent(LocalTrackOrigin.self, forKey: .origin)) ?? .download
+        let codingContainer = try decoder.container(keyedBy: CodingKeys.self)
+        videoId = try codingContainer.decode(String.self, forKey: .videoId)
+        title = try codingContainer.decodeIfPresent(String.self, forKey: .title) ?? ""
+        artist = try codingContainer.decodeIfPresent(String.self, forKey: .artist) ?? ""
+        thumbnailUrl = try codingContainer.decodeIfPresent(String.self, forKey: .thumbnailUrl)
+        artworkPath = try codingContainer.decodeIfPresent(String.self, forKey: .artworkPath)
+        durationText = try codingContainer.decodeIfPresent(String.self, forKey: .durationText)
+        albumName = try codingContainer.decodeIfPresent(String.self, forKey: .albumName)
+        path = try codingContainer.decode(String.self, forKey: .path)
+        downloadFormat = try codingContainer.decodeIfPresent(String.self, forKey: .downloadFormat)
+        dateAddedSeconds = try codingContainer.decodeIfPresent(Int64.self, forKey: .dateAddedSeconds)
+        origin = (try? codingContainer.decodeIfPresent(LocalTrackOrigin.self, forKey: .origin)) ?? .download
     }
 }
 
@@ -270,7 +270,9 @@ public let wifiOnlyWaitingMessage = "Waiting for Wi-Fi — downloads are set to 
 /// Old metadata has no persisted creation time, so the file timestamp is the only honest migration
 /// value. From then on the persisted value stays fixed, while modified time continues to follow the
 /// file on disk.
-public func resolvedDownloadDates(persistedAddedSeconds: Int64?, fileModifiedMillis: Int64?) -> (added: Int64?, modified: Int64?) {
+public func resolvedDownloadDates(persistedAddedSeconds: Int64?, fileModifiedMillis: Int64?) -> (
+    added: Int64?, modified: Int64?
+) {
     let modifiedSeconds = fileModifiedMillis.flatMap { $0 > 0 ? $0 / 1_000 : nil }
     return (persistedAddedSeconds ?? modifiedSeconds, modifiedSeconds)
 }

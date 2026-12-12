@@ -1,5 +1,5 @@
-import Foundation
 import BitChordCore
+import Foundation
 
 // Ports the decision half of ui/player/PlayerControls.kt: `LosslessOrStats` (the badge between the
 // timestamps) and the hi-res shine on the output caption.

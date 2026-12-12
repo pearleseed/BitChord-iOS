@@ -1,5 +1,5 @@
-import Foundation
 import BitChordCore
+import Foundation
 
 // Ports data/sources/JioSaavnSource.kt.
 
@@ -21,10 +21,12 @@ public final class JioSaavnSource: MusicSource, @unchecked Sendable {
     }
 
     /// Always ok: the endpoints need no authentication to search.
-    public func health() async -> SourceHealth { .ok() }
+    public func health() async -> SourceHealth { .available() }
 
     /// `waitForAll` and `tier` are moot: one endpoint, one catalogue, no tiers to ask at.
-    public func search(_ query: String, limit: Int, waitForAll: Bool, tier: StreamRequest.Tier?) async throws -> [Song] {
+    public func search(
+        _ query: String, limit: Int, waitForAll: Bool, tier: StreamRequest.Tier?
+    ) async throws -> [Song] {
         SourcesLog.d("▶ JioSaavn searchSongs() query=\"\(query)\" limit=\(limit)")
         let results = JioSaavnService.prioritizeExplicit(await service.searchSongs(query))
         try Task.checkCancellation()
@@ -55,7 +57,9 @@ public final class JioSaavnSource: MusicSource, @unchecked Sendable {
 
     public func stream(trackId: String, tier: StreamRequest.Tier) async throws -> ResolvedStream? {
         SourcesLog.d("▶ JioSaavn getStreamUrl() trackId=\(trackId) request=\(tier)")
-        guard let stream = await service.streamURL(for: trackId), let url = URL(string: stream.url), stream.url.nonBlank != nil else {
+        guard let stream = await service.streamURL(for: trackId), let url = URL(string: stream.url),
+            stream.url.nonBlank != nil
+        else {
             try Task.checkCancellation()
             SourcesLog.w("  ✗ JioSaavn had no stream URL for \(trackId)")
             return nil
@@ -70,13 +74,15 @@ public final class JioSaavnSource: MusicSource, @unchecked Sendable {
         SourcesLog.d("  ✓ JioSaavn \(stream.kbps.map(String.init) ?? "?")kbps \(stream.url.prefix(96))")
         // `mp4` is the container; the AAC inside is reported by the decoder itself. The rate is
         // what the URL really serves, never a flat 320.
-        return ResolvedStream(url: url, origin: .jioSaavn, mimeType: "audio/mp4", format: StreamFormat(codec: "mp4", kbps: stream.kbps))
+        return ResolvedStream(
+            url: url, origin: .jioSaavn, mimeType: "audio/mp4", format: StreamFormat(codec: "mp4", kbps: stream.kbps))
     }
 
     /// The 500×500 artwork instead of the 150×150 the API names, over https.
     static func largeArtwork(_ image: String) -> String? {
         guard image.nonBlank != nil else { return nil }
-        var url = image.replacingOccurrences(of: "150x150", with: "500x500").replacingOccurrences(of: "50x50", with: "500x500")
+        var url = image.replacingOccurrences(of: "150x150", with: "500x500").replacingOccurrences(
+            of: "50x50", with: "500x500")
         if url.hasPrefix("http://") { url = "https://" + url.dropFirst("http://".count) }
         return url
     }

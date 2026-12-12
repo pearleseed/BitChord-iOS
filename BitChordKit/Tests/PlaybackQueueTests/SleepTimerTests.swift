@@ -1,5 +1,6 @@
-import XCTest
 import BitChordCore
+import XCTest
+
 @testable import PlaybackQueue
 
 /// Ports SleepTimer.kt's behaviour: 15/30/45/60-minute presets or "end of this track", held as a
@@ -147,7 +148,8 @@ final class SleepTimerTests: XCTestCase {
     func testEndOfThisTrackOnTheLastTrackIsNotUndoneByAutoplayArriving() async {
         let timer = SleepTimer()
         let radio = FakeRadioSource()
-        let controller = PlaybackQueueController(settings: makeSettings(autoplay: true), radioSource: radio, sleepTimer: timer)
+        let controller = PlaybackQueueController(
+            settings: makeSettings(autoplay: true), radioSource: radio, sleepTimer: timer)
         controller.autoplayEmptyRefreshDelay = .milliseconds(10)
         let recorder = ItemChangeRecorder()
         recorder.attach(to: controller)

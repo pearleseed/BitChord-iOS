@@ -64,7 +64,8 @@ struct LyricsOffsetSheet: View {
                     .animation(.snappy, value: control.offsetMs)
                     .accessibilityIdentifier("lyricsOffset.readout")
                 HStack(spacing: 8) {
-                    OffsetStepButton(label: "−", accessibility: L10n.decreaseLyricsOffset, enabled: control.canDecrease) {
+                    OffsetStepButton(label: "−", accessibility: L10n.decreaseLyricsOffset, enabled: control.canDecrease)
+                    {
                         Haptics.shared.play(.select)
                         control.decrease()
                     }
@@ -74,7 +75,8 @@ struct LyricsOffsetSheet: View {
                         .tint(.white)
                         .accessibilityLabel(L10n.lyricsOffset)
                         .accessibilityValue(control.readout)
-                    OffsetStepButton(label: "+", accessibility: L10n.increaseLyricsOffset, enabled: control.canIncrease) {
+                    OffsetStepButton(label: "+", accessibility: L10n.increaseLyricsOffset, enabled: control.canIncrease)
+                    {
                         Haptics.shared.play(.select)
                         control.increase()
                     }

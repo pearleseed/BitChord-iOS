@@ -10,11 +10,32 @@ import os
 // parsed with Foundation's XMLParser so the parser stays pure and
 // unit-testable.
 
-private let webdavLog = Logger(subsystem: "com.music.bitchord", category: "NetworkLibrary")
+private let webdavLog = BitChordLogging.logger("NetworkLibrary")
 
 /// A minimal WebDAV client over an injected `URLSession` (so tests can stub
 /// it with `URLProtocolStub` from BitChordTestSupport).
 public struct WebDavClient: Sendable {
+
+    private static let propfindBody = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <d:propfind xmlns:d="DAV:">
+          <d:prop>
+            <d:displayname/>
+            <d:resourcetype/>
+            <d:getcontenttype/>
+          </d:prop>
+        </d:propfind>
+        """
+
+    let session: URLSession
+
+    public init(session: URLSession = BitChordHTTP.session) {
+        self.session = session
+    }
+
+}
+
+extension WebDavClient {
     /// One row of a PROPFIND answer.
     public struct Entry: Hashable, Sendable {
         public var url: String
@@ -52,29 +73,13 @@ public struct WebDavClient: Sendable {
         case alreadyExists
     }
 
-    private static let propfindBody = """
-        <?xml version="1.0" encoding="utf-8"?>
-        <d:propfind xmlns:d="DAV:">
-          <d:prop>
-            <d:displayname/>
-            <d:resourcetype/>
-            <d:getcontenttype/>
-          </d:prop>
-        </d:propfind>
-        """
-
-    private let session: URLSession
-
-    public init(session: URLSession = BitChordHTTP.session) {
-        self.session = session
-    }
-
     // MARK: - Listing
 
     public func testConnection(_ credentials: WebDavCredentials) async throws {
         let target = credentials.rootUrl
         guard WebDavConfig.isConfigured(target) else { throw WebDavError("Enter a http(s) server URL") }
-        let (_, response) = try await session.data(for: propfindRequest(url: target, depth: "0", credentials: credentials))
+        let (_, response) = try await session.data(
+            for: propfindRequest(url: target, depth: "0", credentials: credentials))
         let code = (response as? HTTPURLResponse)?.statusCode ?? -1
         guard (200...299).contains(code) || code == 207 else {
             throw WebDavError("Server answered \(code)")
@@ -142,12 +147,13 @@ public struct WebDavClient: Sendable {
     }
 
     private func propfind(dirUrl: String, credentials: WebDavCredentials) async throws -> [Entry] {
-        let (data, response) = try await session.data(for: propfindRequest(url: dirUrl, depth: "1", credentials: credentials))
+        let (data, response) = try await session.data(
+            for: propfindRequest(url: dirUrl, depth: "1", credentials: credentials))
         let code = (response as? HTTPURLResponse)?.statusCode ?? -1
         guard code == 207 || (200...299).contains(code) else {
             throw WebDavError("Listing failed with \(code)")
         }
-        let body = String(decoding: data, as: UTF8.self)
+        let body = String(repairingUTF8: data)
         guard !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
         return Self.parseMultistatus(xml: body, dirUrl: dirUrl)
     }
@@ -232,7 +238,8 @@ public struct WebDavClient: Sendable {
         if let auth = credentials.authHeader {
             request.setValue(auth, forHTTPHeaderField: "Authorization")
         }
-        let total = (try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? NSNumber)?.int64Value ?? -1
+        let total =
+            (try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? NSNumber)?.int64Value ?? -1
         onProgress?(0)
         let (_, response) = try await session.upload(for: request, fromFile: fileURL)
         let code = (response as? HTTPURLResponse)?.statusCode ?? -1
@@ -263,6 +270,9 @@ public struct WebDavClient: Sendable {
             throw WebDavError("Could not create folder (\(code))")
         }
     }
+}
+
+extension WebDavClient {
 
     // MARK: - PROPFIND parsing
 
@@ -285,7 +295,7 @@ public struct WebDavClient: Sendable {
         if lower.hasPrefix("http://") || lower.hasPrefix("https://") { return trimmed }
         let base = WebDavConfig.normalizeUrl(baseUrl)
         guard let components = URLComponents(string: base),
-              let scheme = components.scheme, let host = components.host
+            let scheme = components.scheme, let host = components.host
         else { return trimmed }
         var schemeHost = "\(scheme)://\(host)"
         if let port = components.port { schemeHost += ":\(port)" }
@@ -333,201 +343,11 @@ public struct WebDavClient: Sendable {
     public static func resolveNumberedName(base: String, fileExtension: String, taken: Set<String>) -> String {
         let lowered = Set(taken.map { $0.lowercased() })
         var candidate = "\(base).\(fileExtension)"
-        var n = 1
-        while lowered.contains(candidate.lowercased()), n < 1000 {
-            candidate = "\(base) (\(n)).\(fileExtension)"
-            n += 1
+        var count = 1
+        while lowered.contains(candidate.lowercased()), count < 1000 {
+            candidate = "\(base) (\(count)).\(fileExtension)"
+            count += 1
         }
         return candidate
-    }
-}
-
-// MARK: - Ranged reads for streaming
-
-/// Why a WebDAV operation failed. The message is user-presentable.
-public struct WebDavError: Error, LocalizedError, Sendable {
-    public var message: String
-    public init(_ message: String) { self.message = message }
-    public var errorDescription: String? { message }
-}
-
-extension WebDavClient {
-    /// Length and type for one file: HEAD first, falling back to a
-    /// one-byte range read when the server won't answer HEAD (some
-    /// servers only speak GET).
-    public func audioContentInfo(fileURL: String, credentials: WebDavCredentials) async throws -> RemoteContentInfo {
-        guard let url = URL(string: fileURL) else { throw WebDavError("Bad URL: \(fileURL)") }
-        var head = URLRequest(url: url)
-        head.httpMethod = "HEAD"
-        if let auth = credentials.authHeader {
-            head.setValue(auth, forHTTPHeaderField: "Authorization")
-        }
-        if let info = try? await contentInfoFromHead(head, fileURL: fileURL) {
-            return info
-        }
-        // Fallback: `bytes=0-0` answers the total in Content-Range.
-        let probe = try await getRange(url: url, range: 0..<1, credentials: credentials)
-        if let range = probe.response.value(forHTTPHeaderField: "Content-Range"),
-           let total = range.split(separator: "/").last.flatMap({ Int64($0) })
-        {
-            return RemoteContentInfo(
-                contentLength: total,
-                mimeType: probe.response.mimeType ?? RemoteMimeTypes.mimeType(forFileName: fileURL),
-                fileExtension: String(fileURL.split(separator: ".").last?.lowercased() ?? "")
-            )
-        }
-        // Servers that ignore Range answer 200 with the whole file; only
-        // the first byte was kept, but the length is still unknown.
-        throw WebDavError("No length for \(fileURL)")
-    }
-
-    private func contentInfoFromHead(_ request: URLRequest, fileURL: String) async throws -> RemoteContentInfo {
-        let (_, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-            throw WebDavError("Info failed")
-        }
-        var length: Int64?
-        if let raw = http.value(forHTTPHeaderField: "Content-Length"), let parsed = Int64(raw) {
-            length = parsed
-        }
-        guard let length else { throw WebDavError("No length for \(fileURL)") }
-        return RemoteContentInfo(
-            contentLength: length,
-            mimeType: http.mimeType ?? RemoteMimeTypes.mimeType(forFileName: fileURL),
-            fileExtension: String(fileURL.split(separator: ".").last?.lowercased() ?? "")
-        )
-    }
-
-    /// The bytes in `range`, through a Range GET. Servers that ignore Range
-    /// answer 200 with the whole file; the read is sliced down rather than
-    /// failing, because a cover at the front is still reachable that way.
-    public func readRange(fileURL: String, range: Range<Int64>, credentials: WebDavCredentials) async throws -> Data {
-        guard let url = URL(string: fileURL) else { throw WebDavError("Bad URL: \(fileURL)") }
-        guard !range.isEmpty else { return Data() }
-        let probe = try await getRange(url: url, range: range, credentials: credentials)
-        if probe.response.statusCode == 206 { return probe.data }
-        // 200 without range support: only the front is usable.
-        guard range.lowerBound == 0 else { return Data() }
-        return probe.data.prefix(Int(range.count))
-    }
-
-    private func getRange(url: URL, range: Range<Int64>, credentials: WebDavCredentials) async throws -> (data: Data, response: HTTPURLResponse) {
-        var request = URLRequest(url: url)
-        request.setValue("bytes=\(range.lowerBound)-\(range.upperBound - 1)", forHTTPHeaderField: "Range")
-        if let auth = credentials.authHeader {
-            request.setValue(auth, forHTTPHeaderField: "Authorization")
-        }
-        let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse else { throw WebDavError("Bad response") }
-        guard http.statusCode == 206 || http.statusCode == 200 else {
-            throw WebDavError("Range read failed with \(http.statusCode)")
-        }
-        return (data, http)
-    }
-}
-
-// MARK: - Multistatus XML
-
-/// Namespace-tolerant `multistatus` parser: matches elements by local name,
-/// so `d:`, `D:` and default-namespace answers all parse.
-private final class MultistatusParser: NSObject, XMLParserDelegate, @unchecked Sendable {
-    private let dirUrl: String
-    private(set) var entries: [WebDavClient.Entry] = []
-
-    private var inResponse = false
-    private var elementStack: [String] = []
-    private var text = ""
-    private var href = ""
-    private var displayName = ""
-    private var contentType: String?
-    private var hasCollection = false
-
-    init(dirUrl: String) {
-        self.dirUrl = dirUrl
-    }
-
-    func parse(_ data: Data) -> Bool {
-        let parser = XMLParser(data: data)
-        parser.shouldProcessNamespaces = true
-        parser.delegate = self
-        return parser.parse()
-    }
-
-    private static func local(_ elementName: String, _ qualifiedName: String?) -> String {
-        if !elementName.isEmpty { return elementName.lowercased() }
-        return (qualifiedName?.split(separator: ":").last.map(String.init) ?? "").lowercased()
-    }
-
-    func parser(
-        _ parser: XMLParser,
-        didStartElement elementName: String,
-        namespaceURI: String?,
-        qualifiedName qName: String?,
-        attributes attributeDict: [String: String] = [:]
-    ) {
-        let name = Self.local(elementName, qName)
-        elementStack.append(name)
-        text = ""
-        if name == "response" {
-            inResponse = true
-            href = ""
-            displayName = ""
-            contentType = nil
-            hasCollection = false
-        } else if name == "collection", inResponse {
-            hasCollection = true
-        }
-    }
-
-    func parser(_ parser: XMLParser, foundCharacters string: String) {
-        text += string
-    }
-
-    func parser(
-        _ parser: XMLParser,
-        didEndElement elementName: String,
-        namespaceURI: String?,
-        qualifiedName qName: String?
-    ) {
-        let name = Self.local(elementName, qName)
-        if inResponse {
-            switch name {
-            case "href": href = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            case "displayname": displayName = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            case "getcontenttype":
-                let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                contentType = value.isEmpty ? nil : value
-            case "response":
-                inResponse = false
-                let url = WebDavClient.resolveHref(baseUrl: dirUrl, href: href)
-                guard !href.isEmpty, !isSameUrl(url, dirUrl) else { break }
-                let name = displayName.isEmpty ? decodedName(url) : displayName
-                entries.append(WebDavClient.Entry(
-                    url: url,
-                    displayName: name,
-                    isCollection: hasCollection,
-                    contentType: contentType
-                ))
-            default: break
-            }
-        }
-        if !elementStack.isEmpty { elementStack.removeLast() }
-        text = ""
-    }
-
-    private func isSameUrl(_ left: String, _ right: String) -> Bool {
-        func norm(_ value: String) -> String {
-            var trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-            while trimmed.hasSuffix("/") { trimmed = String(trimmed.dropLast()) }
-            return trimmed.lowercased()
-        }
-        return norm(left) == norm(right)
-    }
-
-    private func decodedName(_ url: String) -> String {
-        var trimmed = url
-        while trimmed.hasSuffix("/") { trimmed = String(trimmed.dropLast()) }
-        let last = trimmed.split(separator: "/").last.map(String.init) ?? trimmed
-        return last.removingPercentEncoding ?? last
     }
 }

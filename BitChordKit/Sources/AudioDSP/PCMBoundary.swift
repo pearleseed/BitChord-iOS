@@ -21,10 +21,12 @@ public enum PCMBoundary {
     ///
     /// - Returns: frames decoded, also written to `destination.frameCount`.
     @discardableResult
-    public static func decode(_ input: UnsafeRawBufferPointer,
-                              encoding: PCMEncoding,
-                              into destination: AudioBlock,
-                              maxFrames: Int? = nil) -> Int {
+    public static func decode(
+        _ input: UnsafeRawBufferPointer,
+        encoding: PCMEncoding,
+        into destination: AudioBlock,
+        maxFrames: Int? = nil
+    ) -> Int {
         let channelCount = destination.channelCount
         let bytesPerFrame = encoding.bytesPerFrame(channelCount: channelCount)
         let availableFrames = input.count / bytesPerFrame
@@ -50,10 +52,10 @@ public enum PCMBoundary {
             var index = 0
             while index < totalSamples {
                 let offset = index * 3
-                let b0 = Int32(bytes.load(fromByteOffset: offset, as: UInt8.self))
-                let b1 = Int32(bytes.load(fromByteOffset: offset + 1, as: UInt8.self))
-                let b2 = Int32(bytes.load(fromByteOffset: offset + 2, as: Int8.self)) // sign-extended
-                out[index] = Float((b2 << 16) | (b1 << 8) | b0) * scale
+                let numerator0 = Int32(bytes.load(fromByteOffset: offset, as: UInt8.self))
+                let numerator1 = Int32(bytes.load(fromByteOffset: offset + 1, as: UInt8.self))
+                let numerator2 = Int32(bytes.load(fromByteOffset: offset + 2, as: Int8.self)) // sign-extended
+                out[index] = Float((numerator2 << 16) | (numerator1 << 8) | numerator0) * scale
                 index += 1
             }
         case .pcm32Bit:
@@ -81,15 +83,18 @@ public enum PCMBoundary {
     ///
     /// - Returns: whole frames written; bytes written is that × bytes per frame.
     @discardableResult
-    public static func encode(_ source: AudioBlock,
-                              encoding: PCMEncoding,
-                              into output: UnsafeMutableRawBufferPointer,
-                              startFrame: Int = 0,
-                              framesToEncode: Int? = nil) -> Int {
+    public static func encode(
+        _ source: AudioBlock,
+        encoding: PCMEncoding,
+        into output: UnsafeMutableRawBufferPointer,
+        startFrame: Int = 0,
+        framesToEncode: Int? = nil
+    ) -> Int {
         let channelCount = source.channelCount
         let bytesPerFrame = encoding.bytesPerFrame(channelCount: channelCount)
-        precondition(startFrame >= 0 && startFrame <= source.frameCount,
-                     "startFrame (\(startFrame)) out of bounds for frameCount \(source.frameCount)")
+        precondition(
+            startFrame >= 0 && startFrame <= source.frameCount,
+            "startFrame (\(startFrame)) out of bounds for frameCount \(source.frameCount)")
         let requested = min(framesToEncode ?? source.frameCount - startFrame, source.frameCount - startFrame)
         let framesToWrite = min(requested, output.count / bytesPerFrame)
         guard framesToWrite > 0, let bytes = output.baseAddress else { return 0 }
@@ -147,8 +152,8 @@ public enum PCMBoundary {
     public static func clamp24(_ sample: Float) -> Int32 {
         if sample.isNaN { return 0 }
         let scaled = sample * 8388608.0
-        if scaled <= -8388608.0 { return -8388608 }
-        if scaled >= 8388607.0 { return 8388607 }
+        if scaled <= -8388608.0 { return -8_388_608 }
+        if scaled >= 8388607.0 { return 8_388_607 }
         return Int32(JavaRounding.round(scaled))
     }
 

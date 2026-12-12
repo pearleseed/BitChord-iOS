@@ -166,8 +166,8 @@ struct PlayerResponse: Decodable {
     /// clients, −7 for WEB_REMIX, so one track read 7 dB apart depending on who answered. Re-based
     /// on −14, the target the gain mapping (Android's) assumes.
     func loudnessDb(for format: Format) -> Double? {
-        guard let db = format.loudnessDb ?? playerConfig?.audioConfig?.loudnessDb else { return nil }
-        return db + (playerConfig?.audioConfig?.loudnessTargetLkfs ?? -14) + 14
+        guard let decibels = format.loudnessDb ?? playerConfig?.audioConfig?.loudnessDb else { return nil }
+        return decibels + (playerConfig?.audioConfig?.loudnessTargetLkfs ?? -14) + 14
     }
 }
 
@@ -228,11 +228,13 @@ enum PlayabilityVerdict: Equatable {
 
         if lower.contains("not a bot") { return .botCheck }
         if lower.contains("confirm your age") || lower.contains("age-restricted") || lower.contains("age restricted")
-            || lower.contains("inappropriate for some users") {
+            || lower.contains("inappropriate for some users")
+        {
             return .permanent(.ageRestricted)
         }
         if lower.contains("in your country") || lower.contains("not available in your location")
-            || lower.contains("blocked it in your country") {
+            || lower.contains("blocked it in your country")
+        {
             return .permanent(.geoBlocked)
         }
         if lower.contains("private video") || lower.contains("video is private") { return .permanent(.privateVideo) }

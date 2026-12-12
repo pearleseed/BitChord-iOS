@@ -1,26 +1,24 @@
-/*
- * A plain-data model of a transition plan's gain and filter automation,
- * ported from BitChord's CrossfadeController (rideFilters, rideFilterSweep,
- * rideBassSwap, rideVocalSeparation, entryHighPass, blendExitLowPass,
- * riseGain/fallGain). The app does not render from this: the ride the user
- * hears is Playback's TransitionFilterRide, which carries its own copy of
- * these constants, so a change here has to be made there too.
- *
- * Copyright (C) 2026 Kushagra Singh
- *
- * This program is free software: you can redistribute it and/or modify it
- * under the terms of the GNU General Public License as published by the
- * Free Software Foundation, either version 3 of the License, or (at your
- * option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but
- * WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General
- * Public License for more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program. If not, see <https://www.gnu.org/licenses/>.
- */
+// A plain-data model of a transition plan's gain and filter automation,
+// ported from BitChord's CrossfadeController (rideFilters, rideFilterSweep,
+// rideBassSwap, rideVocalSeparation, entryHighPass, blendExitLowPass,
+// riseGain/fallGain). The app does not render from this: the ride the user
+// hears is Playback's TransitionFilterRide, which carries its own copy of
+// these constants, so a change here has to be made there too.
+//
+// Copyright (C) 2026 Kushagra Singh
+//
+// This program is free software: you can redistribute it and/or modify it
+// under the terms of the GNU General Public License as published by the
+// Free Software Foundation, either version 3 of the License, or (at your
+// option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General
+// Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along
+// with this program. If not, see <https://www.gnu.org/licenses/>.
 
 import Foundation
 
@@ -156,12 +154,12 @@ public struct TransitionAutomation: Sendable, Equatable {
 
     /// Gains and filters at `progress` (clamped to 0...1).
     public func frame(at progress: Double) -> TransitionAutomationFrame {
-        let p = progress.isFinite ? progress.coerced(0, 1) : 0
-        let (outgoing, incoming) = filters(at: p)
+        let point = progress.isFinite ? progress.coerced(0, 1) : 0
+        let (outgoing, incoming) = filters(at: point)
         return TransitionAutomationFrame(
-            progress: p,
-            outgoingGain: cos(p * .pi / 2),
-            incomingGain: sin(p * .pi / 2),
+            progress: point,
+            outgoingGain: cos(point * .pi / 2),
+            incomingGain: sin(point * .pi / 2),
             outgoingFilter: outgoing,
             incomingFilter: incoming
         )
@@ -216,7 +214,8 @@ public struct TransitionAutomation: Sendable, Equatable {
         )
         let incoming = DeckFilter(
             lowPassHz: Self.openHz,
-            highPassHz: Self.entryHighPass(progress, amount: amount, topHz: Self.vocalSeparationHighPassHz, openBy: Self.entryOpenBy)
+            highPassHz: Self.entryHighPass(
+                progress, amount: amount, topHz: Self.vocalSeparationHighPassHz, openBy: Self.entryOpenBy)
         )
         return (outgoing, incoming)
     }
@@ -238,7 +237,8 @@ public struct TransitionAutomation: Sendable, Equatable {
             DeckFilter(lowPassHz: cutoff, highPassHz: Self.offHz),
             DeckFilter(
                 lowPassHz: Self.openHz,
-                highPassHz: Self.entryHighPass(progress, amount: sweep, topHz: Self.entryHighPassHz, openBy: Self.entryOpenBy)
+                highPassHz: Self.entryHighPass(
+                    progress, amount: sweep, topHz: Self.entryHighPassHz, openBy: Self.entryOpenBy)
             )
         )
     }
@@ -290,8 +290,8 @@ public struct TransitionAutomation: Sendable, Equatable {
     /// Geometric interpolation between two cutoffs: `amount` 0 gives `from`, 1 gives `to`.
     /// Geometric because pitch is logarithmic — equal Hz steps lurch through the bottom of the
     /// range and crawl through the top.
-    static func glide(_ from: Double, _ to: Double, _ amount: Double) -> Double {
-        from * pow(to / from, amount.coerced(0, 1))
+    static func glide(_ from: Double, _ destination: Double, _ amount: Double) -> Double {
+        from * pow(destination / from, amount.coerced(0, 1))
     }
 }
 

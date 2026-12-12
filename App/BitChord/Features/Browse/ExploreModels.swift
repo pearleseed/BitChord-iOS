@@ -54,7 +54,9 @@ final class ExploreModel {
                     guard next < items.count else { return }
                     let item = items[next]
                     next += 1
-                    group.addTask { (item, try? await catalog.moodGenreArtwork(browseId: item.browseId, params: item.params)) }
+                    group.addTask {
+                        (item, try? await catalog.moodGenreArtwork(browseId: item.browseId, params: item.params))
+                    }
                 }
                 for _ in 0..<Self.artworkConcurrency { enqueue() }
                 while let (item, artwork) = await group.next() {
@@ -68,16 +70,17 @@ final class ExploreModel {
 
     private func apply(_ artwork: String, to item: MoodGenre, generation mine: Int) {
         guard mine == generation, let sections = state.value else { return }
-        state = .success(sections.map { section in
-            var section = section
-            section.items = section.items.map { current in
-                guard current.browseId == item.browseId, current.params == item.params else { return current }
-                var updated = current
-                updated.thumbnailUrl = artwork
-                return updated
-            }
-            return section
-        })
+        state = .success(
+            sections.map { section in
+                var section = section
+                section.items = section.items.map { current in
+                    guard current.browseId == item.browseId, current.params == item.params else { return current }
+                    var updated = current
+                    updated.thumbnailUrl = artwork
+                    return updated
+                }
+                return section
+            })
     }
 }
 

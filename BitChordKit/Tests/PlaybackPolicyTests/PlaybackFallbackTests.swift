@@ -1,61 +1,70 @@
-import XCTest
 import BitChordCore
+import XCTest
+
 @testable import PlaybackPolicy
 
 /// The one-way escape from a higher-quality source that failed (ports PlaybackFallbackTest, plus the
 /// "is there a YouTube upload behind this" rule and the item rebuild).
 final class PlaybackFallbackTests: XCTestCase {
     func testFailedUpgradedYouTubeItemIsAnAlternative() {
-        XCTAssertTrue(PlaybackFallback.isAlternative(
-            "bitchord://watch?v=5IX-nUxDtJI&n=Bin%20Tere&q=hifi",
-            substitutedYouTube: false
-        ))
+        XCTAssertTrue(
+            PlaybackFallback.isAlternative(
+                "bitchord://watch?v=5IX-nUxDtJI&n=Bin%20Tere&q=hifi",
+                substitutedYouTube: false
+            ))
     }
 
     func testLaterUpgradeGenerationsAreAlternativesToo() {
-        XCTAssertTrue(PlaybackFallback.isAlternative(
-            "bitchord://watch?v=5IX-nUxDtJI&n=Bin%20Tere&q=hifi-2",
-            substitutedYouTube: false
-        ))
+        XCTAssertTrue(
+            PlaybackFallback.isAlternative(
+                "bitchord://watch?v=5IX-nUxDtJI&n=Bin%20Tere&q=hifi-2",
+                substitutedYouTube: false
+            ))
     }
 
     func testFailedSubstitutedBaseItemIsAnAlternative() {
-        XCTAssertTrue(PlaybackFallback.isAlternative(
-            "bitchord://watch?v=5IX-nUxDtJI&n=Bin%20Tere",
-            substitutedYouTube: true
-        ))
+        XCTAssertTrue(
+            PlaybackFallback.isAlternative(
+                "bitchord://watch?v=5IX-nUxDtJI&n=Bin%20Tere",
+                substitutedYouTube: true
+            ))
     }
 
     func testDirectYouTubeFallbackNeverFallsBackRecursively() {
-        XCTAssertFalse(PlaybackFallback.isAlternative(
-            "bitchord://watch?v=5IX-nUxDtJI&direct_youtube=1&q=original",
-            substitutedYouTube: true
-        ))
+        XCTAssertFalse(
+            PlaybackFallback.isAlternative(
+                "bitchord://watch?v=5IX-nUxDtJI&direct_youtube=1&q=original",
+                substitutedYouTube: true
+            ))
     }
 
     func testOrdinaryYouTubeAudioIsNotTreatedAsAFailedAlternative() {
-        XCTAssertFalse(PlaybackFallback.isAlternative(
-            "bitchord://watch?v=5IX-nUxDtJI&n=Bin%20Tere",
-            substitutedYouTube: false
-        ))
+        XCTAssertFalse(
+            PlaybackFallback.isAlternative(
+                "bitchord://watch?v=5IX-nUxDtJI&n=Bin%20Tere",
+                substitutedYouTube: false
+            ))
     }
 
     func testSourceAlreadyForcedToYouTubeNeverFallsBackRecursively() {
-        XCTAssertFalse(PlaybackFallback.isAlternative(
-            "bitchord://source?s=addon-1&t=3919244&n=Bin%20Tere&direct_youtube=1&q=original",
-            substitutedYouTube: false
-        ))
+        XCTAssertFalse(
+            PlaybackFallback.isAlternative(
+                "bitchord://source?s=addon-1&t=3919244&n=Bin%20Tere&direct_youtube=1&q=original",
+                substitutedYouTube: false
+            ))
     }
 
     func testASourceItemIsAlwaysAnAlternative() {
-        XCTAssertTrue(PlaybackFallback.isAlternative(
-            "bitchord://source?s=addon-1&t=3919244#frag",
-            substitutedYouTube: false
-        ))
+        XCTAssertTrue(
+            PlaybackFallback.isAlternative(
+                "bitchord://source?s=addon-1&t=3919244#frag",
+                substitutedYouTube: false
+            ))
     }
 
     func testSourceFallbackRemovesManifestAndUpgradeMarkersAndGetsItsOwnRendition() {
-        let failed = "bitchord://source?s=addon-1&t=3919244&n=Bin%20Tere&a=Vishal%20%26%20Shekhar"
+        let failed =
+            "bitchord://source?s=addon-1&t=3919244&n=Bin%20Tere&a=Vishal%20%26%20Shekhar"
             + "&manifest_reopen=dash&q=hifi#part"
 
         XCTAssertEqual(
@@ -75,16 +84,22 @@ final class PlaybackFallbackTests: XCTestCase {
     // MARK: Whether there is a YouTube upload to go back to
 
     func testAnOrdinaryCatalogueTrackHasAYouTubeOriginal() {
-        XCTAssertTrue(PlaybackFallback.hasYouTubeOriginal(Song(videoId: "5IX-nUxDtJI", title: "Bin Tere", artist: "Vishal & Shekhar")))
+        XCTAssertTrue(
+            PlaybackFallback.hasYouTubeOriginal(
+                Song(videoId: "5IX-nUxDtJI", title: "Bin Tere", artist: "Vishal & Shekhar")))
     }
 
     /// The exclusions are all "there is no such upload", not "reverting would be unwise".
     func testSourceKeysFilesAndMusicVideosHaveNoYouTubeOriginal() {
-        XCTAssertFalse(PlaybackFallback.hasYouTubeOriginal(Song(videoId: "src:addon-1::3919244", title: "t", artist: "a")))
-        XCTAssertFalse(PlaybackFallback.hasYouTubeOriginal(Song(videoId: "file:///var/mobile/a.flac", title: "t", artist: "a")))
+        XCTAssertFalse(
+            PlaybackFallback.hasYouTubeOriginal(Song(videoId: "src:addon-1::3919244", title: "t", artist: "a")))
+        XCTAssertFalse(
+            PlaybackFallback.hasYouTubeOriginal(Song(videoId: "file:///var/mobile/a.flac", title: "t", artist: "a")))
         XCTAssertFalse(PlaybackFallback.hasYouTubeOriginal(Song(videoId: "content://media/1", title: "t", artist: "a")))
-        XCTAssertFalse(PlaybackFallback.hasYouTubeOriginal(Song(videoId: "ipod-library://item/42", title: "t", artist: "a")))
-        XCTAssertFalse(PlaybackFallback.hasYouTubeOriginal(Song(videoId: "2kjolTLZ_Mg", title: "t", artist: "a", isVideo: true)))
+        XCTAssertFalse(
+            PlaybackFallback.hasYouTubeOriginal(Song(videoId: "ipod-library://item/42", title: "t", artist: "a")))
+        XCTAssertFalse(
+            PlaybackFallback.hasYouTubeOriginal(Song(videoId: "2kjolTLZ_Mg", title: "t", artist: "a", isVideo: true)))
         XCTAssertFalse(PlaybackFallback.hasYouTubeOriginal(Song(videoId: " ", title: "t", artist: "a")))
     }
 
@@ -110,7 +125,8 @@ final class PlaybackFallbackTests: XCTestCase {
     func testASourceEntryKeepsItsMetadataToFindTheUpload() {
         let song = Song(videoId: "src:addon-1::3919244", title: "Bin Tere", artist: "Vishal & Shekhar")
         XCTAssertEqual(
-            PlaybackFallback.youTubeFallbackURI(for: song, currentURI: "bitchord://source?s=addon-1&t=3919244&n=Bin%20Tere&manifest_reopen=hls"),
+            PlaybackFallback.youTubeFallbackURI(
+                for: song, currentURI: "bitchord://source?s=addon-1&t=3919244&n=Bin%20Tere&manifest_reopen=hls"),
             "bitchord://source?s=addon-1&t=3919244&n=Bin%20Tere&direct_youtube=1&q=original"
         )
     }

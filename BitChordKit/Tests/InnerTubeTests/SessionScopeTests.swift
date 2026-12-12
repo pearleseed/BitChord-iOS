@@ -1,6 +1,7 @@
-import XCTest
 import BitChordCore
 import BitChordTestSupport
+import XCTest
+
 @testable import InnerTube
 
 /// Which account and channel a signed-in request acts as: the music.youtube.com shell's `ytcfg`, a
@@ -18,6 +19,10 @@ final class SessionScopeTests: XCTestCase {
         stub.on("browse", "{}")
     }
 
+}
+
+extension SessionScopeTests {
+
     private func serveShell(_ fixture: String) throws {
         stub.stub.register(host: "music.youtube.com", path: "/", response: .text(try Fixtures.text(fixture)))
     }
@@ -27,24 +32,35 @@ final class SessionScopeTests: XCTestCase {
     // MARK: - Reading the shell
 
     func testTheSignedInShellNamesTheBrandChannelTheJarEntryAndTheLiveVersion() throws {
-        let parsed = try XCTUnwrap(InnerTubeClient.sessionScope(fromShell: try Fixtures.text("signed_in/music_shell_signed_in.html")))
+        let parsed = try XCTUnwrap(
+            InnerTubeClient.sessionScope(fromShell: try Fixtures.text("signed_in/music_shell_signed_in.html")))
         XCTAssertTrue(parsed.signedIn)
         // A delegated (brand) session acts on behalf of the page itself.
-        XCTAssertEqual(parsed.scope, InnerTubeSessionScope(dataSyncId: "113355", pageId: "113355", authUser: "1", clientVersion: "1.20260922.09.00"))
+        XCTAssertEqual(
+            parsed.scope,
+            InnerTubeSessionScope(
+                dataSyncId: "113355", pageId: "113355", authUser: "1", clientVersion: "1.20260922.09.00"))
         XCTAssertEqual(parsed.visitorData, "CgtTRVNTSU9OX0JPVU5EKICAgICAgICAgAEyCgoCVVMSBBoAIAA%3D")
     }
 
     func testAPersonalShellActsAsTheAccountHalfOfItsDataSyncId() throws {
-        let parsed = try XCTUnwrap(InnerTubeClient.sessionScope(fromShell: try Fixtures.text("signed_in/music_shell_signed_in_personal.html")))
+        let parsed = try XCTUnwrap(
+            InnerTubeClient.sessionScope(fromShell: try Fixtures.text("signed_in/music_shell_signed_in_personal.html")))
         // `SESSION_INDEX` unquoted, `DATASYNC_ID` with an empty delegated half.
-        XCTAssertEqual(parsed.scope, InnerTubeSessionScope(dataSyncId: "SYNC_PERSONAL", pageId: nil, authUser: "0", clientVersion: "1.20260922.09.00"))
+        XCTAssertEqual(
+            parsed.scope,
+            InnerTubeSessionScope(
+                dataSyncId: "SYNC_PERSONAL", pageId: nil, authUser: "0", clientVersion: "1.20260922.09.00"))
     }
 
     func testTheRecordedSignedOutShellYieldsOnlyItsClientVersion() throws {
-        let parsed = try XCTUnwrap(InnerTubeClient.sessionScope(fromShell: try Fixtures.text("music_shell_signed_out.html")))
+        let parsed = try XCTUnwrap(
+            InnerTubeClient.sessionScope(fromShell: try Fixtures.text("music_shell_signed_out.html")))
         XCTAssertFalse(parsed.signedIn)
         // Its DATASYNC_ID belongs to no account; sending one Google can't tie to the cookie is 401.
-        XCTAssertEqual(parsed.scope, InnerTubeSessionScope(dataSyncId: nil, pageId: nil, authUser: "0", clientVersion: "1.20260922.09.00"))
+        XCTAssertEqual(
+            parsed.scope,
+            InnerTubeSessionScope(dataSyncId: nil, pageId: nil, authUser: "0", clientVersion: "1.20260922.09.00"))
         XCTAssertNil(parsed.visitorData)
         XCTAssertNil(InnerTubeClient.sessionScope(fromShell: "<html>no config here</html>"))
     }
@@ -67,7 +83,9 @@ final class SessionScopeTests: XCTestCase {
         XCTAssertEqual(request.value(forHTTPHeaderField: "X-Goog-AuthUser"), "1")
         XCTAssertEqual(request.value(forHTTPHeaderField: "X-Goog-PageId"), "113355")
         XCTAssertEqual(request.value(forHTTPHeaderField: "X-YouTube-Client-Version"), "1.20260922.09.00")
-        XCTAssertEqual(request.value(forHTTPHeaderField: "X-Goog-Visitor-Id"), "CgtTRVNTSU9OX0JPVU5EKICAgICAgICAgAEyCgoCVVMSBBoAIAA%3D")
+        XCTAssertEqual(
+            request.value(forHTTPHeaderField: "X-Goog-Visitor-Id"),
+            "CgtTRVNTSU9OX0JPVU5EKICAgICAgICAgAEyCgoCVVMSBBoAIAA%3D")
         let body = InnerTubeStub.body(of: request)
         XCTAssertEqual(body.o("context").o("user").s("onBehalfOfUser"), "113355")
         XCTAssertEqual(body.o("context").o("client").s("clientVersion"), "1.20260922.09.00")
@@ -77,10 +95,10 @@ final class SessionScopeTests: XCTestCase {
         try serveShell("signed_in/music_shell_signed_in.html")
         let client = stub.makeClient()
         await client.setCookie(Self.cookie)
-        async let a = client.browse("A")
-        async let b = client.browse("B")
-        async let c = client.browse("C")
-        _ = try await (a, b, c)
+        async let first = client.browse("A")
+        async let second = client.browse("B")
+        async let component = client.browse("C")
+        _ = try await (first, second, component)
         _ = try await client.browse("D")
         XCTAssertEqual(shellRequests.count, 1)
         XCTAssertEqual(stub.requests(to: "browse").count, 4)
@@ -129,7 +147,8 @@ final class SessionScopeTests: XCTestCase {
         await client.selectChannel(pageId: nil, dataSyncId: "SESSION_A", authUser: "2")
         _ = try await client.browse("X")
         let request = try XCTUnwrap(stub.requests(to: "browse").first)
-        XCTAssertNil(request.value(forHTTPHeaderField: "X-Goog-PageId"), "no mixing the shell's page with another identity")
+        XCTAssertNil(
+            request.value(forHTTPHeaderField: "X-Goog-PageId"), "no mixing the shell's page with another identity")
         XCTAssertEqual(request.value(forHTTPHeaderField: "X-Goog-AuthUser"), "2")
         XCTAssertEqual(InnerTubeStub.body(of: request).o("context").o("user").s("onBehalfOfUser"), "SESSION_A")
 
@@ -155,24 +174,30 @@ final class SessionScopeTests: XCTestCase {
     func testACapturedPageIsAdoptedWholeAndNeverOverwrittenByTheShell() async throws {
         try serveShell("signed_in/music_shell_signed_in.html")
         let client = stub.makeClient()
-        await client.adoptWebSession(CapturedSession(
-            cookie: Self.cookie, pageId: nil, dataSyncId: "SESSION_A", authUser: "0",
-            visitorData: "CgtQQUdFX1ZJU0lUT1IogICAgICAgICAAQ%3D%3D", clientVersion: "1.20260926.01.00", loggedIn: true
-        ))
+        await client.adoptWebSession(
+            CapturedSession(
+                cookie: Self.cookie, pageId: nil, dataSyncId: "SESSION_A", authUser: "0",
+                visitorData: "CgtQQUdFX1ZJU0lUT1IogICAgICAgICAAQ%3D%3D", clientVersion: "1.20260926.01.00",
+                loggedIn: true
+            ))
         _ = try await client.browse("X")
         XCTAssertTrue(shellRequests.isEmpty, "a scope in hand is not refetched")
         let request = try XCTUnwrap(stub.requests(to: "browse").first)
         XCTAssertNil(request.value(forHTTPHeaderField: "X-Goog-PageId"))
         XCTAssertEqual(request.value(forHTTPHeaderField: "X-Goog-AuthUser"), "0")
         XCTAssertEqual(request.value(forHTTPHeaderField: "X-YouTube-Client-Version"), "1.20260926.01.00")
-        XCTAssertEqual(request.value(forHTTPHeaderField: "X-Goog-Visitor-Id"), "CgtQQUdFX1ZJU0lUT1IogICAgICAgICAAQ%3D%3D")
+        XCTAssertEqual(
+            request.value(forHTTPHeaderField: "X-Goog-Visitor-Id"), "CgtQQUdFX1ZJU0lUT1IogICAgICAgICAAQ%3D%3D")
         XCTAssertEqual(InnerTubeStub.body(of: request).o("context").o("user").s("onBehalfOfUser"), "SESSION_A")
     }
 
     func testASessionBoundVisitorIdIsNotReplacedByAnAnonymousOne() async throws {
-        stub.stub.register(host: "www.youtube.com", path: "/sw.js_data", response: .text(try Fixtures.text("sw_js_data.txt")))
+        stub.stub.register(
+            host: "www.youtube.com", path: "/sw.js_data", response: .text(try Fixtures.text("sw_js_data.txt")))
         let client = stub.makeClient()
-        await client.adoptSessionScope(pageId: nil, dataSyncId: "S", authUser: "0", visitorData: "CgtCT1VORF9WSVNJVE9SKICAgICAgICAgAE%3D", clientVersion: nil, loggedIn: true)
+        await client.adoptSessionScope(
+            pageId: nil, dataSyncId: "S", authUser: "0", visitorData: "CgtCT1VORF9WSVNJVE9SKICAgICAgICAgAE%3D",
+            clientVersion: nil, loggedIn: true)
         let kept = await client.ensureVisitorData()
         XCTAssertEqual(kept, "CgtCT1VORF9WSVNJVE9SKICAgICAgICAgAE%3D")
         // A refresh — the one time a bot accusation calls for it — does replace it.
@@ -183,7 +208,9 @@ final class SessionScopeTests: XCTestCase {
     func testASignedOutCapturedPageKeepsOnlyItsVersion() async throws {
         let client = stub.makeClient()
         await client.setCookie(Self.cookie)
-        await client.adoptSessionScope(pageId: "113355", dataSyncId: "SESSION_B", authUser: "3", visitorData: "CgtYWFhYWFhYWFhYWCiAgICAgICAgIAB", clientVersion: "1.2", loggedIn: false)
+        await client.adoptSessionScope(
+            pageId: "113355", dataSyncId: "SESSION_B", authUser: "3", visitorData: "CgtYWFhYWFhYWFhYWCiAgICAgICAgIAB",
+            clientVersion: "1.2", loggedIn: false)
         _ = try await client.browse("X")
         let request = try XCTUnwrap(stub.requests(to: "browse").first)
         XCTAssertNil(request.value(forHTTPHeaderField: "X-Goog-PageId"))
@@ -230,7 +257,9 @@ final class SessionScopeTests: XCTestCase {
     func testActivatingAStoredProfileSetsTheCookieThenItsChannel() async throws {
         try serveShell("signed_in/music_shell_signed_in.html")
         let client = stub.makeClient()
-        await client.activate(cookie: Self.cookie, profile: YouTubeProfile(profileId: "SESSION_A", name: "Ada", dataSyncId: "SESSION_A", authUser: "0"))
+        await client.activate(
+            cookie: Self.cookie,
+            profile: YouTubeProfile(profileId: "SESSION_A", name: "Ada", dataSyncId: "SESSION_A", authUser: "0"))
         let identity = await client.requestIdentity()
         XCTAssertEqual(identity.onBehalfOfUser, "SESSION_A")
         XCTAssertNil(identity.pageId)
@@ -239,6 +268,9 @@ final class SessionScopeTests: XCTestCase {
         let signedOut = await client.requestIdentity()
         XCTAssertFalse(signedOut.isSignedIn)
     }
+}
+
+extension SessionScopeTests {
 
     // MARK: - Identity for other modules
 
@@ -258,12 +290,14 @@ final class SessionScopeTests: XCTestCase {
         XCTAssertEqual(identity.webRemixClientVersion, "1.20260922.09.00")
         XCTAssertEqual(identity.language, "ja")
         XCTAssertEqual(identity.region, "US")
-        XCTAssertEqual(identity.headers, [
-            "Cookie": Self.cookie,
-            "Authorization": Self.signature,
-            "X-Goog-AuthUser": "1",
-            "X-Goog-PageId": "113355",
-        ])
+        XCTAssertEqual(
+            identity.headers,
+            [
+                "Cookie": Self.cookie,
+                "Authorization": Self.signature,
+                "X-Goog-AuthUser": "1",
+                "X-Goog-PageId": "113355"
+            ])
         // The hash is per origin: youtube.com clients get their own.
         let youtube = await client.authHeaders(origin: "https://www.youtube.com")
         XCTAssertEqual(youtube["Authorization"], "SAPISIDHASH 1700000000_8826f35e8fadc232ceb4c889bdb7a3a586eb7379")
@@ -285,7 +319,9 @@ final class SessionScopeTests: XCTestCase {
 
     func testTheAccountSwitcherIsASignedGetToYouTubeBehindTheXSSIGuard() async throws {
         try serveShell("signed_in/music_shell_signed_in.html")
-        stub.stub.register(host: "www.youtube.com", path: "/getAccountSwitcherEndpoint", response: .text(try Fixtures.text("signed_in/account_switcher.txt")))
+        stub.stub.register(
+            host: "www.youtube.com", path: "/getAccountSwitcherEndpoint",
+            response: .text(try Fixtures.text("signed_in/account_switcher.txt")))
         let client = stub.makeClient()
         do {
             _ = try await client.accountSwitcher()
@@ -299,7 +335,9 @@ final class SessionScopeTests: XCTestCase {
 
         let request = try XCTUnwrap(stub.stub.requests(toPath: "/getAccountSwitcherEndpoint").first)
         XCTAssertEqual(request.httpMethod, "GET")
-        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "SAPISIDHASH 1700000000_8826f35e8fadc232ceb4c889bdb7a3a586eb7379")
+        XCTAssertEqual(
+            request.value(forHTTPHeaderField: "Authorization"),
+            "SAPISIDHASH 1700000000_8826f35e8fadc232ceb4c889bdb7a3a586eb7379")
         XCTAssertEqual(request.value(forHTTPHeaderField: "X-Goog-AuthUser"), "1")
         XCTAssertEqual(request.value(forHTTPHeaderField: "X-Origin"), "https://www.youtube.com")
         XCTAssertNil(request.value(forHTTPHeaderField: "X-Goog-PageId"), "the switcher lists every channel, not one")

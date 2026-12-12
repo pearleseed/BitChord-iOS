@@ -56,11 +56,13 @@ public final class DSPChain: FloatAudioProcessor, @unchecked Sendable {
 
     private static let log = Logger(subsystem: "com.music.bitchord", category: "AudioDSP")
 
-    public init(spatial: SpatialAudioProcessor = SpatialAudioProcessor(),
-                equalizer: EqualizerProcessor = EqualizerProcessor(),
-                transition: TransitionFilterProcessor = TransitionFilterProcessor(),
-                silenceDetector: SilenceDetector = SilenceDetector(),
-                loudness: LoudnessNormalizer = LoudnessNormalizer()) {
+    public init(
+        spatial: SpatialAudioProcessor = SpatialAudioProcessor(),
+        equalizer: EqualizerProcessor = EqualizerProcessor(),
+        transition: TransitionFilterProcessor = TransitionFilterProcessor(),
+        silenceDetector: SilenceDetector = SilenceDetector(),
+        loudness: LoudnessNormalizer = LoudnessNormalizer()
+    ) {
         self.spatial = spatial
         self.equalizer = equalizer
         self.transition = transition
@@ -89,10 +91,11 @@ public final class DSPChain: FloatAudioProcessor, @unchecked Sendable {
     /// Which stages are changing samples right now, for the audio pipeline
     /// readout ("with EQ on, the dialog shows the signal as altered").
     public var signalAlteration: SignalAlteration {
-        SignalAlteration(loudnessActive: loudness.isActive,
-                         equalizerActive: equalizer.isEnabled,
-                         spatialAudioActive: spatial.isEnabled,
-                         transitionFilterActive: transition.isFiltering)
+        SignalAlteration(
+            loudnessActive: loudness.isActive,
+            equalizerActive: equalizer.isEnabled,
+            spatialAudioActive: spatial.isEnabled,
+            transitionFilterActive: transition.isFiltering)
     }
 
     /// The format the chain was last configured for, or nil.
@@ -112,7 +115,12 @@ public final class DSPChain: FloatAudioProcessor, @unchecked Sendable {
         silenceDetector.configure(sampleRate: sampleRate, channelCount: channelCount)
         loudness.configure(sampleRate: sampleRate, channelCount: channelCount)
         if channelCount != 2 {
-            Self.log.info("DSP configured for \(channelCount) channel(s) at \(sampleRate) Hz; spatial widening needs stereo and stays off")
+            Self.log.info(
+                """
+                DSP configured for \(channelCount) channel(s) at \(sampleRate) Hz; spatial widening\
+                 needs stereo and stays off
+                """
+            )
         }
     }
 
@@ -155,21 +163,26 @@ public final class DSPChain: FloatAudioProcessor, @unchecked Sendable {
     /// `MTAudioProcessingTap` delivers. Returns false, leaving the audio
     /// untouched, when the layout isn't one `DSPChannels` understands.
     @discardableResult
-    public func process(bufferList: UnsafeMutablePointer<AudioBufferList>,
-                        frameCount: Int,
-                        sourceFramePosition: Int64? = nil) -> Bool {
+    public func process(
+        bufferList: UnsafeMutablePointer<AudioBufferList>,
+        frameCount: Int,
+        sourceFramePosition: Int64? = nil
+    ) -> Bool {
         guard let channels = DSPChannels(bufferList: bufferList, frameCount: frameCount) else { return false }
         process(channels, sourceFramePosition: sourceFramePosition)
         return true
     }
 
     /// Runs the chain over interleaved Float32 samples.
-    public func process(interleaved samples: UnsafeMutablePointer<Float>,
-                        frameCount: Int,
-                        channelCount: Int,
-                        sourceFramePosition: Int64? = nil) {
-        process(DSPChannels(interleaved: samples, channelCount: channelCount, frameCount: frameCount),
-                sourceFramePosition: sourceFramePosition)
+    public func process(
+        interleaved samples: UnsafeMutablePointer<Float>,
+        frameCount: Int,
+        channelCount: Int,
+        sourceFramePosition: Int64? = nil
+    ) {
+        process(
+            DSPChannels(interleaved: samples, channelCount: channelCount, frameCount: frameCount),
+            sourceFramePosition: sourceFramePosition)
     }
 
     /// End of the item's audio: closes a run-out silence.
@@ -248,10 +261,12 @@ public enum DSPStage: String, CaseIterable, Sendable {
 public struct SignalAlteration: Equatable, Sendable {
     public let alteringStages: [DSPStage]
 
-    public init(loudnessActive: Bool,
-                equalizerActive: Bool,
-                spatialAudioActive: Bool,
-                transitionFilterActive: Bool = false) {
+    public init(
+        loudnessActive: Bool,
+        equalizerActive: Bool,
+        spatialAudioActive: Bool,
+        transitionFilterActive: Bool = false
+    ) {
         var stages: [DSPStage] = []
         if loudnessActive { stages.append(.loudnessNormalization) }
         if equalizerActive { stages.append(.equalizer) }
@@ -263,9 +278,10 @@ public struct SignalAlteration: Equatable, Sendable {
     /// The readout's verdict from settings alone, for a screen that has the
     /// settings but not the chain: loudness counts only once a gain is known.
     public init(settings: AudioDSPSettings, loudness: LoudnessReadout) {
-        self.init(loudnessActive: settings.loudnessNormalization && loudness.isActive,
-                  equalizerActive: settings.equalizer.isEnabled,
-                  spatialAudioActive: settings.spatialAudio)
+        self.init(
+            loudnessActive: settings.loudnessNormalization && loudness.isActive,
+            equalizerActive: settings.equalizer.isEnabled,
+            spatialAudioActive: settings.spatialAudio)
     }
 
     public var isAltered: Bool { !alteringStages.isEmpty }

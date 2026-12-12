@@ -71,7 +71,8 @@ enum ProviderLyrics {
 
     private static func unescapeTTML(_ value: String) -> String {
         guard value.kContains("&lt;tt", ignoreCase: true) else { return value }
-        return value
+        return
+            value
             .replacingOccurrences(of: "&lt;", with: "<")
             .replacingOccurrences(of: "&gt;", with: ">")
             .replacingOccurrences(of: "&quot;", with: "\"")
@@ -83,10 +84,11 @@ enum ProviderLyrics {
     private static let contentKeys = [
         "ttml", "ttmlContent", "lyrics", "lrc", "content", "text",
         "plainLyrics", "syncedLyrics", "line", "lines", "lyric",
-        "data", "result", "response",
+        "data", "result", "response"
     ]
 
     private static let ttmlRoot = LyricsRegex(#"<tt(?:[ \t\n\x0B\f\r]|>)"#, caseInsensitive: true)
-    private static let errorText = LyricsRegex(#"\b(?:lyrics? (?:not found|unavailable)|error)\b"#, caseInsensitive: true)
+    private static let errorText = LyricsRegex(
+        #"\b(?:lyrics? (?:not found|unavailable)|error)\b"#, caseInsensitive: true)
     private static let metadataTag = LyricsRegex(#"\[[A-Za-z]+:.*\]"#)
 }

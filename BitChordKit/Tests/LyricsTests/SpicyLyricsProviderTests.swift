@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+
 @testable import Lyrics
 
 final class SpicyLyricsProviderTests: XCTestCase {

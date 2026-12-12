@@ -99,7 +99,10 @@ private struct OutputRow: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(device.isActive ? 0.1 : 0.05)))
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous).fill(
+                Color.white.opacity(device.isActive ? 0.1 : 0.05))
+        )
         // Nearly transparent rather than hidden: a hidden view takes no touches.
         .overlay { PlayerRoutePicker(invisible: true) }
         .accessibilityElement(children: .combine)
@@ -131,36 +134,39 @@ private struct PipelineRow: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: {
-            Haptics.shared.play(.select)
-            action()
-        }) {
-            HStack(spacing: 13) {
-                Image(systemName: "waveform")
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.7))
-                    .frame(width: 40, height: 40)
-                    .background(Circle().fill(Color.white.opacity(0.08)))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(L10n.audioPipeline)
-                        .font(.body)
-                        .foregroundStyle(.white.opacity(0.85))
-                    Text(summary)
-                        .font(.footnote)
-                        .foregroundStyle(.white.opacity(0.55))
+        Button(
+            action: {
+                Haptics.shared.play(.select)
+                action()
+            },
+            label: {
+                HStack(spacing: 13) {
+                    Image(systemName: "waveform")
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.7))
+                        .frame(width: 40, height: 40)
+                        .background(Circle().fill(Color.white.opacity(0.08)))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L10n.audioPipeline)
+                            .font(.body)
+                            .foregroundStyle(.white.opacity(0.85))
+                        Text(summary)
+                            .font(.footnote)
+                            .foregroundStyle(.white.opacity(0.55))
+                    }
+                    .lineLimit(1)
+                    Spacer(minLength: 0)
+                    Image(systemName: AppSymbol.chevronRight)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.35))
+                        .flipsForRightToLeftLayoutDirection(true)
                 }
-                .lineLimit(1)
-                Spacer(minLength: 0)
-                Image(systemName: AppSymbol.chevronRight)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.35))
-                    .flipsForRightToLeftLayoutDirection(true)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.05)))
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.05)))
-            .contentShape(Rectangle())
-        }
+        )
         .buttonStyle(.plain)
         .accessibilityIdentifier("output.pipeline")
     }

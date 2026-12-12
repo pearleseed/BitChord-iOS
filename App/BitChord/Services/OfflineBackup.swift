@@ -43,13 +43,18 @@ final class OfflineBackup {
     init(cache: AudioStreamCache?, file: URL?) {
         self.cache = cache
         self.file = file
-        entries = file.flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode([String: Entry].self, from: $0) } ?? [:]
+        entries =
+            file.flatMap { try? Data(contentsOf: $0) }.flatMap {
+                try? JSONDecoder().decode([String: Entry].self, from: $0)
+            } ?? [:]
     }
 
     /// The cache's name for `song`'s recording, or nil for a file on this device (never cached).
     static func trackID(of song: Song) -> String? {
         if PlaybackSourceFactory.localFileURL(of: song) != nil { return nil }
-        if let key = SourceRegistry.parseTrackKey(song.videoId) { return AudioCacheKey.source(key.configId, track: key.trackId).trackID }
+        if let key = SourceRegistry.parseTrackKey(song.videoId) {
+            return AudioCacheKey.source(key.configId, track: key.trackId).trackID
+        }
         return song.videoId.isEmpty ? nil : song.videoId
     }
 
@@ -64,7 +69,9 @@ final class OfflineBackup {
             entries[id] = Entry(song: song, seenAt: seenAt)
         }
         if entries.count > Self.limit {
-            for id in entries.sorted(by: { $0.value.seenAt < $1.value.seenAt }).prefix(entries.count - Self.limit).map(\.key) {
+            for id in entries.sorted(by: { $0.value.seenAt < $1.value.seenAt }).prefix(entries.count - Self.limit).map(
+                \.key)
+            {
                 entries[id] = nil
             }
         }
@@ -94,7 +101,8 @@ final class OfflineBackup {
             // itself: this row is that row, under its other id. A same-titled song that is not a
             // fold partner is simply new.
             if let partner = places.byKey[keys[index]], partner.isVideo != song.isVideo, !listed.contains(partner.id),
-               let place = places.byID.removeValue(forKey: partner.id) {
+                let place = places.byID.removeValue(forKey: partner.id)
+            {
                 places.byID[song.videoId] = place
                 places.byKey[keys[index]] = (song.videoId, song.isVideo)
             } else {
@@ -104,7 +112,9 @@ final class OfflineBackup {
         let top = (places.byID.values.min() ?? 0) - unseen.count
         for (rank, index) in unseen.enumerated() {
             places.byID[fresh[index].videoId] = top + rank
-            if places.byKey[keys[index]] == nil { places.byKey[keys[index]] = (fresh[index].videoId, fresh[index].isVideo) }
+            if places.byKey[keys[index]] == nil {
+                places.byKey[keys[index]] = (fresh[index].videoId, fresh[index].isVideo)
+            }
         }
         // Every row has a place by now (the loops above cover all of `fresh`); one that somehow
         // had none would sort last rather than jump to the top. Ties can't happen (a place has
@@ -128,7 +138,8 @@ final class OfflineBackup {
         let downloads = savedSongs()
         let saved = Set(downloads.map(\.videoId))
         let atmos = atmosAllowed()
-        let recent = entries
+        let recent =
+            entries
             .filter { id, entry in
                 guard let keys = whole[id], !saved.contains(entry.song.videoId) else { return false }
                 let pinned = isPinned(entry.song.videoId)
@@ -161,7 +172,8 @@ final class OfflineBackup {
     }
 
     private static func folded(_ text: String) -> String {
-        text.trimmingCharacters(in: .whitespaces).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+        text.trimmingCharacters(in: .whitespaces).folding(
+            options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
     }
 
     /// Written a moment after the last change; a burst of skips is one write.
@@ -185,7 +197,8 @@ final class OfflineBackup {
         let write = Task.detached(priority: .utility) {
             await previous?.value
             guard let data = try? JSONEncoder().encode(snapshot) else { return }
-            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? FileManager.default.createDirectory(
+                at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             // The listener's play history: unreadable until the device is first unlocked.
             try? data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         }
@@ -205,7 +218,10 @@ final class OfflineBackupObserver: PlaybackEventObserver {
         self.upcoming = upcoming
     }
 
-    func playback(didStart song: Song, durationMs: Int64, isPlaying: Bool, previous: Song?, previousListened: Bool, previousPositionMs: Int64) {
+    func playback(
+        didStart song: Song, durationMs: Int64, isPlaying: Bool, previous: Song?, previousListened: Bool,
+        previousPositionMs: Int64
+    ) {
         backup.note([song] + upcoming())
     }
 }

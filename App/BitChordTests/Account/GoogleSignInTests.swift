@@ -2,6 +2,7 @@ import BitChordCore
 import InnerTube
 import SwiftUI
 import XCTest
+
 @testable import BitChord
 
 /// PORTING §2.2 "Google sign-in": Google's real page in a web view, confirmed with "Use this
@@ -10,15 +11,17 @@ import XCTest
 @MainActor
 final class GoogleSignInTests: XCTestCase {
     private func captured() -> CapturedSession {
-        CapturedSession(cookie: "SAPISID=x", pageId: nil, dataSyncId: "ds", authUser: "0",
-                        visitorData: nil, clientVersion: nil, loggedIn: true)
+        CapturedSession(
+            cookie: "SAPISID=x", pageId: nil, dataSyncId: "ds", authUser: "0",
+            visitorData: nil, clientVersion: nil, loggedIn: true)
     }
 
     func testTheSignInPageIsGooglesOwnAndReturnsToYouTubeMusic() {
         let controller = YouTubeLoginWebController(mode: .signIn, dataStore: .nonPersistent())
         let model = GoogleSignInModel(controller: controller)
         XCTAssertEqual(YouTubeWebLogin.startURL(for: .signIn).host(), "accounts.google.com")
-        XCTAssertTrue(YouTubeWebLogin.startURL(for: .signIn).absoluteString.contains("continue=https%3A%2F%2Fmusic.youtube.com"))
+        XCTAssertTrue(
+            YouTubeWebLogin.startURL(for: .signIn).absoluteString.contains("continue=https%3A%2F%2Fmusic.youtube.com"))
         // "Use this profile" only once YouTube Music itself has loaded.
         XCTAssertFalse(model.pageReady)
         controller.onPageReadyChange?(true)
@@ -27,10 +30,12 @@ final class GoogleSignInTests: XCTestCase {
 
     func testConfirmingBeforeThePageHoldsASessionLeavesTheScreenOpenAndSaysSo() async {
         let model = GoogleSignInModel(controller: YouTubeLoginWebController(mode: .signIn, dataStore: .nonPersistent()))
-        let accepted = await model.confirm(capture: { .failure(.notSignedIn) }) { _ in
-            XCTFail("nothing to hand over")
-            return true
-        }
+        let accepted = await model.confirm(
+            capture: { .failure(.notSignedIn) },
+            accept: { _ in
+                XCTFail("nothing to hand over")
+                return true
+            })
         XCTAssertFalse(accepted)
         XCTAssertEqual(model.confirmationFailure, .capture)
         XCTAssertFalse(model.confirming)
@@ -39,10 +44,12 @@ final class GoogleSignInTests: XCTestCase {
     func testASessionTheAccountManagerRefusesKeepsThePageOpen() async {
         let model = GoogleSignInModel(controller: YouTubeLoginWebController(mode: .signIn, dataStore: .nonPersistent()))
         var handedOver: CapturedSession?
-        let accepted = await model.confirm(capture: { .success(self.captured()) }) { session in
-            handedOver = session
-            return false
-        }
+        let accepted = await model.confirm(
+            capture: { .success(self.captured()) },
+            accept: { session in
+                handedOver = session
+                return false
+            })
         XCTAssertFalse(accepted)
         XCTAssertEqual(handedOver?.dataSyncId, "ds")
         XCTAssertEqual(model.confirmationFailure, .validation)
@@ -50,7 +57,7 @@ final class GoogleSignInTests: XCTestCase {
 
     func testAnAcceptedSignInLandsOnLibraryWithTheAccountPagesClosed() async {
         let model = GoogleSignInModel(controller: YouTubeLoginWebController(mode: .signIn, dataStore: .nonPersistent()))
-        let accepted = await model.confirm(capture: { .success(self.captured()) }) { _ in true }
+        let accepted = await model.confirm(capture: { .success(self.captured()) }, accept: { _ in true })
         XCTAssertTrue(accepted)
         XCTAssertNil(model.confirmationFailure)
 

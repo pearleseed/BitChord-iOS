@@ -169,12 +169,12 @@ extension AudioPlayerEngine {
             // waiting out the deadline.
             if !playWhenReady || (cue != nil && deck.isIdle) { return false }
             let session = active
-            let at = session.position
+            let timestamp = session.position
             // A deck told to play is heard this long after, in the track's own seconds; and no less
             // than the time a synchronized start needs to be scheduled in (see `handOver`).
             let latency = max(crossfade.startLatency, Self.swapSyncLead) * Double(rate)
-            if let target = cue, deck.current === entry, target - at <= lead + 1 {
-                let late = at - (target - latency)
+            if let target = cue, deck.current === entry, target - timestamp <= lead + 1 {
+                let late = timestamp - (target - latency)
                 if late >= Self.swapSlack || (late >= 0 && !deck.isReadyToPlay) {
                     // The playhead got there first: cue further ahead.
                     lead = min(lead * 2, 6)
@@ -187,7 +187,7 @@ extension AudioPlayerEngine {
                 }
             } else {
                 // Not cued yet, or a seek moved the playhead away from the cue.
-                let next = at + lead
+                let next = timestamp + lead
                 // Too near the end to cue ahead of the playhead: the cut, now, rather than a cue
                 // past the end that never gets ready while transitions are held.
                 if let end = entry.effectiveEnd, next >= end - 1 { return false }
@@ -230,13 +230,16 @@ extension AudioPlayerEngine {
             let measured = crossfade.startLatency * Double(rate)
             let due = ContinuousClock.now + .seconds(1) + .seconds(max(cue - session.position, 0) / Double(rate))
             while session.position < cue - measured {
-                guard ContinuousClock.now < due, stillOn(), (try? await Task.sleep(for: .milliseconds(5))) != nil else { return false }
+                guard ContinuousClock.now < due, stillOn(), (try? await Task.sleep(for: .milliseconds(5))) != nil else {
+                    return false
+                }
             }
             deck.play()
         }
         let sounding = ContinuousClock.now + .seconds(1) + .seconds(max(cue - session.position, 0) / Double(rate))
         while !(deck.isPlaying && deck.position > cue) {
-            guard ContinuousClock.now < sounding, stillOn(), (try? await Task.sleep(for: .milliseconds(5))) != nil else {
+            guard ContinuousClock.now < sounding, stillOn(), (try? await Task.sleep(for: .milliseconds(5))) != nil
+            else {
                 deck.pause()
                 return false
             }
@@ -246,8 +249,13 @@ extension AudioPlayerEngine {
         // Where the copy stands against the playing one as the fade begins: the swap's position,
         // pinned by the tests and the first thing to read in the log when a swap is heard to repeat.
         let skew = deck.position - session.position
-        PlaybackLog.info("swap crossover: the copy is \(Int((abs(skew) * 1_000).rounded()))ms \(skew < 0 ? "behind" : "ahead of") the playing one, "
-            + (inStep ? "started in step by the host clock" : "started by the measured latency"), about: entry.item.trackID)
+        PlaybackLog.info(
+            """
+            swap crossover: the copy is \(Int((abs(skew) * 1_000).rounded()))ms\
+             \(skew < 0 ? "behind" : "ahead of") the playing one,\u{20}
+            """
+                + (inStep ? "started in step by the host clock" : "started by the measured latency"),
+            about: entry.item.trackID)
         logClock("the swap's crossover", on: deck)
         defer { session.volume = 1 }
         let steps = 8

@@ -83,14 +83,17 @@ final class NowPlayingModel {
     @ObservationIgnored private var lastEntry: String?
     @ObservationIgnored private var lastStream: ResolvedStream?
 
-    init(restoring screen: LastPlayerScreen = .main, lyrics: CurrentTrackLyrics? = nil, palettes: ArtworkPaletteCache = .shared) {
+    init(
+        restoring screen: LastPlayerScreen = .main, lyrics: CurrentTrackLyrics? = nil,
+        palettes: ArtworkPaletteCache = .shared
+    ) {
         panes = PlayerPaneState(restoring: screen)
         currentLyrics = lyrics
         mesh = ArtworkMeshModel(cache: palettes)
         legacyPalette = MeshPaletteModel(cache: palettes)
         tint = ArtworkTintModel(cache: palettes)
         #if DEBUG
-        applyDebugLaunchArguments()
+            applyDebugLaunchArguments()
         #endif
     }
 
@@ -178,20 +181,20 @@ final class NowPlayingModel {
     }
 
     #if DEBUG
-    /// `-nowPlayingPane lyrics|queue` and `-nowPlayingSheet output|pipeline` open the player on a
-    /// given surface, for screenshots and manual checks.
-    private func applyDebugLaunchArguments() {
-        let arguments = UserDefaults.standard
-        if let pane = arguments.string(forKey: "nowPlayingPane") {
-            switch pane {
-            case "lyrics": panes.openLyrics()
-            case "queue": panes.openQueue()
-            default: panes.showMain()
+        /// `-nowPlayingPane lyrics|queue` and `-nowPlayingSheet output|pipeline` open the player on a
+        /// given surface, for screenshots and manual checks.
+        private func applyDebugLaunchArguments() {
+            let arguments = UserDefaults.standard
+            if let pane = arguments.string(forKey: "nowPlayingPane") {
+                switch pane {
+                case "lyrics": panes.openLyrics()
+                case "queue": panes.openQueue()
+                default: panes.showMain()
+                }
+            }
+            if let sheet = arguments.string(forKey: "nowPlayingSheet") {
+                self.sheet = NowPlayingSheet(name: sheet)
             }
         }
-        if let sheet = arguments.string(forKey: "nowPlayingSheet") {
-            self.sheet = NowPlayingSheet(name: sheet)
-        }
-    }
     #endif
 }

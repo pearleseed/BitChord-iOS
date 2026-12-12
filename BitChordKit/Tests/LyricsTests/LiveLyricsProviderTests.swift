@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import Lyrics
 
 /// Every provider against the real service, with a well-known song. Skipped unless
@@ -8,45 +9,71 @@ import XCTest
 /// "which providers work today" report. Providers known to be refusing this client are
 /// asserted to *miss cleanly* rather than to find lyrics; the message says why.
 final class LiveLyricsProviderTests: XCTestCase {
-    private let request = LyricsProviderRequest(videoId: "4D7u5KF7SP8", title: "Get Lucky", artist: "Daft Punk", durationMs: 248_000)
+    private let request = LyricsProviderRequest(
+        videoId: "4D7u5KF7SP8", title: "Get Lucky", artist: "Daft Punk", durationMs: 248_000)
 
     override func setUp() async throws {
         try requireLiveTests()
     }
 
-    private func report(_ source: LyricsSource, _ lines: [LyricLine]?, file: StaticString = #filePath, line: UInt = #line) {
-        let summary = lines.map { "\($0.sung.count) lines, word-synced: \($0.contains(where: \.isWordSynced)), first: \"\($0.sung.first?.text ?? "")\"" } ?? "no lyrics"
+    private func report(
+        _ source: LyricsSource, _ lines: [LyricLine]?, file: StaticString = #filePath, line: UInt = #line
+    ) {
+        let summary =
+            lines.map {
+                """
+                \($0.sung.count) lines, word-synced: \($0.contains(where: \.isWordSynced)), first:\
+                 \"\($0.sung.first?.text ?? "")\"
+                """
+            } ?? "no lyrics"
         print("LIVE \(source.rawValue): \(summary)")
     }
 
     /// A provider known to be refusing us may answer again one day; when it does, what it
     /// serves must still be the song, not a block page read as lyrics.
-    private func assertMissOrRealLyrics(_ source: LyricsSource, _ lines: [LyricLine]?, file: StaticString = #filePath, line: UInt = #line) {
+    private func assertMissOrRealLyrics(
+        _ source: LyricsSource, _ lines: [LyricLine]?, file: StaticString = #filePath, line: UInt = #line
+    ) {
         report(source, lines)
         guard let lines else { return }
         print("LIVE \(source.rawValue) is answering again")
-        XCTAssertTrue(lines.sung.contains { $0.text.localizedCaseInsensitiveContains("phoenix") }, "\(source.label): \(lines.sung.prefix(3).map(\.text))", file: file, line: line)
+        XCTAssertTrue(
+            lines.sung.contains { $0.text.localizedCaseInsensitiveContains("phoenix") },
+            "\(source.label): \(lines.sung.prefix(3).map(\.text))", file: file, line: line)
     }
 
-    private func assertFound(_ source: LyricsSource, _ lines: [LyricLine]?, wordSynced: Bool? = nil, file: StaticString = #filePath, line: UInt = #line) {
+    private func assertFound(
+        _ source: LyricsSource, _ lines: [LyricLine]?, wordSynced: Bool? = nil, file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
         report(source, lines)
         guard let lines else { return XCTFail("\(source.label) found nothing for Get Lucky", file: file, line: line) }
-        XCTAssertTrue(lines.sung.contains { $0.text.localizedCaseInsensitiveContains("phoenix") }, "\(source.label): \(lines.sung.prefix(3).map(\.text))", file: file, line: line)
+        XCTAssertTrue(
+            lines.sung.contains { $0.text.localizedCaseInsensitiveContains("phoenix") },
+            "\(source.label): \(lines.sung.prefix(3).map(\.text))", file: file, line: line)
         if let wordSynced {
-            XCTAssertEqual(lines.contains(where: \.isWordSynced), wordSynced, "\(source.label) word timing", file: file, line: line)
+            XCTAssertEqual(
+                lines.contains(where: \.isWordSynced), wordSynced, "\(source.label) word timing", file: file, line: line
+            )
         }
     }
 
     func testLrcLib() async throws {
-        assertFound(.lrcLib, try await LrcLibProvider().lyrics(title: "Get Lucky", artist: "Daft Punk", durationMs: 248_000), wordSynced: false)
+        assertFound(
+            .lrcLib, try await LrcLibProvider().lyrics(title: "Get Lucky", artist: "Daft Punk", durationMs: 248_000),
+            wordSynced: false)
     }
 
     func testKuGou() async throws {
-        assertFound(.kuGou, try await KuGouProvider().lyrics(title: "Get Lucky", artist: "Daft Punk", durationMs: 248_000), wordSynced: false)
+        assertFound(
+            .kuGou, try await KuGouProvider().lyrics(title: "Get Lucky", artist: "Daft Punk", durationMs: 248_000),
+            wordSynced: false)
     }
 
     func testMusixmatch() async throws {
-        assertFound(.musixmatch, try await MusixmatchProvider().lyrics(title: "Get Lucky", artist: "Daft Punk", durationMs: 248_000))
+        assertFound(
+            .musixmatch,
+            try await MusixmatchProvider().lyrics(title: "Get Lucky", artist: "Daft Punk", durationMs: 248_000))
     }
 
     func testGenius() async throws {
@@ -56,7 +83,10 @@ final class LiveLyricsProviderTests: XCTestCase {
     }
 
     func testBetterLyrics() async throws {
-        assertFound(.betterLyrics, await BetterLyricsProvider().lyrics(title: "Get Lucky", artist: "Daft Punk", durationMs: 248_000), wordSynced: true)
+        assertFound(
+            .betterLyrics,
+            await BetterLyricsProvider().lyrics(title: "Get Lucky", artist: "Daft Punk", durationMs: 248_000),
+            wordSynced: true)
     }
 
     func testBiniLyricsIdentifiesTheRecordingAndServesItsWords() async throws {
@@ -71,11 +101,16 @@ final class LiveLyricsProviderTests: XCTestCase {
     }
 
     func testPaxSenixKeylessAppleRoute() async throws {
-        assertFound(.paxSenix, await PaxSenixProvider().lyrics(title: "Get Lucky", artist: "Daft Punk", durationMs: 248_000), wordSynced: true)
+        assertFound(
+            .paxSenix, await PaxSenixProvider().lyrics(title: "Get Lucky", artist: "Daft Punk", durationMs: 248_000),
+            wordSynced: true)
     }
 
     func testLyricsPlusMirrors() async throws {
-        assertFound(.lyricsPlus, await LyricsPlusProvider().lyrics(title: "Get Lucky", artist: "Daft Punk", durationMs: 248_000), wordSynced: true)
+        assertFound(
+            .lyricsPlus,
+            await LyricsPlusProvider().lyrics(title: "Get Lucky", artist: "Daft Punk", durationMs: 248_000),
+            wordSynced: true)
     }
 
     func testUnison() async throws {
@@ -96,7 +131,8 @@ final class LiveLyricsProviderTests: XCTestCase {
     func testBetterLyricsPortatoMissesCleanly() async throws {
         // Portato answers 404 "no songs found" for English tracks and 401 "API key required"
         // for any query it has not cached (September 2026).
-        let lines = await BetterLyricsProvider(endpoint: .portato).lyrics(title: "Get Lucky", artist: "Daft Punk", durationMs: 248_000)
+        let lines = await BetterLyricsProvider(endpoint: .portato).lyrics(
+            title: "Get Lucky", artist: "Daft Punk", durationMs: 248_000)
         assertMissOrRealLyrics(.betterLyricsPortato, lines)
     }
 
@@ -130,7 +166,9 @@ final class LiveLyricsProviderTests: XCTestCase {
 
     func testTheRepositoryFindsWordSyncedLyricsForGetLucky() async throws {
         let log = LyricsEventLog()
-        let track = LyricsTrack(videoId: "4D7u5KF7SP8", title: "Get Lucky (Official Audio)", artist: "Daft Punk - Topic", durationMs: 248_000)
+        let track = LyricsTrack(
+            videoId: "4D7u5KF7SP8", title: "Get Lucky (Official Audio)", artist: "Daft Punk - Topic",
+            durationMs: 248_000)
         let result = await LyricsRepository().lyrics(for: track, preferences: .default, onEvent: log.handler)
         print("LIVE repository: \(result?.source.rawValue ?? "nil"), \(result?.lines.sung.count ?? 0) lines")
         XCTAssertEqual(result?.isWordSynced, true)
@@ -164,7 +202,8 @@ final class LiveLyricsTranslationTests: XCTestCase {
 
     func testJapaneseLyricsBecomeEnglishAndTheTimingStillMatches() async throws {
         let source = try await japanese()
-        let result = await LyricsTranslator(cacheDirectory: nil).translate(trackId: "yoru-live", lines: source, targetLanguage: "en")
+        let result = await LyricsTranslator(cacheDirectory: nil).translate(
+            trackId: "yoru-live", lines: source, targetLanguage: "en")
         guard case .translated(let lines, let language, _) = result else { return XCTFail("\(result)") }
         print("LIVE translate ja→en: \(lines.sung.prefix(3).map(\.text))")
         XCTAssertEqual(language, "ja")
@@ -175,7 +214,8 @@ final class LiveLyricsTranslationTests: XCTestCase {
 
     func testJapaneseLyricsRomanize() async throws {
         let source = try await japanese()
-        let result = await LyricsTranslator(cacheDirectory: nil).romanize(trackId: "yoru-live", lines: source, targetLanguage: "en")
+        let result = await LyricsTranslator(cacheDirectory: nil).romanize(
+            trackId: "yoru-live", lines: source, targetLanguage: "en")
         guard case .romanized(let lines, _, _) = result else { return XCTFail("\(result)") }
         print("LIVE romanize ja: \(lines.sung.prefix(3).map(\.text))")
         XCTAssertEqual(lines.map(\.timeMs), source.map(\.timeMs))

@@ -78,8 +78,12 @@ public enum YouTubeWebLogin {
     public static let musicOrigin = "https://music.youtube.com"
 
     /// Google's own sign-in page, sending the listener to YouTube Music afterwards.
-    public static let loginURL = URL(string:
-        "https://accounts.google.com/ServiceLogin?ltmpl=music&service=youtube&passive=true&continue=https%3A%2F%2Fmusic.youtube.com%2F"
+    public static let loginURL = URL(
+        string:
+            """
+            https://accounts.google.com/ServiceLogin?ltmpl=music&service=youtube&passive=true&contin\
+            ue=https%3A%2F%2Fmusic.youtube.com%2F
+            """
     )!
 
     public static let musicURL = URL(string: "https://music.youtube.com/")!
@@ -92,9 +96,9 @@ public enum YouTubeWebLogin {
     /// the platform, so the page, its 2FA and passkey flows are the ones Safari gets.
     public static var safariApplicationName: String {
         #if os(iOS)
-        "Version/17.0 Mobile/15E148 Safari/604.1"
+            "Version/17.0 Mobile/15E148 Safari/604.1"
         #else
-        "Version/17.0 Safari/605.1.15"
+            "Version/17.0 Safari/605.1.15"
         #endif
     }
 
@@ -114,7 +118,7 @@ public enum YouTubeWebLogin {
     /// in-app browsers, and signing out of YouTube Music is no reason to sign out of those.
     public static let googleOrigins = [
         "https://music.youtube.com", "https://www.youtube.com", "https://youtube.com",
-        "https://accounts.google.com", "https://www.google.com", "https://google.com",
+        "https://accounts.google.com", "https://www.google.com", "https://google.com"
     ]
 
     /// Origins a saved account's cookie snapshot is installed on before opening the channel picker.
@@ -126,26 +130,26 @@ public enum YouTubeWebLogin {
     /// stringified its own result would come back double-encoded. A page without `ytcfg` (an error
     /// page, a redirect that hasn't landed) returns null, which is a fine answer and not an error.
     public static let ytcfgProbeScript = """
-    (function () {
-      try {
-        if (!window.ytcfg || !window.ytcfg.get) return null;
-        var get = function (key) {
-          var value = window.ytcfg.get(key);
-          return (value === undefined || value === null || value === '') ? null : String(value);
-        };
-        return {
-          loggedIn: String(!!window.ytcfg.get('LOGGED_IN')),
-          pageId: get('DELEGATED_SESSION_ID'),
-          dataSyncId: get('DATASYNC_ID'),
-          authUser: get('SESSION_INDEX'),
-          visitorData: get('VISITOR_DATA'),
-          clientVersion: get('INNERTUBE_CLIENT_VERSION')
-        };
-      } catch (e) {
-        return null;
-      }
-    })()
-    """
+        (function () {
+          try {
+            if (!window.ytcfg || !window.ytcfg.get) return null;
+            var get = function (key) {
+              var value = window.ytcfg.get(key);
+              return (value === undefined || value === null || value === '') ? null : String(value);
+            };
+            return {
+              loggedIn: String(!!window.ytcfg.get('LOGGED_IN')),
+              pageId: get('DELEGATED_SESSION_ID'),
+              dataSyncId: get('DATASYNC_ID'),
+              authUser: get('SESSION_INDEX'),
+              visitorData: get('VISITOR_DATA'),
+              clientVersion: get('INNERTUBE_CLIENT_VERSION')
+            };
+          } catch (e) {
+            return null;
+          }
+        })()
+        """
 
     /// Decides a confirmation request: the music.youtube.com cookie header and the probe's result
     /// (a dictionary from WebKit, or its JSON text).
@@ -161,15 +165,16 @@ public enum YouTubeWebLogin {
         guard let cookieHeader, SAPISIDAuth.hasSigningSecret(cookieHeader) else { return .failure(.noSigningCookie) }
         guard let config = probeValues(probeResult), config["loggedIn"] == "true" else { return .failure(.notSignedIn) }
         let pageId = config["pageId"].nonBlank
-        return .success(CapturedSession(
-            cookie: cookieHeader,
-            pageId: pageId,
-            dataSyncId: pageId ?? normalizeDataSyncId(config["dataSyncId"]),
-            authUser: config["authUser"].nonBlank,
-            visitorData: config["visitorData"].nonBlank,
-            clientVersion: config["clientVersion"].nonBlank,
-            loggedIn: true
-        ))
+        return .success(
+            CapturedSession(
+                cookie: cookieHeader,
+                pageId: pageId,
+                dataSyncId: pageId ?? normalizeDataSyncId(config["dataSyncId"]),
+                authUser: config["authUser"].nonBlank,
+                visitorData: config["visitorData"].nonBlank,
+                clientVersion: config["clientVersion"].nonBlank,
+                loggedIn: true
+            ))
     }
 
     /// The probe's string fields, from WebKit's dictionary or from JSON text; nil for anything that
@@ -210,7 +215,9 @@ public enum YouTubeWebLogin {
 
     /// The `Cookie` header a request to `url` would carry from `cookies` (WebKit's jar): domain and
     /// path matched, secure cookies only over https, expired ones skipped. Nil when none apply.
-    public static func cookieHeader(from cookies: [HTTPCookie], for url: URL = musicURL, now: Date = Date()) -> String? {
+    public static func cookieHeader(
+        from cookies: [HTTPCookie], for url: URL = musicURL, now: Date = Date()
+    ) -> String? {
         guard let host = url.host()?.lowercased() else { return nil }
         let path = url.path(percentEncoded: true).isEmpty ? "/" : url.path(percentEncoded: true)
         let isSecure = url.scheme?.lowercased() == "https"
@@ -228,7 +235,8 @@ public enum YouTubeWebLogin {
         guard !matching.isEmpty else { return nil }
         // Longer paths first, as browsers order them; names are otherwise kept in jar order.
         let ordered = matching.enumerated().sorted { lhs, rhs in
-            lhs.element.path.count != rhs.element.path.count ? lhs.element.path.count > rhs.element.path.count : lhs.offset < rhs.offset
+            lhs.element.path.count != rhs.element.path.count
+                ? lhs.element.path.count > rhs.element.path.count : lhs.offset < rhs.offset
         }.map(\.element)
         return ordered.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
     }
@@ -257,12 +265,13 @@ public enum YouTubeWebLogin {
     /// path `/`, secure — so the channel picker opens as that account, not whichever one signed in
     /// most recently.
     public static func browserCookies(fromHeader cookieHeader: String) -> [HTTPCookie] {
-        let entries: [(String, String)] = cookieHeader.split(separator: ";", omittingEmptySubsequences: false).compactMap { entry in
-            let text = String(entry)
-            let name = text.substring(before: "=").trimmedText
-            let value = text.substring(after: "=", missing: "").trimmedText
-            return (name.isEmpty || value.isEmpty) ? nil : (name, value)
-        }
+        let entries: [(String, String)] = cookieHeader.split(separator: ";", omittingEmptySubsequences: false)
+            .compactMap { entry in
+                let text = String(entry)
+                let name = text.substring(before: "=").trimmedText
+                let value = text.substring(after: "=", missing: "").trimmedText
+                return (name.isEmpty || value.isEmpty) ? nil : (name, value)
+            }
         return youtubeOrigins.flatMap { origin -> [HTTPCookie] in
             guard let host = URL(string: origin)?.host() else { return [] }
             return entries.compactMap { name, value in
@@ -271,7 +280,7 @@ public enum YouTubeWebLogin {
                     .value: value,
                     .domain: host,
                     .path: "/",
-                    .secure: "TRUE",
+                    .secure: "TRUE"
                 ])
             }
         }

@@ -99,7 +99,8 @@ public struct UnisonProvider: LyricsProvider {
     }
 
     public func lyrics(for request: LyricsProviderRequest) async throws -> LyricsProviderAnswer? {
-        await lyrics(title: request.title, artist: request.artist, durationMs: request.durationMs, album: request.album)?.answer
+        await lyrics(
+            title: request.title, artist: request.artist, durationMs: request.durationMs, album: request.album)?.answer
     }
 
     public func lyrics(title: String, artist: String, durationMs: Int, album: String? = nil) async -> [LyricLine]? {
@@ -108,9 +109,9 @@ public struct UnisonProvider: LyricsProvider {
         let seconds = durationMs / 1000
         if seconds > 0 { query.append(("duration", String(seconds))) }
         guard let body = await http.get(LyricsURL.make(Self.base, query)),
-              let root = LyricsJSON.parse(body)?.object,
-              root["success"] == .bool(true),
-              let entry = Entry(root["data"])
+            let root = LyricsJSON.parse(body)?.object,
+            root["success"] == .bool(true),
+            let entry = Entry(root["data"])
         else { return nil }
         return Self.lines(of: entry)
     }
@@ -182,8 +183,9 @@ public struct MegalobizProvider: LyricsProvider {
     public func lyrics(title: String, artist: String) async -> [LyricLine]? {
         let search = LyricsURL.make(Self.base + "/search/all", [("qry", (artist + " " + title).kTrimmed)])
         guard let results = await http.get(search, headers: ["User-Agent": LyricsHTTP.agent, "Accept": "text/html"]),
-              let path = Self.pagePath(inSearch: results),
-              let page = await http.get(URL(string: Self.base + path), headers: ["User-Agent": LyricsHTTP.agent, "Accept": "text/html"])
+            let path = Self.pagePath(inSearch: results),
+            let page = await http.get(
+                URL(string: Self.base + path), headers: ["User-Agent": LyricsHTTP.agent, "Accept": "text/html"])
         else { return nil }
         return Self.parsePage(page)
     }
@@ -198,7 +200,9 @@ public struct MegalobizProvider: LyricsProvider {
     static func parsePage(_ page: String) -> [LyricLine]? {
         guard let raw = lrcBody.firstMatch(in: page)?.groupValues[1] else { return nil }
         let lrc = EnhancedLRC.decodeEntities(
-            LyricsRegex("<[^>]+>").replacing(in: LyricsRegex(#"<br[ \t\n\x0B\f\r]*/?>"#, caseInsensitive: true).replacing(in: raw, with: "\n"), with: "")
+            LyricsRegex("<[^>]+>").replacing(
+                in: LyricsRegex(#"<br[ \t\n\x0B\f\r]*/?>"#, caseInsensitive: true).replacing(in: raw, with: "\n"),
+                with: "")
         )
         let lines = LRCFormat.parse(lrc)
         return lines.contains(where: { !$0.text.kIsBlank }) ? lines : nil

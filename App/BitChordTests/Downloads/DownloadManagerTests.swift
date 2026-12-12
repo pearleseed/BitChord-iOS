@@ -2,6 +2,7 @@ import BitChordCore
 import Downloads
 import SwiftUI
 import XCTest
+
 @testable import BitChord
 
 /// PORTING §2.6 "Download songs, albums and playlists": the queue with progress, cancel and retry,
@@ -21,12 +22,15 @@ final class DownloadManagerTests: XCTestCase {
         let session = DownloadSession()
         XCTAssertEqual(DownloadManagerSummary.text(for: session.state), L10n.nothingDownloading)
         _ = batch(session)
-        XCTAssertEqual(DownloadManagerSummary.text(for: session.state),
-                       [L10n.downloadWaitingCount(2), L10n.downloadDoneCount(1), L10n.downloadFailedCount(1)].joined(separator: " · "))
+        XCTAssertEqual(
+            DownloadManagerSummary.text(for: session.state),
+            [L10n.downloadWaitingCount(2), L10n.downloadDoneCount(1), L10n.downloadFailedCount(1)].joined(
+                separator: " · "))
         session.done("v2")
         session.done("v4")
-        XCTAssertEqual(DownloadManagerSummary.text(for: session.state),
-                       [L10n.downloadDoneCount(3), L10n.downloadFailedCount(1)].joined(separator: " · "))
+        XCTAssertEqual(
+            DownloadManagerSummary.text(for: session.state),
+            [L10n.downloadDoneCount(3), L10n.downloadFailedCount(1)].joined(separator: " · "))
         session.done("v3")
         XCTAssertEqual(DownloadManagerSummary.text(for: session.state), L10n.allSongsDownloaded(4))
 
@@ -38,17 +42,21 @@ final class DownloadManagerTests: XCTestCase {
         // that reads as stalled (Android says it in the tap's toast, the row carries it).
         XCTAssertEqual(DownloadManagerSummary.status(of: .queued), L10n.queued)
         XCTAssertEqual(DownloadManagerSummary.status(of: .queued, waitingForWiFi: true), wifiOnlyWaitingMessage)
-        XCTAssertEqual(DownloadNotice.queuedRowLabel(waitingForWiFi: true), wifiOnlyWaitingMessage,
-                       "the song menu's held row says it too (one label for both sheets)")
-        XCTAssertEqual(DownloadManagerSummary.status(of: .running(fraction: 0.4), waitingForWiFi: true),
-                       L10n.downloadingProgress(40), "a running row keeps its percentage")
+        XCTAssertEqual(
+            DownloadNotice.queuedRowLabel(waitingForWiFi: true), wifiOnlyWaitingMessage,
+            "the song menu's held row says it too (one label for both sheets)")
+        XCTAssertEqual(
+            DownloadManagerSummary.status(of: .running(fraction: 0.4), waitingForWiFi: true),
+            L10n.downloadingProgress(40), "a running row keeps its percentage")
 
         // The sheet's rows read the same flag the song menu's row does (the service is the seam).
         let fakeService = FakeDownloadsService(library: makeTestDownloadLibrary(self))
-        XCTAssertEqual(DownloadManagerSummary.status(of: .queued, waitingForWiFi: fakeService.isWaitingForWiFi), L10n.queued)
+        XCTAssertEqual(
+            DownloadManagerSummary.status(of: .queued, waitingForWiFi: fakeService.isWaitingForWiFi), L10n.queued)
         fakeService.isWaitingForWiFi = true
-        XCTAssertEqual(DownloadManagerSummary.status(of: .queued, waitingForWiFi: fakeService.isWaitingForWiFi),
-                       wifiOnlyWaitingMessage)
+        XCTAssertEqual(
+            DownloadManagerSummary.status(of: .queued, waitingForWiFi: fakeService.isWaitingForWiFi),
+            wifiOnlyWaitingMessage)
     }
 
     /// Render smoke test and the row actions: a running row cancels, a failed row retries, Cancel
@@ -84,13 +92,15 @@ final class DownloadManagerTests: XCTestCase {
         let service = FakeDownloadsService(library: makeTestDownloadLibrary(self))
         let (model, _) = makeDownloadsTestModel(self, service: service)
         XCTAssertFalse(service.session.state.visible)
-        let empty = await host(DownloadBatchIndicator(state: service.session.state, action: {}), model: model, inNavigation: false)
+        let empty = await host(
+            DownloadBatchIndicator(state: service.session.state, action: {}), model: model, inNavigation: false)
         assertDrew(empty)
 
         _ = batch(service.session)
         XCTAssertTrue(service.session.state.visible)
         XCTAssertTrue(service.session.state.busy)
-        let busy = await host(DownloadBatchIndicator(state: service.session.state, action: {}), model: model, inNavigation: false)
+        let busy = await host(
+            DownloadBatchIndicator(state: service.session.state, action: {}), model: model, inNavigation: false)
         assertDrew(busy)
         // Settled and looked at: the indicator goes.
         for id in ["v2", "v3", "v4"] { service.session.done(id) }

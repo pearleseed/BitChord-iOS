@@ -38,6 +38,7 @@ struct AppShell: View {
             .environment(model.router)
             .environment(model.player)
             .environment(model.settings)
+            .environment(\.reduceAppAnimation, model.settings.reduceAnimation)
             .environment(model.likeState)
             .environment(model.searchHistory)
             // Theme.kt: System follows the device; Light and Dark force it on every screen,
@@ -55,4 +56,17 @@ struct AppShell: View {
             }
             .task { model.start() }
     }
+}
+
+private struct ReduceAppAnimationKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var reduceAppAnimation: Bool {
+        get { self[ReduceAppAnimationKey.self] }
+        set { self[ReduceAppAnimationKey.self] = newValue }
+    }
+
+    var prefersReducedMotion: Bool { accessibilityReduceMotion || reduceAppAnimation }
 }

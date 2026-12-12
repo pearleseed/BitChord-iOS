@@ -1,3 +1,4 @@
+import BitChordCore
 import Foundation
 
 /// A small, read-only DOM built on `XMLParser`, which is all Foundation offers on iOS
@@ -96,7 +97,9 @@ final class LyricsXMLNode {
             stack.append(node)
         }
 
-        func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName: String?) {
+        func parser(
+            _ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName: String?
+        ) {
             if stack.count > 1 { stack.removeLast() }
         }
 
@@ -108,8 +111,8 @@ final class LyricsXMLNode {
             appendText(whitespaceString)
         }
 
-        func parser(_ parser: XMLParser, foundCDATA CDATABlock: Data) {
-            stack.last?.children.append(LyricsXMLNode(.cdata(String(decoding: CDATABlock, as: UTF8.self))))
+        func parser(_ parser: XMLParser, foundCDATA cdataBlock: Data) {
+            stack.last?.children.append(LyricsXMLNode(.cdata(String(repairingUTF8: cdataBlock))))
         }
 
         func parser(_ parser: XMLParser, parseErrorOccurred parseError: Error) {

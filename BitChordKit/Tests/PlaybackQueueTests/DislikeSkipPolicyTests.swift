@@ -1,32 +1,41 @@
-import XCTest
 import BitChordCore
+import XCTest
+
 @testable import PlaybackQueue
 
 /// Ports DislikeSkipPolicyTest: disliking the song that's playing skips it, and nothing else does.
 final class DislikeSkipPolicyTests: XCTestCase {
 
     func testIndifferentCurrentTrackSkips() {
-        XCTAssertTrue(DislikeSkipPolicy.shouldSkip(previousStatus: .indifferent, targetVideoId: "target", currentVideoId: "target"))
+        XCTAssertTrue(
+            DislikeSkipPolicy.shouldSkip(
+                previousStatus: .indifferent, targetVideoId: "target", currentVideoId: "target"))
     }
 
     func testLikedCurrentTrackSkips() {
-        XCTAssertTrue(DislikeSkipPolicy.shouldSkip(previousStatus: .like, targetVideoId: "target", currentVideoId: "target"))
+        XCTAssertTrue(
+            DislikeSkipPolicy.shouldSkip(previousStatus: .like, targetVideoId: "target", currentVideoId: "target"))
     }
 
     func testUndoingDislikeOnCurrentTrackDoesNotSkip() {
-        XCTAssertFalse(DislikeSkipPolicy.shouldSkip(previousStatus: .dislike, targetVideoId: "target", currentVideoId: "target"))
+        XCTAssertFalse(
+            DislikeSkipPolicy.shouldSkip(previousStatus: .dislike, targetVideoId: "target", currentVideoId: "target"))
     }
 
     func testIndifferentNonCurrentTrackDoesNotSkip() {
-        XCTAssertFalse(DislikeSkipPolicy.shouldSkip(previousStatus: .indifferent, targetVideoId: "target", currentVideoId: "current"))
+        XCTAssertFalse(
+            DislikeSkipPolicy.shouldSkip(
+                previousStatus: .indifferent, targetVideoId: "target", currentVideoId: "current"))
     }
 
     func testLikedNonCurrentTrackDoesNotSkip() {
-        XCTAssertFalse(DislikeSkipPolicy.shouldSkip(previousStatus: .like, targetVideoId: "target", currentVideoId: "current"))
+        XCTAssertFalse(
+            DislikeSkipPolicy.shouldSkip(previousStatus: .like, targetVideoId: "target", currentVideoId: "current"))
     }
 
     func testMissingCurrentTrackDoesNotSkip() {
-        XCTAssertFalse(DislikeSkipPolicy.shouldSkip(previousStatus: .indifferent, targetVideoId: "target", currentVideoId: nil))
+        XCTAssertFalse(
+            DislikeSkipPolicy.shouldSkip(previousStatus: .indifferent, targetVideoId: "target", currentVideoId: nil))
     }
 
     @MainActor

@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+
 @testable import Theming
 
 /// Every network client defaults to the app's one HTTP stack

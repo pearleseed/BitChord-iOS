@@ -1,6 +1,7 @@
-import XCTest
 import BitChordCore
 import BitChordTestSupport
+import XCTest
+
 @testable import AudioCache
 
 /// One fetch per hole, shared by everyone who needs it; cancellation and disk failures.
@@ -35,7 +36,9 @@ final class SharedFetchTests: XCTestCase {
         XCTAssertEqual(probe, source.data.prefix(2))
         await eventually { !(await cache.store.isFetching(key)) }
         let ranges = await cache.cachedRanges(of: key)
-        XCTAssertEqual(ranges, [0..<AudioCacheStore.lingerBytes], "the fetch read on to the end of its first megabyte, then stopped")
+        XCTAssertEqual(
+            ranges, [0..<AudioCacheStore.lingerBytes],
+            "the fetch read on to the end of its first megabyte, then stopped")
     }
 
     func testCancelledReaderStopsItsFetch() async throws {
@@ -72,11 +75,14 @@ final class SharedFetchTests: XCTestCase {
 
         XCTAssertEqual(seek, source.data.subdata(in: 4_000_000..<4_100_000))
         XCTAssertEqual(all, source.data)
-        XCTAssertGreaterThan(source.reads.count, 1, "the seek opened its own fetch rather than waiting behind the first")
+        XCTAssertGreaterThan(
+            source.reads.count, 1, "the seek opened its own fetch rather than waiting behind the first")
         let reads = source.reads.sorted { $0.lowerBound < $1.lowerBound }
-        for (a, b) in zip(reads, reads.dropFirst()) {
+        for (first, second) in zip(reads, reads.dropFirst()) {
             // At most a piece or two in flight when the next fetch took over.
-            XCTAssertLessThanOrEqual(a.lowerBound + source.deliveredBytes(for: a), b.lowerBound + 2 * 16_384, "no range fetched twice: \(a) and \(b)")
+            XCTAssertLessThanOrEqual(
+                first.lowerBound + source.deliveredBytes(for: first), second.lowerBound + 2 * 16_384,
+                "no range fetched twice: \(first) and \(second)")
         }
     }
 
@@ -87,8 +93,12 @@ final class SharedFetchTests: XCTestCase {
         let source = MemoryAudioSource(patternData(count: 600_000))
         let info = try await cache.store.contentInfo(for: key, source: source)
         // Make the entry's data file unwritable, as a full disk would.
-        let dataFile = try XCTUnwrap(FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil).first { $0.pathExtension == "json" })
-            .deletingPathExtension().appendingPathExtension("audio")
+        let dataFile = try XCTUnwrap(
+            FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil).first {
+                $0.pathExtension == "json"
+            }
+        )
+        .deletingPathExtension().appendingPathExtension("audio")
         FileManager.default.createFile(atPath: dataFile.path(percentEncoded: false), contents: nil)
         XCTAssertEqual(chflags(dataFile.path(percentEncoded: false), UInt32(UF_IMMUTABLE)), 0)
         addTeardownBlock { _ = chflags(dataFile.path(percentEncoded: false), 0) }

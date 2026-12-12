@@ -12,6 +12,7 @@ import SwiftUI
 /// nothing moves between columns. The whole screen stands on one blurred copy of the cover: the
 /// artwork's own blended foot is the only other edge here.
 struct LandscapePlayer: View {
+    @Environment(\.prefersReducedMotion) private var reduceMotion
     let song: Song
     let model: NowPlayingModel
     let size: CGSize
@@ -104,7 +105,8 @@ struct LandscapePlayer: View {
                 .onChanged { value in
                     let down = value.translation.height > 0 && abs(value.translation.width) < value.translation.height
                     let dock = router.nowPlaying
-                    let reach = PlayerDockMotion.reach(value.translation.height, from: value.startLocation.y, toward: dock.travel, travel: dock.travel)
+                    let reach = PlayerDockMotion.reach(
+                        value.translation.height, from: value.startLocation.y, toward: dock.travel, travel: dock.travel)
                     dock.hold(offset: down ? reach : 0)
                 }
                 .onEnded { value in
@@ -119,7 +121,11 @@ struct LandscapePlayer: View {
             if !now { router.nowPlaying.abandonHold(settlingOpen: true) }
         }
         .onChange(of: swiping) { _, now in
-            if !now { withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) { model.swipeTranslation = 0 } }
+            if !now && model.swipeTranslation != 0 {
+                withAnimation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.75)) {
+                    model.swipeTranslation = 0
+                }
+            }
         }
     }
 
@@ -133,7 +139,9 @@ struct LandscapePlayer: View {
             .artworkSlot(.landscape)
             .contentShape(Rectangle())
             .onTapGesture {
-                if panelOpen { withAnimation(.easeInOut(duration: 0.22)) { model.panes.showMain() } }
+                if panelOpen {
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) { model.panes.showMain() }
+                }
             }
             .gesture(
                 DragGesture(minimumDistance: 12, coordinateSpace: .global)
@@ -142,8 +150,11 @@ struct LandscapePlayer: View {
                         guard abs(value.translation.width) > abs(value.translation.height) else { return }
                         model.swipeTranslation = value.translation.width
                     }
-                    .onEnded { value in
-                        switch PlayerSkipSwipe.outcome(translation: model.swipeTranslation, controlsLocked: player.controlsLocked, rightToLeft: layoutDirection == .rightToLeft) {
+                    .onEnded { _ in
+                        switch PlayerSkipSwipe.outcome(
+                            translation: model.swipeTranslation, controlsLocked: player.controlsLocked,
+                            rightToLeft: layoutDirection == .rightToLeft)
+                        {
                         case .next:
                             Haptics.shared.play(.skipNext)
                             player.next()
@@ -155,7 +166,9 @@ struct LandscapePlayer: View {
                         case .none:
                             break
                         }
-                        withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) { model.swipeTranslation = 0 }
+                        withAnimation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.75)) {
+                            model.swipeTranslation = 0
+                        }
                     }
             )
             .accessibilityIdentifier("nowPlaying.landscapeArtwork")
@@ -175,8 +188,11 @@ struct LandscapePlayer: View {
                 let rect = proxy[slot.bounds]
                 let image = model.artwork.image ?? PlayerArtworkLoader.standIn(for: song)
                 let pose = ArtworkPose(
-                    scale: PlayerArtworkPose.landscapeScale(isPlaying: player.playWhenReady, scrubbing: model.scrub.scrubbing),
-                    offset: CGSize(width: PlayerSkipSwipe.artworkOffset(translation: model.swipeTranslation), height: 0)
+                    scale: PlayerArtworkPose.landscapeScale(
+                        isPlaying: player.playWhenReady, scrubbing: model.scrub.scrubbing),
+                    offset: CGSize(
+                        width: reduceMotion ? 0 : PlayerSkipSwipe.artworkOffset(translation: model.swipeTranslation),
+                        height: 0)
                 )
                 ZStack {
                     PlayerHeroBanner(
@@ -187,13 +203,18 @@ struct LandscapePlayer: View {
                         onCanvasRendered: { model.canvas.rendered = $0 }
                     )
                     .docked(open: rect, shape: ArtworkShape(corner: 0, castsShadow: false, dissolves: true), pose: pose)
-                    .animation(.timingCurve(0.215, 0.61, 0.355, 1, duration: 0.5), value: player.playWhenReady)
-                    .animation(.timingCurve(0.215, 0.61, 0.355, 1, duration: 0.5), value: model.scrub.scrubbing)
+                    .animation(
+                        reduceMotion ? nil : .timingCurve(0.215, 0.61, 0.355, 1, duration: 0.5),
+                        value: player.playWhenReady
+                    )
+                    .animation(
+                        reduceMotion ? nil : .timingCurve(0.215, 0.61, 0.355, 1, duration: 0.5),
+                        value: model.scrub.scrubbing)
                     if settings.showNerdStats && !model.panes.panelOpen {
                         PlayerNerdStatsOverlay(
                             statsLine: PlayerNerdStatsText.line(PlayerQuality.snapshot(player: player)),
-                            automixLine: PlayerNerdStatsText.automixLine(smartFadeEnabled: settings.smartFadeEnabled, inParty: model.party.inParty, song: song),
-                            lockArt: app.currentCanvas.diagnostic
+                            automixLine: PlayerNerdStatsText.automixLine(
+                                smartFadeEnabled: settings.smartFadeEnabled, inParty: model.party.inParty, song: song)
                         )
                         .frame(width: rect.width, height: rect.height, alignment: .bottom)
                         .scaleEffect(pose.scale)

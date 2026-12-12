@@ -124,17 +124,22 @@ struct BrowseResultRow: View {
     var body: some View {
         let isArtist = item.type == .artist
         HStack(spacing: 12) {
-            CroppedArtwork(raw: item.thumbnailUrl, pixels: ArtworkSize.row, width: 48, cornerRadius: isArtist ? 24 : AppTheme.artCorner,
-                           placeholderSymbol: isArtist ? AppSymbol.artist : AppSymbol.album)
+            CroppedArtwork(
+                raw: item.thumbnailUrl, pixels: ArtworkSize.row, width: 48,
+                cornerRadius: isArtist ? 24 : AppTheme.artCorner,
+                placeholderSymbol: isArtist ? AppSymbol.artist : AppSymbol.album)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title)
                     .font(BrowseFont.title)
                     .foregroundStyle(.primary)
                     .lineLimit(1)
-                Text(item.subtitle.trimmingCharacters(in: .whitespaces).isEmpty ? Self.typeLabel(item.type) : item.subtitle)
-                    .font(BrowseFont.body)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                Text(
+                    item.subtitle.trimmingCharacters(in: .whitespaces).isEmpty
+                        ? Self.typeLabel(item.type) : item.subtitle
+                )
+                .font(BrowseFont.body)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -171,18 +176,22 @@ struct RecentSearchRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            CroppedArtwork(raw: entity.artworkUrl, pixels: ArtworkSize.row, width: 48,
-                           cornerRadius: entity.entityType == .artist ? 24 : AppTheme.artCorner,
-                           placeholderSymbol: entity.entityType == .artist ? AppSymbol.artist : AppSymbol.musicNote)
+            CroppedArtwork(
+                raw: entity.artworkUrl, pixels: ArtworkSize.row, width: 48,
+                cornerRadius: entity.entityType == .artist ? 24 : AppTheme.artCorner,
+                placeholderSymbol: entity.entityType == .artist ? AppSymbol.artist : AppSymbol.musicNote)
             VStack(alignment: .leading, spacing: 2) {
                 Text(entity.title)
                     .font(BrowseFont.title)
                     .foregroundStyle(.primary)
                     .lineLimit(1)
-                Text(entity.subtitle.trimmingCharacters(in: .whitespaces).isEmpty ? Self.typeLabel(entity.entityType) : entity.subtitle)
-                    .font(BrowseFont.body)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                Text(
+                    entity.subtitle.trimmingCharacters(in: .whitespaces).isEmpty
+                        ? Self.typeLabel(entity.entityType) : entity.subtitle
+                )
+                .font(BrowseFont.body)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button(action: onRemove) {

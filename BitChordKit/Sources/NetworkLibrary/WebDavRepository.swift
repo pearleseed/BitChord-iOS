@@ -30,7 +30,9 @@ public struct WebDavRepository: Sendable {
         guard let listing = try? await client.listLibrary(credentials) else { return [] }
         let artByDir = Dictionary(grouping: listing.images, by: { Self.dirKey($0.url) })
         return listing.audio.map { entry in
-            entryToSong(entry, artworkUrl: Self.artworkFor(fileUrl: entry.url, siblings: artByDir[Self.dirKey(entry.url)] ?? []))
+            entryToSong(
+                entry, artworkUrl: Self.artworkFor(fileUrl: entry.url, siblings: artByDir[Self.dirKey(entry.url)] ?? [])
+            )
         }
     }
 

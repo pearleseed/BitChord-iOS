@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import AudioDSP
 
 /// Presets and the tone pad measured end to end: what a listener hears when
@@ -19,7 +20,8 @@ final class EqualizerFrequencyResponseTests: XCTestCase {
         let high = rmsGainDb(settings, hz: 4_000)
         XCTAssertGreaterThan(deep - high, 5.5, "40 Hz \(deep) dB against 4 kHz \(high) dB")
         XCTAssertGreaterThan(low - high, 3.3, "60 Hz \(low) dB against 4 kHz \(high) dB")
-        XCTAssertLessThanOrEqual(deep, 0.05, "the make-up keeps even the boosted band from getting louder than it went in")
+        XCTAssertLessThanOrEqual(
+            deep, 0.05, "the make-up keeps even the boosted band from getting louder than it went in")
     }
 
     func testBassCutDoesTheOpposite() {
@@ -46,10 +48,10 @@ final class EqualizerFrequencyResponseTests: XCTestCase {
             let curve = EqualizerCurve.manual(bandsDb: preset.bandsDb)
             let processor = EqualizerProcessor()
             processor.setTuning(enabled: true, curve: curve, balance: 0)
-            for hz in probes {
-                let measured = correlationGainDb(processor, hz: hz)
-                let predicted = Double(curve.responseDb(atHz: Float(hz)) + curve.preampDb)
-                XCTAssertEqual(measured, predicted, accuracy: 0.35, "\(preset) at \(hz) Hz")
+            for frequencyHz in probes {
+                let measured = correlationGainDb(processor, hz: frequencyHz)
+                let predicted = Double(curve.responseDb(atHz: Float(frequencyHz)) + curve.preampDb)
+                XCTAssertEqual(measured, predicted, accuracy: 0.35, "\(preset) at \(frequencyHz) Hz")
             }
         }
     }
@@ -68,11 +70,14 @@ final class EqualizerFrequencyResponseTests: XCTestCase {
         let output = DSPTestSignals.run(processor, tone, sampleRate: sampleRate, chunkFrames: 64, configure: false)
 
         let target = Double(curve.responseDb(atHz: 60) + curve.preampDb)
-        let firstMs = DSPTestSignals.decibels(DSPTestSignals.rms(of: output, channel: 0, channelCount: 2, from: 0, to: 800) /
-                                              DSPTestSignals.rms(of: tone, channel: 0, channelCount: 2, from: 0, to: 800))
-        let late = DSPTestSignals.decibels(DSPTestSignals.rms(of: output, channel: 0, channelCount: 2, from: 7_200, to: 9_600) /
-                                           DSPTestSignals.rms(of: tone, channel: 0, channelCount: 2, from: 7_200, to: 9_600))
-        XCTAssertLessThan(abs(firstMs), abs(target) - 0.5, "the first 16 ms should still be on the way (target \(target) dB)")
+        let firstMs = DSPTestSignals.decibels(
+            DSPTestSignals.rms(of: output, channel: 0, channelCount: 2, from: 0, to: 800)
+                / DSPTestSignals.rms(of: tone, channel: 0, channelCount: 2, from: 0, to: 800))
+        let late = DSPTestSignals.decibels(
+            DSPTestSignals.rms(of: output, channel: 0, channelCount: 2, from: 7_200, to: 9_600)
+                / DSPTestSignals.rms(of: tone, channel: 0, channelCount: 2, from: 7_200, to: 9_600))
+        XCTAssertLessThan(
+            abs(firstMs), abs(target) - 0.5, "the first 16 ms should still be on the way (target \(target) dB)")
         XCTAssertEqual(late, target, accuracy: 0.4)
     }
 
@@ -82,10 +87,12 @@ final class EqualizerFrequencyResponseTests: XCTestCase {
         processor.apply(EqualizerSettings(isEnabled: true, mode: .manual, balance: 0.5))
         let tone = DSPTestSignals.stereoSine(hz: 1_000, amplitude: 0.5, frames: 4_800, sampleRate: sampleRate)
         let output = DSPTestSignals.run(processor, tone, sampleRate: sampleRate)
-        XCTAssertEqual(DSPTestSignals.rms(of: output, channel: 0, channelCount: 2) /
-                       DSPTestSignals.rms(of: tone, channel: 0, channelCount: 2), 0.5, accuracy: 0.001)
-        XCTAssertEqual(DSPTestSignals.rms(of: output, channel: 1, channelCount: 2) /
-                       DSPTestSignals.rms(of: tone, channel: 1, channelCount: 2), 1, accuracy: 0.001)
+        XCTAssertEqual(
+            DSPTestSignals.rms(of: output, channel: 0, channelCount: 2)
+                / DSPTestSignals.rms(of: tone, channel: 0, channelCount: 2), 0.5, accuracy: 0.001)
+        XCTAssertEqual(
+            DSPTestSignals.rms(of: output, channel: 1, channelCount: 2)
+                / DSPTestSignals.rms(of: tone, channel: 1, channelCount: 2), 1, accuracy: 0.001)
     }
 
     /// Mono has no sides to balance: the trim applies the make-up only.
@@ -100,7 +107,8 @@ final class EqualizerFrequencyResponseTests: XCTestCase {
     func testTheSettingsSideReportsWhatItIsAimingAt() {
         let processor = EqualizerProcessor()
         XCTAssertFalse(processor.isEnabled)
-        let settings = EqualizerSettings(isEnabled: true, mode: .manual, balance: 0.3, bandsDb: EqualizerPreset.jazz.bandsDb)
+        let settings = EqualizerSettings(
+            isEnabled: true, mode: .manual, balance: 0.3, bandsDb: EqualizerPreset.jazz.bandsDb)
         processor.apply(settings)
         XCTAssertTrue(processor.isEnabled)
         XCTAssertEqual(processor.targetCurve, settings.curve)
@@ -113,21 +121,25 @@ final class EqualizerFrequencyResponseTests: XCTestCase {
 
     // ---- Helpers ----------------------------------------------------------------
 
-    private func rmsGainDb(_ settings: EqualizerSettings, hz: Double) -> Double {
+    private func rmsGainDb(_ settings: EqualizerSettings, hz frequencyHz: Double) -> Double {
         let processor = EqualizerProcessor()
         processor.apply(settings)
-        let tone = DSPTestSignals.stereoSine(hz: hz, amplitude: 0.25, frames: frames, sampleRate: sampleRate)
-        let output = DSPTestSignals.run(processor, tone, sampleRate: sampleRate)
-        return DSPTestSignals.decibels(DSPTestSignals.rms(of: output, channel: 0, channelCount: 2, from: settle) /
-                                       DSPTestSignals.rms(of: tone, channel: 0, channelCount: 2, from: settle))
-    }
-
-    private func correlationGainDb(_ processor: EqualizerProcessor, hz: Double) -> Double {
-        let tone = DSPTestSignals.stereoSine(hz: hz, amplitude: 0.25, frames: frames, sampleRate: sampleRate)
+        let tone = DSPTestSignals.stereoSine(hz: frequencyHz, amplitude: 0.25, frames: frames, sampleRate: sampleRate)
         let output = DSPTestSignals.run(processor, tone, sampleRate: sampleRate)
         return DSPTestSignals.decibels(
-            DSPTestSignals.amplitude(of: output, channel: 0, channelCount: 2, hz: hz, sampleRate: sampleRate, settleFrames: settle) /
-                DSPTestSignals.amplitude(of: tone, channel: 0, channelCount: 2, hz: hz, sampleRate: sampleRate, settleFrames: settle)
+            DSPTestSignals.rms(of: output, channel: 0, channelCount: 2, from: settle)
+                / DSPTestSignals.rms(of: tone, channel: 0, channelCount: 2, from: settle))
+    }
+
+    private func correlationGainDb(_ processor: EqualizerProcessor, hz frequencyHz: Double) -> Double {
+        let tone = DSPTestSignals.stereoSine(hz: frequencyHz, amplitude: 0.25, frames: frames, sampleRate: sampleRate)
+        let output = DSPTestSignals.run(processor, tone, sampleRate: sampleRate)
+        return DSPTestSignals.decibels(
+            DSPTestSignals.amplitude(
+                of: output, channel: 0, channelCount: 2, hz: frequencyHz, sampleRate: sampleRate, settleFrames: settle)
+                / DSPTestSignals.amplitude(
+                    of: tone, channel: 0, channelCount: 2, hz: frequencyHz, sampleRate: sampleRate, settleFrames: settle
+                )
         )
     }
 }

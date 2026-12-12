@@ -71,8 +71,9 @@ private struct ReplayBanner: View {
                     ReplayBannerMesh()
                     // Light, and running the other way from the mesh's own scrim: just enough under
                     // the words at the leading end, almost nothing over the colour at the trailing end.
-                    LinearGradient(colors: [.black.opacity(0.34), .black.opacity(0.12), .clear],
-                                   startPoint: .leading, endPoint: .trailing)
+                    LinearGradient(
+                        colors: [.black.opacity(0.34), .black.opacity(0.12), .clear],
+                        startPoint: .leading, endPoint: .trailing)
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -87,7 +88,7 @@ private struct ReplayBanner: View {
 /// full turn every `defaultDriftDuration × 4`, linearly and for as long as the strip is on screen.
 /// Held at phase 0 when Reduce Motion is on (`MeshGradientMotion.phaseChange`).
 struct ReplayBannerMesh: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.prefersReducedMotion) private var reduceMotion
     @State private var palettes = MeshPaletteModel(cache: .shared)
     /// Where the orbit started; phases are measured from here so they stay small numbers.
     @State private var start = Date()
@@ -100,12 +101,15 @@ struct ReplayBannerMesh: View {
                 Canvas { context, size in
                     let phase = Self.phase(for: change, elapsed: timeline.date.timeIntervalSince(start))
                     for blob in MeshGradientLayout.blobs(colors: colors, phase: phase, in: size) {
-                        let rect = CGRect(x: blob.center.x - blob.radius, y: blob.center.y - blob.radius,
-                                          width: blob.radius * 2, height: blob.radius * 2)
-                        context.fill(Path(ellipseIn: rect), with: .radialGradient(
-                            Gradient(colors: [blob.color.color, blob.color.withAlpha(0).color]),
-                            center: blob.center, startRadius: 0, endRadius: blob.radius
-                        ))
+                        let rect = CGRect(
+                            x: blob.center.x - blob.radius, y: blob.center.y - blob.radius,
+                            width: blob.radius * 2, height: blob.radius * 2)
+                        context.fill(
+                            Path(ellipseIn: rect),
+                            with: .radialGradient(
+                                Gradient(colors: [blob.color.color, blob.color.withAlpha(0).color]),
+                                center: blob.center, startRadius: 0, endRadius: blob.radius
+                            ))
                     }
                 }
                 .background(colors.base.color)
@@ -116,8 +120,9 @@ struct ReplayBannerMesh: View {
             .clipped()
         }
         .overlay(
-            LinearGradient(stops: MeshGradientLayout.scrimStops.map { .init(color: $0.color.color, location: $0.location) },
-                           startPoint: .top, endPoint: .bottom)
+            LinearGradient(
+                stops: MeshGradientLayout.scrimStops.map { .init(color: $0.color.color, location: $0.location) },
+                startPoint: .top, endPoint: .bottom)
         )
         .accessibilityHidden(true)
         .allowsHitTesting(false)

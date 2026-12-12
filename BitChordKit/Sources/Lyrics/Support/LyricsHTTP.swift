@@ -1,3 +1,4 @@
+import BitChordCore
 import Foundation
 
 /// Shared plumbing for the lyric providers (Android: `LyricsHttp.kt`).
@@ -35,7 +36,7 @@ struct LyricsHTTP: Sendable {
             headers: [
                 "User-Agent": Self.agent,
                 "Accept": "application/json, text/plain, */*",
-                "Authorization": "Bearer \(bearer)",
+                "Authorization": "Bearer \(bearer)"
             ],
             deadline: Self.authenticatedDeadline
         )
@@ -52,7 +53,7 @@ struct LyricsHTTP: Sendable {
                 "Accept": "application/json",
                 "Authorization": "Bearer \(bearer)",
                 "Origin": "https://music.apple.com",
-                "Referer": "https://music.apple.com/",
+                "Referer": "https://music.apple.com/"
             ]
         )
     }
@@ -62,7 +63,7 @@ struct LyricsHTTP: Sendable {
         guard let url else { return nil }
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
-        headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         return try? await send(request, deadline: deadline)
     }
 
@@ -76,7 +77,7 @@ struct LyricsHTTP: Sendable {
     ) async throws -> String {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         request.httpBody = Data(LyricsURL.formEncoded(form).utf8)
         return try await send(request, deadline: deadline)
@@ -86,7 +87,7 @@ struct LyricsHTTP: Sendable {
     func postJSON(_ url: URL, body: Data, headers: [String: String], deadline: TimeInterval) async throws -> String {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = body
         return try await send(request, deadline: deadline)
@@ -110,7 +111,7 @@ struct LyricsHTTP: Sendable {
     static func decode(_ data: Data) -> String {
         var bytes = data[...]
         if bytes.starts(with: [0xEF, 0xBB, 0xBF]) { bytes = bytes.dropFirst(3) }
-        return String(decoding: bytes, as: UTF8.self)
+        return String(repairingUTF8: bytes)
     }
 }
 

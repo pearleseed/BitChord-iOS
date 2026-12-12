@@ -1,3 +1,4 @@
+import BitChordCore
 import Foundation
 
 // The Kotlin side decodes every wire shape in this module with
@@ -125,7 +126,9 @@ extension KeyedDecodingContainer where Key == AnyCodingKey {
 
     /// A list of strings, skipping entries that aren't scalars. Empty when absent.
     func lenientStrings(_ key: String) -> [String] {
-        guard case .array(let items)? = try? decodeIfPresent(JSONValue.self, forKey: AnyCodingKey(key)) else { return [] }
+        guard case .array(let items)? = try? decodeIfPresent(JSONValue.self, forKey: AnyCodingKey(key)) else {
+            return []
+        }
         return items.compactMap { item in
             switch item {
             case .string(let text): return text
@@ -141,7 +144,9 @@ extension KeyedDecodingContainer where Key == AnyCodingKey {
 
     /// A list of decodable elements, dropping the ones that fail rather than the whole list.
     func lenientArray<Element: Decodable>(_ key: String, of type: Element.Type) -> [Element] {
-        guard let wrapped = try? decodeIfPresent([LossyElement<Element>].self, forKey: AnyCodingKey(key)) else { return [] }
+        guard let wrapped = try? decodeIfPresent([LossyElement<Element>].self, forKey: AnyCodingKey(key)) else {
+            return []
+        }
         return wrapped.compactMap(\.value)
     }
 
@@ -197,7 +202,7 @@ struct Pattern: @unchecked Sendable {
     init(_ pattern: String, caseInsensitive: Bool = false) {
         // Every pattern here is a literal in this module; a typo is a programming error that the
         // tests catch on first run.
-        regex = try! NSRegularExpression(pattern: pattern, options: caseInsensitive ? [.caseInsensitive] : [])
+        regex = compiledPattern(pattern: pattern, options: caseInsensitive ? [.caseInsensitive] : [])
     }
 
     func firstMatch(in text: String) -> NSTextCheckingResult? {

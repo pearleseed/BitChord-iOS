@@ -13,7 +13,11 @@ enum VoicePlayback {
     /// on from it) rather than a list waiting on a phone in a pocket. If nothing matches, the
     /// results are a better answer than silence, so the app opens its search on the words. With
     /// nothing named ("play music"), what was playing carries on.
-    static func play(request: String?, player: PlayerController, router: AppRouter, search: SongSearch) async -> SystemPlayOutcome {
+    static func play(
+        request: String?, player: PlayerController, router: AppRouter, search: SongSearch
+    ) async
+        -> SystemPlayOutcome
+    {
         let query = request?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if query.isEmpty {
             // A cold start has already restored last session's queue (SystemAppAccess); this

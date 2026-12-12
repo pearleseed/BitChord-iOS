@@ -53,24 +53,25 @@ public struct SearchHistoryEntity: Codable, Hashable, Sendable, Identifiable {
     }
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        id = try c.decode(String.self, forKey: .id)
-        title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
-        subtitle = try c.decodeIfPresent(String.self, forKey: .subtitle) ?? ""
-        artworkUrl = try c.decodeIfPresent(String.self, forKey: .artworkUrl)
-        entityType = try c.decode(EntityType.self, forKey: .entityType)
-        timestamp = try c.decodeIfPresent(Int64.self, forKey: .timestamp)
+        let codingContainer = try decoder.container(keyedBy: CodingKeys.self)
+        id = try codingContainer.decode(String.self, forKey: .id)
+        title = try codingContainer.decodeIfPresent(String.self, forKey: .title) ?? ""
+        subtitle = try codingContainer.decodeIfPresent(String.self, forKey: .subtitle) ?? ""
+        artworkUrl = try codingContainer.decodeIfPresent(String.self, forKey: .artworkUrl)
+        entityType = try codingContainer.decode(EntityType.self, forKey: .entityType)
+        timestamp =
+            try codingContainer.decodeIfPresent(Int64.self, forKey: .timestamp)
             ?? Int64(Date().timeIntervalSince1970 * 1_000)
     }
 
     public func encode(to encoder: Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(id, forKey: .id)
-        try c.encode(title, forKey: .title)
-        try c.encode(subtitle, forKey: .subtitle)
+        var codingContainer = encoder.container(keyedBy: CodingKeys.self)
+        try codingContainer.encode(id, forKey: .id)
+        try codingContainer.encode(title, forKey: .title)
+        try codingContainer.encode(subtitle, forKey: .subtitle)
         // Written as an explicit null, like kotlinx.serialization, so Android can read it back.
-        try c.encode(artworkUrl, forKey: .artworkUrl)
-        try c.encode(entityType, forKey: .entityType)
-        try c.encode(timestamp, forKey: .timestamp)
+        try codingContainer.encode(artworkUrl, forKey: .artworkUrl)
+        try codingContainer.encode(entityType, forKey: .entityType)
+        try codingContainer.encode(timestamp, forKey: .timestamp)
     }
 }

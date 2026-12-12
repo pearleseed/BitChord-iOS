@@ -1,6 +1,7 @@
 import BitChordTestSupport
 import Foundation
 import XCTest
+
 @testable import NetworkLibrary
 
 /// WebDAV uploads: naming, conflicts and batch summaries against stubbed
@@ -8,13 +9,14 @@ import XCTest
 final class WebDavUploadsTests: XCTestCase {
     private var stub: URLProtocolStub!
     private var directory: URL!
-    private let credentials = WebDavCredentials(url: "https://cloud.example.com/Music", username: "user", password: "pass")
+    private let credentials = WebDavCredentials(
+        url: "https://cloud.example.com/Music", username: "user", password: "pass")
 
-    override func setUp() {
-        super.setUp()
+    override func setUpWithError() throws {
+        try super.setUpWithError()
         stub = URLProtocolStub()
         directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try! FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
     override func tearDown() {
@@ -29,7 +31,11 @@ final class WebDavUploadsTests: XCTestCase {
         return url
     }
 
-    private func item(id: String = UUID().uuidString, title: String, artist: String, file: String) throws -> WebDavUploads.UploadItem {
+    private func item(
+        id: String = UUID().uuidString, title: String, artist: String, file: String
+    ) throws
+        -> WebDavUploads.UploadItem
+    {
         WebDavUploads.UploadItem(id: id, fileURL: try localFile(named: file), title: title, artist: artist)
     }
 
@@ -43,7 +49,7 @@ final class WebDavUploadsTests: XCTestCase {
         let uploader = uploads()
         let summary = await uploader.upload([
             try item(title: "Title", artist: "Artist", file: "a.mp3"),
-            try item(title: "Other", artist: "Artist", file: "b.mp3"),
+            try item(title: "Other", artist: "Artist", file: "b.mp3")
         ])
         XCTAssertEqual(summary.uploaded, 2)
         XCTAssertEqual(summary.skipped, 0)
@@ -61,7 +67,7 @@ final class WebDavUploadsTests: XCTestCase {
         var conflicts = 0
         let summary = await uploader.upload([
             try item(title: "One", artist: "A", file: "a.mp3"),
-            try item(title: "Two", artist: "A", file: "b.mp3"),
+            try item(title: "Two", artist: "A", file: "b.mp3")
         ]) { _ in
             conflicts += 1
             return WebDavUploads.Resolution(choice: .skip, applyToAll: true)
@@ -146,11 +152,9 @@ final class WebDavUploadsTests: XCTestCase {
         // for the terminal state inside the loop is deterministic instead.
         async let summary = uploader.upload([item])
         var sawDone = false
-        for await states in stream {
-            if states[item.id]?.isDone == true {
-                sawDone = true
-                break
-            }
+        for await states in stream where states[item.id]?.isDone == true {
+            sawDone = true
+            break
         }
         let finished = await summary
         XCTAssertEqual(finished.uploaded, 1)
@@ -165,8 +169,8 @@ final class WebDavUploadsTests: XCTestCase {
     }
 }
 
-private extension WebDavUploads.TrackState {
-    var isDone: Bool {
+extension WebDavUploads.TrackState {
+    fileprivate var isDone: Bool {
         if case .done = self { return true }
         return false
     }

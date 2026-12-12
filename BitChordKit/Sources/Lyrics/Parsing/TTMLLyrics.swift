@@ -82,11 +82,14 @@ public enum TTMLLyrics {
         collect(paragraph, into: &pieces, backing: &backingPieces, toBacking: false)
         let words = mergeIntoWords(pieces)
         let backingWords = mergeIntoWords(backingPieces)
-        let backing: LyricLine? = backingWords.isEmpty ? nil : LyricLine(
-            timeMs: backingWords[0].startMs,
-            text: backingWords.map(\.text).joined(separator: " "),
-            words: backingWords
-        )
+        let backing: LyricLine? =
+            backingWords.isEmpty
+            ? nil
+            : LyricLine(
+                timeMs: backingWords[0].startMs,
+                text: backingWords.map(\.text).joined(separator: " "),
+                words: backingWords
+            )
 
         if words.isEmpty {
             // Line-synced TTML: a <p> with a stamp and bare text, no spans. textContent is
@@ -229,10 +232,10 @@ public enum TTMLLyrics {
         case 1:
             seconds = kDouble(parts[0])
         case 2:
-            seconds = kDouble(parts[0]).flatMap { m in kDouble(parts[1]).map { m * 60 + $0 } }
+            seconds = kDouble(parts[0]).flatMap { minutes in kDouble(parts[1]).map { minutes * 60 + $0 } }
         case 3:
-            seconds = kDouble(parts[0]).flatMap { h in
-                kDouble(parts[1]).flatMap { m in kDouble(parts[2]).map { h * 3600 + m * 60 + $0 } }
+            seconds = kDouble(parts[0]).flatMap { hours in
+                kDouble(parts[1]).flatMap { minutes in kDouble(parts[2]).map { hours * 3600 + minutes * 60 + $0 } }
             }
         default:
             seconds = nil

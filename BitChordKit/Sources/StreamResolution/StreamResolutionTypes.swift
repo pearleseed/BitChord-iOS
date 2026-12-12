@@ -1,9 +1,10 @@
+import BitChordCore
 import CryptoKit
 import Foundation
 import os
 
 /// One logger for the module, as the README asks: subsystem `com.music.bitchord`, category = module.
-let streamLog = Logger(subsystem: "com.music.bitchord", category: "StreamResolution")
+let streamLog = BitChordLogging.logger("StreamResolution")
 
 // MARK: - Quality ceilings
 
@@ -183,9 +184,9 @@ public struct StreamAuthSession: Sendable, Hashable {
     public var sapisid: String? {
         var jar: [String: String] = [:]
         for entry in cookie.split(separator: ";") {
-            guard let eq = entry.firstIndex(of: "=") else { continue }
-            let name = entry[..<eq].trimmingCharacters(in: .whitespaces)
-            let value = entry[entry.index(after: eq)...].trimmingCharacters(in: .whitespaces)
+            guard let equalizer = entry.firstIndex(of: "=") else { continue }
+            let name = entry[..<equalizer].trimmingCharacters(in: .whitespaces)
+            let value = entry[entry.index(after: equalizer)...].trimmingCharacters(in: .whitespaces)
             if !name.isEmpty, !value.isEmpty, jar[name] == nil { jar[name] = value }
         }
         return Self.sapisidNames.lazy.compactMap { jar[$0] }.first
@@ -221,10 +222,11 @@ enum YouTubeVideoId {
     /// A videoId, as opposed to anything else that can be a media id (a local file URI, an
     /// add-on's own id). Asking Google about one of those is a request that cannot succeed.
     static func isValid(_ id: String) -> Bool {
-        id.utf8.count == 11 && id.utf8.allSatisfy { byte in
-            (byte >= 0x30 && byte <= 0x39) || (byte >= 0x41 && byte <= 0x5A) || (byte >= 0x61 && byte <= 0x7A)
-                || byte == 0x2D || byte == 0x5F
-        }
+        id.utf8.count == 11
+            && id.utf8.allSatisfy { byte in
+                (byte >= 0x30 && byte <= 0x39) || (byte >= 0x41 && byte <= 0x5A) || (byte >= 0x61 && byte <= 0x7A)
+                    || byte == 0x2D || byte == 0x5F
+            }
     }
 }
 

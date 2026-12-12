@@ -26,7 +26,10 @@ final class LyricsShareModel {
     @ObservationIgnored private let draw: (Bool) async -> UIImage?
     @ObservationIgnored private let saver: ReplayPhotoSaver
 
-    init(story: Bool = false, draw: @escaping (Bool) async -> UIImage?, saver: @escaping ReplayPhotoSaver = ReplayPhotos.live) {
+    init(
+        story: Bool = false, draw: @escaping (Bool) async -> UIImage?,
+        saver: @escaping ReplayPhotoSaver = ReplayPhotos.live
+    ) {
         self.story = story
         self.draw = draw
         self.saver = saver
@@ -78,9 +81,11 @@ struct LyricsShareSheet: View {
 
     init(request: LyricsShareRequest, saver: @escaping ReplayPhotoSaver = ReplayPhotos.live) {
         self.request = request
-        _model = State(initialValue: LyricsShareModel(draw: { story in
-            await LyricsShareCard.render(request: request, story: story)
-        }, saver: saver))
+        _model = State(
+            initialValue: LyricsShareModel(
+                draw: { story in
+                    await LyricsShareCard.render(request: request, story: story)
+                }, saver: saver))
     }
 
     var body: some View {
@@ -99,9 +104,11 @@ struct LyricsShareSheet: View {
             // Android's story toggle is the same `ShareAction` as Save and Share, full width: the
             // three things you can do to the picture read as one set, and it is only live once
             // there is a picture to reshape.
-            ShareActionButton(title: model.storyLabel,
-                              symbol: model.story ? "rectangle" : "rectangle.portrait",
-                              accent: false, enabled: model.canToggleStory) {
+            ShareActionButton(
+                title: model.storyLabel,
+                symbol: model.story ? "rectangle" : "rectangle.portrait",
+                accent: false, enabled: model.canToggleStory
+            ) {
                 Haptics.shared.play(.tap)
                 Task { await model.toggleStory() }
             }
@@ -121,16 +128,20 @@ struct LyricsShareSheet: View {
             }
 
             HStack(spacing: 12) {
-                ShareActionButton(title: model.saveLabel,
-                                  symbol: model.saved ? "checkmark" : "square.and.arrow.down",
-                                  accent: false, enabled: model.canSave) {
+                ShareActionButton(
+                    title: model.saveLabel,
+                    symbol: model.saved ? "checkmark" : "square.and.arrow.down",
+                    accent: false, enabled: model.canSave
+                ) {
                     Haptics.shared.play(.tap)
                     Task { await model.save() }
                 }
                 .accessibilityIdentifier("lyricsShare.save")
                 if let card = model.card {
-                    ShareLink(item: Image(uiImage: card),
-                              preview: SharePreview(L10n.shareYourLyrics, image: Image(uiImage: card))) {
+                    ShareLink(
+                        item: Image(uiImage: card),
+                        preview: SharePreview(L10n.shareYourLyrics, image: Image(uiImage: card))
+                    ) {
                         ShareActionLabel(title: L10n.share, symbol: "square.and.arrow.up", accent: true, enabled: true)
                     }
                     .buttonStyle(.plain)

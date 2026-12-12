@@ -1,5 +1,6 @@
 import CoreImage
 import XCTest
+
 @testable import ListenTogether
 
 /// The QR matrix the UI draws: deterministic, square, with intact finder patterns in three
@@ -17,25 +18,25 @@ final class PartyInviteQRMatrixTests: XCTestCase {
         XCTAssertLessThan(dark, matrix!.dimension * matrix!.dimension)
     }
 
-    func testFinderPatternsSurviveInThreeCorners() {
+    func testFinderPatternsSurviveInThreeCorners() throws {
         // The 7×7 finder pattern (dark border, light separator ring, dark 3×3 core).
-        let matrix = try! XCTUnwrap(PartyInviteQRMatrix.make(content: "bitchord://party/ABC123"))
-        func finder(at ox: Int, _ oy: Int) -> Bool {
-            for dy in 0 ..< 7 {
-                for dx in 0 ..< 7 {
-                    let onBorder = dx == 0 || dx == 6 || dy == 0 || dy == 6
-                    let inCore = (2 ... 4).contains(dx) && (2 ... 4).contains(dy)
-                    if matrix.isSet(x: ox + dx, y: oy + dy) != (onBorder || inCore) {
+        let matrix = try XCTUnwrap(PartyInviteQRMatrix.make(content: "bitchord://party/ABC123"))
+        func finder(at originX: Int, _ originY: Int) -> Bool {
+            for deltaY in 0..<7 {
+                for deltaX in 0..<7 {
+                    let onBorder = deltaX == 0 || deltaX == 6 || deltaY == 0 || deltaY == 6
+                    let inCore = (2...4).contains(deltaX) && (2...4).contains(deltaY)
+                    if matrix.isSet(x: originX + deltaX, y: originY + deltaY) != (onBorder || inCore) {
                         return false
                     }
                 }
             }
             return true
         }
-        let n = matrix.dimension
+        let side = matrix.dimension
         XCTAssertTrue(finder(at: 0, 0))
-        XCTAssertTrue(finder(at: n - 7, 0))
-        XCTAssertTrue(finder(at: 0, n - 7))
+        XCTAssertTrue(finder(at: side - 7, 0))
+        XCTAssertTrue(finder(at: 0, side - 7))
     }
 
     /// Shape checks pass for a well-formed symbol that says the wrong thing; a scanner is the
@@ -48,23 +49,28 @@ final class PartyInviteQRMatrixTests: XCTestCase {
         let quiet = 4
         let side = (matrix.dimension + quiet * 2) * scale
         var pixels = [UInt8](repeating: 255, count: side * side)
-        for y in 0 ..< matrix.dimension {
-            for x in 0 ..< matrix.dimension where matrix.isSet(x: x, y: y) {
-                for dy in 0 ..< scale {
-                    for dx in 0 ..< scale {
-                        pixels[((y + quiet) * scale + dy) * side + (x + quiet) * scale + dx] = 0
+        for row in 0..<matrix.dimension {
+            for column in 0..<matrix.dimension where matrix.isSet(x: column, y: row) {
+                for deltaY in 0..<scale {
+                    for deltaX in 0..<scale {
+                        pixels[((row + quiet) * scale + deltaY) * side + (column + quiet) * scale + deltaX] = 0
                     }
                 }
             }
         }
         let provider = try XCTUnwrap(CGDataProvider(data: Data(pixels) as CFData))
-        let image = try XCTUnwrap(CGImage(
-            width: side, height: side, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: side,
-            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
-            provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent))
-        let detector = try XCTUnwrap(CIDetector(
-            ofType: CIDetectorTypeQRCode, context: nil, options: [CIDetectorAccuracy: CIDetectorAccuracyHigh]))
-        let found = detector.features(in: CIImage(cgImage: image)).compactMap { ($0 as? CIQRCodeFeature)?.messageString }
+        let image = try XCTUnwrap(
+            CGImage(
+                width: side, height: side, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: side,
+                space: CGColorSpaceCreateDeviceGray(),
+                bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
+                provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent))
+        let detector = try XCTUnwrap(
+            CIDetector(
+                ofType: CIDetectorTypeQRCode, context: nil, options: [CIDetectorAccuracy: CIDetectorAccuracyHigh]))
+        let found = detector.features(in: CIImage(cgImage: image)).compactMap {
+            ($0 as? CIQRCodeFeature)?.messageString
+        }
         XCTAssertEqual([content], found)
     }
 
@@ -80,8 +86,8 @@ final class PartyInviteQRMatrixTests: XCTestCase {
         XCTAssertNil(PartyInviteQRMatrix.make(content: "   "))
     }
 
-    func testOutOfBoundsReadsAreClear() {
-        let matrix = try! XCTUnwrap(PartyInviteQRMatrix.make(content: "bitchord://party/ABC123"))
+    func testOutOfBoundsReadsAreClear() throws {
+        let matrix = try XCTUnwrap(PartyInviteQRMatrix.make(content: "bitchord://party/ABC123"))
         XCTAssertFalse(matrix.isSet(x: -1, y: 0))
         XCTAssertFalse(matrix.isSet(x: 0, y: matrix.dimension))
     }

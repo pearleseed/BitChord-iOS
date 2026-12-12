@@ -43,14 +43,19 @@ struct PlayerScriptConfig: Sendable, Equatable {
     /// builds is `nClass`, the outer call on the signature is `sig`. Fragile by nature (a
     /// reshuffle of that statement defeats it), which is why the remote table comes first and a
     /// derived config is only used after it passes `StreamCipherSolver`'s self-test.
-    static func derive(fromPlayerSource js: String) -> PlayerScriptConfig? {
+    static func derive(fromPlayerSource script: String) -> PlayerScriptConfig? {
         let pattern =
-            #"new g\.([A-Za-z0-9_$]+)\(([A-Za-z0-9_$]+),!0\);\2\.set\("alr","yes"\);([A-Za-z0-9_$]+)&&\(\3=([A-Za-z0-9_$]+)\((\d+),(\d+),"#
+            #"""
+            new g\.([A-Za-z0-9_$]+)\(([A-Za-z0-9_$]+),!0\);\2\.set\("alr","yes"\);\#
+            ([A-Za-z0-9_$]+)&&\(\3=([A-Za-z0-9_$]+)\((\d+),(\d+),
+            """#
         guard let regex = try? NSRegularExpression(pattern: pattern),
-              let match = regex.firstMatch(in: js, range: NSRange(js.startIndex..., in: js)),
-              let sts = signatureTimestamp(inPlayerSource: js)
+            let match = regex.firstMatch(in: script, range: NSRange(script.startIndex..., in: script)),
+            let sts = signatureTimestamp(inPlayerSource: script)
         else { return nil }
-        func group(_ index: Int) -> String { Range(match.range(at: index), in: js).map { String(js[$0]) } ?? "" }
+        func group(_ index: Int) -> String {
+            Range(match.range(at: index), in: script).map { String(script[$0]) } ?? ""
+        }
         let config = PlayerScriptConfig(
             sigExpression: "\(group(4))(\(group(5)),\(group(6)),INPUT)",
             nClass: group(1),
@@ -59,9 +64,9 @@ struct PlayerScriptConfig: Sendable, Equatable {
         return config.isValidShape ? config : nil
     }
 
-    static func signatureTimestamp(inPlayerSource js: String) -> Int? {
-        firstMatch(#"signatureTimestamp:(\d+)"#, in: js).flatMap(Int.init)
-            ?? firstMatch(#"[,{]sts:(\d+)"#, in: js).flatMap(Int.init)
+    static func signatureTimestamp(inPlayerSource script: String) -> Int? {
+        firstMatch(#"signatureTimestamp:(\d+)"#, in: script).flatMap(Int.init)
+            ?? firstMatch(#"[,{]sts:(\d+)"#, in: script).flatMap(Int.init)
     }
 }
 
@@ -83,7 +88,7 @@ enum PlayerConfigTable {
         }
         // A number, not a string: "1" must fail here exactly as it does in zemer's reader.
         guard let version = root["schemaVersion"] as? NSNumber, !(root["schemaVersion"] is String),
-              CFGetTypeID(version) != CFBooleanGetTypeID()
+            CFGetTypeID(version) != CFBooleanGetTypeID()
         else { return .failure("schemaVersion missing or not an int") }
         let schema = version.intValue
         if schema <= 0 { return .failure("schemaVersion must be positive") }
@@ -102,7 +107,8 @@ enum PlayerConfigTable {
             }
             let keys = [hash] + aliases
             if let duplicate = keys.first(where: { configs[$0] != nil })
-                ?? Dictionary(grouping: keys, by: { $0 }).first(where: { $0.value.count > 1 })?.key {
+                ?? Dictionary(grouping: keys, by: { $0 }).first(where: { $0.value.count > 1 })?.key
+            {
                 return .failure("duplicate hash/alias '\(duplicate)' (entry \(hash))")
             }
             for key in keys { configs[key] = config }
@@ -112,10 +118,10 @@ enum PlayerConfigTable {
 
     private static func parseEntry(hash: String, _ object: [String: Any]?) -> (PlayerScriptConfig, [String])? {
         guard let object, hash.range(of: PlayerScriptConfig.hashPattern, options: .regularExpression) != nil,
-              let sig = object["sig"] as? String,
-              let nClass = object["nClass"] as? String,
-              let stsNumber = object["sts"] as? NSNumber, !(object["sts"] is String),
-              CFGetTypeID(stsNumber) != CFBooleanGetTypeID()
+            let sig = object["sig"] as? String,
+            let nClass = object["nClass"] as? String,
+            let stsNumber = object["sts"] as? NSNumber, !(object["sts"] is String),
+            CFGetTypeID(stsNumber) != CFBooleanGetTypeID()
         else { return nil }
         let sts = stsNumber.intValue
         guard Double(sts) == stsNumber.doubleValue else { return nil }
@@ -126,7 +132,7 @@ enum PlayerConfigTable {
             guard let list = raw as? [Any] else { return nil }
             for element in list {
                 guard let alias = element as? String,
-                      alias.range(of: PlayerScriptConfig.hashPattern, options: .regularExpression) != nil
+                    alias.range(of: PlayerScriptConfig.hashPattern, options: .regularExpression) != nil
                 else { return nil }
                 aliases.append(alias)
             }

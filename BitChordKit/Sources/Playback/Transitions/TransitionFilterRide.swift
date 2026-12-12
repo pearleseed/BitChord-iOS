@@ -58,7 +58,9 @@ public struct TransitionFilterRide: Hashable, Sendable {
     /// Damage control on a pair that was going to be crossfaded plainly: the outgoing track loses
     /// its top while the incoming one enters with its body lifted, over a short distance, and only
     /// as far as the measured collision justifies. Zero overlap leaves both sides open.
-    private func rideVocalSeparation(_ progress: Float) -> (incoming: TransitionFilterCutoffs, outgoing: TransitionFilterCutoffs) {
+    private func rideVocalSeparation(_ progress: Float) -> (
+        incoming: TransitionFilterCutoffs, outgoing: TransitionFilterCutoffs
+    ) {
         let amount = Self.clamp(vocalOverlap)
         guard amount > 0 else { return (.open, .open) }
         let open = Double(TransitionFilterCutoffs.openHz)
@@ -78,7 +80,9 @@ public struct TransitionFilterRide: Hashable, Sendable {
     /// high-passed — hats and presence, no vocal body — so the two hold complementary bands
     /// through the middle of the blend instead of doubling the midrange. Front-loaded
     /// (``filterSweepShape`` below 1), settling onto a 300 Hz bed rather than silence.
-    private func rideFilterSweep(_ progress: Float) -> (incoming: TransitionFilterCutoffs, outgoing: TransitionFilterCutoffs) {
+    private func rideFilterSweep(_ progress: Float) -> (
+        incoming: TransitionFilterCutoffs, outgoing: TransitionFilterCutoffs
+    ) {
         let sweep = Self.clamp(filterSweep)
         guard sweep > 0 else { return (.open, .open) }
         let open = Double(TransitionFilterCutoffs.openHz)
@@ -98,7 +102,9 @@ public struct TransitionFilterRide: Hashable, Sendable {
     /// ``bassSwapWidth`` of the fade because a 24 dB/octave filter appearing in one buffer is a
     /// transient of its own. The midrange is handled lightly: the incoming track enters with its
     /// body lifted, the outgoing one loses its top late in the blend.
-    private func rideBassSwap(_ progress: Float) -> (incoming: TransitionFilterCutoffs, outgoing: TransitionFilterCutoffs) {
+    private func rideBassSwap(_ progress: Float) -> (
+        incoming: TransitionFilterCutoffs, outgoing: TransitionFilterCutoffs
+    ) {
         let swapAt = min(max(bassSwapFraction, 0.05), 0.95)
         // 0 before the swap window, 1 after it: how much of the low end has changed hands.
         let handover = Self.clamp((Double(progress) - swapAt) / Self.bassSwapWidth * 0.5 + 0.5)
@@ -114,7 +120,8 @@ public struct TransitionFilterRide: Hashable, Sendable {
         )
         return (
             TransitionFilterCutoffs(lowPassHz: TransitionFilterCutoffs.openHz, highPassHz: entry),
-            TransitionFilterCutoffs(lowPassHz: Self.blendExitLowPass(progress, clash), highPassHz: Self.bassCutoff(handover))
+            TransitionFilterCutoffs(
+                lowPassHz: Self.blendExitLowPass(progress, clash), highPassHz: Self.bassCutoff(handover))
         )
     }
 
@@ -144,8 +151,8 @@ public struct TransitionFilterRide: Hashable, Sendable {
     }
 
     /// Geometric interpolation between two cutoffs: `amount` 0 gives `from`, 1 gives `to`.
-    static func glide(_ from: Double, _ to: Double, _ amount: Double) -> Double {
-        from * pow(to / from, clamp(amount))
+    static func glide(_ from: Double, _ destination: Double, _ amount: Double) -> Double {
+        from * pow(destination / from, clamp(amount))
     }
 
     static func clamp(_ value: Double) -> Double { min(max(value, 0), 1) }

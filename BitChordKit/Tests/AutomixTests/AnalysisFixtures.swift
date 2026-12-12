@@ -1,4 +1,5 @@
 import Foundation
+
 @testable import Automix
 
 /// Builds analyses the way the analyzer shapes them, without running it: a steady grid, eight-bar
@@ -39,10 +40,11 @@ enum AnalysisFixtures {
         phrases.append(end)
 
         let curveTimes = stride(from: 0.0, through: duration, by: 1.0).map { $0 }
-        let energyCurve = curveTimes.map { t in
-            EnergySample(time: t, energy: energy?(t) ?? (t < end ? 1.0 : 0.0))
+        let energyCurve = curveTimes.map { progress in
+            EnergySample(time: progress, energy: energy?(progress) ?? (progress < end ? 1.0 : 0.0))
         }
-        let lowCurve = lowEnergy.map { function in curveTimes.map { EnergySample(time: $0, energy: function($0)) } } ?? []
+        let lowCurve =
+            lowEnergy.map { function in curveTimes.map { EnergySample(time: $0, energy: function($0)) } } ?? []
         let mask = vocal.map { function in curveTimes.map(function) } ?? []
 
         let start = audibleStart ?? firstBeat
@@ -68,11 +70,11 @@ enum AnalysisFixtures {
             mixOutTime: end,
             mixInCandidates: mixIn ?? [
                 MixCandidate(time: start, score: 0.8, type: "pickup"),
-                MixCandidate(time: introDrop, score: 0.9, type: "intro_drop"),
+                MixCandidate(time: introDrop, score: 0.9, type: "intro_drop")
             ],
             mixOutCandidates: mixOut ?? [
                 MixCandidate(time: end - beat * 32, score: 0.9, type: "outro_start"),
-                MixCandidate(time: end, score: 0.75, type: "content_end"),
+                MixCandidate(time: end, score: 0.75, type: "content_end")
             ],
             energyCurve: energyCurve,
             lowEnergyCurve: lowCurve,
@@ -81,7 +83,10 @@ enum AnalysisFixtures {
         )
     }
 
-    static func info(_ analysis: TrackAnalysis, title: String = "Song", artist: String = "Artist", album: String = "", albumId: String = "") -> TransitionTrackInfo {
+    static func info(
+        _ analysis: TrackAnalysis, title: String = "Song", artist: String = "Artist", album: String = "",
+        albumId: String = ""
+    ) -> TransitionTrackInfo {
         TransitionTrackInfo(
             id: analysis.trackId,
             durationMs: Int64(analysis.duration * 1000),

@@ -3,10 +3,11 @@ import CryptoKit
 import Foundation
 import ImageIO
 import MediaPlayer
+
 #if canImport(UIKit)
-import UIKit
+    import UIKit
 #elseif canImport(AppKit)
-import AppKit
+    import AppKit
 #endif
 
 /// Where the engine publishes what is playing. The default writes to `MPNowPlayingInfoCenter`,
@@ -36,7 +37,7 @@ public final class SystemNowPlayingCenter: NowPlayingPublishing {
 
     public func publishPlaybackState(isPlaying: Bool, hasItem: Bool) {
         #if os(macOS)
-        center.playbackState = hasItem ? (isPlaying ? .playing : .paused) : .stopped
+            center.playbackState = hasItem ? (isPlaying ? .playing : .paused) : .stopped
         #endif
     }
 }
@@ -92,7 +93,8 @@ enum NowPlayingInfoBuilder {
             MPMediaItemPropertyTitle: snapshot.item.title,
             // What the lock screen draws under the title. A synced lyric line may stand in for the
             // artist here, as it did on the Android notification.
-            MPMediaItemPropertyArtist: snapshot.subtitleOverride.flatMap { $0.isEmpty ? nil : $0 } ?? snapshot.item.artist,
+            MPMediaItemPropertyArtist: snapshot.subtitleOverride.flatMap { $0.isEmpty ? nil : $0 }
+                ?? snapshot.item.artist,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: max(snapshot.position, 0),
             // 0 while paused: the system extrapolates the elapsed time from this rate, so a paused
             // item reporting 1 would keep counting on the lock screen.
@@ -101,7 +103,7 @@ enum NowPlayingInfoBuilder {
             // Surfaces classify a session by media type; untyped ones get the generic card.
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
             MPNowPlayingInfoPropertyIsLiveStream: false,
-            MPNowPlayingInfoPropertyExternalContentIdentifier: opaqueIdentifier(snapshot.item.id),
+            MPNowPlayingInfoPropertyExternalContentIdentifier: opaqueIdentifier(snapshot.item.id)
         ]
         if let album = snapshot.item.album, !album.isEmpty {
             info[MPMediaItemPropertyAlbumTitle] = album
@@ -120,12 +122,13 @@ enum NowPlayingInfoBuilder {
             // an iOS lock-screen surface there is no equivalent of. Available keys are read from
             // the system at runtime; tests inject the set instead (see `animatedArtworkKey`).
             #if os(iOS)
-            let supported = runtimeSupportedKeys()
-            for animated in snapshot.animatedArtworks {
-                guard let key = animatedArtworkKey(for: animated.pixels, isAllowed: true, supportedKeys: supported),
-                      let dictionaryKey = systemKey(for: key), info[dictionaryKey] == nil else { continue }
-                info[dictionaryKey] = mediaItemAnimatedArtwork(animated, previewing: snapshot.artwork)
-            }
+                let supported = runtimeSupportedKeys()
+                for animated in snapshot.animatedArtworks {
+                    guard let key = animatedArtworkKey(for: animated.pixels, isAllowed: true, supportedKeys: supported),
+                        let dictionaryKey = systemKey(for: key), info[dictionaryKey] == nil
+                    else { continue }
+                    info[dictionaryKey] = mediaItemAnimatedArtwork(animated, previewing: snapshot.artwork)
+                }
             #endif
         }
         return info
@@ -160,14 +163,18 @@ enum NowPlayingInfoBuilder {
         static let aspectTolerance: CGFloat = 0.1
 
         #if os(iOS)
-        /// Which key shape a string out of the system's supported list names. The comparison is
-        /// against the dictionary constants themselves, so iOS 26+.
-        @available(iOS 26.0, *)
-        init?(systemKey string: String) {
-            if string == MPNowPlayingInfoProperty1x1AnimatedArtwork { self = .square }
-            else if string == MPNowPlayingInfoProperty3x4AnimatedArtwork { self = .tall }
-            else { return nil }
-        }
+            /// Which key shape a string out of the system's supported list names. The comparison is
+            /// against the dictionary constants themselves, so iOS 26+.
+            @available(iOS 26.0, *)
+            init?(systemKey string: String) {
+                if string == MPNowPlayingInfoProperty1x1AnimatedArtwork {
+                    self = .square
+                } else if string == MPNowPlayingInfoProperty3x4AnimatedArtwork {
+                    self = .tall
+                } else {
+                    return nil
+                }
+            }
         #endif
     }
 
@@ -208,53 +215,53 @@ enum NowPlayingInfoBuilder {
     // deployment this API (macOS 26) is not offered in, and macOS has no lock screen to carry it.
     #if os(iOS)
 
-    /// The keys the running system supports here, from `MPNowPlayingInfoCenter`'s list of
-    /// supported animated-artwork keys (iOS 26+). Tests inject a set into
-    /// ``animatedArtworkKey`` instead of going through this.
-    @available(iOS 26.0, *)
-    static func runtimeSupportedKeys() -> Set<AnimatedArtworkKey> {
-        let list = MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys
-        return Set(list.compactMap { AnimatedArtworkKey(systemKey: $0) })
-    }
-
-    /// The dictionary key a supported key shape is published under. Nil for one the system does
-    /// not list — publishing it would be ignored, and a nil makes that explicit in tests.
-    @available(iOS 26.0, *)
-    static func systemKey(for key: AnimatedArtworkKey) -> String? {
-        switch key {
-        case .square: MPNowPlayingInfoProperty1x1AnimatedArtwork
-        case .tall: MPNowPlayingInfoProperty3x4AnimatedArtwork
+        /// The keys the running system supports here, from `MPNowPlayingInfoCenter`'s list of
+        /// supported animated-artwork keys (iOS 26+). Tests inject a set into
+        /// ``animatedArtworkKey`` instead of going through this.
+        @available(iOS 26.0, *)
+        static func runtimeSupportedKeys() -> Set<AnimatedArtworkKey> {
+            let list = MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys
+            return Set(list.compactMap { AnimatedArtworkKey(systemKey: $0) })
         }
-    }
 
-    /// The system's animated artwork for the clip: the preview handler answers with the clip's
-    /// own first frame, and the video handler with the local file. Built per publish — the
-    /// system only re-reads the assets it does not already hold, and a re-offered URL costs
-    /// nothing next to the tick it sits inside.
-    @available(iOS 26.0, *)
-    static func mediaItemAnimatedArtwork(
-        _ animated: NowPlayingAnimatedArtwork, previewing still: MPMediaItemArtwork?
-    ) -> MPMediaItemAnimatedArtwork {
-        MPMediaItemAnimatedArtwork(
-            artworkID: animated.artworkID,
-            // The headers want the preview to match the video's first frame and its shape: a
-            // square still cover under a 3:4 clip is what the iPhone's tall lock screen refused.
-            // The still stands in only for a square clip whose frame can't be read.
-            previewImageRequestHandler: { size, completion in
-                Task {
-                    if let frame = await firstFrame(of: animated.fileURL, fitting: size) {
-                        completion(UIImage(cgImage: frame))
-                    } else {
-                        completion(clipShape(of: animated.pixels) == .square ? still?.image(at: size) : nil)
+        /// The dictionary key a supported key shape is published under. Nil for one the system does
+        /// not list — publishing it would be ignored, and a nil makes that explicit in tests.
+        @available(iOS 26.0, *)
+        static func systemKey(for key: AnimatedArtworkKey) -> String? {
+            switch key {
+            case .square: MPNowPlayingInfoProperty1x1AnimatedArtwork
+            case .tall: MPNowPlayingInfoProperty3x4AnimatedArtwork
+            }
+        }
+
+        /// The system's animated artwork for the clip: the preview handler answers with the clip's
+        /// own first frame, and the video handler with the local file. Built per publish — the
+        /// system only re-reads the assets it does not already hold, and a re-offered URL costs
+        /// nothing next to the tick it sits inside.
+        @available(iOS 26.0, *)
+        static func mediaItemAnimatedArtwork(
+            _ animated: NowPlayingAnimatedArtwork, previewing still: MPMediaItemArtwork?
+        ) -> MPMediaItemAnimatedArtwork {
+            MPMediaItemAnimatedArtwork(
+                artworkID: animated.artworkID,
+                // The headers want the preview to match the video's first frame and its shape: a
+                // square still cover under a 3:4 clip is what the iPhone's tall lock screen refused.
+                // The still stands in only for a square clip whose frame can't be read.
+                previewImageRequestHandler: { size, completion in
+                    Task {
+                        if let frame = await firstFrame(of: animated.fileURL, fitting: size) {
+                            completion(UIImage(cgImage: frame))
+                        } else {
+                            completion(clipShape(of: animated.pixels) == .square ? still?.image(at: size) : nil)
+                        }
                     }
-                }
-            },
-            // CanvasClipCache files answer instantly and stay valid for the artwork's lifetime;
-            // the download itself was finished (and Wi-Fi-gated) by the resolving side.
-            videoAssetFileURLRequestHandler: { _, completion in
-                completion(animated.fileURL)
-            })
-    }
+                },
+                // CanvasClipCache files answer instantly and stay valid for the artwork's lifetime;
+                // the download itself was finished (and Wi-Fi-gated) by the resolving side.
+                videoAssetFileURLRequestHandler: { _, completion in
+                    completion(animated.fileURL)
+                })
+        }
 
     #endif
 }
@@ -270,22 +277,24 @@ enum NowPlayingPlaceholderArtwork {
         let digest = Data(SHA256.hash(data: Data(seed.utf8)))
         let hue = Double(digest.first ?? 0) / 255.0
         #if canImport(UIKit)
-        let top = UIColor(hue: hue, saturation: 0.55, brightness: 0.55, alpha: 1)
-        let bottom = UIColor(hue: hue, saturation: 0.65, brightness: 0.22, alpha: 1)
-        let image = UIGraphicsImageRenderer(size: bounds).image { context in
-            let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
-                                       colors: [top.cgColor, bottom.cgColor] as CFArray,
-                                       locations: [0, 1])!
-            context.cgContext.drawLinearGradient(gradient, start: .zero,
-                                                  end: CGPoint(x: 0, y: bounds.height), options: [])
-        }
+            let top = UIColor(hue: hue, saturation: 0.55, brightness: 0.55, alpha: 1)
+            let bottom = UIColor(hue: hue, saturation: 0.65, brightness: 0.22, alpha: 1)
+            let image = UIGraphicsImageRenderer(size: bounds).image { context in
+                let gradient = CGGradient(
+                    colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                    colors: [top.cgColor, bottom.cgColor] as CFArray,
+                    locations: [0, 1])!
+                context.cgContext.drawLinearGradient(
+                    gradient, start: .zero,
+                    end: CGPoint(x: 0, y: bounds.height), options: [])
+            }
         #else
-        let top = NSColor(hue: hue, saturation: 0.55, brightness: 0.55, alpha: 1)
-        let bottom = NSColor(hue: hue, saturation: 0.65, brightness: 0.22, alpha: 1)
-        let image = NSImage(size: bounds, flipped: false) { rect in
-            NSGradient(starting: top, ending: bottom)?.draw(in: rect, angle: 90)
-            return true
-        }
+            let top = NSColor(hue: hue, saturation: 0.55, brightness: 0.55, alpha: 1)
+            let bottom = NSColor(hue: hue, saturation: 0.65, brightness: 0.22, alpha: 1)
+            let image = NSImage(size: bounds, flipped: false) { rect in
+                NSGradient(starting: top, ending: bottom)?.draw(in: rect, angle: 90)
+                return true
+            }
         #endif
         return MPMediaItemArtwork(boundsSize: bounds) { _ in image }
     }
@@ -350,12 +359,13 @@ final class NowPlayingArtworkLoader {
 
     nonisolated static func artwork(from data: Data) -> MPMediaItemArtwork? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+            let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+        else { return nil }
         let size = CGSize(width: image.width, height: image.height)
         #if canImport(UIKit)
-        let platformImage = UIImage(cgImage: image)
+            let platformImage = UIImage(cgImage: image)
         #else
-        let platformImage = NSImage(cgImage: image, size: size)
+            let platformImage = NSImage(cgImage: image, size: size)
         #endif
         return MPMediaItemArtwork(boundsSize: size) { _ in platformImage }
     }

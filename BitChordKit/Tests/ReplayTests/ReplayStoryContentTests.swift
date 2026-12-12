@@ -1,6 +1,7 @@
-import XCTest
-import BitChordTestSupport
 import BitChordCore
+import BitChordTestSupport
+import XCTest
+
 @testable import Replay
 
 // The content of the 8 story cards and the Replay page rows: headlines, artwork choice, hues,
@@ -11,18 +12,23 @@ final class ReplayStoryContentTests: XCTestCase {
         ReplaySummary(
             period: .thisYear, label: "2026", totalMs: 2 * 3_600_000 + 30 * 60_000, totalPlays: 42,
             songs: [
-                ReplayRankedSong(song: replaySong("s1", title: "Top Song", artist: "Top Artist"), ms: 1_000_000, plays: 20),
-                ReplayRankedSong(song: replaySong("s2", title: "Second", artist: "Other"), ms: 500_000, plays: 10),
+                ReplayRankedSong(
+                    song: replaySong("s1", title: "Top Song", artist: "Top Artist"), ms: 1_000_000, plays: 20),
+                ReplayRankedSong(song: replaySong("s2", title: "Second", artist: "Other"), ms: 500_000, plays: 10)
             ],
             artists: [
-                ReplayRankedEntry(title: "Top Artist", artworkUrl: "https://example.test/face.jpg", browseId: "UC1", ms: 2_000_000, plays: 25),
-                ReplayRankedEntry(title: "Other", ms: 100_000, plays: 2),
+                ReplayRankedEntry(
+                    title: "Top Artist", artworkUrl: "https://example.test/face.jpg", browseId: "UC1", ms: 2_000_000,
+                    plays: 25),
+                ReplayRankedEntry(title: "Other", ms: 100_000, plays: 2)
             ],
             albums: [
-                ReplayRankedEntry(title: "Big Album", subtitle: "Top Artist", artworkUrl: "https://example.test/album.jpg", ms: 900_000, plays: 12),
+                ReplayRankedEntry(
+                    title: "Big Album", subtitle: "Top Artist", artworkUrl: "https://example.test/album.jpg",
+                    ms: 900_000, plays: 12)
             ],
             genres: [
-                ReplayRankedEntry(title: "Shoegaze", ms: 800_000, plays: 10),
+                ReplayRankedEntry(title: "Shoegaze", ms: 800_000, plays: 10)
             ],
             hourOfDay: [Int64](repeating: 0, count: 24).withHour(21, ms: 5_000_000),
             busiestDay: "2026-08-14", busiestDayMs: 900_000,
@@ -31,72 +37,72 @@ final class ReplayStoryContentTests: XCTestCase {
     }
 
     func testHeadlines() {
-        let s = summary()
+        let localSummary = summary()
         XCTAssertEqual(
-            ReplayHeadlineRun.plain(replayStoryHeadline(for: s, page: .intro)),
+            ReplayHeadlineRun.plain(replayStoryHeadline(for: localSummary, page: .intro)),
             "Your Replay is ready."
         )
         XCTAssertEqual(
-            replayStoryHeadline(for: s, page: .intro).filter(\.bold).map(\.text),
+            replayStoryHeadline(for: localSummary, page: .intro).filter(\.bold).map(\.text),
             ["Replay"]
         )
         // 2h30m = 150 minutes, always minutes and grouped.
         XCTAssertEqual(
-            ReplayHeadlineRun.plain(replayStoryHeadline(for: s, page: .minutes)),
+            ReplayHeadlineRun.plain(replayStoryHeadline(for: localSummary, page: .minutes)),
             "You spent 150 with music."
         )
         XCTAssertEqual(
-            ReplayHeadlineRun.plain(replayStoryHeadline(for: s, page: .songs)),
+            ReplayHeadlineRun.plain(replayStoryHeadline(for: localSummary, page: .songs)),
             "In total, 42 songs filled your month."
         )
         XCTAssertEqual(
-            ReplayHeadlineRun.plain(replayStoryHeadline(for: s, page: .artists)),
+            ReplayHeadlineRun.plain(replayStoryHeadline(for: localSummary, page: .artists)),
             "All month, One artist kept coming back."
         )
         XCTAssertEqual(
-            ReplayHeadlineRun.plain(replayStoryHeadline(for: s, page: .albums)),
+            ReplayHeadlineRun.plain(replayStoryHeadline(for: localSummary, page: .albums)),
             "This time, One album held your attention."
         )
         XCTAssertEqual(
-            ReplayHeadlineRun.plain(replayStoryHeadline(for: s, page: .genres)),
+            ReplayHeadlineRun.plain(replayStoryHeadline(for: localSummary, page: .genres)),
             "Together, Your genres shaped your sound."
         )
         XCTAssertEqual(
-            ReplayHeadlineRun.plain(replayStoryHeadline(for: s, page: .habits)),
+            ReplayHeadlineRun.plain(replayStoryHeadline(for: localSummary, page: .habits)),
             "You explored 30 songs from 8 artists."
         )
         XCTAssertEqual(
-            ReplayHeadlineRun.plain(replayStoryHeadline(for: s, page: .summary)),
+            ReplayHeadlineRun.plain(replayStoryHeadline(for: localSummary, page: .summary)),
             "Your listening had a 2026."
         )
     }
 
     func testHeadlineSingulars() {
-        var s = summary()
-        s.totalPlays = 1
-        s.distinctSongs = 1
-        s.distinctArtists = 1
+        var localSummary = summary()
+        localSummary.totalPlays = 1
+        localSummary.distinctSongs = 1
+        localSummary.distinctArtists = 1
         XCTAssertEqual(
-            ReplayHeadlineRun.plain(replayStoryHeadline(for: s, page: .songs)),
+            ReplayHeadlineRun.plain(replayStoryHeadline(for: localSummary, page: .songs)),
             "In total, 1 song filled your month."
         )
         XCTAssertEqual(
-            ReplayHeadlineRun.plain(replayStoryHeadline(for: s, page: .habits)),
+            ReplayHeadlineRun.plain(replayStoryHeadline(for: localSummary, page: .habits)),
             "You explored 1 song from 1 artist."
         )
     }
 
     func testStoryArtworkPinnedAndRotating() {
-        let s = summary()
+        let localSummary = summary()
         // The three cards that are about something take that thing's artwork.
-        XCTAssertEqual(replayStoryArtwork(for: s, page: .songs), "https://example.test/art.jpg")
-        XCTAssertEqual(replayStoryArtwork(for: s, page: .artists), "https://example.test/face.jpg")
-        XCTAssertEqual(replayStoryArtwork(for: s, page: .albums), "https://example.test/album.jpg")
+        XCTAssertEqual(replayStoryArtwork(for: localSummary, page: .songs), "https://example.test/art.jpg")
+        XCTAssertEqual(replayStoryArtwork(for: localSummary, page: .artists), "https://example.test/face.jpg")
+        XCTAssertEqual(replayStoryArtwork(for: localSummary, page: .albums), "https://example.test/album.jpg")
         // The rest walk the pool (songs, then artists, then faces, then albums).
-        XCTAssertEqual(replayStoryArtwork(for: s, page: .intro), "https://example.test/art.jpg")
-        XCTAssertNotNil(replayStoryArtwork(for: s, page: .minutes))
-        XCTAssertNotNil(replayStoryArtwork(for: s, page: .habits))
-        XCTAssertNotNil(replayStoryArtwork(for: s, page: .summary))
+        XCTAssertEqual(replayStoryArtwork(for: localSummary, page: .intro), "https://example.test/art.jpg")
+        XCTAssertNotNil(replayStoryArtwork(for: localSummary, page: .minutes))
+        XCTAssertNotNil(replayStoryArtwork(for: localSummary, page: .habits))
+        XCTAssertNotNil(replayStoryArtwork(for: localSummary, page: .summary))
         XCTAssertNil(replayStoryArtwork(for: ReplaySummary(period: .thisYear, label: "2026"), page: .intro))
     }
 
@@ -109,29 +115,29 @@ final class ReplayStoryContentTests: XCTestCase {
 
     func testStoryPagesSkipEmptyCategories() {
         XCTAssertEqual(replayStoryPages(for: summary()).count, 8)
-        var s = summary()
-        s.albums = []
-        s.genres = []
-        XCTAssertEqual(replayStoryPages(for: s), [.intro, .minutes, .artists, .songs, .habits, .summary])
+        var localSummary = summary()
+        localSummary.albums = []
+        localSummary.genres = []
+        XCTAssertEqual(replayStoryPages(for: localSummary), [.intro, .minutes, .artists, .songs, .habits, .summary])
     }
 
     func testRows() {
-        let s = summary()
-        let songs = replaySongRows(for: s)
+        let localSummary = summary()
+        let songs = replaySongRows(for: localSummary)
         XCTAssertEqual(songs.first?.rank, 1)
         XCTAssertEqual(songs.first?.key, "s1")
         XCTAssertEqual(songs.first?.subtitle, "Top Artist")
-        let artists = replayArtistRows(for: s)
+        let artists = replayArtistRows(for: localSummary)
         XCTAssertEqual(artists.first?.title, "Top Artist")
         XCTAssertNil(artists.first?.subtitle)
-        let albums = replayAlbumRows(for: s)
+        let albums = replayAlbumRows(for: localSummary)
         XCTAssertEqual(albums.first?.subtitle, "Top Artist")
         // Genre rows deliberately carry no artwork.
-        let genres = replayGenreRows(for: s)
+        let genres = replayGenreRows(for: localSummary)
         XCTAssertEqual(genres.first?.title, "Shoegaze")
         XCTAssertNil(genres.first?.artworkUrl)
         // Blank artist means no subtitle.
-        var blank = s
+        var blank = localSummary
         blank.songs = [ReplayRankedSong(song: replaySong("x", artist: ""), ms: 1, plays: 0)]
         XCTAssertNil(replaySongRows(for: blank).first?.subtitle)
     }
@@ -198,10 +204,10 @@ final class ReplayStoryContentTests: XCTestCase {
     }
 }
 
-private extension Array where Element == Int64 {
-    func withHour(_ hour: Int, ms: Int64) -> [Int64] {
+extension Array where Element == Int64 {
+    fileprivate func withHour(_ hour: Int, ms milliseconds: Int64) -> [Int64] {
         var copy = self
-        copy[hour] = ms
+        copy[hour] = milliseconds
         return copy
     }
 }

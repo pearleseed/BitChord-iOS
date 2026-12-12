@@ -20,18 +20,21 @@ struct AccountScreen: View {
         let identity = AccountIdentity(model.accounts)
         List {
             Section {
-                AccountCard(signedIn: identity.signedIn, account: identity.account,
-                            onSignIn: {
-                                GoogleSignInModel.closeAccountPages(router)
-                                router.present(.googleSignIn)
-                            },
-                            onClick: switchChannel)
-                    .listRowInsets(EdgeInsets(top: 12, leading: 14, bottom: 12, trailing: 14))
+                AccountCard(
+                    signedIn: identity.signedIn, account: identity.account,
+                    onSignIn: {
+                        GoogleSignInModel.closeAccountPages(router)
+                        router.present(.googleSignIn)
+                    },
+                    onClick: switchChannel
+                )
+                .listRowInsets(EdgeInsets(top: 12, leading: 14, bottom: 12, trailing: 14))
             } header: {
                 // The page's own large title (Android's displayLarge heading above the card).
                 Text(L10n.accountIntegrations)
                     .font(AppTheme.Typeface.display)
-                    // `Color(.label)`, not `.primary`: a List section header resolves `.primary` to its own dimmed level.
+                    // `Color(.label)`, not `.primary`: a List section header resolves `.primary` to its own dimmed
+                    // level.
                     .foregroundStyle(Color(.label))
                     .textCase(nil)
                     .accessibilityAddTraits(.isHeader)
@@ -40,9 +43,10 @@ struct AccountScreen: View {
 
             if identity.signedIn {
                 SettingsGroup(footer: L10n.accountProfilesHelp) {
-                    SettingsRow(symbol: "person.2.circle", title: L10n.listenAs,
-                                subtitle: identity.channelName ?? L10n.defaultYoutubeProfile,
-                                action: switchChannel)
+                    SettingsRow(
+                        symbol: "person.2.circle", title: L10n.listenAs,
+                        subtitle: identity.channelName ?? L10n.defaultYoutubeProfile,
+                        action: switchChannel)
                 }
                 SettingsGroup {
                     SettingsCenteredActionRow(label: L10n.signOut) {
@@ -52,8 +56,10 @@ struct AccountScreen: View {
             }
 
             SettingsGroup(header: L10n.richPresence, footer: L10n.richPresenceFooter) {
-                SettingsRow(symbol: AppSymbol.discord, title: L10n.discord,
-                            subtitle: AccountScrobbling.discordSubtitle(settings)) {
+                SettingsRow(
+                    symbol: AppSymbol.discord, title: L10n.discord,
+                    subtitle: AccountScrobbling.discordSubtitle(settings)
+                ) {
                     router.open(.discord)
                 }
             }
@@ -64,8 +70,10 @@ struct AccountScreen: View {
                 // Left in place rather than dropped (as on Android): a section that vanishes reads
                 // as a feature that never existed, and this one is coming back.
                 SettingsGroup(header: L10n.scrobbling, footer: L10n.scrobblingPausedFooter) {
-                    SettingsRow(symbol: "cloud.fill", title: "ListenBrainz", subtitle: L10n.backInFutureVersion, enabled: false)
-                    SettingsRow(symbol: AppSymbol.history, title: "Last.fm", subtitle: L10n.backInFutureVersion, enabled: false)
+                    SettingsRow(
+                        symbol: "cloud.fill", title: "ListenBrainz", subtitle: L10n.backInFutureVersion, enabled: false)
+                    SettingsRow(
+                        symbol: AppSymbol.history, title: "Last.fm", subtitle: L10n.backInFutureVersion, enabled: false)
                 }
             }
         }
@@ -76,18 +84,21 @@ struct AccountScreen: View {
         .accountAlert($alert) { which in
             switch which {
             case .lastfmLogin:
-                LastfmLoginAlert(onDismiss: closeAlert,
-                                 signIn: AccountScrobbling.liveLastfmSignIn(settings: settings))
+                LastfmLoginAlert(
+                    onDismiss: closeAlert,
+                    signIn: AccountScrobbling.liveLastfmSignIn(settings: settings))
             default:
                 ListenBrainzTokenAlert(onDismiss: closeAlert)
             }
         }
         #if DEBUG
-        .onAppear {
-            if let open = AccountDebugLaunch.takeAlert(.listenBrainzToken) ?? AccountDebugLaunch.takeAlert(.lastfmLogin) {
-                present(open)
+            .onAppear {
+                if let open = AccountDebugLaunch.takeAlert(.listenBrainzToken)
+                    ?? AccountDebugLaunch.takeAlert(.lastfmLogin)
+                {
+                    present(open)
+                }
             }
-        }
         #endif
     }
 
@@ -97,61 +108,77 @@ struct AccountScreen: View {
         let lbConnected = AccountScrobbling.listenBrainzConnected(settings)
         let lastfmActive = AccountScrobbling.lastfmActive(settings)
         SettingsGroup(header: L10n.scrobbling, footer: L10n.scrobblingFooter) {
-            AccountSwitchRow(symbol: "cloud.fill", title: "ListenBrainz",
-                             subtitle: AccountScrobbling.listenBrainzSubtitle(settings),
-                             isOn: Binding(get: { settings.listenBrainzEnabled }, set: { checked in
-                                 switch AccountScrobbling.listenBrainzSwitch(to: checked, settings: settings) {
-                                 case .openLogin: present(.listenBrainzToken)
-                                 case .set(let value): settings.listenBrainzEnabled = value
-                                 }
-                             }),
-                             onTap: { present(.listenBrainzToken) })
+            AccountSwitchRow(
+                symbol: "cloud.fill", title: "ListenBrainz",
+                subtitle: AccountScrobbling.listenBrainzSubtitle(settings),
+                isOn: Binding(
+                    get: { settings.listenBrainzEnabled },
+                    set: { checked in
+                        switch AccountScrobbling.listenBrainzSwitch(to: checked, settings: settings) {
+                        case .openLogin: present(.listenBrainzToken)
+                        case .set(let value): settings.listenBrainzEnabled = value
+                        }
+                    }),
+                onTap: { present(.listenBrainzToken) })
             if lbConnected {
-                SettingsToggleRow(symbol: "waveform", title: L10n.scrobblePrimaryArtistOnly,
-                                  subtitle: L10n.scrobblePrimaryArtistOnlySubtitle,
-                                  isOn: $settings.listenBrainzPrimaryArtistOnly)
+                SettingsToggleRow(
+                    symbol: "waveform", title: L10n.scrobblePrimaryArtistOnly,
+                    subtitle: L10n.scrobblePrimaryArtistOnlySubtitle,
+                    isOn: $settings.listenBrainzPrimaryArtistOnly)
             }
-            AccountSwitchRow(symbol: AppSymbol.history, title: "Last.fm",
-                             subtitle: AccountScrobbling.lastfmSubtitle(settings),
-                             isOn: Binding(get: { settings.lastfmEnabled }, set: { checked in
-                                 switch AccountScrobbling.lastfmSwitch(to: checked, settings: settings) {
-                                 case .openLogin: present(.lastfmLogin)
-                                 case .set(let value): settings.lastfmEnabled = value
-                                 }
-                             }),
-                             onTap: {
-                                 if AccountScrobbling.tapLastfmRow(settings: settings) { present(.lastfmLogin) }
-                             })
+            AccountSwitchRow(
+                symbol: AppSymbol.history, title: "Last.fm",
+                subtitle: AccountScrobbling.lastfmSubtitle(settings),
+                isOn: Binding(
+                    get: { settings.lastfmEnabled },
+                    set: { checked in
+                        switch AccountScrobbling.lastfmSwitch(to: checked, settings: settings) {
+                        case .openLogin: present(.lastfmLogin)
+                        case .set(let value): settings.lastfmEnabled = value
+                        }
+                    }),
+                onTap: {
+                    if AccountScrobbling.tapLastfmRow(settings: settings) { present(.lastfmLogin) }
+                })
             if lastfmActive {
-                SettingsToggleRow(symbol: "waveform", title: L10n.scrobbleTracks,
-                                  subtitle: L10n.scrobbleTracksSubtitle, isOn: $settings.lastfmScrobbleEnabled)
-                SettingsToggleRow(symbol: "waveform", title: L10n.scrobblePrimaryArtistOnly,
-                                  subtitle: L10n.scrobblePrimaryArtistOnlySubtitle, isOn: $settings.lastfmPrimaryArtistOnly)
-                SettingsToggleRow(symbol: "waveform", title: L10n.nowPlaying,
-                                  subtitle: L10n.lastfmNowPlayingSubtitle, isOn: $settings.lastfmNowPlaying)
+                SettingsToggleRow(
+                    symbol: "waveform", title: L10n.scrobbleTracks,
+                    subtitle: L10n.scrobbleTracksSubtitle, isOn: $settings.lastfmScrobbleEnabled)
+                SettingsToggleRow(
+                    symbol: "waveform", title: L10n.scrobblePrimaryArtistOnly,
+                    subtitle: L10n.scrobblePrimaryArtistOnlySubtitle, isOn: $settings.lastfmPrimaryArtistOnly)
+                SettingsToggleRow(
+                    symbol: "waveform", title: L10n.nowPlaying,
+                    subtitle: L10n.lastfmNowPlayingSubtitle, isOn: $settings.lastfmNowPlaying)
             }
         }
 
         if lastfmActive {
             SettingsGroup(header: L10n.scrobbleTiming) {
-                SettingsSliderRow(symbol: "slider.horizontal.3", title: L10n.minSongDuration,
-                                  subtitle: L10n.minSongDurationSubtitle,
-                                  value: AccountScrobbling.secondsLabel(settings.scrobbleMinDuration),
-                                  sliderValue: Binding(get: { Double(settings.scrobbleMinDuration) },
-                                                       set: { settings.scrobbleMinDuration = Int($0.rounded()) }),
-                                  range: AccountScrobbling.minDurationRange, step: AccountScrobbling.minDurationStep)
-                SettingsSliderRow(symbol: "slider.horizontal.3", title: L10n.scrobbleDelay,
-                                  subtitle: L10n.scrobbleDelaySubtitle,
-                                  value: AccountScrobbling.percentLabel(settings.scrobbleDelayPercent),
-                                  sliderValue: Binding(get: { Double(settings.scrobbleDelayPercent) },
-                                                       set: { settings.scrobbleDelayPercent = Float($0) }),
-                                  range: AccountScrobbling.delayPercentRange, step: AccountScrobbling.delayPercentStep)
-                SettingsSliderRow(symbol: "slider.horizontal.3", title: L10n.maxDelay,
-                                  subtitle: L10n.maxDelaySubtitle,
-                                  value: AccountScrobbling.secondsLabel(settings.scrobbleDelaySeconds),
-                                  sliderValue: Binding(get: { Double(settings.scrobbleDelaySeconds) },
-                                                       set: { settings.scrobbleDelaySeconds = Int($0.rounded()) }),
-                                  range: AccountScrobbling.maxDelayRange, step: AccountScrobbling.maxDelayStep)
+                SettingsSliderRow(
+                    symbol: "slider.horizontal.3", title: L10n.minSongDuration,
+                    subtitle: L10n.minSongDurationSubtitle,
+                    value: AccountScrobbling.secondsLabel(settings.scrobbleMinDuration),
+                    sliderValue: Binding(
+                        get: { Double(settings.scrobbleMinDuration) },
+                        set: { settings.scrobbleMinDuration = Int($0.rounded()) }),
+                    range: AccountScrobbling.minDurationRange, step: AccountScrobbling.minDurationStep)
+                SettingsSliderRow(
+                    symbol: "slider.horizontal.3", title: L10n.scrobbleDelay,
+                    subtitle: L10n.scrobbleDelaySubtitle,
+                    value: AccountScrobbling.percentLabel(settings.scrobbleDelayPercent),
+                    sliderValue: Binding(
+                        get: { Double(settings.scrobbleDelayPercent) },
+                        set: { settings.scrobbleDelayPercent = Float($0) }),
+                    range: AccountScrobbling.delayPercentRange, step: AccountScrobbling.delayPercentStep)
+                SettingsSliderRow(
+                    symbol: "slider.horizontal.3", title: L10n.maxDelay,
+                    subtitle: L10n.maxDelaySubtitle,
+                    value: AccountScrobbling.secondsLabel(settings.scrobbleDelaySeconds),
+                    sliderValue: Binding(
+                        get: { Double(settings.scrobbleDelaySeconds) },
+                        set: { settings.scrobbleDelaySeconds = Int($0.rounded()) }),
+                    range: AccountScrobbling.maxDelayRange, step: AccountScrobbling.maxDelayStep)
             }
         }
     }

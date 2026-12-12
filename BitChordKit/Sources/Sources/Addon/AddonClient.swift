@@ -1,5 +1,5 @@
-import Foundation
 import BitChordCore
+import Foundation
 
 // Ports data/sources/addon/AddonClient.kt.
 
@@ -34,17 +34,17 @@ final class AddonClient: @unchecked Sendable {
 
     private let session: URLSession
     private let atmosWanted: @Sendable () async -> Bool
-    private let manifests: SharedCalls<AddonManifest>
-    private let searches: SharedCalls<AddonSearchResponse>
-    private let streams: SharedCalls<AddonStream>
+    let manifests: SharedCalls<AddonManifest>
+    let searches: SharedCalls<AddonSearchResponse>
+    let streams: SharedCalls<AddonStream>
 
     /// When this addon may be spoken to again after a 429. Per instance, not per request: a 429 is
     /// a statement about the server, so a search drawing one holds back the stream lookup queued
     /// behind it too, and the addon gets the quiet it asked for.
-    private let quietLock = NSLock()
-    private var quietUntil: Date = .distantPast
+    let quietLock = NSLock()
+    var quietUntil: Date = .distantPast
     /// The derived request parameters, per tier, with when they were derived. See `settings(for:)`.
-    private var settingsMemo: [String: (at: Date, params: [(String, String)])] = [:]
+    var settingsMemo: [String: (at: Date, params: [(String, String)])] = [:]
     /// Long enough to cover one resolve's burst of settings calls, short enough that a fresh
     /// manifest (new TTL) is picked up on the very next look.
     private static let settingsMemoLifetime: TimeInterval = 1
@@ -63,6 +63,52 @@ final class AddonClient: @unchecked Sendable {
         streams = SharedCalls(ttl: Self.streamTTL, log: log)
     }
 
+    // MARK: Constants and URL helpers
+
+    static let tierLossless = "LOSSLESS"
+    static let tierHigh = "HIGH"
+    static let tierLow = "LOW"
+
+    private static let qualityKey = "quality"
+    private static let atmosKey = "atmos"
+    private static let atmosAuto = "auto"
+    private static let losslessWords = ["lossless", "flac", "hifi", "hi-res", "hires", "max", "best"]
+    private static let highWords = ["high", "320", "normal", "standard"]
+    private static let lowWords = ["low", "96", "128", "min"]
+
+    /// How long a manifest is trusted. The spec's update story is "just update your server", so not
+    /// for the session; ten minutes picks up a new settings schema within one sitting.
+    static let manifestTTL: TimeInterval = 10 * 60
+    /// Whether a catalogue holds a recording doesn't turn over minute to minute.
+    static let searchTTL: TimeInterval = 10 * 60
+    /// Short, because a stream URL's expiry is not ours to set; covers the two candidates one match
+    /// tries in turn and the second look moments later.
+    static let streamTTL: TimeInterval = 5 * 60
+    private static let maxRetries = 2
+    private static let backoffBase: TimeInterval = 0.5
+    private static let backoffCap: TimeInterval = 8
+    /// A ceiling on the whole call: a server dribbling a byte at a time never trips an idle timeout.
+    /// The spec asks addons to answer search in under 5 s and streams in under 3.
+    static let callTimeout: TimeInterval = 20
+    /// An ordinary word: a probe that usually comes back full proves more than one that can't.
+    private static let probeQuery = "music"
+
+    /// RFC 3986 unreserved plus the sub-delims OkHttp leaves alone in a path segment; `/`, `?` and
+    /// `#` are encoded.
+    private static let segmentAllowed: CharacterSet = {
+        var set = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
+        set.insert(charactersIn: "!$&'()*+,;=:@")
+        return set
+    }()
+
+    static let queryAllowed = CharacterSet(
+        charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~"
+    )
+
+}
+
+extension AddonClient {
+
     // MARK: Manifest
 
     /// What the addon says it is, or a failure explaining why it can't be used.
@@ -72,25 +118,27 @@ final class AddonClient: @unchecked Sendable {
     /// the Sources screen can say so while the user is still looking at the URL they pasted.
     func manifest() async -> Result<AddonManifest, Error> {
         let base = baseUrl
-        return await manifests.get(base, describe: { "▶ addon manifest(\(Self.redact(base)))" }) { [self] in
-            let fetched: Result<AddonManifest, Error> = await fetch(Self.manifestURL(base), as: AddonManifest.self)
-            switch fetched {
-            case .success(let manifest):
-                if manifest.id.nonBlank == nil {
-                    return .failure(AddonError.rejected("That URL answered, but not with an addon manifest"))
+        return await manifests.get(
+            base, describe: { "▶ addon manifest(\(Self.redact(base)))" },
+            produce: { [self] in
+                let fetched: Result<AddonManifest, Error> = await fetch(Self.manifestURL(base), as: AddonManifest.self)
+                switch fetched {
+                case .success(let manifest):
+                    if manifest.id.nonBlank == nil {
+                        return .failure(AddonError.rejected("That URL answered, but not with an addon manifest"))
+                    }
+                    if !manifest.isPlayable {
+                        let declared = manifest.resources.joined(separator: ", ")
+                        return .failure(AddonError.rejected("This addon declares \(declared) — BitChord needs search"))
+                    }
+                    return .success(manifest)
+                case .failure(AddonError.notFound):
+                    // A manifest 404 is not "no such track", it is "no addon here".
+                    return .failure(AddonError.rejected("No manifest at that URL"))
+                case .failure(let error):
+                    return .failure(error)
                 }
-                if !manifest.isPlayable {
-                    let declared = manifest.resources.joined(separator: ", ")
-                    return .failure(AddonError.rejected("This addon declares \(declared) — BitChord needs search"))
-                }
-                return .success(manifest)
-            case .failure(AddonError.notFound):
-                // A manifest 404 is not "no such track", it is "no addon here".
-                return .failure(AddonError.rejected("No manifest at that URL"))
-            case .failure(let error):
-                return .failure(error)
-            }
-        }
+            })
     }
 
     /// Whether `/search` answers, asked without reference to a manifest — the second opinion for
@@ -118,10 +166,11 @@ final class AddonClient: @unchecked Sendable {
         // different quality is a different question.
         return await searches.get(
             sharedCallKey(trimmed, Self.describe(params)),
-            describe: { "▶ addon search(\(Self.redact(base))) q=\"\(trimmed)\" tier=\(tier)" }
-        ) { [self] in
-            await fetch(url, as: AddonSearchResponse.self)
-        }.map(\.tracks)
+            describe: { "▶ addon search(\(Self.redact(base))) q=\"\(trimmed)\" tier=\(tier)" },
+            produce: { [self] in
+                await fetch(url, as: AddonSearchResponse.self)
+            }
+        ).map(\.tracks)
     }
 
     /// A playable URL for one of this addon's own track ids. The id goes in as one path segment, so
@@ -134,10 +183,10 @@ final class AddonClient: @unchecked Sendable {
         let base = baseUrl
         return await streams.get(
             sharedCallKey(trackId, Self.describe(params)),
-            describe: { "▶ addon stream(\(Self.redact(base))) id=\(trackId) tier=\(tier)" }
-        ) { [self] in
-            await fetch(url, as: AddonStream.self)
-        }
+            describe: { "▶ addon stream(\(Self.redact(base))) id=\(trackId) tier=\(tier)" },
+            produce: { [self] in
+                await fetch(url, as: AddonStream.self)
+            })
     }
 
     // MARK: Settings passthrough
@@ -170,7 +219,8 @@ final class AddonClient: @unchecked Sendable {
         // once per TTL — so deriving them once per tier, briefly, is the same answer. A single
         // match asks several times (searches, streams, retries) and used to re-derive each time.
         if let memo = quietLock.withLock({ settingsMemo[tier] }),
-           Date().timeIntervalSince(memo.at) < Self.settingsMemoLifetime {
+            Date().timeIntervalSince(memo.at) < Self.settingsMemoLifetime
+        {
             return memo.params
         }
         let declared = (try? await manifest().get())?.settings ?? []
@@ -213,7 +263,8 @@ final class AddonClient: @unchecked Sendable {
     /// `{base}/{segments…}?{params}`, every part properly encoded.
     func endpoint(_ segments: [String], _ params: [(String, String)]) -> URL? {
         guard var components = URLComponents(string: baseUrl), let scheme = components.scheme?.lowercased(),
-              scheme == "http" || scheme == "https", components.host?.isEmpty == false else { return nil }
+            scheme == "http" || scheme == "https", components.host?.isEmpty == false
+        else { return nil }
         var path = components.percentEncodedPath.trimmingTrailing("/")
         for segment in segments {
             path += "/" + (segment.addingPercentEncoding(withAllowedCharacters: Self.segmentAllowed) ?? segment)
@@ -240,7 +291,12 @@ final class AddonClient: @unchecked Sendable {
             if !(error is CancellationError), (error as? AddonError) != .notFound {
                 // A miss is not worth a line; everything else is — this is the only place that
                 // knows why an addon didn't answer.
-                SourcesLog.w("  ✗ addon call failed \(call) after \(TrackLog.ms(since: started))ms: \(error.localizedDescription)")
+                SourcesLog.w(
+                    """
+                      ✗ addon call failed \(call) after \(TrackLog.ms(since: started))ms:\
+                     \(error.localizedDescription)
+                    """
+                )
             }
             return .failure(error)
         }
@@ -299,114 +355,5 @@ final class AddonClient: @unchecked Sendable {
         let stated = header.flatMap { Double($0.trimmingCharacters(in: .whitespaces)) }
         let backoff = backoffBase * Double(1 << attempt)
         return min(max(stated ?? backoff, backoffBase), backoffCap)
-    }
-
-    // MARK: Lifecycle
-
-    /// Everything held about this addon, dropped: reached when the source is edited or removed.
-    func clear() async {
-        await manifests.clear()
-        await searches.clear()
-        await streams.clear()
-        quietLock.withLock {
-            quietUntil = .distantPast
-            settingsMemo = [:]
-        }
-    }
-
-    /// Makes the next catalogue and stream lookups real requests without disturbing one in flight —
-    /// the listener's explicit "Upgrade quality", which must recover from a cached empty answer.
-    func clearCompletedTrackCalls() async {
-        await searches.clearCompleted()
-        await streams.clearCompleted()
-    }
-
-    // MARK: Constants and URL helpers
-
-    static let tierLossless = "LOSSLESS"
-    static let tierHigh = "HIGH"
-    static let tierLow = "LOW"
-
-    private static let qualityKey = "quality"
-    private static let atmosKey = "atmos"
-    private static let atmosAuto = "auto"
-    private static let losslessWords = ["lossless", "flac", "hifi", "hi-res", "hires", "max", "best"]
-    private static let highWords = ["high", "320", "normal", "standard"]
-    private static let lowWords = ["low", "96", "128", "min"]
-
-    /// How long a manifest is trusted. The spec's update story is "just update your server", so not
-    /// for the session; ten minutes picks up a new settings schema within one sitting.
-    static let manifestTTL: TimeInterval = 10 * 60
-    /// Whether a catalogue holds a recording doesn't turn over minute to minute.
-    static let searchTTL: TimeInterval = 10 * 60
-    /// Short, because a stream URL's expiry is not ours to set; covers the two candidates one match
-    /// tries in turn and the second look moments later.
-    static let streamTTL: TimeInterval = 5 * 60
-    private static let maxRetries = 2
-    private static let backoffBase: TimeInterval = 0.5
-    private static let backoffCap: TimeInterval = 8
-    /// A ceiling on the whole call: a server dribbling a byte at a time never trips an idle timeout.
-    /// The spec asks addons to answer search in under 5 s and streams in under 3.
-    static let callTimeout: TimeInterval = 20
-    /// An ordinary word: a probe that usually comes back full proves more than one that can't.
-    private static let probeQuery = "music"
-
-    /// A base URL from whatever was pasted. `https://host/` and `https://host/manifest.json` are
-    /// both what people copy; any `.json` filename comes off (a manifest served as `addon.json`
-    /// gives the same base), and a token-bearing path is otherwise left intact.
-    static func normalizeBase(_ raw: String) -> String {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines).trimmingTrailing("/")
-        let lastSegment = trimmed.afterLast("/", missing: "")
-        if lastSegment.lowercased().hasSuffix(".json"), trimmed.contains("://") {
-            return String(trimmed.dropLast(lastSegment.count)).trimmingTrailing("/")
-        }
-        return trimmed
-    }
-
-    static func manifestURL(_ base: String) -> URL {
-        URL(string: base + "/manifest.json") ?? URL(string: "about:blank")!
-    }
-
-    /// An addon URL with its path hidden, for logging. The protocol puts a user's private token in
-    /// the path, so the path is what a log line must not carry; the host is kept for traceability.
-    static func redact(_ url: String) -> String {
-        guard let parsed = URL(string: url), let scheme = parsed.scheme, let host = parsed.host(), !host.isEmpty else {
-            return "***"
-        }
-        return "\(scheme)://\(host)/***"
-    }
-
-    private static func describe(_ params: [(String, String)]) -> String {
-        params.map { "\($0.0)=\($0.1)" }.joined(separator: "&")
-    }
-
-    /// RFC 3986 unreserved plus the sub-delims OkHttp leaves alone in a path segment; `/`, `?` and
-    /// `#` are encoded.
-    private static let segmentAllowed: CharacterSet = {
-        var set = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
-        set.insert(charactersIn: "!$&'()*+,;=:@")
-        return set
-    }()
-
-    private static let queryAllowed = CharacterSet(
-        charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~"
-    )
-
-    private static func queryEncode(_ value: String) -> String {
-        value.addingPercentEncoding(withAllowedCharacters: queryAllowed) ?? value
-    }
-}
-
-/// Runs `operation`, failing with `URLError(.timedOut)` if it hasn't finished within `seconds`.
-func withDeadline<T: Sendable>(_ seconds: TimeInterval, _ operation: @escaping @Sendable () async throws -> T) async throws -> T {
-    try await withThrowingTaskGroup(of: T.self) { group in
-        group.addTask { try await operation() }
-        group.addTask {
-            try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-            throw URLError(.timedOut)
-        }
-        defer { group.cancelAll() }
-        guard let first = try await group.next() else { throw URLError(.timedOut) }
-        return first
     }
 }

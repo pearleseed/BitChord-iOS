@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import Sources
 
 /// The contract that keeps a source's server from being asked the same question over and over.
@@ -8,7 +9,12 @@ final class SharedCallsTests: XCTestCase {
     private final class Counter: @unchecked Sendable {
         private let lock = NSLock()
         private var value = 0
-        @discardableResult func increment() -> Int { lock.withLock { value += 1; return value } }
+        @discardableResult func increment() -> Int {
+            lock.withLock {
+                value += 1
+                return value
+            }
+        }
         var count: Int { lock.withLock { value } }
     }
 
@@ -19,7 +25,11 @@ final class SharedCallsTests: XCTestCase {
         func wait() async {
             await withCheckedContinuation { continuation in
                 lock.lock()
-                if open { lock.unlock(); continuation.resume(); return }
+                if open {
+                    lock.unlock()
+                    continuation.resume()
+                    return
+                }
                 waiters.append(continuation)
                 lock.unlock()
             }
@@ -30,7 +40,7 @@ final class SharedCallsTests: XCTestCase {
             let pending = waiters
             waiters = []
             lock.unlock()
-            pending.forEach { $0.resume() }
+            for waiter in pending { waiter.resume() }
         }
     }
 
@@ -55,7 +65,10 @@ final class SharedCallsTests: XCTestCase {
         let calls = Counter()
         let shared = SharedCalls<String>(ttl: 60)
         for _ in 0..<5 {
-            let answer = await shared.get("q") { calls.increment(); return .success("flac") }
+            let answer = await shared.get("q") {
+                calls.increment()
+                return .success("flac")
+            }
             XCTAssertEqual(try? answer.get(), "flac")
         }
         XCTAssertEqual(calls.count, 1)
@@ -66,7 +79,10 @@ final class SharedCallsTests: XCTestCase {
         let calls = Counter()
         let shared = SharedCalls<[String]>(ttl: 60)
         for _ in 0..<3 {
-            _ = await shared.get("missing") { calls.increment(); return .success([]) }
+            _ = await shared.get("missing") {
+                calls.increment()
+                return .success([])
+            }
         }
         XCTAssertEqual(calls.count, 1)
     }
@@ -75,7 +91,10 @@ final class SharedCallsTests: XCTestCase {
         let calls = Counter()
         let shared = SharedCalls<String>(ttl: 60)
         for _ in 0..<3 {
-            _ = await shared.get("q") { calls.increment(); return .failure(URLError(.badServerResponse)) }
+            _ = await shared.get("q") {
+                calls.increment()
+                return .failure(URLError(.badServerResponse))
+            }
         }
         XCTAssertEqual(calls.count, 3)
     }
@@ -105,13 +124,16 @@ final class SharedCallsTests: XCTestCase {
         }
         await started.wait()
         await shared.clearCompleted()
-        async let second = shared.get("q") { calls.increment(); return .success("duplicate") }
+        async let second = shared.get("q") {
+            calls.increment()
+            return .success("duplicate")
+        }
         await waitUntil { joined.count >= 1 }
         release.release()
 
-        let (a, b) = await (first, second)
-        XCTAssertEqual(try? a.get(), "flac")
-        XCTAssertEqual(try? b.get(), "flac")
+        let (firstValue, secondValue) = await (first, second)
+        XCTAssertEqual(try? firstValue.get(), "flac")
+        XCTAssertEqual(try? secondValue.get(), "flac")
         XCTAssertEqual(calls.count, 1)
     }
 
@@ -119,12 +141,21 @@ final class SharedCallsTests: XCTestCase {
         let calls = Counter()
         let clock = Clock()
         let shared = SharedCalls<String>(ttl: 1, now: { clock.now })
-        _ = await shared.get("q") { calls.increment(); return .success("a") }
+        _ = await shared.get("q") {
+            calls.increment()
+            return .success("a")
+        }
         clock.now = 0.999
-        _ = await shared.get("q") { calls.increment(); return .success("a") }
+        _ = await shared.get("q") {
+            calls.increment()
+            return .success("a")
+        }
         XCTAssertEqual(calls.count, 1)
         clock.now = 1.001
-        _ = await shared.get("q") { calls.increment(); return .success("a") }
+        _ = await shared.get("q") {
+            calls.increment()
+            return .success("a")
+        }
         XCTAssertEqual(calls.count, 2)
     }
 

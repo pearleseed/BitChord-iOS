@@ -34,8 +34,6 @@ final class AudioCacheRenditions: AutomixRenditionProvider, @unchecked Sendable 
     /// on disk after the cache evicts it; a track's own refresh drops its dead links at once, and
     /// this catches tracks nobody refreshes again, without listing the directory every
     /// ``refreshInterval``.
-    // ponytail: such a link keeps its bytes for up to this long; an eviction callback from the
-    // cache would free them at once if that ever matters.
     static let sweepInterval: TimeInterval = 60
 
     let cache: AudioStreamCache
@@ -150,18 +148,20 @@ final class AudioCacheRenditions: AutomixRenditionProvider, @unchecked Sendable 
         for rendition in onDisk {
             guard let link = link(for: rendition.key) else { continue }
             kept.insert(link.lastPathComponent)
-            result.append(AutomixRendition(
-                key: rendition.key.rawValue,
-                contentLength: rendition.contentLength,
-                cachedPrefix: rendition.cachedPrefix,
-                fileURL: link
-            ))
+            result.append(
+                AutomixRendition(
+                    key: rendition.key.rawValue,
+                    contentLength: rendition.contentLength,
+                    cachedPrefix: rendition.cachedPrefix,
+                    fileURL: link
+                ))
         }
         removeLinks(ofTrack: trackID, keeping: kept)
         lock.withLock {
             // Drop the oldest snapshot, never all of them: a track still being aligned keeps its own.
             if snapshots[trackID] == nil, snapshots.count >= Self.maxRemembered,
-               let oldest = snapshots.min(by: { $0.value.order < $1.value.order })?.key {
+                let oldest = snapshots.min(by: { $0.value.order < $1.value.order })?.key
+            {
                 snapshots[oldest] = nil
             }
             snapshotOrder += 1
@@ -278,10 +278,14 @@ final class AudioCacheRenditions: AutomixRenditionProvider, @unchecked Sendable 
     }
 
     /// Whether two paths name the same inode (false if either is missing).
-    static func sameFile(_ a: URL, _ b: URL) -> Bool {
+    static func sameFile(_ firstValue: URL, _ secondValue: URL) -> Bool {
         var first = stat()
         var second = stat()
-        guard stat(a.path(percentEncoded: false), &first) == 0, stat(b.path(percentEncoded: false), &second) == 0 else { return false }
+        guard stat(firstValue.path(percentEncoded: false), &first) == 0,
+            stat(secondValue.path(percentEncoded: false), &second) == 0
+        else {
+            return false
+        }
         return first.st_dev == second.st_dev && first.st_ino == second.st_ino
     }
 }

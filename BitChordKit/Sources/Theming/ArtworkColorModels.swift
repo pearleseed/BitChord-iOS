@@ -10,7 +10,8 @@ import Observation
 /// let target = tint.palette(for: artworkURL, scheme: scheme)   // first frame included
 /// content
 ///     .background(target.background.color)
-///     .animation(tint.fade(for: artworkURL, reduceAnimation: reduce).map(ThemingMotion.fastOutSlowInAnimation), value: target)
+///     .animation(tint.fade(for: artworkURL, reduceAnimation: reduce).map(ThemingMotion.fastOutSlowInAnimation),
+/// value: target)
 ///     .task(id: artworkURL) { await tint.load(artworkURL, artPixels: 480) }
 /// ```
 ///

@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import AudioDSP
 
 /// The preset table, preset naming, and the settings value the equaliser screen stores.
@@ -12,7 +13,8 @@ final class EqualizerPresetTests: XCTestCase {
 
     func testEveryPresetCoversEveryBand() {
         for preset in EqualizerPreset.selectable {
-            XCTAssertEqual(preset.bandsDb.count, EqualizerLayout.manualCount, "\(preset) should have one value per band")
+            XCTAssertEqual(
+                preset.bandsDb.count, EqualizerLayout.manualCount, "\(preset) should have one value per band")
         }
         XCTAssertTrue(EqualizerPreset.custom.bandsDb.isEmpty)
     }
@@ -34,8 +36,9 @@ final class EqualizerPresetTests: XCTestCase {
         XCTAssertEqual(EqualizerPreset.matching(nearlyRock), .rock)
         nearlyRock[3] += 0.5
         XCTAssertEqual(EqualizerPreset.matching(nearlyRock), .custom)
-        XCTAssertEqual(EqualizerPreset.matching(Array(EqualizerPreset.rock.bandsDb.prefix(6))), .custom,
-                       "a different band count is nobody's preset")
+        XCTAssertEqual(
+            EqualizerPreset.matching(Array(EqualizerPreset.rock.bandsDb.prefix(6))), .custom,
+            "a different band count is nobody's preset")
     }
 
     /// Attenuation only — a curve is never allowed to make itself louder.
@@ -44,10 +47,11 @@ final class EqualizerPresetTests: XCTestCase {
             let preamp = EqualizerCurve.manual(bandsDb: preset.bandsDb).preampDb
             XCTAssertLessThanOrEqual(preamp, 0.001, "\(preset) asked for \(preamp) dB of make-up")
         }
-        for x in -5...5 {
-            for y in -5...5 {
+        for horizontal in -5...5 {
+            for vertical in -5...5 {
                 for focused in [false, true] {
-                    XCTAssertLessThanOrEqual(EqualizerCurve.tone(x: x, y: y, focused: focused).preampDb, 0.001)
+                    XCTAssertLessThanOrEqual(
+                        EqualizerCurve.tone(x: horizontal, y: vertical, focused: focused).preampDb, 0.001)
                 }
             }
         }
@@ -79,8 +83,8 @@ final class EqualizerPresetTests: XCTestCase {
         let curve = EqualizerCurve.manual(bandsDb: EqualizerPreset.loudness.bandsDb)
         XCTAssertEqual(Array(curve.gainsDb.prefix(7)), EqualizerPreset.loudness.bandsDb)
         XCTAssertEqual(Array(curve.gainsDb.suffix(3)), [0, 0, 0])
-        XCTAssertEqual(Array(curve.qs.prefix(7)), [Float](repeating: EqualizerLayout.manualQ, count: 7))
-        XCTAssertEqual(Array(curve.qs.suffix(3)), [0.707, 0.707, 0.707])
+        XCTAssertEqual(Array(curve.qualityFactors.prefix(7)), [Float](repeating: EqualizerLayout.manualQ, count: 7))
+        XCTAssertEqual(Array(curve.qualityFactors.suffix(3)), [0.707, 0.707, 0.707])
     }
 
     func testTheManualCurveClampsAndPadsItsBands() {
@@ -94,26 +98,28 @@ final class EqualizerPresetTests: XCTestCase {
         XCTAssertEqual(warm.gainsDb[EqualizerLayout.toneHigh], -6, accuracy: 0.0001)
         XCTAssertEqual(warm.gainsDb[EqualizerLayout.toneMid], 2.4, accuracy: 0.0001)
         XCTAssertEqual(Array(warm.gainsDb.prefix(7)), [0, 0, 0, 0, 0, 0, 0])
-        XCTAssertEqual(warm.qs[EqualizerLayout.toneLow], 0.5)
-        XCTAssertEqual(warm.qs[EqualizerLayout.toneMid], 0.7)
+        XCTAssertEqual(warm.qualityFactors[EqualizerLayout.toneLow], 0.5)
+        XCTAssertEqual(warm.qualityFactors[EqualizerLayout.toneMid], 0.7)
 
         let focused = EqualizerCurve.tone(x: 0, y: 0, focused: true)
-        XCTAssertEqual(focused.qs[EqualizerLayout.toneHigh], 0.9)
-        XCTAssertEqual(focused.qs[EqualizerLayout.toneMid], 2.2)
+        XCTAssertEqual(focused.qualityFactors[EqualizerLayout.toneHigh], 0.9)
+        XCTAssertEqual(focused.qualityFactors[EqualizerLayout.toneMid], 2.2)
     }
 
     func testTheLayoutPutsShelvesAtTheEndsOfEachTab() {
         let kinds = EqualizerLayout.slots.map(\.kind)
         XCTAssertEqual(kinds, [.lowShelf, .bell, .bell, .bell, .bell, .bell, .highShelf, .lowShelf, .bell, .highShelf])
-        XCTAssertEqual(EqualizerLayout.slots.map(\.frequencyHz),
-                       [60, 150, 400, 1_000, 2_500, 6_000, 14_000, 250, 1_000, 4_000])
+        XCTAssertEqual(
+            EqualizerLayout.slots.map(\.frequencyHz),
+            [60, 150, 400, 1_000, 2_500, 6_000, 14_000, 250, 1_000, 4_000])
     }
 
     // ---- Settings ------------------------------------------------------------
 
     func testSettingsRenderTheTabThatIsDrivingThem() {
-        var settings = EqualizerSettings(isEnabled: true, mode: .dynamic, toneX: 3, toneY: -2, isFocused: true,
-                                         balance: 0.25, bandsDb: EqualizerPreset.rock.bandsDb)
+        var settings = EqualizerSettings(
+            isEnabled: true, mode: .dynamic, toneX: 3, toneY: -2, isFocused: true,
+            balance: 0.25, bandsDb: EqualizerPreset.rock.bandsDb)
         XCTAssertEqual(settings.curve, .tone(x: 3, y: -2, focused: true))
         settings.mode = .manual
         XCTAssertEqual(settings.curve, .manual(bandsDb: EqualizerPreset.rock.bandsDb))
@@ -143,11 +149,14 @@ final class EqualizerPresetTests: XCTestCase {
         XCTAssertEqual(EqualizerSettings.normalizedBands([.nan]), [0, 0, 0, 0, 0, 0, 0])
         XCTAssertEqual(EqualizerSettings.clampedBalance(.nan), 0)
 
-        let eq = EqualizerProcessor()
-        eq.setTuning(enabled: true, curve: curve, balance: .nan)
-        let output = DSPTestSignals.run(eq, DSPTestSignals.stereoSine(hz: 1_000, amplitude: 0.25, frames: 2_048,
-                                                                     sampleRate: 48_000),
-                                        sampleRate: 48_000)
+        let equalizer = EqualizerProcessor()
+        equalizer.setTuning(enabled: true, curve: curve, balance: .nan)
+        let output = DSPTestSignals.run(
+            equalizer,
+            DSPTestSignals.stereoSine(
+                hz: 1_000, amplitude: 0.25, frames: 2_048,
+                sampleRate: 48_000),
+            sampleRate: 48_000)
         XCTAssertFalse(output.contains { !$0.isFinite })
     }
 

@@ -176,18 +176,18 @@ enum DiscordLogin {
     /// gets an untouched handle on the same store. It answers `''` rather than throwing on a miss,
     /// because the caller retries. (Android had to send the answer through `alert`; WebKit returns it.)
     static let tokenScript = """
-    (function () {
-      try {
-        var frame = document.createElement('iframe');
-        document.body.appendChild(frame);
-        var token = frame.contentWindow.localStorage.token;
-        document.body.removeChild(frame);
-        return token ? token.slice(1, -1) : '';
-      } catch (e) {
-        return '';
-      }
-    })()
-    """
+        (function () {
+          try {
+            var frame = document.createElement('iframe');
+            document.body.appendChild(frame);
+            var token = frame.contentWindow.localStorage.token;
+            document.body.removeChild(frame);
+            return token ? token.slice(1, -1) : '';
+          } catch (e) {
+            return '';
+          }
+        })()
+        """
 
     /// The token in a script result, or nil for "not written yet".
     static func token(fromScriptResult result: Any?) -> String? {

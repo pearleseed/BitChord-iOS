@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import AudioDSP
 
 /// Loudness normalization: Android's gain computation, exactly, and the
@@ -61,10 +62,12 @@ final class LoudnessNormalizationTests: XCTestCase {
     /// What the pipeline readout shows: gain in dB, the figure as "measured",
     /// and nothing at all when off or unknown.
     func testTheReadoutMatchesWhatAndroidPublishes() {
-        XCTAssertEqual(LoudnessNormalizer.readout(enabled: true, loudnessDb: 6.25),
-                       LoudnessReadout(gainDb: -6.25, loudnessDb: 6.25))
-        XCTAssertEqual(LoudnessNormalizer.readout(enabled: true, loudnessDb: -9),
-                       LoudnessReadout(gainDb: 3, loudnessDb: -9))
+        XCTAssertEqual(
+            LoudnessNormalizer.readout(enabled: true, loudnessDb: 6.25),
+            LoudnessReadout(gainDb: -6.25, loudnessDb: 6.25))
+        XCTAssertEqual(
+            LoudnessNormalizer.readout(enabled: true, loudnessDb: -9),
+            LoudnessReadout(gainDb: 3, loudnessDb: -9))
         XCTAssertEqual(LoudnessNormalizer.readout(enabled: false, loudnessDb: 6.25), .inactive)
         XCTAssertEqual(LoudnessNormalizer.readout(enabled: true, loudnessDb: nil), .inactive)
         XCTAssertEqual(LoudnessNormalizer.retryDelay, 6)
@@ -77,7 +80,8 @@ final class LoudnessNormalizationTests: XCTestCase {
         XCTAssertTrue(normalizer.isActive)
         XCTAssertEqual(normalizer.setEnabled(false), .inactive)
         XCTAssertFalse(normalizer.isActive)
-        XCTAssertEqual(normalizer.setEnabled(true), LoudnessReadout(gainDb: -4, loudnessDb: 4), "the figure is remembered")
+        XCTAssertEqual(
+            normalizer.setEnabled(true), LoudnessReadout(gainDb: -4, loudnessDb: 4), "the figure is remembered")
         XCTAssertEqual(normalizer.apply(enabled: true, loudnessDb: nil), .inactive)
     }
 
@@ -97,10 +101,12 @@ final class LoudnessNormalizationTests: XCTestCase {
         for (figure, expectedDb) in [(6.0, -6.0), (-3.0, 3.0), (12.5, -12.5)] {
             let normalizer = LoudnessNormalizer()
             normalizer.setTrackLoudness(figure)
-            let tone = DSPTestSignals.stereoSine(hz: 440, amplitude: 0.03, frames: 9_600, sampleRate: sampleRate) // -30 dBFS
+            // -30 dBFS
+            let tone = DSPTestSignals.stereoSine(hz: 440, amplitude: 0.03, frames: 9_600, sampleRate: sampleRate)
             let output = DSPTestSignals.run(normalizer, tone, sampleRate: sampleRate)
-            let gain = DSPTestSignals.decibels(DSPTestSignals.rms(of: output, channel: 0, channelCount: 2) /
-                                               DSPTestSignals.rms(of: tone, channel: 0, channelCount: 2))
+            let gain = DSPTestSignals.decibels(
+                DSPTestSignals.rms(of: output, channel: 0, channelCount: 2)
+                    / DSPTestSignals.rms(of: tone, channel: 0, channelCount: 2))
             XCTAssertEqual(gain, expectedDb, accuracy: 0.01, "figure \(figure)")
         }
     }
@@ -129,8 +135,9 @@ final class LoudnessNormalizationTests: XCTestCase {
         for frame in 0..<9_600 { input[frame * 2 + 1] *= 0.1 } // quiet right channel
         let output = DSPTestSignals.run(normalizer, input, sampleRate: sampleRate)
         for frame in stride(from: 4_800, to: 9_600, by: 37) where abs(input[frame * 2]) > 0.5 {
-            XCTAssertEqual(output[frame * 2 + 1] / output[frame * 2], 0.1, accuracy: 0.0005,
-                           "one gain for both channels, frame \(frame)")
+            XCTAssertEqual(
+                output[frame * 2 + 1] / output[frame * 2], 0.1, accuracy: 0.0005,
+                "one gain for both channels, frame \(frame)")
         }
     }
 
@@ -139,18 +146,21 @@ final class LoudnessNormalizationTests: XCTestCase {
         normalizer.setTrackLoudness(6)
         let tone = (0..<4_800).map { Float(0.03 * sin(2 * .pi * 440 * Double($0) / sampleRate)) }
         let output = DSPTestSignals.run(normalizer, tone, channelCount: 1, sampleRate: sampleRate)
-        XCTAssertEqual(DSPTestSignals.rms(of: output, channel: 0, channelCount: 1) /
-                       DSPTestSignals.rms(of: tone, channel: 0, channelCount: 1), pow(10, -6.0 / 20), accuracy: 0.0005)
+        XCTAssertEqual(
+            DSPTestSignals.rms(of: output, channel: 0, channelCount: 1)
+                / DSPTestSignals.rms(of: tone, channel: 0, channelCount: 1), pow(10, -6.0 / 20), accuracy: 0.0005)
     }
 
     /// A loud modern master and a quiet older one, each with the figure YouTube
     /// would give it relative to its reference, come out at the same level.
     func testQuietAndLoudTracksPlayAtASimilarVolume() {
         // RMS -8 dB and -17 dB: 9 dB apart going in.
-        let loud = DSPTestSignals.stereoSine(hz: 330, amplitude: Float(pow(10, -8.0 / 20) * 2.0.squareRoot()),
-                                             frames: 24_000, sampleRate: sampleRate)
-        let quiet = DSPTestSignals.stereoSine(hz: 330, amplitude: Float(pow(10, -17.0 / 20) * 2.0.squareRoot()),
-                                              frames: 24_000, sampleRate: sampleRate)
+        let loud = DSPTestSignals.stereoSine(
+            hz: 330, amplitude: Float(pow(10, -8.0 / 20) * 2.0.squareRoot()),
+            frames: 24_000, sampleRate: sampleRate)
+        let quiet = DSPTestSignals.stereoSine(
+            hz: 330, amplitude: Float(pow(10, -17.0 / 20) * 2.0.squareRoot()),
+            frames: 24_000, sampleRate: sampleRate)
         func played(_ tone: [Float], figure: Double) -> Double {
             let chain = DSPChain()
             chain.apply(AudioDSPSettings(loudnessNormalization: true))
@@ -158,7 +168,7 @@ final class LoudnessNormalizationTests: XCTestCase {
             let output = DSPTestSignals.run(chain, tone, sampleRate: sampleRate)
             return DSPTestSignals.decibels(DSPTestSignals.rms(of: output, channel: 0, channelCount: 2, from: 4_800))
         }
-        let loudLevel = played(loud, figure: 6)    // 6 dB over the reference
+        let loudLevel = played(loud, figure: 6) // 6 dB over the reference
         let quietLevel = played(quiet, figure: -3) // 3 dB under it
         XCTAssertEqual(loudLevel, quietLevel, accuracy: 1, "\(loudLevel) dB vs \(quietLevel) dB")
         XCTAssertEqual(loudLevel, -14, accuracy: 1)

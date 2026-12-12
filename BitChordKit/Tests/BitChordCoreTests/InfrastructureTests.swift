@@ -1,16 +1,17 @@
-import XCTest
 import BitChordTestSupport
+import XCTest
+
 @testable import BitChordCore
 
 final class JSONFileStoreTests: XCTestCase {
     private struct Record: Codable, Equatable {
         var name: String
-        var at: Date
+        var timestamp: Date
     }
 
     func testSavesAndLoadsCodableValues() throws {
         let store = JSONFileStore(directory: try makeTemporaryDirectory().appending(path: "nested/dir"))
-        let record = Record(name: "one", at: Date(timeIntervalSince1970: 1_700_000_000))
+        let record = Record(name: "one", timestamp: Date(timeIntervalSince1970: 1_700_000_000))
         try store.save(record, to: "record.json")
         XCTAssertTrue(store.exists("record.json"))
         XCTAssertEqual(try store.load(Record.self, from: "record.json"), record)
@@ -20,7 +21,8 @@ final class JSONFileStoreTests: XCTestCase {
     func testAMissingFileLoadsAsNil() throws {
         let store = JSONFileStore(directory: try makeTemporaryDirectory())
         XCTAssertNil(try store.load(Record.self, from: "absent.json"))
-        XCTAssertEqual(try JSONFileStore(directory: try makeTemporaryDirectory().appending(path: "never-created")).fileNames(), [])
+        XCTAssertEqual(
+            try JSONFileStore(directory: try makeTemporaryDirectory().appending(path: "never-created")).fileNames(), [])
     }
 
     func testACorruptFileThrowsRatherThanReadingAsEmpty() throws {
@@ -50,7 +52,8 @@ final class JSONFileStoreTests: XCTestCase {
 final class URLProtocolStubTests: XCTestCase {
     func testAnswersByHostAndPathAndRecordsRequests() async throws {
         let stub = URLProtocolStub()
-        stub.register(host: "music.youtube.com", path: "/youtubei/v1/search", method: "POST", response: .json(#"{"ok":true}"#))
+        stub.register(
+            host: "music.youtube.com", path: "/youtubei/v1/search", method: "POST", response: .json(#"{"ok":true}"#))
         var request = URLRequest(url: URL(string: "https://music.youtube.com/youtubei/v1/search?prettyPrint=false")!)
         request.httpMethod = "POST"
         request.httpBody = Data(#"{"query":"daft punk"}"#.utf8)
@@ -59,11 +62,13 @@ final class URLProtocolStubTests: XCTestCase {
         let (data, response) = try await stub.makeSession().data(for: request)
         XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
         XCTAssertEqual((response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Type"), "application/json")
-        XCTAssertEqual(String(decoding: data, as: UTF8.self), #"{"ok":true}"#)
+        XCTAssertEqual(String(repairingUTF8: data), #"{"ok":true}"#)
 
         let recorded = try XCTUnwrap(stub.requests.first)
         XCTAssertEqual(recorded.httpMethod, "POST")
-        XCTAssertEqual(recorded.httpBody.map { String(decoding: $0, as: UTF8.self) }, #"{"query":"daft punk"}"#, "the body is readable")
+        XCTAssertEqual(
+            recorded.httpBody.map { String(repairingUTF8: $0) }, #"{"query":"daft punk"}"#,
+            "the body is readable")
         XCTAssertNil(recorded.value(forHTTPHeaderField: "X-BitChord-URLProtocolStub"), "the routing header is hidden")
         XCTAssertEqual(stub.requests(toPath: "/youtubei/v1/search").count, 1)
     }
@@ -75,9 +80,9 @@ final class URLProtocolStubTests: XCTestCase {
         let session = stub.makeSession()
 
         let (two, _) = try await session.data(from: URL(string: "https://api.example.com/v1/track?fmt=json&id=2")!)
-        XCTAssertEqual(String(decoding: two, as: UTF8.self), "two", "query items match in any order")
+        XCTAssertEqual(String(repairingUTF8: two), "two", "query items match in any order")
         let (other, _) = try await session.data(from: URL(string: "https://api.example.com/v1/other?anything=1")!)
-        XCTAssertEqual(String(decoding: other, as: UTF8.self), "other", "a route without a query matches any query")
+        XCTAssertEqual(String(repairingUTF8: other), "other", "a route without a query matches any query")
 
         do {
             _ = try await session.data(from: URL(string: "https://api.example.com/v1/track?id=3&fmt=json")!)
@@ -96,7 +101,7 @@ final class URLProtocolStubTests: XCTestCase {
         }
         let (data, response) = try await stub.makeSession().data(from: URL(string: "https://example.com/x?q=1")!)
         XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 201)
-        XCTAssertEqual(String(decoding: data, as: UTF8.self), "echo q=1")
+        XCTAssertEqual(String(repairingUTF8: data), "echo q=1")
     }
 
     func testSimulatesTransportFailures() async {
@@ -117,10 +122,10 @@ final class URLProtocolStubTests: XCTestCase {
         let second = URLProtocolStub()
         first.register(host: "example.com", response: .text("first"))
         second.register(host: "example.com", response: .text("second"))
-        let (a, _) = try await first.makeSession().data(from: URL(string: "https://example.com/")!)
-        let (b, _) = try await second.makeSession().data(from: URL(string: "https://example.com/")!)
-        XCTAssertEqual(String(decoding: a, as: UTF8.self), "first")
-        XCTAssertEqual(String(decoding: b, as: UTF8.self), "second")
+        let (firstValue, _) = try await first.makeSession().data(from: URL(string: "https://example.com/")!)
+        let (secondValue, _) = try await second.makeSession().data(from: URL(string: "https://example.com/")!)
+        XCTAssertEqual(String(repairingUTF8: firstValue), "first")
+        XCTAssertEqual(String(repairingUTF8: secondValue), "second")
         XCTAssertEqual(first.requests.count, 1)
         XCTAssertEqual(second.requests.count, 1)
     }
@@ -133,13 +138,14 @@ final class URLProtocolStubTests: XCTestCase {
         let shared = BitChordHTTP.makeConfiguration()
         let firstSession = first.makeSession(base: shared)
         let secondSession = second.makeSession(base: shared)
-        let (a, _) = try await firstSession.data(from: URL(string: "https://example.com/")!)
-        let (b, _) = try await secondSession.data(from: URL(string: "https://example.com/")!)
-        XCTAssertEqual(String(decoding: a, as: UTF8.self), "first")
-        XCTAssertEqual(String(decoding: b, as: UTF8.self), "second")
+        let (firstValue, _) = try await firstSession.data(from: URL(string: "https://example.com/")!)
+        let (secondValue, _) = try await secondSession.data(from: URL(string: "https://example.com/")!)
+        XCTAssertEqual(String(repairingUTF8: firstValue), "first")
+        XCTAssertEqual(String(repairingUTF8: secondValue), "second")
         XCTAssertEqual(first.requests.count, 1)
         XCTAssertEqual(second.requests.count, 1)
-        XCTAssertNil(shared.httpAdditionalHeaders?["X-BitChord-URLProtocolStub"], "the caller's configuration is left alone")
+        XCTAssertNil(
+            shared.httpAdditionalHeaders?["X-BitChord-URLProtocolStub"], "the caller's configuration is left alone")
     }
 
     func testResetForgetsRoutesAndRequests() async throws {
@@ -309,7 +315,9 @@ final class TrackLogTests: XCTestCase {
         let text = log.forTrack(song("T1"))
         XCTAssertFalse(text.contains("ancient"))
         XCTAssertTrue(text.contains("recent"))
-        XCTAssertTrue(log.forTrack(song("T0")).contains("ancient"), "the oldest start was forgotten, so its window falls back to everything held")
+        XCTAssertTrue(
+            log.forTrack(song("T0")).contains("ancient"),
+            "the oldest start was forgotten, so its window falls back to everything held")
     }
 
     func testTheBufferIsBoundedBySizeAndLongLinesAreCut() {

@@ -40,14 +40,15 @@ enum BrowseErrorText {
             switch url.code {
             // "Unable to resolve host" on Android: no connection or no DNS.
             case .notConnectedToInternet, .cannotFindHost, .dnsLookupFailed, .networkConnectionLost,
-                 .dataNotAllowed, .internationalRoamingOff:
+                .dataNotAllowed, .internationalRoamingOff:
                 return L10n.noInternetConnection
             default:
                 break
             }
         }
         if let innerTube = error as? InnerTubeError, case .httpStatus(let status, _) = innerTube,
-           status == 401 || status == 403 {
+            status == 401 || status == 403
+        {
             return L10n.youtubeRequestRejected
         }
         let message = error.localizedDescription
@@ -67,7 +68,8 @@ enum BrowseStrings {
         return LanguageBundle.current.localizedString(forKey: key, value: fallback, table: "Browse")
     }
 
-    private static let english: Bundle = Bundle.main.path(forResource: "en", ofType: "lproj").flatMap(Bundle.init(path:)) ?? .main
+    private static let english: Bundle =
+        Bundle.main.path(forResource: "en", ofType: "lproj").flatMap(Bundle.init(path:)) ?? .main
 
     static var topResult: String { tr("search_top_result") }
     static var sectionMore: String { tr("search_section_more") }
@@ -129,32 +131,40 @@ extension ShelfItem {
     /// ("Song • Chelsea Wolfe" → "Chelsea Wolfe"), or nil when the card is a collection.
     var shelfSong: Song? {
         guard let videoId, !videoId.isEmpty else { return nil }
-        return Song(videoId: videoId, title: title, artist: InnerTubeParser.artistFromSubtitle(subtitle), thumbnailUrl: thumbnailUrl)
+        return Song(
+            videoId: videoId, title: title, artist: InnerTubeParser.artistFromSubtitle(subtitle),
+            thumbnailUrl: thumbnailUrl)
     }
 
     /// The page a collection card opens, typed from its browse id (MainViewModel.browseTypeOf).
     var shelfBrowseItem: BrowseItem? {
         guard let browseId, !browseId.isEmpty else { return nil }
-        return BrowseItem(browseId: browseId, title: title, subtitle: subtitle, thumbnailUrl: thumbnailUrl,
-                          type: BrowseType.of(browseId: browseId))
+        return BrowseItem(
+            browseId: browseId, title: title, subtitle: subtitle, thumbnailUrl: thumbnailUrl,
+            type: BrowseType.of(browseId: browseId))
     }
 }
 
 /// A search history entry for what was tapped (MainActivity's `recordEntity` payloads).
 extension SearchHistoryEntity {
     init(song: Song) {
-        self.init(id: song.videoId, title: song.title, subtitle: song.artist, artworkUrl: song.thumbnailUrl, entityType: .track)
+        self.init(
+            id: song.videoId, title: song.title, subtitle: song.artist, artworkUrl: song.thumbnailUrl,
+            entityType: .track)
     }
 
     init(item: BrowseItem) {
-        let type: EntityType = switch item.type {
-        case .album: .album
-        case .artist: .artist
-        // MainActivity files anything else as a track, which a later tap then tries to play by its
-        // browse id; a page is what it is, so it's filed as one.
-        case .playlist, .other: .playlist
-        }
-        self.init(id: item.browseId, title: item.title, subtitle: item.subtitle, artworkUrl: item.thumbnailUrl, entityType: type)
+        let type: EntityType =
+            switch item.type {
+            case .album: .album
+            case .artist: .artist
+            // MainActivity files anything else as a track, which a later tap then tries to play by its
+            // browse id; a page is what it is, so it's filed as one.
+            case .playlist, .other: .playlist
+            }
+        self.init(
+            id: item.browseId, title: item.title, subtitle: item.subtitle, artworkUrl: item.thumbnailUrl,
+            entityType: type)
     }
 }
 

@@ -1,5 +1,5 @@
-import Foundation
 import BitChordCore
+import Foundation
 
 // The companion-object half of data/sources/ModuleSource.kt: rules both module and addon streams
 // are held to. Kept on ModuleSource as Android does, so the tests read the same.
@@ -41,7 +41,9 @@ extension ModuleSource {
         qualityTier(label).flatMap(SourceQuality.init(rawValue:))
     }
 
-    private static let losslessHints = ["LOSSLESS", "FLAC", "ALAC", "HI-RES", "HI_RES", "HIRES", "24-BIT", "16-BIT", "WAV"]
+    private static let losslessHints = [
+        "LOSSLESS", "FLAC", "ALAC", "HI-RES", "HI_RES", "HIRES", "24-BIT", "16-BIT", "WAV"
+    ]
     private static let lowHints = ["LOW", "128", "96KBPS", "64"]
     private static let highHints = ["HIGH", "320", "MP3", "AAC", "M4A", "OPUS", "OGG"]
 
@@ -70,10 +72,11 @@ extension ModuleSource {
     /// that `URL` accepts, no whitespace.
     private static func isOpenableHTTP(_ url: String) -> Bool {
         guard !url.isEmpty, url.rangeOfCharacter(from: .whitespacesAndNewlines) == nil,
-              let components = URLComponents(string: url),
-              let scheme = components.scheme?.lowercased(), scheme == "http" || scheme == "https",
-              let host = components.host, !host.isEmpty,
-              url.lowercased().hasPrefix(scheme + "://") else { return false }
+            let components = URLComponents(string: url),
+            let scheme = components.scheme?.lowercased(), scheme == "http" || scheme == "https",
+            let host = components.host, !host.isEmpty,
+            url.lowercased().hasPrefix(scheme + "://")
+        else { return false }
         return URL(string: url) != nil
     }
 

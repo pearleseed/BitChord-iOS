@@ -26,7 +26,8 @@ struct WidgetArt {
     /// Loads and bakes the art for a snapshot; nil without a saved cover (the view draws the
     /// placeholder gradient then).
     static func load(for snapshot: NowPlayingSnapshot?) -> WidgetArt? {
-        guard let url = snapshot?.artworkFileURL, let data = try? Data(contentsOf: url), let image = UIImage(data: data) else {
+        guard let url = snapshot?.artworkFileURL, let data = try? Data(contentsOf: url), let image = UIImage(data: data)
+        else {
             return nil
         }
         return make(from: image)
@@ -38,7 +39,8 @@ struct WidgetArt {
         // Radii relative to the picture, so a small cover and a large one blur alike.
         let side = max(extent.width, extent.height)
         guard let softened = blurred(input, radius: side * 0.035, darken: 0),
-              let body = blurred(input, radius: side * 0.12, darken: 0.18) else { return nil }
+            let body = blurred(input, radius: side * 0.12, darken: 0.18)
+        else { return nil }
         return WidgetArt(cover: cover, softened: softened, body: body)
     }
 
@@ -46,7 +48,8 @@ struct WidgetArt {
         let size = image.size
         guard size.width > 0, size.height > 0 else { return nil }
         let scale = min(1, maxPixels / max(size.width * image.scale, size.height * image.scale))
-        let target = CGSize(width: (size.width * image.scale * scale).rounded(), height: (size.height * image.scale * scale).rounded())
+        let target = CGSize(
+            width: (size.width * image.scale * scale).rounded(), height: (size.height * image.scale * scale).rounded())
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true
@@ -69,7 +72,7 @@ struct WidgetArt {
             exposure.ev = Float(-darken * 3)
             output = exposure.outputImage ?? output
         }
-        guard let cg = context.createCGImage(output, from: input.extent) else { return nil }
-        return UIImage(cgImage: cg)
+        guard let graphics = context.createCGImage(output, from: input.extent) else { return nil }
+        return UIImage(cgImage: graphics)
     }
 }

@@ -117,7 +117,9 @@ struct TopBarAccountButton: View {
             .gesture(
                 DragGesture(minimumDistance: 8)
                     .onEnded { value in
-                        guard let forward = AvatarSwipe.direction(forVerticalDrag: value.translation.height) else { return }
+                        guard let forward = AvatarSwipe.direction(forVerticalDrag: value.translation.height) else {
+                            return
+                        }
                         step(forward: forward)
                     }
             )

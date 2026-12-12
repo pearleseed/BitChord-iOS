@@ -1,7 +1,9 @@
+import BitChordCore
 import Foundation
 import os
+
 #if canImport(UserNotifications)
-import UserNotifications
+    import UserNotifications
 #endif
 
 // Ports data/webdav/WebDavUploads.kt and WebDavUploadNotifications.kt:
@@ -22,7 +24,7 @@ import UserNotifications
 // result may surface as a local notification, when the app opts in via a
 // ``WebDavUploadNotifying`` and the user granted notification permission.
 
-private let uploadLog = Logger(subsystem: "com.music.bitchord", category: "NetworkLibrary")
+private let uploadLog = BitChordLogging.logger("NetworkLibrary")
 
 /// Copies local audio files to the configured WebDAV server.
 public actor WebDavUploads {
@@ -339,21 +341,21 @@ public struct WebDavUploadLocalNotifier: WebDavUploadNotifying {
 
     public func uploadFinished(summary: WebDavUploads.Summary, title: String?) async {
         #if canImport(UserNotifications)
-        let center = UNUserNotificationCenter.current()
-        let settings = await center.notificationSettings()
-        guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else {
-            return
-        }
-        let content = UNMutableNotificationContent()
-        content.title = "WebDAV upload"
-        content.body = summary.message
-        content.sound = nil
-        let request = UNNotificationRequest(
-            identifier: "webdav-upload-done",
-            content: content,
-            trigger: nil
-        )
-        try? await center.add(request)
+            let center = UNUserNotificationCenter.current()
+            let settings = await center.notificationSettings()
+            guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else {
+                return
+            }
+            let content = UNMutableNotificationContent()
+            content.title = "WebDAV upload"
+            content.body = summary.message
+            content.sound = nil
+            let request = UNNotificationRequest(
+                identifier: "webdav-upload-done",
+                content: content,
+                trigger: nil
+            )
+            try? await center.add(request)
         #endif
     }
 }

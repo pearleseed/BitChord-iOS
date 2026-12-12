@@ -1,5 +1,6 @@
 import BitChordTestSupport
 import XCTest
+
 @testable import ListenTogether
 
 /// The client's frame handling without a socket: sequence guards, queue healing requests,
@@ -30,11 +31,19 @@ final class PartyClientStateTests: XCTestCase {
             membership: PartyTestFixtures.membership(
                 playback: PartyPlayback(seq: 5, track: PartyTestFixtures.track("a"))))
         await client.receiveForTesting(
-            #"{"type":"state","playback":{"seq":4,"track":{"videoId":"b"},"queueSeq":0,"queueIndex":-1,"isPlaying":false,"positionMs":0,"anchorMs":0}}"#)
+            #"""
+            {"type":"state","playback":{"seq":4,"track":{"videoId":"b"},"queueSeq":0,"queueIndex":\#
+            -1,"isPlaying":false,"positionMs":0,"anchorMs":0}}
+            """#
+        )
         let staleTrack = await client.state.playback.track?.videoId
         XCTAssertEqual("a", staleTrack)
         await client.receiveForTesting(
-            #"{"type":"state","playback":{"seq":6,"track":{"videoId":"c"},"queueSeq":0,"queueIndex":-1,"isPlaying":true,"positionMs":10,"anchorMs":20}}"#)
+            #"""
+            {"type":"state","playback":{"seq":6,"track":{"videoId":"c"},"queueSeq":0,"queueIndex":\#
+            -1,"isPlaying":true,"positionMs":10,"anchorMs":20}}
+            """#
+        )
         let freshTrack = await client.state.playback.track?.videoId
         XCTAssertEqual("c", freshTrack)
     }
@@ -64,7 +73,11 @@ final class PartyClientStateTests: XCTestCase {
         XCTAssertFalse(hostBefore)
         // The host left; the server handed the role to this device, announced only here.
         await client.receiveForTesting(
-            #"{"type":"members","members":[{"memberId":"m-2","displayName":"Guest","isHost":true,"connected":true}],"maxMembers":5,"hostOnlyControl":true}"#)
+            #"""
+            {"type":"members","members":[{"memberId":"m-2","displayName":"Guest","isHost":true,\#
+            "connected":true}],"maxMembers":5,"hostOnlyControl":true}
+            """#
+        )
         let state = await client.state
         XCTAssertTrue(state.you?.isHost ?? false)
         // …which unlocks a party this device was locked out of.
@@ -77,7 +90,11 @@ final class PartyClientStateTests: XCTestCase {
             serverBase: "https://default.example.com",
             membership: PartyTestFixtures.membership(hostOnlyControl: true))
         await client.receiveForTesting(
-            #"{"type":"members","members":[{"memberId":"m-2","displayName":"Guest","isHost":false,"connected":true}],"maxMembers":5}"#)
+            #"""
+            {"type":"members","members":[{"memberId":"m-2","displayName":"Guest","isHost":false,\#
+            "connected":true}],"maxMembers":5}
+            """#
+        )
         // Absent ≠ off: an upgrade mid-party must not silently unlock it.
         let lockHeld = await client.state.hostOnlyControl
         XCTAssertTrue(lockHeld)
@@ -178,9 +195,9 @@ final class PartyClientStateTests: XCTestCase {
         await client.commitMembershipForTesting(
             serverBase: "https://default.example.com",
             membership: PartyTestFixtures.membership())
-        for i in 0 ..< 120 {
+        for index in 0..<120 {
             await client.receiveForTesting(
-                #"{"type":"activity","action":"seek","by":"Host","detail":"x","atMs":\#(i)}"#)
+                #"{"type":"activity","action":"seek","by":"Host","detail":"x","atMs":\#(index)}"#)
         }
         let activityCount = await client.activity.count
         XCTAssertEqual(100, activityCount)
@@ -239,8 +256,10 @@ final class PartyClientStateTests: XCTestCase {
         XCTAssertEqual(.success("D3F4UL"), result)
         // The custom host is tried first; a create that skipped it would still pass the line above.
         let hosts = stub.requests.compactMap { $0.url?.host }
-        let custom = try XCTUnwrap(hosts.firstIndex(of: "custom.example.com"), "the custom server was never asked: \(hosts)")
-        let standard = try XCTUnwrap(hosts.firstIndex(of: "default.example.com"), "the default server was never asked: \(hosts)")
+        let custom = try XCTUnwrap(
+            hosts.firstIndex(of: "custom.example.com"), "the custom server was never asked: \(hosts)")
+        let standard = try XCTUnwrap(
+            hosts.firstIndex(of: "default.example.com"), "the default server was never asked: \(hosts)")
         XCTAssertLessThan(custom, standard)
     }
 }

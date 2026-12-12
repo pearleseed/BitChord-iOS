@@ -1,7 +1,8 @@
-import XCTest
 import AVFoundation
 import BitChordCore
 import BitChordTestSupport
+import XCTest
+
 @testable import PlaybackPolicy
 
 /// Separate quality limits for Wi-Fi and mobile data (PORTING.md, Audio quality per network).
@@ -39,7 +40,7 @@ final class QualityCeilingTests: XCTestCase {
         let network = FakeNetworkMonitor(.wifi)
         let ceiling = PlaybackQualityCeiling(network: network)
         let expected: [(AudioQuality, StreamRequest.Tier)] = [
-            (.lossless, .lossless), (.high, .best), (.medium, .best), (.low, .capped(kbps: 64)),
+            (.lossless, .lossless), (.high, .best), (.medium, .best), (.low, .capped(kbps: 64))
         ]
         for (quality, tier) in expected {
             ceiling.setCeilings(wifi: quality, cellular: .lossless)
@@ -84,7 +85,9 @@ final class QualityCeilingTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(20))
         }
         XCTAssertTrue(ceiling.currentRequest.waitsForSources)
-        XCTAssertTrue(PlaybackQualityCeiling(settings: settings, network: FakeNetworkMonitor(.wifi)).currentRequest.waitsForSources)
+        XCTAssertTrue(
+            PlaybackQualityCeiling(settings: settings, network: FakeNetworkMonitor(.wifi)).currentRequest
+                .waitsForSources)
 
         settings.directSourceStream = .queueOnly
         for _ in 0..<50 where !ceiling.currentRequest.readsAheadFromSources {
@@ -114,7 +117,9 @@ final class QualityCeilingTests: XCTestCase {
     func testTheUpgradePolicyReadsTheCeilingAtTheMomentOfAsking() {
         let network = FakeNetworkMonitor(.wifi)
         let ceiling = PlaybackQualityCeiling(network: network, wifi: .lossless, cellular: .high)
-        let upgrade = QualityUpgrade(search: FakeUpgradeSearch(), requestForNow: { ceiling.currentRequest }, streamChoice: StreamChoice(), nerdStats: NerdStats())
+        let upgrade = QualityUpgrade(
+            search: FakeUpgradeSearch(), requestForNow: { ceiling.currentRequest }, streamChoice: StreamChoice(),
+            nerdStats: NerdStats())
         let aac = StreamFormat(codec: "aac", kbps: 320)
 
         XCTAssertTrue(upgrade.needsLosslessFollowUp(aac))
@@ -141,7 +146,8 @@ final class QualityCeilingTests: XCTestCase {
         XCTAssertLessThanOrEqual(abs(kbps - 64), 8, "about 64 kbps, measured \(kbps)")
         XCTAssertTrue(snapshot.statsLine?.contains("\(kbps) kbps") == true, snapshot.statsLine ?? "no line")
         XCTAssertEqual(
-            PlaybackQualityBadge.resolve(isLoading: false, stillRacing: false, effectiveQuality: ceiling.effectiveQuality, stats: snapshot),
+            PlaybackQualityBadge.resolve(
+                isLoading: false, stillRacing: false, effectiveQuality: ceiling.effectiveQuality, stats: snapshot),
             .dataSaver
         )
     }

@@ -28,7 +28,8 @@ struct OfflinePackageError: Error, Equatable, CustomStringConvertible {
 /// same thing — an fMP4 initialisation segment and a run of media segments — and the init segment
 /// followed by every segment's `moof`/`mdat` pairs *is* a fragmented MP4 file, which AVPlayer plays
 /// from disk and ``Mp4Tagger`` can tag. So the package is flattened into one `.m4a` (see
-/// ``Downloader/fetchPackage(jobKey:part:dash:from:hooks:)``). The plan below is identical to Android's; only the output differs.
+/// ``Downloader/fetchPackage(jobKey:part:dash:from:hooks:)``). The plan below is identical to Android's; only the
+/// output differs.
 ///
 /// ### What is not supported
 ///
@@ -43,7 +44,8 @@ enum OfflineDash {
     }
 
     static func handles(_ url: String) -> Bool {
-        let path = url.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? url
+        let path =
+            url.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? url
         return path.lowercased().hasSuffix(".mpd")
     }
 
@@ -89,33 +91,37 @@ enum OfflineDash {
 
         // A SegmentTimeline states each segment's real length, including the short final one.
         var ticks: [Int64] = []
-        if let timeline = firstGroup("<SegmentTimeline>(.*?)</SegmentTimeline>", in: manifest,
-                                     options: [.caseInsensitive, .dotMatchesLineSeparators]) {
+        if let timeline = firstGroup(
+            "<SegmentTimeline>(.*?)</SegmentTimeline>", in: manifest,
+            options: [.caseInsensitive, .dotMatchesLineSeparators])
+        {
             for entry in matches(#"<S\b([^>]*)/?>"#, in: timeline, options: .caseInsensitive) {
                 let body = entry[1]
                 func of(_ name: String) -> String? { firstGroup(#"\b"# + name + #"\s*=\s*"([^"]*)""#, in: body) }
-                guard let d = of("d").flatMap({ Int64($0) }) else { continue }
+                guard let decimal = of("d").flatMap({ Int64($0) }) else { continue }
                 // `r` is how many times the entry *repeats*, so r="56" is 57 segments. Reading it as
                 // a count drops one segment and truncates every download by a few seconds.
                 let repeats = of("r").flatMap { Int($0) } ?? 0
-                ticks += Array(repeating: d, count: max(repeats, 0) + 1)
+                ticks += Array(repeating: decimal, count: max(repeats, 0) + 1)
             }
         }
         if ticks.isEmpty {
             // No timeline: a fixed duration repeated across the presentation, the other legal way
             // to write this.
-            guard let d = attr("duration").flatMap({ Int64($0) }), d > 0 else {
+            guard let decimal = attr("duration").flatMap({ Int64($0) }), decimal > 0 else {
                 throw OfflinePackageError("DASH manifest has neither a timeline nor a segment duration")
             }
-            guard let total = firstGroup(#"mediaPresentationDuration\s*=\s*"([^"]*)""#, in: manifest).flatMap(isoSeconds) else {
+            guard
+                let total = firstGroup(#"mediaPresentationDuration\s*=\s*"([^"]*)""#, in: manifest).flatMap(isoSeconds)
+            else {
                 throw OfflinePackageError("DASH manifest states no duration")
             }
-            let count = max(1, Int((total / (Double(d) / timescale)).rounded(.up)))
-            ticks = Array(repeating: d, count: count)
+            let count = max(1, Int((total / (Double(decimal) / timescale)).rounded(.up)))
+            ticks = Array(repeating: decimal, count: count)
         }
 
-        let media = ticks.indices.map { at in
-            mediaTemplate.replacingOccurrences(of: "$Number$", with: String(startNumber + at))
+        let media = ticks.indices.map { timestamp in
+            mediaTemplate.replacingOccurrences(of: "$Number$", with: String(startNumber + timestamp))
         }
         guard !media.isEmpty else { throw OfflinePackageError("DASH manifest has no segments") }
         return Plan(initialization: initialization, media: media, seconds: ticks.map { Double($0) / timescale })
@@ -133,13 +139,15 @@ enum OfflineDash {
 
     /// `PT3M50.461S` → `230.461`. Hours, minutes and seconds, which is all a track ever needs.
     static func isoSeconds(_ value: String) -> Double? {
-        guard let match = matches(#"PT(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?"#, in: value).first else {
+        guard
+            let match = matches(#"PT(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?"#, in: value).first
+        else {
             return nil
         }
-        let h = Double(match[1]) ?? 0
-        let m = Double(match[2]) ?? 0
-        let s = Double(match[3]) ?? 0
-        let seconds = h * 3600 + m * 60 + s
+        let height = Double(match[1]) ?? 0
+        let minutes = Double(match[2]) ?? 0
+        let text = Double(match[3]) ?? 0
+        let seconds = height * 3600 + minutes * 60 + text
         return seconds > 0 ? seconds : nil
     }
 }
@@ -173,7 +181,9 @@ enum OfflineHls {
             var best: (bandwidth: Int, uri: String)?
             for (index, line) in lines.enumerated() where line.hasPrefix("#EXT-X-STREAM-INF") {
                 let bandwidth = firstGroup(#"[:,]BANDWIDTH=(\d+)"#, in: line).flatMap { Int($0) } ?? 0
-                guard let uri = lines[(index + 1)...].first(where: { !$0.isEmpty && !$0.hasPrefix("#") }) else { continue }
+                guard let uri = lines[(index + 1)...].first(where: { !$0.isEmpty && !$0.hasPrefix("#") }) else {
+                    continue
+                }
                 if best == nil || bandwidth > best!.bandwidth { best = (bandwidth, uri) }
             }
             guard let best, let url = URL(string: best.uri, relativeTo: base)?.absoluteURL else {
@@ -191,12 +201,13 @@ enum OfflineHls {
         var seen = Set<String>()
         let unique = references.filter { seen.insert($0).inserted }
         guard unique.count > 1 else { throw OfflinePackageError("HLS playlist has no fragments") }
-        return .segments(try unique.map { remote in
-            guard let url = URL(string: remote, relativeTo: base)?.absoluteURL else {
-                throw OfflinePackageError("Invalid HLS fragment")
-            }
-            return url
-        })
+        return .segments(
+            try unique.map { remote in
+                guard let url = URL(string: remote, relativeTo: base)?.absoluteURL else {
+                    throw OfflinePackageError("Invalid HLS fragment")
+                }
+                return url
+            })
     }
 }
 
@@ -217,9 +228,10 @@ func matches(_ pattern: String, in text: String, options: NSRegularExpression.Op
 /// The first capture group of the first match, or nil.
 func firstGroup(_ pattern: String, in text: String, options: NSRegularExpression.Options = []) -> String? {
     guard let regex = try? NSRegularExpression(pattern: pattern, options: options),
-          let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-          match.numberOfRanges > 1,
-          let range = Range(match.range(at: 1), in: text) else { return nil }
+        let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+        match.numberOfRanges > 1,
+        let range = Range(match.range(at: 1), in: text)
+    else { return nil }
     return String(text[range])
 }
 

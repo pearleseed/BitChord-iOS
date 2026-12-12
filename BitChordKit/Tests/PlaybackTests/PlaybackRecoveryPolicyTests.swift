@@ -1,5 +1,6 @@
 import BitChordCore
 import XCTest
+
 @testable import Playback
 
 private struct Unplayable: PermanentPlaybackError {
@@ -13,10 +14,14 @@ final class RecoveryLedgerTests: XCTestCase {
         XCTAssertEqual(ledger.recordFailure(itemID: "a", verdict: nil), .retry(attempt: 1))
         ledger.retryingItemID = "a"
         ledger.itemBecameCurrent("a")
-        XCTAssertEqual(ledger.recordFailure(itemID: "a", verdict: nil), .retry(attempt: 2), "our own retry must not refill the budget")
+        XCTAssertEqual(
+            ledger.recordFailure(itemID: "a", verdict: nil), .retry(attempt: 2),
+            "our own retry must not refill the budget")
         ledger.retryingItemID = "a"
         ledger.itemBecameCurrent("a")
-        XCTAssertEqual(ledger.recordFailure(itemID: "a", verdict: nil), .giveUp(skipReason: "failed to start after 3 attempts", attempt: 3))
+        XCTAssertEqual(
+            ledger.recordFailure(itemID: "a", verdict: nil),
+            .giveUp(skipReason: "failed to start after 3 attempts", attempt: 3))
     }
 
     func testATrackThatDiesMidSongStaysPut() {
@@ -25,14 +30,18 @@ final class RecoveryLedgerTests: XCTestCase {
         ledger.itemBecameAudible("a")
         _ = ledger.recordFailure(itemID: "a", verdict: nil)
         _ = ledger.recordFailure(itemID: "a", verdict: nil)
-        XCTAssertEqual(ledger.recordFailure(itemID: "a", verdict: nil), .giveUp(skipReason: nil, attempt: 3), "jumping on would take the song away")
+        XCTAssertEqual(
+            ledger.recordFailure(itemID: "a", verdict: nil), .giveUp(skipReason: nil, attempt: 3),
+            "jumping on would take the song away")
     }
 
     func testAVerdictGivesUpAtOnceAndAlwaysSkips() {
         var ledger = RecoveryLedger()
         ledger.itemBecameCurrent("a")
         ledger.itemBecameAudible("a")
-        XCTAssertEqual(ledger.recordFailure(itemID: "a", verdict: "age-restricted"), .giveUp(skipReason: "age-restricted", attempt: 1))
+        XCTAssertEqual(
+            ledger.recordFailure(itemID: "a", verdict: "age-restricted"),
+            .giveUp(skipReason: "age-restricted", attempt: 1))
     }
 
     func testANewTrackOrTheListenerAskingAgainIsACleanSlate() {
@@ -60,8 +69,12 @@ final class RecoveryLedgerTests: XCTestCase {
         ledger.itemBecameCurrent("t4")
         _ = ledger.recordFailure(itemID: "t4", verdict: nil)
         _ = ledger.recordFailure(itemID: "t4", verdict: nil)
-        XCTAssertEqual(ledger.recordFailure(itemID: "t4", verdict: nil), .giveUp(skipReason: nil, attempt: 3), "offline, every track fails the same way")
-        XCTAssertEqual(ledger.recordFailure(itemID: "t5", verdict: "gone"), .giveUp(skipReason: "gone", attempt: 1), "verdicts are exempt")
+        XCTAssertEqual(
+            ledger.recordFailure(itemID: "t4", verdict: nil), .giveUp(skipReason: nil, attempt: 3),
+            "offline, every track fails the same way")
+        XCTAssertEqual(
+            ledger.recordFailure(itemID: "t5", verdict: "gone"), .giveUp(skipReason: "gone", attempt: 1),
+            "verdicts are exempt")
 
         ledger.itemBecameAudible("t9")
         ledger.itemBecameCurrent("t6")
@@ -73,9 +86,11 @@ final class RecoveryLedgerTests: XCTestCase {
     }
 
     func testTheVerdictIsFoundThroughWrappedErrors() {
-        let wrapped = NSError(domain: "AVFoundationErrorDomain", code: -11800, userInfo: [
-            NSUnderlyingErrorKey: NSError(domain: "Loader", code: 1, userInfo: [NSUnderlyingErrorKey: Unplayable()]),
-        ])
+        let wrapped = NSError(
+            domain: "AVFoundationErrorDomain", code: -11800,
+            userInfo: [
+                NSUnderlyingErrorKey: NSError(domain: "Loader", code: 1, userInfo: [NSUnderlyingErrorKey: Unplayable()])
+            ])
         XCTAssertEqual(RecoveryLedger.permanentVerdict(in: wrapped), "This video is age-restricted")
         XCTAssertEqual(RecoveryLedger.permanentVerdict(in: Unplayable()), "This video is age-restricted")
         XCTAssertNil(RecoveryLedger.permanentVerdict(in: URLError(.timedOut)))
@@ -83,12 +98,16 @@ final class RecoveryLedgerTests: XCTestCase {
     }
 
     func testANetworkFaultIsFoundUnderAVFoundationsWrapper() {
-        let wrapped = NSError(domain: "AVFoundationErrorDomain", code: -11800, userInfo: [
-            NSUnderlyingErrorKey: URLError(.networkConnectionLost),
-        ])
+        let wrapped = NSError(
+            domain: "AVFoundationErrorDomain", code: -11800,
+            userInfo: [
+                NSUnderlyingErrorKey: URLError(.networkConnectionLost)
+            ])
         XCTAssertTrue(RecoveryLedger.isNetworkFault(wrapped))
         XCTAssertTrue(RecoveryLedger.isNetworkFault(URLError(.timedOut)))
-        XCTAssertFalse(RecoveryLedger.isNetworkFault(NSError(domain: "AVFoundationErrorDomain", code: -11829)), "an undecodable file is the file's fault")
+        XCTAssertFalse(
+            RecoveryLedger.isNetworkFault(NSError(domain: "AVFoundationErrorDomain", code: -11829)),
+            "an undecodable file is the file's fault")
         XCTAssertFalse(RecoveryLedger.isNetworkFault(URLError(.badURL)))
         XCTAssertFalse(RecoveryLedger.isNetworkFault(nil))
     }
@@ -114,10 +133,12 @@ final class RecoveryLedgerTests: XCTestCase {
     /// The classification, wrapped or not: what the system did, against what the file or the server did.
     func testSystemFaultsAreToldFromTheBytesFault() {
         func avError(_ code: Int) -> NSError { NSError(domain: "AVFoundationErrorDomain", code: code) }
-        let wrapped = NSError(domain: "AVFoundationErrorDomain", code: -11800, userInfo: [NSUnderlyingErrorKey: avError(-11819)])
+        let wrapped = NSError(
+            domain: "AVFoundationErrorDomain", code: -11800, userInfo: [NSUnderlyingErrorKey: avError(-11819)])
         XCTAssertTrue(RecoveryLedger.isMediaServicesReset(avError(-11819)))
         XCTAssertTrue(RecoveryLedger.isMediaServicesReset(wrapped))
-        XCTAssertFalse(RecoveryLedger.isMediaServicesReset(avError(-11839)), "a decoder taken away leaves the players alive")
+        XCTAssertFalse(
+            RecoveryLedger.isMediaServicesReset(avError(-11839)), "a decoder taken away leaves the players alive")
         for system in [-11801, -11807, -11818, -11819, -11839, -11847, -11856, -11857, -11878, -11882] {
             XCTAssertTrue(RecoveryLedger.isSystemFault(avError(system)), "\(system)")
         }

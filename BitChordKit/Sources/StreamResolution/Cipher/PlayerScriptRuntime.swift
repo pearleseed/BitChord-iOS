@@ -60,14 +60,15 @@ final class PlayerScriptRuntime {
         context.evaluateScript(Self.environmentPrelude)
         let source = Self.inject(exportsFor: config, into: playerSource)
         context.evaluateScript(source, withSourceURL: PlayerScriptLocator.scriptURL(hash: hash))
-        guard let sig = context.objectForKeyedSubscript(Self.sigExport), let n = context.objectForKeyedSubscript(Self.nExport),
-              Self.isFunction(sig, in: context), Self.isFunction(n, in: context)
+        guard let sig = context.objectForKeyedSubscript(Self.sigExport),
+            let count = context.objectForKeyedSubscript(Self.nExport),
+            Self.isFunction(sig, in: context), Self.isFunction(count, in: context)
         else {
             if let captured { throw RuntimeError.evaluationFailed(captured) }
             throw RuntimeError.exportsMissing
         }
         sigFunction = sig
-        nFunction = n
+        nFunction = count
         context.exceptionHandler = { [weak self] _, exception in
             self?.lastException = exception?.toString()
         }
@@ -102,9 +103,11 @@ final class PlayerScriptRuntime {
         let sig = try decipherSignature(sigInput)
         if sig == sigInput { throw RuntimeError.selfTestFailed("signature function is the identity") }
         let nInput = "KdrqFlzJXl9EcCwlmEy"
-        let n = try transformN(nInput)
-        if n == nInput || n.count < 5 || n.range(of: #"^[A-Za-z0-9_-]+$"#, options: .regularExpression) == nil {
-            throw RuntimeError.selfTestFailed("n transform returned \(n)")
+        let itemCount = try transformN(nInput)
+        if itemCount == nInput || itemCount.count < 5
+            || itemCount.range(of: #"^[A-Za-z0-9_-]+$"#, options: .regularExpression) == nil
+        {
+            throw RuntimeError.selfTestFailed("n transform returned \(itemCount)")
         }
     }
 
@@ -118,8 +121,8 @@ final class PlayerScriptRuntime {
     /// obfuscated internal names are in scope.
     static func inject(exportsFor config: PlayerScriptConfig, into source: String) -> String {
         let sig = config.sigExpression.replacingOccurrences(of: "INPUT", with: "s")
-        let n = PlayerScriptConfig.nExpression(nClass: config.nClass).replacingOccurrences(of: "INPUT", with: "v")
-        let exports = "; \(sigExport) = function(s){ return \(sig); }; \(nExport) = function(v){ return \(n); };"
+        let count = PlayerScriptConfig.nExpression(nClass: config.nClass).replacingOccurrences(of: "INPUT", with: "v")
+        let exports = "; \(sigExport) = function(s){ return \(sig); }; \(nExport) = function(v){ return \(count); };"
         if let range = source.range(of: closingMarker, options: .backwards) {
             return source.replacingCharacters(in: range, with: exports + " " + closingMarker)
         }
@@ -132,46 +135,46 @@ final class PlayerScriptRuntime {
     /// stand-in exists and is itself a stand-in, calling or constructing one returns another,
     /// and timers never fire (nothing here needs them to).
     static let environmentPrelude = #"""
-    var __bitchord_sig, __bitchord_n;
-    (function (global) {
-      function stub(name) {
-        var target = function () {};
-        return new Proxy(target, {
-          get: function (t, prop) {
-            if (prop === Symbol.toPrimitive) return function () { return ""; };
-            if (prop === "toString" || prop === "valueOf") return function () { return ""; };
-            if (prop === Symbol.iterator || prop === "then") return undefined;
-            if (prop === "length") return 0;
-            if (prop in t) return t[prop];
-            var child = stub(name + "." + String(prop));
-            t[prop] = child;
-            return child;
-          },
-          set: function (t, prop, value) { t[prop] = value; return true; },
-          apply: function () { return stub(name + "()"); },
-          construct: function () { return stub("new " + name); },
-          has: function () { return true; }
-        });
-      }
-      global.window = global;
-      global.self = global;
-      var names = ["document", "navigator", "location", "localStorage", "sessionStorage", "XMLHttpRequest",
-        "screen", "history", "performance", "Image", "HTMLElement", "Element", "Node", "HTMLVideoElement",
-        "HTMLMediaElement", "MediaSource", "ManagedMediaSource", "SourceBuffer", "MutationObserver",
-        "IntersectionObserver", "ResizeObserver", "CSS", "Event", "CustomEvent", "EventTarget", "indexedDB",
-        "caches", "crypto", "matchMedia", "requestAnimationFrame", "cancelAnimationFrame", "getComputedStyle",
-        "fetch", "Request", "Response", "Headers", "Blob", "Worker", "trustedTypes", "chrome", "yt", "ytcfg",
-        "addEventListener", "removeEventListener", "postMessage", "Audio", "AudioContext", "webkitAudioContext",
-        "FileReader", "WebSocket", "DOMParser", "MessageChannel", "BroadcastChannel", "origin", "URL",
-        "TextEncoder", "TextDecoder"];
-      for (var i = 0; i < names.length; i++) {
-        if (typeof global[names[i]] === "undefined") global[names[i]] = stub(names[i]);
-      }
-      global.setTimeout = function () { return 0; };
-      global.clearTimeout = function () {};
-      global.setInterval = function () { return 0; };
-      global.clearInterval = function () {};
-      global.queueMicrotask = function () {};
-    })(this);
-    """#
+        var __bitchord_sig, __bitchord_n;
+        (function (global) {
+          function stub(name) {
+            var target = function () {};
+            return new Proxy(target, {
+              get: function (t, prop) {
+                if (prop === Symbol.toPrimitive) return function () { return ""; };
+                if (prop === "toString" || prop === "valueOf") return function () { return ""; };
+                if (prop === Symbol.iterator || prop === "then") return undefined;
+                if (prop === "length") return 0;
+                if (prop in t) return t[prop];
+                var child = stub(name + "." + String(prop));
+                t[prop] = child;
+                return child;
+              },
+              set: function (t, prop, value) { t[prop] = value; return true; },
+              apply: function () { return stub(name + "()"); },
+              construct: function () { return stub("new " + name); },
+              has: function () { return true; }
+            });
+          }
+          global.window = global;
+          global.self = global;
+          var names = ["document", "navigator", "location", "localStorage", "sessionStorage", "XMLHttpRequest",
+            "screen", "history", "performance", "Image", "HTMLElement", "Element", "Node", "HTMLVideoElement",
+            "HTMLMediaElement", "MediaSource", "ManagedMediaSource", "SourceBuffer", "MutationObserver",
+            "IntersectionObserver", "ResizeObserver", "CSS", "Event", "CustomEvent", "EventTarget", "indexedDB",
+            "caches", "crypto", "matchMedia", "requestAnimationFrame", "cancelAnimationFrame", "getComputedStyle",
+            "fetch", "Request", "Response", "Headers", "Blob", "Worker", "trustedTypes", "chrome", "yt", "ytcfg",
+            "addEventListener", "removeEventListener", "postMessage", "Audio", "AudioContext", "webkitAudioContext",
+            "FileReader", "WebSocket", "DOMParser", "MessageChannel", "BroadcastChannel", "origin", "URL",
+            "TextEncoder", "TextDecoder"];
+          for (var i = 0; i < names.length; i++) {
+            if (typeof global[names[i]] === "undefined") global[names[i]] = stub(names[i]);
+          }
+          global.setTimeout = function () { return 0; };
+          global.clearTimeout = function () {};
+          global.setInterval = function () { return 0; };
+          global.clearInterval = function () {};
+          global.queueMicrotask = function () {};
+        })(this);
+        """#
 }

@@ -1,5 +1,5 @@
-import Foundation
 import BitChordCore
+import Foundation
 
 // Ports AudioCache.prefetchQueue / fetchWhole / cacheWholeOnce / fetch.
 
@@ -107,7 +107,9 @@ actor AudioCacheReadAhead {
                                 try await TrackLog.about(item.key.trackID) { try await warmUp() }
                                 await self.noteWarmed(item.key)
                             } catch {
-                                TrackLog.d(AudioCacheStore.category, "queue warm-up skipped \(item.key): \(error)", about: item.key.trackID)
+                                TrackLog.d(
+                                    AudioCacheStore.category, "queue warm-up skipped \(item.key): \(error)",
+                                    about: item.key.trackID)
                             }
                         }
                         guard (try? await Task.sleep(for: stagger)) != nil else { return }
@@ -118,8 +120,8 @@ actor AudioCacheReadAhead {
     }
 
     private func isWarm(_ key: AudioCacheKey) -> Bool {
-        guard let at = warmedAt[key] else { return false }
-        return at.duration(to: .now) < Self.warmUpFreshness
+        guard let timestamp = warmedAt[key] else { return false }
+        return timestamp.duration(to: .now) < Self.warmUpFreshness
     }
 
     private func noteWarmed(_ key: AudioCacheKey) {
@@ -143,7 +145,8 @@ actor AudioCacheReadAhead {
             // key is no longer what the queue wants read ahead, every further attempt is spent on
             // a track nobody is waiting for.
             guard target == key, !Task.isCancelled else {
-                TrackLog.d(AudioCacheStore.category, "\(key) is no longer the read-ahead target; stopping", about: key.trackID)
+                TrackLog.d(
+                    AudioCacheStore.category, "\(key) is no longer the read-ahead target; stopping", about: key.trackID)
                 return
             }
             if await cacheWholeOnce(key, source: source, onlyWhileTarget: true) { return }
@@ -178,7 +181,9 @@ actor AudioCacheReadAhead {
         guard !range.isEmpty else { return }
         let started = ContinuousClock.now
         // Read-ahead is the app's largest consumer of bandwidth and, unlogged, its most invisible.
-        TrackLog.d(AudioCacheStore.category, "read-ahead fetching \(key) [\(range.lowerBound), \(range.upperBound))", about: key.trackID)
+        TrackLog.d(
+            AudioCacheStore.category, "read-ahead fetching \(key) [\(range.lowerBound), \(range.upperBound))",
+            about: key.trackID)
         do {
             let info = try await store.contentInfo(for: key, source: source)
             // A re-resolve can shrink the file under a pass planned against the old length.
@@ -187,7 +192,13 @@ actor AudioCacheReadAhead {
             guard !clamped.isEmpty else { return }
             try await store.fill(key, range: clamped, source: source, info: info, exact: exact)
             let elapsed = ContinuousClock.now - started
-            TrackLog.d(AudioCacheStore.category, "read-ahead fetched \(key) [\(clamped.lowerBound), \(clamped.upperBound)) in \(elapsed.components.seconds * 1_000 + elapsed.components.attoseconds / 1_000_000_000_000_000)ms", about: key.trackID)
+            TrackLog.d(
+                AudioCacheStore.category,
+                """
+                read-ahead fetched \(key) [\(clamped.lowerBound), \(clamped.upperBound)) in\
+                 \(elapsed.components.seconds * 1_000 + elapsed.components.attoseconds / 1_000_000_000_000_000)ms
+                """,
+                about: key.trackID)
         } catch {
             TrackLog.d(AudioCacheStore.category, "read-ahead stopped for \(key): \(error)", about: key.trackID)
         }

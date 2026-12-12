@@ -34,13 +34,15 @@ public struct EqualizerSettings: Equatable, Sendable {
     /// The manual tab's seven gains in decibels, low to high.
     public var bandsDb: [Float]
 
-    public init(isEnabled: Bool = false,
-                mode: Mode = .dynamic,
-                toneX: Int = 0,
-                toneY: Int = 0,
-                isFocused: Bool = false,
-                balance: Float = 0,
-                bandsDb: [Float] = EqualizerPreset.flat.bandsDb) {
+    public init(
+        isEnabled: Bool = false,
+        mode: Mode = .dynamic,
+        toneX: Int = 0,
+        toneY: Int = 0,
+        isFocused: Bool = false,
+        balance: Float = 0,
+        bandsDb: [Float] = EqualizerPreset.flat.bandsDb
+    ) {
         self.isEnabled = isEnabled
         self.mode = mode
         self.toneX = toneX

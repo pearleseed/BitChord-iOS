@@ -5,6 +5,7 @@ import InnerTube
 import Replay
 import SwiftUI
 import XCTest
+
 @testable import BitChord
 
 // A fake of the Collections screens' outside world (YouTube Music, the account, downloads), and the
@@ -75,7 +76,7 @@ final class FakeCollectionsService: CollectionsService {
         holdLibrary = false
         let waits = libraryWaits
         libraryWaits = []
-        waits.forEach { $0.resume() }
+        for waiter in waits { waiter.resume() }
     }
     func syncLikedMusic(from token: String) async { calls.append("syncLiked:\(token)") }
     /// When `holdNextPlaylists` is set, the next `userPlaylists()` answers with the playlists as
@@ -98,9 +99,12 @@ final class FakeCollectionsService: CollectionsService {
     func releasePlaylists() {
         let waits = playlistWaits
         playlistWaits = []
-        waits.forEach { $0.resume() }
+        for waiter in waits { waiter.resume() }
     }
-    func history() async throws -> [Song] { calls.append("history"); return historySongs }
+    func history() async throws -> [Song] {
+        calls.append("history")
+        return historySongs
+    }
 
     func browseSongs(_ browseId: String) async throws -> YTMusicRepository.SongPage {
         calls.append("browse:\(browseId)")
@@ -127,7 +131,10 @@ final class FakeCollectionsService: CollectionsService {
     }
 
     func shelfItems(_ browseId: String) async throws -> [ShelfItem] { [] }
-    func playlistOwned(_ browseId: String) async throws -> Bool? { calls.append("owned:\(browseId)"); return owned[browseId] }
+    func playlistOwned(_ browseId: String) async throws -> Bool? {
+        calls.append("owned:\(browseId)")
+        return owned[browseId]
+    }
 
     func setSaved(playlistId: String, saved: Bool) async throws {
         try write("saved:\(playlistId):\(saved)")
@@ -190,7 +197,9 @@ final class FakeCollectionsService: CollectionsService {
 
     func localSongs(_ browseId: String) -> [Song]? { localSongsById[browseId] }
     var downloadedPlaylists: [SavedCollection] { savedPlaylists }
-    func replayCards() async -> (cards: [ReplayHeroCard], memberSince: String?) { (cards, cards.isEmpty ? nil : "01/26") }
+    func replayCards() async -> (cards: [ReplayHeroCard], memberSince: String?) {
+        (cards, cards.isEmpty ? nil : "01/26")
+    }
 
     /// What `albumCanvas` answers, and the album/artist pairs it was asked about.
     var albumCanvasResult: CanvasArtwork?
@@ -213,8 +222,10 @@ final class FakeCollectionsService: CollectionsService {
 
 /// A few tracks and pages the tests share.
 enum CollectionsFixtures {
-    static func song(_ id: String, _ title: String, artist: String = "Daft Punk", duration: String? = "3:30",
-                     album: String? = nil, setVideoId: String? = nil) -> Song {
+    static func song(
+        _ id: String, _ title: String, artist: String = "Daft Punk", duration: String? = "3:30",
+        album: String? = nil, setVideoId: String? = nil
+    ) -> Song {
         var song = Song(videoId: id, title: title, artist: artist, durationText: duration)
         song.albumName = album
         song.setVideoId = setVideoId
@@ -227,14 +238,15 @@ enum CollectionsFixtures {
         song("v1", "One More Time", duration: "5:20"),
         song("v2", "Aerodynamic", duration: "3:32"),
         song("v3", "Digital Love", duration: "5:01"),
-        song("v4", "Harder, Better, Faster, Stronger", duration: "3:45"),
+        song("v4", "Harder, Better, Faster, Stronger", duration: "3:45")
     ]
 
     static var albumPage: YTMusicRepository.SongPage {
         YTMusicRepository.SongPage(
             songs: albumSongs, continuation: nil,
             library: LibraryState(playlistId: "OLAK5uy_album", saved: false),
-            header: InnerTubeParser.BrowseHeader(title: "Discovery", subtitle: "Album • Daft Punk • 2001", thumbnailUrl: nil),
+            header: InnerTubeParser.BrowseHeader(
+                title: "Discovery", subtitle: "Album • Daft Punk • 2001", thumbnailUrl: nil),
             description: "Discovery is the second studio album by French electronic music duo Daft Punk."
         )
     }
@@ -243,7 +255,7 @@ enum CollectionsFixtures {
     static let playlistSongs: [Song] = [
         song("p1", "Zebra", setVideoId: "s1"),
         song("p2", "apple", setVideoId: "s2"),
-        song("p3", "Mango", setVideoId: "s3"),
+        song("p3", "Mango", setVideoId: "s3")
     ]
 
     static let artistId = "UCartist"
@@ -251,9 +263,15 @@ enum CollectionsFixtures {
         ArtistPage(
             songs: (1...25).map { song("a\($0)", "Track \($0)") },
             moreSongsBrowseId: nil,
-            sections: [HomeShelf(title: "Albums", items: (1...7).map {
-                ShelfItem(title: "Album \($0)", subtitle: "2001", thumbnailUrl: nil, videoId: nil, browseId: "MPREb_\($0)")
-            })],
+            sections: [
+                HomeShelf(
+                    title: "Albums",
+                    items: (1...7).map {
+                        ShelfItem(
+                            title: "Album \($0)", subtitle: "2001", thumbnailUrl: nil, videoId: nil,
+                            browseId: "MPREb_\($0)")
+                    })
+            ],
             name: "Daft Punk",
             description: "French electronic duo.",
             subscriberCountText: "9.8M subscribers",
@@ -276,7 +294,9 @@ func makeCollectionsStore(_ given: FakeCollectionsService? = nil) -> (Collection
 /// An app to host screens in: settings on a throwaway suite, nothing restored, nothing integrated
 /// with the system, and the fake service installed as its Collections store.
 @MainActor
-func makeCollectionsTestModel(_ test: XCTestCase, service given: FakeCollectionsService? = nil) -> (AppModel, CollectionsStore, FakeCollectionsService) {
+func makeCollectionsTestModel(_ test: XCTestCase, service given: FakeCollectionsService? = nil) -> (
+    AppModel, CollectionsStore, FakeCollectionsService
+) {
     let service = given ?? FakeCollectionsService()
     let suite = "bitchord.collections.tests.\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: suite)!
@@ -312,17 +332,20 @@ extension XCTestCase {
     /// so a test that reads labels or sends an accessibility tap needs it.
     @MainActor
     @discardableResult
-    func host<V: View>(_ view: V, model: AppModel, player: PlayerController? = nil, colorScheme: ColorScheme = .dark,
-                       inNavigation: Bool = true, inScene: Bool = false, settle: TimeInterval = 0.4) async -> UIHostingController<AnyView> {
+    func host<V: View>(
+        _ view: V, model: AppModel, player: PlayerController? = nil, colorScheme: ColorScheme = .dark,
+        inNavigation: Bool = true, inScene: Bool = false, settle: TimeInterval = 0.4
+    ) async -> UIHostingController<AnyView> {
         let content: AnyView = inNavigation ? AnyView(NavigationStack { view }) : AnyView(view)
-        let root = AnyView(content
-            .environment(model)
-            .environment(model.router)
-            .environment(player ?? model.player)
-            .environment(model.settings)
-            .environment(model.likeState)
-            .environment(model.searchHistory)
-            .environment(\.colorScheme, colorScheme))
+        let root = AnyView(
+            content
+                .environment(model)
+                .environment(model.router)
+                .environment(player ?? model.player)
+                .environment(model.settings)
+                .environment(model.likeState)
+                .environment(model.searchHistory)
+                .environment(\.colorScheme, colorScheme))
         let controller = UIHostingController(rootView: root)
         let frame = CGRect(x: 0, y: 0, width: 393, height: 852)
         let scene = inScene ? UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first : nil
@@ -349,7 +372,9 @@ extension UIView {
                 view.subviews.forEach(walk)
             }
             if let object = element as? NSObject {
-                if let id = (object as? UIAccessibilityIdentification)?.accessibilityIdentifier, !id.isEmpty { found.insert(id) }
+                if let id = (object as? UIAccessibilityIdentification)?.accessibilityIdentifier, !id.isEmpty {
+                    found.insert(id)
+                }
                 for child in object.accessibilityElements ?? [] { walk(child) }
             }
         }

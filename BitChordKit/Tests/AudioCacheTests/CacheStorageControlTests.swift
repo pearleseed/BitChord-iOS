@@ -1,18 +1,20 @@
-import XCTest
 import BitChordCore
 import BitChordTestSupport
+import XCTest
+
 @testable import AudioCache
 
 /// Settings → Storage: the size the cache reports, "Clear song cache" freeing it, the limit
 /// following the setting, and discarding individual tracks and renditions.
 final class CacheStorageControlTests: XCTestCase {
-    private let mb: Int64 = 1_024 * 1_024
+    private let mebibyte: Int64 = 1_024 * 1_024
 
     func testUsageReportsWhatIsOnDisk() async throws {
         let directory = try makeTemporaryDirectory()
         let cache = try makeCache(directory: directory)
         for index in 0..<3 {
-            await assertCachesCompletely(cache, .youtube(videoId: "u\(index)"), source: MemoryAudioSource(patternData(count: 1_000_000)))
+            await assertCachesCompletely(
+                cache, .youtube(videoId: "u\(index)"), source: MemoryAudioSource(patternData(count: 1_000_000)))
         }
 
         let usage = await cache.usage()
@@ -21,7 +23,7 @@ final class CacheStorageControlTests: XCTestCase {
         XCTAssertEqual(usage.entryCount, 3)
         XCTAssertEqual(usage.diskBytes, AudioCacheStore.allocatedSize(of: directory))
         XCTAssertGreaterThanOrEqual(usage.diskBytes, 3_000_000)
-        XCTAssertLessThan(usage.diskBytes, 3_000_000 + 1 * mb, "holes cost nothing; the index is small")
+        XCTAssertLessThan(usage.diskBytes, 3_000_000 + 1 * mebibyte, "holes cost nothing; the index is small")
     }
 
     func testClearFreesTheSpaceItReports() async throws {
@@ -32,11 +34,14 @@ final class CacheStorageControlTests: XCTestCase {
             let body = patternData(count: 1_500_000, seed: UInt8(index))
             let url = googlevideoURL(client: "IOS", length: body.count, id: "c\(index)")
             server.host(body, at: url)
-            await assertCachesCompletely(cache, .youtube(videoId: "c\(index)"), source: HTTPAudioSource(stream: stream(url, length: body.count), session: server.session))
+            await assertCachesCompletely(
+                cache, .youtube(videoId: "c\(index)"),
+                source: HTTPAudioSource(stream: stream(url, length: body.count), session: server.session))
         }
         // A partially cached one too: sparse files count by allocated blocks.
         let partial = MemoryAudioSource(patternData(count: 5_000_000))
-        _ = try await readThroughCache(cache, key: .youtube(videoId: "partial"), source: partial, range: 3_000_000..<3_200_000)
+        _ = try await readThroughCache(
+            cache, key: .youtube(videoId: "partial"), source: partial, range: 3_000_000..<3_200_000)
         await eventually { !(await cache.store.isFetching(.youtube(videoId: "partial"))) }
         let reported = await cache.usage().diskBytes
         XCTAssertGreaterThan(reported, 4_500_000)
@@ -61,7 +66,8 @@ final class CacheStorageControlTests: XCTestCase {
 
         await cache.clear()
         // The player carries on with the content information it was already given.
-        let rest = try await readThroughCache(cache, key: key, source: source, range: 500_000..<3_000_000, knownInfo: info)
+        let rest = try await readThroughCache(
+            cache, key: key, source: source, range: 500_000..<3_000_000, knownInfo: info)
 
         XCTAssertEqual(head + rest, source.data)
     }
@@ -81,7 +87,7 @@ final class CacheStorageControlTests: XCTestCase {
             .youtube(videoId: "vid"),
             .youtube(videoId: "vid", rendition: "hifi"),
             .substitute(videoId: "vid", atmosAllowed: true),
-            .youtube(videoId: "other"),
+            .youtube(videoId: "other")
         ]
         for key in keys {
             await assertCachesCompletely(cache, key, source: MemoryAudioSource(patternData(count: 10_000)))
@@ -106,9 +112,13 @@ final class CacheStorageControlTests: XCTestCase {
         await cache.discard(trackID: "whyDiscard")
 
         let log = TrackLog.shared.heldLines.filter { $0.track == "whyDiscard" }.map(\.text)
-        XCTAssertTrue(log.contains { $0.contains("kept complete cache entry \(whole) through a network failure") }, "\(log)")
-        XCTAssertTrue(log.contains { $0.contains("discarded cache entry \(partial) after a network failure") }, "\(log)")
-        XCTAssertTrue(log.contains { $0.contains("discarded cache entry \(whole) after a failure that may be the bytes'") }, "\(log)")
+        XCTAssertTrue(
+            log.contains { $0.contains("kept complete cache entry \(whole) through a network failure") }, "\(log)")
+        XCTAssertTrue(
+            log.contains { $0.contains("discarded cache entry \(partial) after a network failure") }, "\(log)")
+        XCTAssertTrue(
+            log.contains { $0.contains("discarded cache entry \(whole) after a failure that may be the bytes'") },
+            "\(log)")
     }
 
     func testDiscardingARenditionLeavesItsSiblings() async throws {
@@ -176,9 +186,11 @@ final class CacheStorageControlTests: XCTestCase {
         defer { task.cancel() }
 
         await eventually { await cache.usage().limitBytes == AppSettings.defaultAudioCacheLimitBytes }
-        settings.audioCacheLimitBytes = 2 * 1_024 * mb
-        await eventually { await cache.usage().limitBytes == 2 * 1_024 * self.mb }
-        settings.audioCacheLimitBytes = 20 * 1_024 * mb
-        await eventually("clamped to 10 GB by the setting") { await cache.usage().limitBytes == AppSettings.maxAudioCacheLimitBytes }
+        settings.audioCacheLimitBytes = 2 * 1_024 * mebibyte
+        await eventually { await cache.usage().limitBytes == 2 * 1_024 * self.mebibyte }
+        settings.audioCacheLimitBytes = 20 * 1_024 * mebibyte
+        await eventually("clamped to 10 GB by the setting") {
+            await cache.usage().limitBytes == AppSettings.maxAudioCacheLimitBytes
+        }
     }
 }

@@ -20,7 +20,9 @@ public struct LastFMConfiguration: Hashable, Sendable {
     public var secret: String
     public var sessionKey: String?
 
-    public init(endpoint: String = defaultEndpoint, apiKey: String = "", secret: String = "", sessionKey: String? = nil) {
+    public init(
+        endpoint: String = defaultEndpoint, apiKey: String = "", secret: String = "", sessionKey: String? = nil
+    ) {
         self.endpoint = endpoint
         self.apiKey = apiKey
         self.secret = secret
@@ -58,10 +60,10 @@ public struct LastFMConfiguration: Hashable, Sendable {
     public static func normalizeEndpoint(_ endpoint: String) throws -> String {
         let trimmed = endpoint.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let components = URLComponents(string: trimmed),
-              let scheme = components.scheme?.lowercased(),
-              (scheme == "http" || scheme == "https"),
-              let host = components.host, !host.isEmpty,
-              components.query == nil, components.fragment == nil
+            let scheme = components.scheme?.lowercased(),
+            scheme == "http" || scheme == "https",
+            let host = components.host, !host.isEmpty,
+            components.query == nil, components.fragment == nil
         else {
             throw LastFMError(code: -1, message: "Invalid Last.fm endpoint: \(endpoint)")
         }
@@ -187,13 +189,14 @@ public actor LastFMClient {
 
     /// The URL the user approves the token at (Last.fm or Libre.fm variant).
     public func authorizationURL(for token: String) -> URL? {
-        let base = configuration.endpoint == LastFMConfiguration.libreFmEndpoint
+        let base =
+            configuration.endpoint == LastFMConfiguration.libreFmEndpoint
             ? "https://libre.fm/api/auth"
             : "https://www.last.fm/api/auth/"
         var components = URLComponents(string: base)
         components?.queryItems = [
             URLQueryItem(name: "api_key", value: configuration.apiKey),
-            URLQueryItem(name: "token", value: token),
+            URLQueryItem(name: "token", value: token)
         ]
         return components?.url
     }
@@ -317,11 +320,12 @@ public actor LastFMClient {
         )
         let (data, response) = try await session.data(for: request)
         let text = String(data: data, encoding: .utf8) ?? ""
-        if let http = response as? HTTPURLResponse, !(200 ... 299).contains(http.statusCode) {
+        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
             if let errorBody = try? decoder.decode(LastFMErrorBody.self, from: data) {
                 throw LastFMError(code: errorBody.error, message: errorBody.message)
             }
-            throw LastFMError(code: http.statusCode, message: HTTPURLResponse.localizedString(forStatusCode: http.statusCode))
+            throw LastFMError(
+                code: http.statusCode, message: HTTPURLResponse.localizedString(forStatusCode: http.statusCode))
         }
         if text.contains("\"error\""), let errorBody = try? decoder.decode(LastFMErrorBody.self, from: data) {
             throw LastFMError(code: errorBody.error, message: errorBody.message)

@@ -1,4 +1,5 @@
 import Foundation
+
 @testable import Automix
 
 /// An in-memory playback cache: renditions per video id, and a record of what was asked of it.
@@ -39,7 +40,8 @@ final class FakeRenditionProvider: AutomixRenditionProvider, @unchecked Sendable
     /// A rendition backed by `file`, holding `fraction` of it.
     static func rendition(key: String, file: URL, cachedFraction: Double = 1) throws -> AutomixRendition {
         let size = (try FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.int64Value ?? 0
-        return AutomixRendition(key: key, contentLength: size, cachedPrefix: Int64(Double(size) * cachedFraction), fileURL: file)
+        return AutomixRendition(
+            key: key, contentLength: size, cachedPrefix: Int64(Double(size) * cachedFraction), fileURL: file)
     }
 }
 

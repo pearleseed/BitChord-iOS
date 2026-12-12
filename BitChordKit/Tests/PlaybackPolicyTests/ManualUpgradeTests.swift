@@ -1,5 +1,6 @@
-import XCTest
 import BitChordCore
+import XCTest
+
 @testable import PlaybackPolicy
 
 /// The player menu's "Upgrade quality": the throttle (ports ManualUpgradeThrottleTest) and the
@@ -49,8 +50,10 @@ final class ManualUpgradeTests: XCTestCase {
         pins.pin("track")
         stats.onLosslessRaceStart("track")
 
-        XCTAssertEqual(upgrade.requestByHand("track", nowMs: 1_000, upgradeRunning: false, originalVersion: pins), .alreadyRunning)
-        XCTAssertEqual(upgrade.requestByHand("track", nowMs: 1_000, upgradeRunning: true, originalVersion: pins), .alreadyRunning)
+        XCTAssertEqual(
+            upgrade.requestByHand("track", nowMs: 1_000, upgradeRunning: false, originalVersion: pins), .alreadyRunning)
+        XCTAssertEqual(
+            upgrade.requestByHand("track", nowMs: 1_000, upgradeRunning: true, originalVersion: pins), .alreadyRunning)
         XCTAssertTrue(pins.isPinned("track"), "an ignored request changes nothing")
 
         stats.onLosslessRaceEnd("track")
@@ -65,13 +68,15 @@ final class ManualUpgradeTests: XCTestCase {
         let pins = OriginalVersion(defaults: nil)
         let upgrade = QualityUpgrade.testInstance()
 
-        XCTAssertEqual(upgrade.requestByHand("a", nowMs: 10_000, upgradeRunning: false, originalVersion: pins), .accepted)
+        XCTAssertEqual(
+            upgrade.requestByHand("a", nowMs: 10_000, upgradeRunning: false, originalVersion: pins), .accepted)
         pins.pin("b")
         XCTAssertEqual(
             upgrade.requestByHand("b", nowMs: 20_000, upgradeRunning: false, originalVersion: pins),
             .coolingDown(remainingMs: 20_000)
         )
         XCTAssertTrue(pins.isPinned("b"), "a throttled request leaves the pin alone")
-        XCTAssertEqual(upgrade.requestByHand("b", nowMs: 40_000, upgradeRunning: false, originalVersion: pins), .accepted)
+        XCTAssertEqual(
+            upgrade.requestByHand("b", nowMs: 40_000, upgradeRunning: false, originalVersion: pins), .accepted)
     }
 }

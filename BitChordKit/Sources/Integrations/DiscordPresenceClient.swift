@@ -82,7 +82,7 @@ public final class DiscordPresenceClient: Sendable {
     private let socket: DiscordGatewaySocket
     let session: URLSession
     private let artworkCache = DiscordArtworkCache()
-    private let logger = Logger(subsystem: "com.music.bitchord", category: "Integrations")
+    private let logger = BitChordLogging.logger("Integrations")
 
     public init(
         token: String,
@@ -173,16 +173,20 @@ public final class DiscordPresenceClient: Sendable {
 
         var buttons: [(label: String, url: String)] = []
         if options.button1Visible {
-            buttons.append((
-                label: Self.resolveVariables(options.button1Text.isEmpty ? Self.defaultButton1 : options.button1Text, song: song),
-                url: Self.watchURL(for: song)
-            ))
+            buttons.append(
+                (
+                    label: Self.resolveVariables(
+                        options.button1Text.isEmpty ? Self.defaultButton1 : options.button1Text, song: song),
+                    url: Self.watchURL(for: song)
+                ))
         }
         if options.button2Visible {
-            buttons.append((
-                label: Self.resolveVariables(options.button2Text.isEmpty ? Self.defaultButton2 : options.button2Text, song: song),
-                url: Self.projectURL
-            ))
+            buttons.append(
+                (
+                    label: Self.resolveVariables(
+                        options.button2Text.isEmpty ? Self.defaultButton2 : options.button2Text, song: song),
+                    url: Self.projectURL
+                ))
         }
 
         let artworkURL = song.artworkURL(at: Self.artworkPixels)?.absoluteString
@@ -211,7 +215,8 @@ public final class DiscordPresenceClient: Sendable {
                     details: title,
                     detailsUrl: Self.watchURL(for: song),
                     type: type.rawValue,
-                    statusDisplayType: (options.useDetails ? DiscordStatusDisplayType.details : DiscordStatusDisplayType.state).rawValue,
+                    statusDisplayType: (options.useDetails
+                        ? DiscordStatusDisplayType.details : DiscordStatusDisplayType.state).rawValue,
                     timestamps: DiscordTimestamps(start: startTime, end: endTime),
                     assets: DiscordAssets(
                         largeImage: largeImage,
@@ -220,7 +225,7 @@ public final class DiscordPresenceClient: Sendable {
                     buttons: buttons.isEmpty ? nil : buttons.map { $0.label },
                     metadata: DiscordActivityMetadata(buttonUrls: buttons.isEmpty ? nil : buttons.map { $0.url }),
                     applicationId: buttons.isEmpty ? nil : Self.applicationId
-                ),
+                )
             ],
             afk: true,
             since: nowMs,

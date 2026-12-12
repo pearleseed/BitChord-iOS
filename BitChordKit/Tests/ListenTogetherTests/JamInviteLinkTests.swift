@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import ListenTogether
 
 /// Ports `JamInviteLinkTest` (invite halves) — invite parsing, share-URL building, and the
@@ -90,14 +91,22 @@ final class JamInviteLinkTests: XCTestCase {
         let success = PartySwitchResult.success(partyCode: "ABC123")
         let recovered = PartySwitchResult.targetFailedRecovered(partyCode: "OLD123", targetError: "Party full")
         let noParty = PartySwitchResult.targetFailedNoParty(targetError: "Connection refused")
-        if case .success(let code) = success { XCTAssertEqual("ABC123", code) } else { XCTFail() }
+        if case .success(let code) = success {
+            XCTAssertEqual("ABC123", code)
+        } else {
+            XCTFail("Expected a successful switch")
+        }
         if case .targetFailedRecovered(let code, let error) = recovered {
             XCTAssertEqual("OLD123", code)
             XCTAssertEqual("Party full", error)
-        } else { XCTFail() }
+        } else {
+            XCTFail("Expected recovery to the previous party")
+        }
         if case .targetFailedNoParty(let error) = noParty {
             XCTAssertEqual("Connection refused", error)
-        } else { XCTFail() }
+        } else {
+            XCTFail("Expected no active party")
+        }
     }
 
     @MainActor

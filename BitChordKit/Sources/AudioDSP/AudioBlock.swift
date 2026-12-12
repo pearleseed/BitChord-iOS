@@ -23,8 +23,10 @@ public final class AudioBlock {
     /// Number of valid frames currently in the block.
     public private(set) var frameCount: Int = 0
 
-    public init(channelCount: Int = AudioBlock.defaultChannels,
-                capacityFrames: Int = AudioBlock.defaultCapacityFrames) {
+    public init(
+        channelCount: Int = AudioBlock.defaultChannels,
+        capacityFrames: Int = AudioBlock.defaultCapacityFrames
+    ) {
         precondition(channelCount > 0, "channelCount must be positive: \(channelCount)")
         precondition(capacityFrames > 0, "capacityFrames must be positive: \(capacityFrames)")
         self.channelCount = channelCount
@@ -49,8 +51,9 @@ public final class AudioBlock {
 
     /// Marks [frames] frames as valid for a new processing cycle, without touching memory.
     public func reset(_ frames: Int = 0) {
-        precondition((0...capacityFrames).contains(frames),
-                     "frames (\(frames)) out of range 0...\(capacityFrames)")
+        precondition(
+            (0...capacityFrames).contains(frames),
+            "frames (\(frames)) out of range 0...\(capacityFrames)")
         frameCount = frames
     }
 
@@ -69,17 +72,26 @@ public final class AudioBlock {
 
     /// Copies [frames] frames of [source], starting at [sourceStartFrame], into
     /// this block at [destStartFrame]. [frameCount] grows to cover what was written.
-    public func copy(from source: AudioBlock,
-                     sourceStartFrame: Int = 0,
-                     destStartFrame: Int = 0,
-                     frames: Int? = nil) {
+    public func copy(
+        from source: AudioBlock,
+        sourceStartFrame: Int = 0,
+        destStartFrame: Int = 0,
+        frames: Int? = nil
+    ) {
         let frames = frames ?? source.frameCount - sourceStartFrame
-        precondition(source.channelCount == channelCount,
-                     "Channel count mismatch: source has \(source.channelCount), dest has \(channelCount)")
-        precondition(sourceStartFrame >= 0 && sourceStartFrame + frames <= source.frameCount,
-                     "Source range [\(sourceStartFrame), \(sourceStartFrame + frames)) out of bounds for source frameCount \(source.frameCount)")
-        precondition(destStartFrame >= 0 && destStartFrame + frames <= capacityFrames,
-                     "Dest range [\(destStartFrame), \(destStartFrame + frames)) out of bounds for capacity \(capacityFrames)")
+        precondition(
+            source.channelCount == channelCount,
+            "Channel count mismatch: source has \(source.channelCount), dest has \(channelCount)")
+        precondition(
+            sourceStartFrame >= 0 && sourceStartFrame + frames <= source.frameCount,
+            """
+            Source range [\(sourceStartFrame), \(sourceStartFrame + frames)) out of bounds for\
+             source frameCount \(source.frameCount)
+            """
+        )
+        precondition(
+            destStartFrame >= 0 && destStartFrame + frames <= capacityFrames,
+            "Dest range [\(destStartFrame), \(destStartFrame + frames)) out of bounds for capacity \(capacityFrames)")
         guard frames > 0 else { return }
         (samples + destStartFrame * channelCount)
             .update(from: source.samples + sourceStartFrame * channelCount, count: frames * channelCount)

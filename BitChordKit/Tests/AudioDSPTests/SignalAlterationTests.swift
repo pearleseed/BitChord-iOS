@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import AudioDSP
 
 /// The audio pipeline readout's verdict. PORTING.md's done-test is "with EQ
@@ -49,10 +50,14 @@ final class SignalAlterationTests: XCTestCase {
     func testTheVerdictCanBeWorkedOutFromSettingsAlone() {
         let settings = AudioDSPSettings(equalizer: EqualizerSettings(isEnabled: true), loudnessNormalization: true)
         XCTAssertEqual(SignalAlteration(settings: settings, loudness: .inactive).alteringStages, [.equalizer])
-        XCTAssertEqual(SignalAlteration(settings: settings, loudness: LoudnessReadout(gainDb: -2, loudnessDb: 2)).primaryStage,
-                       .loudnessNormalization)
-        XCTAssertFalse(SignalAlteration(settings: AudioDSPSettings(loudnessNormalization: false),
-                                        loudness: LoudnessReadout(gainDb: -2, loudnessDb: 2)).isAltered)
+        XCTAssertEqual(
+            SignalAlteration(settings: settings, loudness: LoudnessReadout(gainDb: -2, loudnessDb: 2)).primaryStage,
+            .loudnessNormalization)
+        XCTAssertFalse(
+            SignalAlteration(
+                settings: AudioDSPSettings(loudnessNormalization: false),
+                loudness: LoudnessReadout(gainDb: -2, loudnessDb: 2)
+            ).isAltered)
     }
 
     /// The verdict is honest: when it says unaltered, the chain really hands
@@ -64,8 +69,10 @@ final class SignalAlterationTests: XCTestCase {
         XCTAssertFalse(chain.signalAlteration.isAltered)
         XCTAssertEqual(DSPTestSignals.run(chain, input, sampleRate: 44_100), input)
 
-        chain.apply(AudioDSPSettings(equalizer: EqualizerSettings(isEnabled: true, mode: .dynamic, toneX: 3),
-                                     loudnessNormalization: false))
+        chain.apply(
+            AudioDSPSettings(
+                equalizer: EqualizerSettings(isEnabled: true, mode: .dynamic, toneX: 3),
+                loudnessNormalization: false))
         XCTAssertTrue(chain.signalAlteration.isAltered)
         XCTAssertNotEqual(DSPTestSignals.run(chain, input, sampleRate: 44_100), input)
     }

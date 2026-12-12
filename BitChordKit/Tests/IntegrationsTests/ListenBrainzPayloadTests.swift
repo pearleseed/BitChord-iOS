@@ -2,6 +2,7 @@ import BitChordCore
 import BitChordTestSupport
 import Foundation
 import XCTest
+
 @testable import Integrations
 
 /// ListenBrainz `playing_now` / `single` payloads, stubbed at the HTTP layer.
@@ -78,8 +79,8 @@ final class ListenBrainzPayloadTests: XCTestCase {
         let stub = URLProtocolStub()
         stub.register(host: "api.listenbrainz.org", path: "/1/submit-listens", method: "POST", response: .json("{}"))
         let client = ListenBrainzClient(session: stub.makeSession())
-        let ok = await client.submitPlayingNow(token: "TOKEN", song: song(), positionMs: 0)
-        XCTAssertTrue(ok)
+        let succeeded = await client.submitPlayingNow(token: "TOKEN", song: song(), positionMs: 0)
+        XCTAssertTrue(succeeded)
         let request = try XCTUnwrap(stub.requests.first)
         XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Token TOKEN")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")

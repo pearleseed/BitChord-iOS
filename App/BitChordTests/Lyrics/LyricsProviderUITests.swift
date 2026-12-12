@@ -2,6 +2,7 @@ import BitChordCore
 import Lyrics
 import SwiftUI
 import XCTest
+
 @testable import BitChord
 
 /// Settings and per-track selection for the available lyrics providers.
@@ -76,7 +77,8 @@ final class LyricsProviderUITests: XCTestCase {
         XCTAssertEqual(session.source, .biniLyrics)
         session.selectProvider(.lrcLib)
         XCTAssertEqual(session.source, .lrcLib)
-        XCTAssertFalse(session.lines?.first(where: { !$0.isGap })?.isWordSynced ?? true, "LRCLIB's answer is line-synced")
+        XCTAssertFalse(
+            session.lines?.first(where: { !$0.isGap })?.isWordSynced ?? true, "LRCLIB's answer is line-synced")
     }
 
     /// Picking another provider for the same song hands its lines to the translation too, even

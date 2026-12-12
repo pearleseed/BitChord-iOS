@@ -60,18 +60,23 @@ struct BrowseNavigator {
     func openRecent(_ entity: SearchHistoryEntity) {
         switch entity.entityType {
         case .track:
-            let song = Song(videoId: entity.id, title: entity.title, artist: entity.subtitle, thumbnailUrl: entity.artworkUrl)
+            let song = Song(
+                videoId: entity.id, title: entity.title, artist: entity.subtitle, thumbnailUrl: entity.artworkUrl)
             player.playSong(song, source: QueueSource(title: entity.title, type: .search))
         case .album, .artist, .playlist:
-            let fallback: BrowseType = switch entity.entityType {
-            case .album: .album
-            case .artist: .artist
-            default: .playlist
-            }
-            router.open(AppRoute.item(BrowseItem(
-                browseId: entity.id, title: entity.title, subtitle: entity.subtitle, thumbnailUrl: entity.artworkUrl,
-                type: BrowseType.of(browseId: entity.id, fallback: fallback)
-            )))
+            let fallback: BrowseType =
+                switch entity.entityType {
+                case .album: .album
+                case .artist: .artist
+                default: .playlist
+                }
+            router.open(
+                AppRoute.item(
+                    BrowseItem(
+                        browseId: entity.id, title: entity.title, subtitle: entity.subtitle,
+                        thumbnailUrl: entity.artworkUrl,
+                        type: BrowseType.of(browseId: entity.id, fallback: fallback)
+                    )))
         }
     }
 }

@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import ListenTogether
 
 /// Ports the party-state halves of `PartyAutoplayTest`: the inputs AutoPlay's election
@@ -17,7 +18,12 @@ final class PartyAutoplayStateTests: XCTestCase {
             serverBase: "https://default.example.com",
             membership: PartyTestFixtures.membership(you: member("aa")))
         await client.receiveForTesting(
-            #"{"type":"members","members":[{"memberId":"zz","displayName":"zz","isHost":true,"connected":false},{"memberId":"mm","displayName":"mm","isHost":false,"connected":true},{"memberId":"aa","displayName":"aa","isHost":false,"connected":true}],"maxMembers":5}"#)
+            #"""
+            {"type":"members","members":[{"memberId":"zz","displayName":"zz","isHost":true,\#
+            "connected":false},{"memberId":"mm","displayName":"mm","isHost":false,"connected":true},\#
+            {"memberId":"aa","displayName":"aa","isHost":false,"connected":true}],"maxMembers":5}
+            """#
+        )
         let state = await client.state
         XCTAssertEqual("zz", state.members.first(where: \.isHost)?.memberId)
         let hostConnected = state.members.first(where: \.isHost)?.connected ?? true
@@ -33,7 +39,12 @@ final class PartyAutoplayStateTests: XCTestCase {
             serverBase: "https://default.example.com",
             membership: PartyTestFixtures.membership(you: member("aa")))
         await client.receiveForTesting(
-            #"{"type":"members","members":[{"memberId":"zz","displayName":"zz","isHost":true,"connected":true},{"memberId":"aa","displayName":"aa","isHost":false,"connected":true}],"maxMembers":5,"hostOnlyControl":true}"#)
+            #"""
+            {"type":"members","members":[{"memberId":"zz","displayName":"zz","isHost":true,\#
+            "connected":true},{"memberId":"aa","displayName":"aa","isHost":false,"connected":true}],\#
+            "maxMembers":5,"hostOnlyControl":true}
+            """#
+        )
         let state = await client.state
         XCTAssertTrue(state.controlsLocked)
         XCTAssertEqual("zz", state.members.first(where: \.isHost)?.memberId)
@@ -51,7 +62,11 @@ final class PartyAutoplayStateTests: XCTestCase {
         let autoplayBefore = await client.state.playback.autoplayEnabled
         XCTAssertFalse(autoplayBefore)
         await client.receiveForTesting(
-            #"{"type":"state","playback":{"seq":2,"queueSeq":0,"queueIndex":-1,"isPlaying":false,"positionMs":0,"anchorMs":0,"autoplayEnabled":true}}"#)
+            #"""
+            {"type":"state","playback":{"seq":2,"queueSeq":0,"queueIndex":-1,"isPlaying":false,\#
+            "positionMs":0,"anchorMs":0,"autoplayEnabled":true}}
+            """#
+        )
         let autoplayAfter = await client.state.playback.autoplayEnabled
         XCTAssertTrue(autoplayAfter)
     }
@@ -65,7 +80,11 @@ final class PartyAutoplayStateTests: XCTestCase {
         let lockBefore = await client.state.hostOnlyControl
         XCTAssertFalse(lockBefore)
         await client.receiveForTesting(
-            #"{"type":"members","members":[{"memberId":"m-1","displayName":"Host","isHost":true,"connected":true}],"maxMembers":5,"hostOnlyControl":true}"#)
+            #"""
+            {"type":"members","members":[{"memberId":"m-1","displayName":"Host","isHost":true,\#
+            "connected":true}],"maxMembers":5,"hostOnlyControl":true}
+            """#
+        )
         let lockAfter = await client.state.hostOnlyControl
         XCTAssertTrue(lockAfter)
     }

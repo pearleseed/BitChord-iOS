@@ -137,8 +137,8 @@ extension AppSettings {
         var kind: Kind {
             switch self {
             case .upgradeLengthSlackSeconds, .crossfadeSeconds, .repeatMode, .equalizerToneX,
-                 .equalizerToneY, .lyricsOffsetMs, .scrobbleMinDuration, .scrobbleDelaySeconds,
-                 .lastVersionCode:
+                .equalizerToneY, .lyricsOffsetMs, .scrobbleMinDuration, .scrobbleDelaySeconds,
+                .lastVersionCode:
                 return .int
             case .audioCacheLimitBytes:
                 return .long
@@ -147,14 +147,14 @@ extension AppSettings {
             case .audioQualityLegacy, .audioQualityWifi, .audioQualityCellular, .downloadQuality,
                 .directSourceStream, .automixPerformanceMode, .loudnessMode, .equalizerMode, .equalizerBands,
                 .themeMode,
-                 .lastPlayerScreen, .translationLanguage, .lyricsSources, .lyricsSourcesSeen,
-                 .lyricsSourceOrder, .localMusicSort, .downloadedMusicSort, .librarySort,
-                 .detailSongSorts, .localMusicViewType, .downloadedMusicViewType,
-                 .homeRecentsViewType, .pinnedPlaylists, .searchHistory, .webdavUrl,
-                 .webdavUsername, .smbHost, .smbShare, .smbBasePath, .smbUsername, .lastfmUsername,
-                 .lastfmEndpoint, .discordUsername, .discordName, .discordAvatar, .discordStatus,
-                 .discordActivityType, .discordActivityName, .discordButton1Text,
-                 .discordButton2Text:
+                .lastPlayerScreen, .translationLanguage, .lyricsSources, .lyricsSourcesSeen,
+                .lyricsSourceOrder, .localMusicSort, .downloadedMusicSort, .librarySort,
+                .detailSongSorts, .localMusicViewType, .downloadedMusicViewType,
+                .homeRecentsViewType, .pinnedPlaylists, .searchHistory, .webdavUrl,
+                .webdavUsername, .smbHost, .smbShare, .smbBasePath, .smbUsername, .lastfmUsername,
+                .lastfmEndpoint, .discordUsername, .discordName, .discordAvatar, .discordStatus,
+                .discordActivityType, .discordActivityName, .discordButton1Text,
+                .discordButton2Text:
                 return .string
             default:
                 return .bool

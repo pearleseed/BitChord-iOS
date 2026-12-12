@@ -105,9 +105,10 @@ public enum LyricFocus {
         guard let latest = lines.lastIndex(where: { $0.timeMs <= positionMs }) else { return [] }
         return (0...latest).filter { index in
             let line = lines[index]
-            return index == latest || (!line.isGap
-                && (line.hasKnownEnd || line.background?.hasKnownEnd == true)
-                && line.timeMs <= positionMs && positionMs < line.endMs)
+            return index == latest
+                || (!line.isGap
+                    && (line.hasKnownEnd || line.background?.hasKnownEnd == true)
+                    && line.timeMs <= positionMs && positionMs < line.endMs)
         }
     }
 

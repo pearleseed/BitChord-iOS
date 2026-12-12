@@ -1,6 +1,7 @@
-import XCTest
-import BitChordTestSupport
 import BitChordCore
+import BitChordTestSupport
+import XCTest
+
 @testable import Replay
 
 // Artist pictures, pages and genre tags: vocabulary filtering, lookup gating, resolution and
@@ -55,9 +56,11 @@ final class ReplayArtistFactsTests: XCTestCase {
         let (facts, _) = try makeFacts()
         facts.cardProvider = { name in
             if name == "Known Artist" {
-                return ReplayArtistCard(title: "known artist", imageUrl: "https://example.test/face.jpg", browseId: "UCface")
+                return ReplayArtistCard(
+                    title: "known artist", imageUrl: "https://example.test/face.jpg", browseId: "UCface")
             }
-            return ReplayArtistCard(title: "Some Stranger", imageUrl: "https://example.test/wrong.jpg", browseId: "UCwrong")
+            return ReplayArtistCard(
+                title: "Some Stranger", imageUrl: "https://example.test/wrong.jpg", browseId: "UCwrong")
         }
         facts.noticed("Known Artist")
         facts.noticed("Nobody Heard Of Them")
@@ -96,7 +99,9 @@ final class ReplayArtistFactsTests: XCTestCase {
 
     func testKnownArtistNotRequeued() async throws {
         let (facts, _) = try makeFacts()
-        facts.cardProvider = { name in ReplayArtistCard(title: name, imageUrl: "https://example.test/f.jpg", browseId: "UCx") }
+        facts.cardProvider = { name in
+            ReplayArtistCard(title: name, imageUrl: "https://example.test/f.jpg", browseId: "UCx")
+        }
         facts.tagProvider = { _ in ["rock"] }
         facts.noticed("Done Deal")
         await facts.resolvePending()
@@ -122,7 +127,9 @@ final class ReplayArtistFactsTests: XCTestCase {
         facts.noticed("Half Known")
         await facts.resolvePending()
         clock.now += Int64(ReplayArtistFacts.retryIntervalDays + 1) * 86_400_000
-        facts.cardProvider = { name in ReplayArtistCard(title: name, imageUrl: "https://example.test/f.jpg", browseId: "UCpage") }
+        facts.cardProvider = { name in
+            ReplayArtistCard(title: name, imageUrl: "https://example.test/f.jpg", browseId: "UCpage")
+        }
         facts.noticed("Half Known")
         await facts.resolvePending()
         XCTAssertEqual(facts.replayBrowseId(for: "Half Known"), "UCpage")
@@ -132,7 +139,9 @@ final class ReplayArtistFactsTests: XCTestCase {
         let dir = try makeTemporaryDirectory()
         let store = { JSONFileStore(directory: dir) }
         let first = ReplayArtistFacts(store: store())
-        first.cardProvider = { name in ReplayArtistCard(title: name, imageUrl: "https://example.test/f.jpg", browseId: "UCx") }
+        first.cardProvider = { name in
+            ReplayArtistCard(title: name, imageUrl: "https://example.test/f.jpg", browseId: "UCx")
+        }
         first.tagProvider = { _ in ["rock"] }
         first.genresEnabled = true
         first.noticed("Saved Band")

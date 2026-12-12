@@ -1,4 +1,6 @@
+import BitChordCore
 import XCTest
+
 @testable import InnerTube
 
 /// The JSON model responses are read through. Document order matters — the parser takes "the first"
@@ -33,7 +35,9 @@ final class InnerTubeJSONTests: XCTestCase {
 
     func testEscapesAndUnicode() throws {
         let value = try InnerTubeJSON.parse(#"["tab\tquote\"slash\/back\\", "é’", "🎵", "\ud83c", "raw é ♪"]"#)
-        XCTAssertEqual(value.arrayValue?.compactMap(\.primitiveContent), ["tab\tquote\"slash/back\\", "é’", "🎵", "\u{FFFD}", "raw é ♪"])
+        XCTAssertEqual(
+            value.arrayValue?.compactMap(\.primitiveContent),
+            ["tab\tquote\"slash/back\\", "é’", "🎵", "\u{FFFD}", "raw é ♪"])
     }
 
     func testAByteOrderMarkIsTolerated() throws {
@@ -46,7 +50,7 @@ final class InnerTubeJSONTests: XCTestCase {
         // Each input with the byte offset the reader gives up at.
         let cases: [(text: String, offset: Int)] = [
             ("", 0), ("{", 1), (#"{"a":}"#, 5), ("[1,]", 3), (#"{"a" 1}"#, 5), ("tru", 0), ("01x", 2),
-            (#""unterminated"#, 13), ("{} extra", 3), ("1.", 2), ("-", 1), (#""\x""#, 3),
+            (#""unterminated"#, 13), ("{} extra", 3), ("1.", 2), ("-", 1), (#""\x""#, 3)
         ]
         for (bad, offset) in cases {
             XCTAssertThrowsError(try InnerTubeJSON.parse(bad), bad) { error in
@@ -59,10 +63,16 @@ final class InnerTubeJSONTests: XCTestCase {
         let value: InnerTubeJSON = [
             "context": ["client": ["clientName": "WEB_REMIX", "hl": "en"]],
             "text": "line\nquote\" back\\ ctl\u{01} é",
-            "list": [1, true, nil, "x"],
+            "list": [1, true, nil, "x"]
         ]
-        let text = String(decoding: value.serialized(), as: UTF8.self)
-        XCTAssertEqual(text, #"{"context":{"client":{"clientName":"WEB_REMIX","hl":"en"}},"text":"line\nquote\" back\\ ctl\u0001 é","list":[1,true,null,"x"]}"#)
+        let text = String(repairingUTF8: value.serialized())
+        XCTAssertEqual(
+            text,
+            #"""
+            {"context":{"client":{"clientName":"WEB_REMIX","hl":"en"}},"text":"line\nquote\"\#
+             back\\ ctl\u0001 é","list":[1,true,null,"x"]}
+            """#
+        )
         XCTAssertEqual(try InnerTubeJSON.parse(text), value)
         // Foundation reads what we write.
         XCTAssertNotNil(try JSONSerialization.jsonObject(with: value.serialized()))
@@ -100,19 +110,28 @@ final class InnerTubeJSONTests: XCTestCase {
         case .bool(let value):
             XCTAssertEqual((theirs as? NSNumber)?.boolValue, value, path, line: line)
         case .number(let literal):
-            guard let value = Double(literal), let number = theirs as? NSNumber else { return XCTFail("\(path): not a number", line: line) }
+            guard let value = Double(literal), let number = theirs as? NSNumber else {
+                return XCTFail("\(path): not a number", line: line)
+            }
             XCTAssertEqual(value, number.doubleValue, accuracy: abs(value) * 1e-12, path, line: line)
         case .string(let value):
             XCTAssertEqual(theirs as? String, value, path, line: line)
         case .array(let items):
-            guard let others = theirs as? [Any], others.count == items.count else { return XCTFail("\(path): array differs", line: line) }
+            guard let others = theirs as? [Any], others.count == items.count else {
+                return XCTFail("\(path): array differs", line: line)
+            }
             for (index, pair) in zip(items, others).enumerated() {
                 assertMatchesFoundation(pair.0, pair.1, "\(path)[\(index)]", line: line)
             }
         case .object(let object):
-            guard let others = theirs as? [String: Any], others.count == object.count else { return XCTFail("\(path): object differs", line: line) }
+            guard let others = theirs as? [String: Any], others.count == object.count else {
+                return XCTFail("\(path): object differs", line: line)
+            }
             for (key, value) in object.entries {
-                guard let other = others[key] else { XCTFail("\(path).\(key) is missing", line: line); continue }
+                guard let other = others[key] else {
+                    XCTFail("\(path).\(key) is missing", line: line)
+                    continue
+                }
                 assertMatchesFoundation(value, other, "\(path).\(key)", line: line)
             }
         }

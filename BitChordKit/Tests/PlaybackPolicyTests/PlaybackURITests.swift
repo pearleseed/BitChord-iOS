@@ -1,5 +1,6 @@
-import XCTest
 import BitChordCore
+import XCTest
+
 @testable import PlaybackPolicy
 
 /// The `bitchord://` queue URIs every rule in this module is phrased against.
@@ -15,13 +16,17 @@ final class PlaybackURITests: XCTestCase {
         )
         XCTAssertEqual(
             PlaybackURI.watch(for: song),
-            "bitchord://watch?v=iQnRCdtECl8&n=Wait%20(Live)%20%26%20more&a=M83&d=344&l=Hurry%20Up%2C%20We're%20Dreaming&e=0"
+            """
+            bitchord://watch?v=iQnRCdtECl8&n=Wait%20(Live)%20%26%20more&a=M83&d=344&l=Hurry%20Up%2C%\
+            20We're%20Dreaming&e=0
+            """
         )
     }
 
     /// A row that never carried a runtime or album simply omits them.
     func testMissingFieldsAreOmittedAndMusicVideosAreMarked() {
-        let video = Song(videoId: "2kjolTLZ_Mg", title: "São Paulo", artist: "The Weeknd", albumName: " ", isVideo: true)
+        let video = Song(
+            videoId: "2kjolTLZ_Mg", title: "São Paulo", artist: "The Weeknd", albumName: " ", isVideo: true)
         XCTAssertEqual(
             PlaybackURI.watch(for: video),
             "bitchord://watch?v=2kjolTLZ_Mg&n=S%C3%A3o%20Paulo&a=The%20Weeknd&m=1"
@@ -29,7 +34,8 @@ final class PlaybackURITests: XCTestCase {
     }
 
     func testASourceKeyBecomesASourceURI() {
-        let song = Song(videoId: "src:addon 1::391/9244", title: "Bin Tere", artist: "Vishal & Shekhar", durationText: "4:01")
+        let song = Song(
+            videoId: "src:addon 1::391/9244", title: "Bin Tere", artist: "Vishal & Shekhar", durationText: "4:01")
         XCTAssertEqual(
             PlaybackURI.forStreaming(song, pinnedToOriginal: true),
             "bitchord://source?s=addon%201&t=391%2F9244&n=Bin%20Tere&a=Vishal%20%26%20Shekhar&d=241",

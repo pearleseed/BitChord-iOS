@@ -1,8 +1,10 @@
 import AVFoundation
-import Foundation
-import XCTest
 import BitChordCore
 import BitChordTestSupport
+import Foundation
+import XCTest
+import os
+
 @testable import AudioCache
 
 /// Serves byte buffers with HTTP range semantics through a `URLProtocolStub`, and can go offline,
@@ -25,10 +27,12 @@ final class RangeServer: @unchecked Sendable {
     private var _ignoreRanges = false
 
     init() {
-        stub.register(matching: { _ in true }) { [weak self] request in
-            guard let self else { throw URLError(.cancelled) }
-            return try self.respond(to: request)
-        }
+        stub.register(
+            matching: { _ in true },
+            { [weak self] request in
+                guard let self else { throw URLError(.cancelled) }
+                return try self.respond(to: request)
+            })
     }
 
     func host(_ data: Data, at url: URL, mimeType: String? = "audio/mp4") {
@@ -114,8 +118,18 @@ final class RangeServer: @unchecked Sendable {
 }
 
 /// A googlevideo-shaped URL: host, `c`, `clen`, and an `expire` an hour out unless given.
-func googlevideoURL(client: String = "ANDROID_VR", length: Int, itag: Int = 140, id: String = "a", expire: Date = Date().addingTimeInterval(3_600)) -> URL {
-    URL(string: "https://rr1---sn-test.googlevideo.com/videoplayback?id=\(id)&itag=\(itag)&c=\(client)&cver=1.65.10&clen=\(length)&expire=\(Int(expire.timeIntervalSince1970))")!
+func googlevideoURL(
+    client: String = "ANDROID_VR", length: Int, itag: Int = 140, id: String = "a",
+    expire: Date = Date().addingTimeInterval(3_600)
+) -> URL {
+    URL(
+        string:
+            """
+            https://rr1---sn-test.googlevideo.com/\
+            videoplayback?id=\(id)&itag=\(itag)&c=\(client)&cver=1.65.10&clen=\(length)&expire\
+            =\(Int(expire.timeIntervalSince1970))
+            """
+    )!
 }
 
 /// Deterministic bytes that differ at every offset a test is likely to compare.
@@ -130,8 +144,12 @@ func patternData(count: Int, seed: UInt8 = 0) -> Data {
     return data
 }
 
-func stream(_ url: URL, length: Int?, mimeType: String? = "audio/mp4", headers: [String: String] = [:]) -> ResolvedStream {
-    ResolvedStream(url: url, origin: .youtube, mimeType: mimeType, headers: headers, contentLength: length.map(Int64.init), expiresAt: ResolvedStream.expiry(in: url))
+func stream(
+    _ url: URL, length: Int?, mimeType: String? = "audio/mp4", headers: [String: String] = [:]
+) -> ResolvedStream {
+    ResolvedStream(
+        url: url, origin: .youtube, mimeType: mimeType, headers: headers, contentLength: length.map(Int64.init),
+        expiresAt: ResolvedStream.expiry(in: url))
 }
 
 /// A byte source counting what it's asked, for tests that don't need HTTP.
@@ -202,23 +220,27 @@ extension XCTestCase {
         prefetchDelay: Duration = .zero
     ) throws -> AudioStreamCache {
         let dir = try directory ?? makeTemporaryDirectory()
-        return try AudioStreamCache(configuration: .init(
-            directory: dir,
-            limitBytes: limit,
-            minimumFreeBytes: minimumFree,
-            headBytes: headBytes,
-            headBudgetBytes: headBudget,
-            prefetchDelay: prefetchDelay,
-            retryDelay: .milliseconds(20),
-            queueWarmUpStagger: .milliseconds(1),
-            networkRetryDelays: [.milliseconds(50), .milliseconds(100), .milliseconds(200)],
-            availableCapacity: capacity ?? { _ in nil },
-            clock: clock.map { clock in { clock.now } } ?? { Date() }
-        ))
+        return try AudioStreamCache(
+            configuration: .init(
+                directory: dir,
+                limitBytes: limit,
+                minimumFreeBytes: minimumFree,
+                headBytes: headBytes,
+                headBudgetBytes: headBudget,
+                prefetchDelay: prefetchDelay,
+                retryDelay: .milliseconds(20),
+                queueWarmUpStagger: .milliseconds(1),
+                networkRetryDelays: [.milliseconds(50), .milliseconds(100), .milliseconds(200)],
+                availableCapacity: capacity ?? { _ in nil },
+                clock: { clock?.now ?? Date() }
+            ))
     }
 
     /// Polls `condition` until it holds or `timeout` passes.
-    func eventually(timeout: TimeInterval = 5, _ message: String = "condition never held", file: StaticString = #filePath, line: UInt = #line, _ condition: () async -> Bool) async {
+    func eventually(
+        timeout: TimeInterval = 5, _ message: String = "condition never held", file: StaticString = #filePath,
+        line: UInt = #line, _ condition: () async -> Bool
+    ) async {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             if await condition() { return }
@@ -230,7 +252,10 @@ extension XCTestCase {
     /// Reads `range` of `key` the way the resource loader does: disk first, then the source.
     /// With `knownInfo` it skips the content-information step, as the loader does after its first
     /// answer.
-    func readThroughCache(_ cache: AudioStreamCache, key: AudioCacheKey, source: (any AudioRangeDataSource)?, range: Range<Int64>, knownInfo: AudioContentInfo? = nil) async throws -> Data {
+    func readThroughCache(
+        _ cache: AudioStreamCache, key: AudioCacheKey, source: (any AudioRangeDataSource)?, range: Range<Int64>,
+        knownInfo: AudioContentInfo? = nil
+    ) async throws -> Data {
         let info: AudioContentInfo
         if let knownInfo {
             info = knownInfo
@@ -247,7 +272,8 @@ extension XCTestCase {
                 position += Int64(piece.count)
                 continue
             }
-            let subscription = try await cache.store.subscribe(key, at: position, wantEnd: end, source: source, info: info)
+            let subscription = try await cache.store.subscribe(
+                key, at: position, wantEnd: end, source: source, info: info)
             do {
                 for try await piece in subscription.stream {
                     let take = min(Int64(piece.count), end - position)
@@ -270,14 +296,22 @@ func writeTone(to url: URL, seconds: Double, sampleRate: Double = 44_100) throws
     let settings: [String: Any]
     switch url.pathExtension {
     case "flac":
-        settings = [AVFormatIDKey: kAudioFormatFLAC, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 2, AVEncoderBitDepthHintKey: 16]
+        settings = [
+            AVFormatIDKey: kAudioFormatFLAC, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 2,
+            AVEncoderBitDepthHintKey: 16
+        ]
     default:
-        settings = [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 2, AVEncoderBitRateKey: 128_000]
+        settings = [
+            AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 2,
+            AVEncoderBitRateKey: 128_000
+        ]
     }
     let file = try AVAudioFile(forWriting: url, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
     let total = AVAudioFrameCount(seconds * sampleRate)
     let chunk: AVAudioFrameCount = 4_096
-    guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: chunk) else { throw URLError(.cannotCreateFile) }
+    guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: chunk) else {
+        throw URLError(.cannotCreateFile)
+    }
     var written: AVAudioFrameCount = 0
     while written < total {
         let count = min(chunk, total - written)
@@ -295,13 +329,17 @@ func writeTone(to url: URL, seconds: Double, sampleRate: Double = 44_100) throws
 
 /// Decodes every audio sample of `asset`, off the cooperative pool (AVAssetReader blocks).
 func decodeAllFrames(of asset: AVAsset) async throws -> Int {
-    guard let track = try await asset.loadTracks(withMediaType: .audio).first else { throw URLError(.cannotDecodeContentData) }
+    guard let track = try await asset.loadTracks(withMediaType: .audio).first else {
+        throw URLError(.cannotDecodeContentData)
+    }
+    let reader = try AVAssetReader(asset: asset)
+    let output = AVAssetReaderTrackOutput(track: track, outputSettings: [AVFormatIDKey: kAudioFormatLinearPCM])
+    reader.add(output)
+    let decoding = OSAllocatedUnfairLock(uncheckedState: (reader, output))
     return try await withCheckedThrowingContinuation { continuation in
         DispatchQueue.global().async {
             do {
-                let reader = try AVAssetReader(asset: asset)
-                let output = AVAssetReaderTrackOutput(track: track, outputSettings: [AVFormatIDKey: kAudioFormatLinearPCM])
-                reader.add(output)
+                let (reader, output) = decoding.withLockUnchecked { $0 }
                 guard reader.startReading() else { throw reader.error ?? URLError(.cannotDecodeContentData) }
                 var frames = 0
                 while let sample = output.copyNextSampleBuffer() {
@@ -319,7 +357,10 @@ func decodeAllFrames(of asset: AVAsset) async throws -> Int {
 extension XCTestCase {
     /// `cache.cacheCompletely(key, source:)`, failing the test when it doesn't get every byte.
     /// (XCTAssert's autoclosures can't `await`.)
-    func assertCachesCompletely(_ cache: AudioStreamCache, _ key: AudioCacheKey, source: any AudioRangeDataSource, file: StaticString = #filePath, line: UInt = #line) async {
+    func assertCachesCompletely(
+        _ cache: AudioStreamCache, _ key: AudioCacheKey, source: any AudioRangeDataSource,
+        file: StaticString = #filePath, line: UInt = #line
+    ) async {
         let cached = await cache.cacheCompletely(key, source: source)
         XCTAssertTrue(cached, "\(key) was not cached completely", file: file, line: line)
     }

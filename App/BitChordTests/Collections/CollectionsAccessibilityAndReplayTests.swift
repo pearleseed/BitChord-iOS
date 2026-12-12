@@ -3,6 +3,7 @@ import Replay
 import SwiftUI
 import Theming
 import XCTest
+
 @testable import BitChord
 
 // Follow-up fixes after integration: track rows are named by their song, screens expose their
@@ -37,7 +38,7 @@ final class LibraryReplayEntryTests: XCTestCase {
         let listened = FakeCollectionsService()
         listened.cards = [
             ReplayHeroCard(label: "Minutes listened", value: "5,231", detail: "Mostly Daft Punk", page: .minutes),
-            ReplayHeroCard(label: "Top artist", value: "Daft Punk", page: .artists),
+            ReplayHeroCard(label: "Top artist", value: "Daft Punk", page: .artists)
         ]
         let (model, store, _) = makeCollectionsTestModel(self, service: listened)
         let cardsHost = await host(LibraryScreen(), model: model, colorScheme: .light)
@@ -55,8 +56,9 @@ final class LibraryReplayEntryTests: XCTestCase {
         let lap = MeshGradientMotion.defaultDriftDuration * 4
         XCTAssertEqual(ReplayBannerMesh.phase(for: orbit, elapsed: 0), 0)
         XCTAssertEqual(ReplayBannerMesh.phase(for: orbit, elapsed: lap / 2), .pi, accuracy: 1e-9)
-        XCTAssertEqual(ReplayBannerMesh.phase(for: orbit, elapsed: lap * 1.5), 3 * .pi, accuracy: 1e-9,
-                       "the orbit keeps going rather than jumping back each lap")
+        XCTAssertEqual(
+            ReplayBannerMesh.phase(for: orbit, elapsed: lap * 1.5), 3 * .pi, accuracy: 1e-9,
+            "the orbit keeps going rather than jumping back each lap")
 
         let still = MeshGradientMotion.phaseChange(animated: true, reduceAnimation: true, continuous: true)
         XCTAssertEqual(ReplayBannerMesh.phase(for: still, elapsed: 123), 0)
@@ -86,6 +88,6 @@ final class ListBottomInsetTests: XCTestCase {
     }
 }
 
-private extension UIView {
-    var collectionsSubviews: [UIView] { subviews + subviews.flatMap(\.collectionsSubviews) }
+extension UIView {
+    fileprivate var collectionsSubviews: [UIView] { subviews + subviews.flatMap(\.collectionsSubviews) }
 }

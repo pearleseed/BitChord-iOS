@@ -1,6 +1,8 @@
+import BitChordCore
 import Foundation
 import Network
 import XCTest
+
 @testable import ListenTogether
 
 /// A restarted party server has forgotten every party, and says so as an HTTP 404 on the
@@ -83,12 +85,14 @@ private final class RefusingHTTPServer: @unchecked Sendable {
     }
 
     private func receive(_ connection: NWConnection, buffer: Data) {
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { [weak self] data, _, complete, error in
+        connection.receive(
+            minimumIncompleteLength: 1, maximumLength: 64 * 1024
+        ) { [weak self] data, _, complete, error in
             guard let self else { return }
             var buffer = buffer
             if let data { buffer.append(data) }
             if buffer.range(of: Data("\r\n\r\n".utf8)) != nil {
-                if String(decoding: buffer, as: UTF8.self).contains("/ws/parties/") {
+                if String(repairingUTF8: buffer).contains("/ws/parties/") {
                     self.lock.withLock { self._socketRequests += 1 }
                 }
                 let reply = "HTTP/1.1 \(self.status)\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
@@ -115,8 +119,8 @@ private final class FirstCall: @unchecked Sendable {
     }
 }
 
-private extension NSLock {
-    func withLock<T>(_ body: () -> T) -> T {
+extension NSLock {
+    fileprivate func withLock<T>(_ body: () -> T) -> T {
         lock()
         defer { unlock() }
         return body()

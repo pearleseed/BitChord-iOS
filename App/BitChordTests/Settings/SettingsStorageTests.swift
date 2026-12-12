@@ -1,16 +1,20 @@
 import AudioCache
 import XCTest
+
 @testable import BitChord
 
 /// PORTING.md "Storage controls" — Done: "Clear song cache" frees the space it reports.
 final class SettingsStorageTests: XCTestCase {
     func testClearSongCacheFreesTheSpaceItReports() async throws {
         let directory = makeTemporaryDirectory(self)
-        let cache = try AudioStreamCache(configuration: .init(directory: directory.appending(path: "cache"),
-                                                              minimumFreeBytes: 0, availableCapacity: { _ in nil }))
+        let cache = try AudioStreamCache(
+            configuration: .init(
+                directory: directory.appending(path: "cache"),
+                minimumFreeBytes: 0, availableCapacity: { _ in nil }))
         let bytes = Data((0..<(512 * 1_024)).map { UInt8(truncatingIfNeeded: $0 &* 31) })
-        let filled = await cache.cacheCompletely(.youtube(videoId: "storageTest1"),
-                                                 source: InMemoryAudioSource(data: bytes, mimeType: "audio/mp4"))
+        let filled = await cache.cacheCompletely(
+            .youtube(videoId: "storageTest1"),
+            source: InMemoryAudioSource(data: bytes, mimeType: "audio/mp4"))
         XCTAssertTrue(filled)
         let before = await cache.usage()
         XCTAssertGreaterThanOrEqual(before.cachedBytes, Int64(bytes.count))

@@ -1,6 +1,7 @@
 import BitChordCore
 import Intents
 import XCTest
+
 @testable import BitChord
 
 /// PORTING.md "Voice “play X”": a spoken request plays the best match; a bare "play music" resumes
@@ -13,7 +14,9 @@ final class VoicePlayTests: XCTestCase {
         let other = try harness.song("dddddddddd2")
         let router = AppRouter()
         var asked: [String] = []
-        let outcome = await VoicePlayback.play(request: "  Daft Punk ", player: harness.player, router: router) { query in
+        let outcome = await VoicePlayback.play(
+            request: "  Daft Punk ", player: harness.player, router: router
+        ) { query in
             asked.append(query)
             return [top, other]
         }
@@ -33,7 +36,10 @@ final class VoicePlayTests: XCTestCase {
         XCTAssertFalse(harness.player.playWhenReady)
 
         var searched = false
-        let outcome = await VoicePlayback.play(request: nil, player: harness.player, router: AppRouter()) { _ in searched = true; return [] }
+        let outcome = await VoicePlayback.play(request: nil, player: harness.player, router: AppRouter()) { _ in
+            searched = true
+            return []
+        }
         XCTAssertEqual(outcome, .resumed)
         XCTAssertFalse(searched)
         XCTAssertTrue(harness.player.playWhenReady)
@@ -54,7 +60,8 @@ final class VoicePlayTests: XCTestCase {
 
     /// "Hey Siri, play Get Lucky by Daft Punk in BitChord" arrives as a SiriKit media search.
     func testSirisMediaSearchBecomesTheQuery() async {
-        let named = INPlayMediaIntent(mediaSearch: INMediaSearch(mediaType: .song, mediaName: "Get Lucky", artistName: "Daft Punk"))
+        let named = INPlayMediaIntent(
+            mediaSearch: INMediaSearch(mediaType: .song, mediaName: "Get Lucky", artistName: "Daft Punk"))
         XCTAssertEqual(PlayMediaIntentHandler.query(of: named), "Get Lucky Daft Punk")
         let artistOnly = INPlayMediaIntent(mediaSearch: INMediaSearch(mediaType: .artist, artistName: "Daft Punk"))
         XCTAssertEqual(PlayMediaIntentHandler.query(of: artistOnly), "Daft Punk")

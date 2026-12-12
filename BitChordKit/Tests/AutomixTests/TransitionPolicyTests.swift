@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import Automix
 
 /// The confidence ladder, vocal-clash measures and anchor ranking in ``TransitionPolicy``.
@@ -116,11 +117,15 @@ final class TransitionPolicyTests: XCTestCase {
         // Incoming sings only after 10 s. At rate 1 outgoing 100...105 maps to incoming 5...10;
         // at rate 2 it maps to 5...15.
         let incoming = AnalysisFixtures.track(vocal: { $0 > 10 ? 0.9 : 0.1 })
-        let atUnity = TransitionPolicy.simultaneousVocalFraction(outgoing: outgoing, incoming: incoming, outStart: 100, outEnd: 105, inStart: 5, rate: 1)!
-        let stretched = TransitionPolicy.simultaneousVocalFraction(outgoing: outgoing, incoming: incoming, outStart: 100, outEnd: 105, inStart: 5, rate: 2)!
+        let atUnity = TransitionPolicy.simultaneousVocalFraction(
+            outgoing: outgoing, incoming: incoming, outStart: 100, outEnd: 105, inStart: 5, rate: 1)!
+        let stretched = TransitionPolicy.simultaneousVocalFraction(
+            outgoing: outgoing, incoming: incoming, outStart: 100, outEnd: 105, inStart: 5, rate: 2)!
         XCTAssertEqual(atUnity, 0, accuracy: 1e-9)
         XCTAssertGreaterThan(stretched, 0.3)
-        XCTAssertNil(TransitionPolicy.simultaneousVocalFraction(outgoing: outgoing, incoming: AnalysisFixtures.track(), outStart: 0, outEnd: 5, inStart: 0, rate: 1))
+        XCTAssertNil(
+            TransitionPolicy.simultaneousVocalFraction(
+                outgoing: outgoing, incoming: AnalysisFixtures.track(), outStart: 0, outEnd: 5, inStart: 0, rate: 1))
     }
 
     // MARK: - Audible music and starts
@@ -144,11 +149,13 @@ final class TransitionPolicyTests: XCTestCase {
     // MARK: - Ranking
 
     func testDropsOutrankPickupsAndColdOpensArePenalized() {
-        let analysis = AnalysisFixtures.track(bpm: 120, firstBeat: 0.5, mixIn: [
-            MixCandidate(time: 0.5, score: 0.8, type: "pickup"),
-            MixCandidate(time: 16.5, score: 0.9, type: "intro_drop"),
-            MixCandidate(time: 32.5, score: 0.95, type: "main_drop"),
-        ])
+        let analysis = AnalysisFixtures.track(
+            bpm: 120, firstBeat: 0.5,
+            mixIn: [
+                MixCandidate(time: 0.5, score: 0.8, type: "pickup"),
+                MixCandidate(time: 16.5, score: 0.9, type: "intro_drop"),
+                MixCandidate(time: 32.5, score: 0.95, type: "main_drop")
+            ])
         let ranked = TransitionPolicy.rankMixInCandidates(analysis)
         XCTAssertEqual(ranked.map(\.type), ["main_drop", "intro_drop", "pickup"])
         // pickup: 0.8 + 0.15 + downbeat 0.1 − cold open 0.2
@@ -158,7 +165,7 @@ final class TransitionPolicyTests: XCTestCase {
     func testAnEntryWhoseRunUpSingsRanksLower() {
         let candidates = [
             MixCandidate(time: 40.5, score: 0.9, type: "intro_drop"),
-            MixCandidate(time: 80.5, score: 0.9, type: "intro_drop"),
+            MixCandidate(time: 80.5, score: 0.9, type: "intro_drop")
         ]
         let analysis = AnalysisFixtures.track(bpm: 120, mixIn: candidates, vocal: { $0 < 45 ? 0.95 : 0.05 })
         let ranked = TransitionPolicy.rankMixInCandidates(analysis)
@@ -166,11 +173,13 @@ final class TransitionPolicyTests: XCTestCase {
     }
 
     func testMixOutCandidatesThatCutTheSongShortAreDropped() {
-        let analysis = AnalysisFixtures.track(duration: 200, contentEnd: 200, mixOut: [
-            MixCandidate(time: 150, score: 0.95, type: "energy_cliff"),
-            MixCandidate(time: 190, score: 0.9, type: "outro_start"),
-            MixCandidate(time: 200, score: 0.75, type: "content_end"),
-        ])
+        let analysis = AnalysisFixtures.track(
+            duration: 200, contentEnd: 200,
+            mixOut: [
+                MixCandidate(time: 150, score: 0.95, type: "energy_cliff"),
+                MixCandidate(time: 190, score: 0.9, type: "outro_start"),
+                MixCandidate(time: 200, score: 0.75, type: "content_end")
+            ])
         let ranked = TransitionPolicy.rankMixOutCandidates(analysis)
         XCTAssertEqual(ranked.map(\.type), ["outro_start", "content_end"], "fifty seconds of music is not a tail")
         XCTAssertEqual(ranked.first!.discardedMusicSeconds, 10, accuracy: 1e-9)
@@ -178,10 +187,12 @@ final class TransitionPolicyTests: XCTestCase {
 
     func testSilenceIsFreeSoAGenuineInteriorGapWinsTheAnchor() {
         // Music stops at 150 s and the file runs to 200 s: the cliff skips nothing audible.
-        let analysis = AnalysisFixtures.track(duration: 200, contentEnd: 200, mixOut: [
-            MixCandidate(time: 150, score: 0.95, type: "energy_cliff"),
-            MixCandidate(time: 200, score: 0.75, type: "content_end"),
-        ], energy: { $0 < 150 ? 1 : 0.001 })
+        let analysis = AnalysisFixtures.track(
+            duration: 200, contentEnd: 200,
+            mixOut: [
+                MixCandidate(time: 150, score: 0.95, type: "energy_cliff"),
+                MixCandidate(time: 200, score: 0.75, type: "content_end")
+            ], energy: { $0 < 150 ? 1 : 0.001 })
         let anchor = TransitionPolicy.resolveMixOutAnchor(analysis)
         XCTAssertEqual(anchor.time, 150)
         XCTAssertEqual(anchor.type, "energy_cliff")
@@ -197,14 +208,17 @@ final class TransitionPolicyTests: XCTestCase {
     }
 
     func testWithNoEnergyCurveTheRawGapIsCharged() {
-        var analysis = AnalysisFixtures.track(duration: 200, contentEnd: 200, mixOut: [
-            MixCandidate(time: 185, score: 0.95, type: "energy_cliff"),
-        ])
+        var analysis = AnalysisFixtures.track(
+            duration: 200, contentEnd: 200,
+            mixOut: [
+                MixCandidate(time: 185, score: 0.95, type: "energy_cliff")
+            ])
         analysis.energyCurve = []
         let ranked = TransitionPolicy.rankMixOutCandidates(analysis)
         XCTAssertEqual(ranked.map(\.type), ["content_end"], "15 s charged in full exceeds the 12 s budget")
         // With a curve, every candidate short of the end is measured rather than charged in full.
-        let withCurve = AnalysisFixtures.track(duration: 200, contentEnd: 200, mixOut: [MixCandidate(time: 192, score: 0.9, type: "outro_start")])
+        let withCurve = AnalysisFixtures.track(
+            duration: 200, contentEnd: 200, mixOut: [MixCandidate(time: 192, score: 0.9, type: "outro_start")])
         XCTAssertTrue(TransitionPolicy.rankMixOutCandidates(withCurve).filter { $0.time < 200 }.allSatisfy(\.measured))
     }
 

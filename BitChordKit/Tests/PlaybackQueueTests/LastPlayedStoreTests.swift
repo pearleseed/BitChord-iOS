@@ -1,6 +1,7 @@
-import XCTest
 import BitChordCore
 import BitChordTestSupport
+import XCTest
+
 @testable import PlaybackQueue
 
 /// The restart snapshot on its own: bounded, split into queue and scalar state, durable.
@@ -47,7 +48,8 @@ final class LastPlayedStoreTests: XCTestCase {
         for tick in 0..<20 { store.savePlaybackState(index: 1, positionMs: Int64(tick) * 500) }
         store.flush()
         XCTAssertEqual(try Data(contentsOf: queueFile), before)
-        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: queueFile.path)[.modificationDate] as? Date, modified)
+        XCTAssertEqual(
+            try FileManager.default.attributesOfItem(atPath: queueFile.path)[.modificationDate] as? Date, modified)
         XCTAssertEqual(try XCTUnwrap(store.load()).positionMs, 9_500)
     }
 
@@ -63,7 +65,8 @@ final class LastPlayedStoreTests: XCTestCase {
         let (store, directory) = try makeStore()
         store.savePlaybackState(index: 4, positionMs: 1_000)
         store.flush()
-        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appending(path: LastPlayedStore.stateFile).path))
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: directory.appending(path: LastPlayedStore.stateFile).path))
     }
 
     func testClearingAndSavingAnEmptyQueueRemoveTheSnapshot() throws {
@@ -108,7 +111,8 @@ final class QueueRestartTests: XCTestCase {
         let settings = makeSettings()
 
         do {
-            let controller = PlaybackQueueController(settings: settings, lastPlayed: LastPlayedStore(store: JSONFileStore(directory: directory)))
+            let controller = PlaybackQueueController(
+                settings: settings, lastPlayed: LastPlayedStore(store: JSONFileStore(directory: directory)))
             controller.playFrom(
                 (1...6).map { testSong("album-\($0)") },
                 index: 1,
@@ -120,52 +124,66 @@ final class QueueRestartTests: XCTestCase {
             // Drag mine-3 to the top of the user queue, then play on into it.
             controller.moveInQueue(from: 4, to: 3)
             controller.moveInQueue(from: 3, to: 2)
-            XCTAssertEqual(controller.state.upcomingIds, ["mine-3", "mine-1", "mine-2", "album-3", "album-4", "album-5", "album-6"])
+            XCTAssertEqual(
+                controller.state.upcomingIds, ["mine-3", "mine-1", "mine-2", "album-3", "album-4", "album-5", "album-6"]
+            )
             controller.trackDidFinish()
             controller.recordPlayhead(positionMs: 64_000, isPlaying: true)
             XCTAssertEqual(controller.state.currentSong?.videoId, "mine-3")
         }
 
         // A fresh process: new store, new controller, same directory.
-        let relaunched = PlaybackQueueController(settings: settings, lastPlayed: LastPlayedStore(store: JSONFileStore(directory: directory)))
+        let relaunched = PlaybackQueueController(
+            settings: settings, lastPlayed: LastPlayedStore(store: JSONFileStore(directory: directory)))
         let recorder = ItemChangeRecorder()
         recorder.attach(to: relaunched)
         XCTAssertTrue(relaunched.restore())
-        XCTAssertEqual(relaunched.state.ids, ["album-1", "album-2", "mine-3", "mine-1", "mine-2", "album-3", "album-4", "album-5", "album-6"])
+        XCTAssertEqual(
+            relaunched.state.ids,
+            ["album-1", "album-2", "mine-3", "mine-1", "mine-2", "album-3", "album-4", "album-5", "album-6"])
         XCTAssertEqual(relaunched.state.currentSong?.videoId, "mine-3")
         XCTAssertEqual(relaunched.state.currentSong?.queueTier, .userQueue)
-        XCTAssertEqual(relaunched.state.upcoming.first?.playbackSource, "Revolver", "queued under the album it was added from")
+        XCTAssertEqual(
+            relaunched.state.upcoming.first?.playbackSource, "Revolver", "queued under the album it was added from")
         XCTAssertEqual(relaunched.state.songs.first?.playbackSource, "Revolver")
-        XCTAssertEqual(recorder.changes, [QueueItemChange(
-            song: relaunched.state.currentSong,
-            index: 2,
-            startPositionMs: 64_000,
-            reason: .restored,
-            playback: .pause
-        )])
+        XCTAssertEqual(
+            recorder.changes,
+            [
+                QueueItemChange(
+                    song: relaunched.state.currentSong,
+                    index: 2,
+                    startPositionMs: 64_000,
+                    reason: .restored,
+                    playback: .pause
+                )
+            ])
     }
 
     func testEntryIdsSurviveARestartSoShuffleAndTheQueuePanelKeepTheirIdentity() throws {
         let directory = try makeTemporaryDirectory()
-        let first = PlaybackQueueController(settings: makeSettings(), lastPlayed: LastPlayedStore(store: JSONFileStore(directory: directory)))
+        let first = PlaybackQueueController(
+            settings: makeSettings(), lastPlayed: LastPlayedStore(store: JSONFileStore(directory: directory)))
         first.playSongs([testSong("a"), testSong("a"), testSong("b")], startIndex: 0)
         let ids = first.state.songs.map(\.queueEntryId)
         XCTAssertEqual(Set(ids).count, 3)
 
-        let second = PlaybackQueueController(settings: makeSettings(), lastPlayed: LastPlayedStore(store: JSONFileStore(directory: directory)))
+        let second = PlaybackQueueController(
+            settings: makeSettings(), lastPlayed: LastPlayedStore(store: JSONFileStore(directory: directory)))
         second.restore()
         XCTAssertEqual(second.state.songs.map(\.queueEntryId), ids)
     }
 
     func testARestartAfterALongSessionRestoresTheBoundedWindowAtTheRightTrack() throws {
         let directory = try makeTemporaryDirectory()
-        let first = PlaybackQueueController(settings: makeSettings(), lastPlayed: LastPlayedStore(store: JSONFileStore(directory: directory)))
+        let first = PlaybackQueueController(
+            settings: makeSettings(), lastPlayed: LastPlayedStore(store: JSONFileStore(directory: directory)))
         first.playSongs((0..<300).map { testSong("s\($0)") }, startIndex: 0)
         for _ in 0..<120 { first.trackDidFinish() }
         first.recordPlayhead(positionMs: 1_000, isPlaying: false)
         XCTAssertEqual(first.state.currentSong?.videoId, "s120")
 
-        let second = PlaybackQueueController(settings: makeSettings(), lastPlayed: LastPlayedStore(store: JSONFileStore(directory: directory)))
+        let second = PlaybackQueueController(
+            settings: makeSettings(), lastPlayed: LastPlayedStore(store: JSONFileStore(directory: directory)))
         second.restore()
         XCTAssertEqual(second.state.currentSong?.videoId, "s120")
         XCTAssertEqual(second.state.songs.first?.videoId, "s95")
@@ -177,7 +195,8 @@ final class QueueRestartTests: XCTestCase {
         let store = LastPlayedStore(store: JSONFileStore(directory: directory))
         let controller = PlaybackQueueController(settings: makeSettings(), lastPlayed: store)
         controller.playSongs([testSong("mine")], startIndex: 0)
-        controller.party = AutoplayPartyContext(code: "ABC123", yourMemberId: "me", members: [.init(memberId: "me", isHost: true)])
+        controller.party = AutoplayPartyContext(
+            code: "ABC123", yourMemberId: "me", members: [.init(memberId: "me", isHost: true)])
         controller.setItems([testSong("party")], startIndex: 0)
         store.flush()
         XCTAssertEqual(store.load()?.songs.map(\.videoId), ["mine"])
@@ -190,7 +209,8 @@ final class QueueRestartTests: XCTestCase {
         controller.playSongs((1...4).map { testSong("mine-\($0)") }, startIndex: 2)
         controller.recordPlayhead(positionMs: 30_000, isPlaying: true)
 
-        controller.party = AutoplayPartyContext(code: "ABC123", yourMemberId: "me", members: [.init(memberId: "me", isHost: true)])
+        controller.party = AutoplayPartyContext(
+            code: "ABC123", yourMemberId: "me", members: [.init(memberId: "me", isHost: true)])
         controller.setItems((1...8).map { testSong("party-\($0)") }, startIndex: 6)
         controller.recordPlayhead(positionMs: 5_000, isPlaying: true)
         controller.trackDidFinish()
@@ -214,7 +234,8 @@ final class QueueRestartTests: XCTestCase {
         // No flush: the second store has to see every write the first one queued.
         let reader = LastPlayedStore(store: JSONFileStore(directory: directory))
         let snapshot = try XCTUnwrap(reader.load())
-        XCTAssertEqual(snapshot.songs.map(\.videoId), (24..<50).map { "s\($0)" }, "25 behind the current entry, and the entry")
+        XCTAssertEqual(
+            snapshot.songs.map(\.videoId), (24..<50).map { "s\($0)" }, "25 behind the current entry, and the entry")
         XCTAssertEqual(snapshot.index, 25)
         XCTAssertEqual(snapshot.songs[snapshot.index].videoId, "s49")
         XCTAssertEqual(snapshot.positionMs, 49)
@@ -228,7 +249,8 @@ final class QueueRestartTests: XCTestCase {
         let store = LastPlayedStore(store: JSONFileStore(directory: directory))
         let controller = PlaybackQueueController(settings: makeSettings(), lastPlayed: store)
         controller.playSongs((1...3).map { testSong("mine-\($0)") }, startIndex: 0)
-        controller.party = AutoplayPartyContext(code: "ABC123", yourMemberId: "me", members: [.init(memberId: "me", isHost: true)])
+        controller.party = AutoplayPartyContext(
+            code: "ABC123", yourMemberId: "me", members: [.init(memberId: "me", isHost: true)])
         controller.setItems((1...6).map { testSong("party-\($0)") }, startIndex: 4)
 
         controller.party = .solo
@@ -243,11 +265,15 @@ final class QueueRestartTests: XCTestCase {
     /// What the app does on going to the background: the playhead is on disk when this returns.
     func testFlushingPersistenceWritesThePlayheadBeforeReturning() throws {
         let directory = try makeTemporaryDirectory()
-        let controller = PlaybackQueueController(settings: makeSettings(), lastPlayed: LastPlayedStore(store: JSONFileStore(directory: directory)))
+        let controller = PlaybackQueueController(
+            settings: makeSettings(), lastPlayed: LastPlayedStore(store: JSONFileStore(directory: directory)))
         controller.playSongs((1...3).map { testSong("s\($0)") }, startIndex: 1)
         controller.flushPersistence(positionMs: 42_000, isPlaying: false)
 
-        struct State: Decodable { var index: Int; var positionMs: Int64? }
+        struct State: Decodable {
+            var index: Int
+            var positionMs: Int64?
+        }
         let raw = try Data(contentsOf: directory.appending(path: LastPlayedStore.stateFile))
         let state = try JSONDecoder().decode(State.self, from: raw)
         XCTAssertEqual(state.index, 1)
@@ -256,7 +282,9 @@ final class QueueRestartTests: XCTestCase {
     }
 
     func testRestoringWithNothingSavedDoesNothing() throws {
-        let controller = PlaybackQueueController(settings: makeSettings(), lastPlayed: LastPlayedStore(store: JSONFileStore(directory: try makeTemporaryDirectory())))
+        let controller = PlaybackQueueController(
+            settings: makeSettings(),
+            lastPlayed: LastPlayedStore(store: JSONFileStore(directory: try makeTemporaryDirectory())))
         let recorder = ItemChangeRecorder()
         recorder.attach(to: controller)
         XCTAssertFalse(controller.restore())

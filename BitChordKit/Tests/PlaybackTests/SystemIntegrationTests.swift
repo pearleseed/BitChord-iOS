@@ -4,83 +4,91 @@ import ImageIO
 import MediaPlayer
 import UniformTypeIdentifiers
 import XCTest
+
 @testable import Playback
 
 /// Lock-screen controls: remote commands reach the delegate (or the engine's defaults).
 @MainActor
 final class RemoteCommandTests: EngineTestCase {
     func testTheEngineRegistersAndReleasesItsHandler() {
-        let h = harness()
-        XCTAssertTrue(h.remote.isActive)
-        h.engine.shutdown()
-        XCTAssertFalse(h.remote.isActive)
+        let testHarness = harness()
+        XCTAssertTrue(testHarness.remote.isActive)
+        testHarness.engine.shutdown()
+        XCTAssertFalse(testHarness.remote.isActive)
     }
 
     func testCommandsAreForwardedToTheDelegate() async throws {
         let item = try tone(6, name: "remote-forward")
-        let h = harness(queue: [item])
-        h.engine.load(item, playWhenReady: true)
-        await waitUntil("playing") { h.engine.isPlaying }
+        let testHarness = harness(queue: [item])
+        testHarness.engine.load(item, playWhenReady: true)
+        await waitUntil("playing") { testHarness.engine.isPlaying }
 
-        h.delegate.commandResult = .success
-        for command: RemoteCommand in [.pause, .play, .togglePlayPause, .nextTrack, .previousTrack,
-                                       .changePlaybackPosition(3), .like(wasActive: false), .dislike(wasActive: true)] {
-            XCTAssertEqual(h.remote.send(command), .success)
+        testHarness.delegate.commandResult = .success
+        for command: RemoteCommand in [
+            .pause, .play, .togglePlayPause, .nextTrack, .previousTrack,
+            .changePlaybackPosition(3), .like(wasActive: false), .dislike(wasActive: true)
+        ] {
+            XCTAssertEqual(testHarness.remote.send(command), .success)
         }
-        XCTAssertEqual(h.delegate.commands, [.pause, .play, .togglePlayPause, .nextTrack, .previousTrack,
-                                             .changePlaybackPosition(3), .like(wasActive: false), .dislike(wasActive: true)])
+        XCTAssertEqual(
+            testHarness.delegate.commands,
+            [
+                .pause, .play, .togglePlayPause, .nextTrack, .previousTrack,
+                .changePlaybackPosition(3), .like(wasActive: false), .dislike(wasActive: true)
+            ])
         // The delegate took them all over, so the engine did nothing on its own.
-        XCTAssertTrue(h.engine.playWhenReady)
-        XCTAssertLessThan(h.engine.position, 2.5)
+        XCTAssertTrue(testHarness.engine.playWhenReady)
+        XCTAssertLessThan(testHarness.engine.position, 2.5)
     }
 
     func testTheDefaultActionsDriveTheEngine() async throws {
         let first = try tone(6, name: "remote-default-1")
         let second = try tone(3, frequency: 550, name: "remote-default-2")
-        let h = harness(queue: [first, second])
-        h.engine.load(first, playWhenReady: true)
-        await waitUntil("playing") { h.engine.isPlaying }
+        let testHarness = harness(queue: [first, second])
+        testHarness.engine.load(first, playWhenReady: true)
+        await waitUntil("playing") { testHarness.engine.isPlaying }
 
-        XCTAssertEqual(h.remote.send(.pause), .success)
-        XCTAssertFalse(h.engine.playWhenReady)
-        XCTAssertEqual(h.remote.send(.togglePlayPause), .success)
-        XCTAssertTrue(h.engine.playWhenReady)
-        XCTAssertEqual(h.remote.send(.changePlaybackPosition(4)), .success)
-        XCTAssertEqual(h.engine.position, 4, accuracy: 0.01)
-        XCTAssertEqual(h.remote.send(.skipBackward(15)), .success)
-        XCTAssertEqual(h.engine.position, 0, accuracy: 0.01)
-        XCTAssertEqual(h.remote.send(.changePlaybackRate(1.25)), .success)
-        XCTAssertEqual(h.engine.rate, 1.25)
-        XCTAssertEqual(h.remote.send(.like(wasActive: false)), .commandFailed, "rating needs the app")
-        XCTAssertEqual(h.remote.send(.nextTrack), .success)
-        XCTAssertEqual(h.engine.currentItem?.id, second.id)
-        XCTAssertEqual(h.remote.send(.nextTrack), .noSuchContent, "nothing after the last track")
-        XCTAssertEqual(h.delegate.commands.count, 8, "the recording delegate saw each one and fell back to the default")
+        XCTAssertEqual(testHarness.remote.send(.pause), .success)
+        XCTAssertFalse(testHarness.engine.playWhenReady)
+        XCTAssertEqual(testHarness.remote.send(.togglePlayPause), .success)
+        XCTAssertTrue(testHarness.engine.playWhenReady)
+        XCTAssertEqual(testHarness.remote.send(.changePlaybackPosition(4)), .success)
+        XCTAssertEqual(testHarness.engine.position, 4, accuracy: 0.01)
+        XCTAssertEqual(testHarness.remote.send(.skipBackward(15)), .success)
+        XCTAssertEqual(testHarness.engine.position, 0, accuracy: 0.01)
+        XCTAssertEqual(testHarness.remote.send(.changePlaybackRate(1.25)), .success)
+        XCTAssertEqual(testHarness.engine.rate, 1.25)
+        XCTAssertEqual(testHarness.remote.send(.like(wasActive: false)), .commandFailed, "rating needs the app")
+        XCTAssertEqual(testHarness.remote.send(.nextTrack), .success)
+        XCTAssertEqual(testHarness.engine.currentItem?.id, second.id)
+        XCTAssertEqual(testHarness.remote.send(.nextTrack), .noSuchContent, "nothing after the last track")
+        XCTAssertEqual(
+            testHarness.delegate.commands.count, 8, "the recording delegate saw each one and fell back to the default")
     }
 
     func testWithoutADelegateTheEngineHandlesCommandsItself() async throws {
         let item = try tone(4, name: "remote-nodelegate")
-        let h = harness(queue: [item])
-        h.engine.delegate = nil
-        XCTAssertEqual(h.remote.send(.play), .noActionableNowPlayingItem, "nothing loaded")
-        h.engine.load(item, playWhenReady: true)
-        XCTAssertEqual(h.remote.send(.pause), .success)
-        XCTAssertFalse(h.engine.playWhenReady)
-        XCTAssertEqual(h.remote.send(.play), .success)
-        XCTAssertTrue(h.engine.playWhenReady)
+        let testHarness = harness(queue: [item])
+        testHarness.engine.delegate = nil
+        XCTAssertEqual(testHarness.remote.send(.play), .noActionableNowPlayingItem, "nothing loaded")
+        testHarness.engine.load(item, playWhenReady: true)
+        XCTAssertEqual(testHarness.remote.send(.pause), .success)
+        XCTAssertFalse(testHarness.engine.playWhenReady)
+        XCTAssertEqual(testHarness.remote.send(.play), .success)
+        XCTAssertTrue(testHarness.engine.playWhenReady)
     }
 
     func testFeedbackLightsTheLikeButtons() {
-        let h = harness()
-        h.engine.setFeedback(.like)
-        XCTAssertEqual(h.remote.feedback.liked, true)
-        XCTAssertEqual(h.remote.feedback.disliked, false)
-        h.engine.setFeedback(.dislike)
-        XCTAssertEqual(h.remote.feedback.liked, false)
-        XCTAssertEqual(h.remote.feedback.disliked, true)
-        h.engine.setFeedback(.indifferent)
-        XCTAssertEqual(h.remote.feedback.liked, false)
-        XCTAssertEqual(h.remote.feedback.disliked, false)
+        let testHarness = harness()
+        testHarness.engine.setFeedback(.like)
+        XCTAssertEqual(testHarness.remote.feedback.liked, true)
+        XCTAssertEqual(testHarness.remote.feedback.disliked, false)
+        testHarness.engine.setFeedback(.dislike)
+        XCTAssertEqual(testHarness.remote.feedback.liked, false)
+        XCTAssertEqual(testHarness.remote.feedback.disliked, true)
+        testHarness.engine.setFeedback(.indifferent)
+        XCTAssertEqual(testHarness.remote.feedback.liked, false)
+        XCTAssertEqual(testHarness.remote.feedback.disliked, false)
     }
 
     func testTheSystemCommandCenterMapsResults() {
@@ -118,13 +126,16 @@ final class RemoteCommandTests: EngineTestCase {
 final class NowPlayingInfoTests: EngineTestCase {
     func testTheInfoDescribesTheItemAndItsProgress() async throws {
         let url = try ToneFile.tone(4, in: directory, name: "np-info")
-        let item = PlayableItem(id: "np-1", title: "Song Title", artist: "The Artist", album: "The Album", source: .file(url))
-        let h = harness(queue: [item])
-        h.engine.load(item, playWhenReady: true)
-        await waitUntil("playing") { h.engine.isPlaying }
-        await waitUntil("duration published") { h.nowPlaying.info?[MPMediaItemPropertyPlaybackDuration] != nil }
+        let item = PlayableItem(
+            id: "np-1", title: "Song Title", artist: "The Artist", album: "The Album", source: .file(url))
+        let testHarness = harness(queue: [item])
+        testHarness.engine.load(item, playWhenReady: true)
+        await waitUntil("playing") { testHarness.engine.isPlaying }
+        await waitUntil("duration published") {
+            testHarness.nowPlaying.info?[MPMediaItemPropertyPlaybackDuration] != nil
+        }
 
-        let info = try XCTUnwrap(h.nowPlaying.info)
+        let info = try XCTUnwrap(testHarness.nowPlaying.info)
         XCTAssertEqual(info[MPMediaItemPropertyTitle] as? String, "Song Title")
         XCTAssertEqual(info[MPMediaItemPropertyArtist] as? String, "The Artist")
         XCTAssertEqual(info[MPMediaItemPropertyAlbumTitle] as? String, "The Album")
@@ -133,57 +144,64 @@ final class NowPlayingInfoTests: EngineTestCase {
         XCTAssertEqual(info[MPNowPlayingInfoPropertyExternalContentIdentifier] as? String, "np-1")
         XCTAssertEqual(info[MPNowPlayingInfoPropertyMediaType] as? UInt, MPNowPlayingInfoMediaType.audio.rawValue)
         XCTAssertEqual(info[MPNowPlayingInfoPropertyAssetURL] as? URL, url)
-        XCTAssertEqual(h.nowPlaying.lastState?.isPlaying, true)
-        XCTAssertEqual(h.nowPlaying.lastState?.hasItem, true)
+        XCTAssertEqual(testHarness.nowPlaying.lastState?.isPlaying, true)
+        XCTAssertEqual(testHarness.nowPlaying.lastState?.hasItem, true)
 
         // Paused: rate 0 so the lock screen clock stops, and the elapsed time is where it stopped.
-        h.engine.pause()
-        await waitUntil("paused") { !h.engine.isPlaying }
-        let paused = try XCTUnwrap(h.nowPlaying.info)
+        testHarness.engine.pause()
+        await waitUntil("paused") { !testHarness.engine.isPlaying }
+        let paused = try XCTUnwrap(testHarness.nowPlaying.info)
         XCTAssertEqual(paused[MPNowPlayingInfoPropertyPlaybackRate] as? Double, 0)
-        XCTAssertEqual(paused[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? Double ?? -1, h.engine.position, accuracy: 0.15)
-        XCTAssertEqual(h.nowPlaying.lastState?.isPlaying, false)
+        XCTAssertEqual(
+            paused[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? Double ?? -1, testHarness.engine.position,
+            accuracy: 0.15)
+        XCTAssertEqual(testHarness.nowPlaying.lastState?.isPlaying, false)
 
         // A seek is published at once.
-        h.engine.seek(to: 2.5)
-        XCTAssertEqual(h.nowPlaying.info?[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? Double ?? -1, 2.5, accuracy: 0.01)
+        testHarness.engine.seek(to: 2.5)
+        XCTAssertEqual(
+            testHarness.nowPlaying.info?[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? Double ?? -1, 2.5,
+            accuracy: 0.01)
     }
 
     func testALyricLineCanStandInForTheArtist() async throws {
         let item = try tone(3, name: "np-lyric")
-        let h = harness(queue: [item])
-        h.engine.load(item, playWhenReady: false)
-        h.engine.nowPlayingSubtitle = "♪ la la la"
-        XCTAssertEqual(h.nowPlaying.info?[MPMediaItemPropertyArtist] as? String, "♪ la la la")
-        h.engine.nowPlayingSubtitle = nil
-        XCTAssertEqual(h.nowPlaying.info?[MPMediaItemPropertyArtist] as? String, "Test Artist")
+        let testHarness = harness(queue: [item])
+        testHarness.engine.load(item, playWhenReady: false)
+        testHarness.engine.nowPlayingSubtitle = "♪ la la la"
+        XCTAssertEqual(testHarness.nowPlaying.info?[MPMediaItemPropertyArtist] as? String, "♪ la la la")
+        testHarness.engine.nowPlayingSubtitle = nil
+        XCTAssertEqual(testHarness.nowPlaying.info?[MPMediaItemPropertyArtist] as? String, "Test Artist")
     }
 
     func testArtworkIsFetchedAndAttached() async throws {
         let stub = URLProtocolStub()
         stub.register(host: "art.example", path: "/cover.png", response: .data(try Self.png(width: 8, height: 6)))
         let url = try ToneFile.tone(3, in: directory, name: "np-art")
-        let item = PlayableItem(id: "np-art", title: "T", artist: "A", artworkURL: URL(string: "https://art.example/cover.png"), source: .file(url))
-        let h = harness(queue: [item], artworkSession: stub.makeSession())
-        h.engine.load(item, playWhenReady: false)
-        await waitUntil("artwork published") { h.nowPlaying.info?[MPMediaItemPropertyArtwork] != nil }
-        let artwork = try XCTUnwrap(h.nowPlaying.info?[MPMediaItemPropertyArtwork] as? MPMediaItemArtwork)
+        let item = PlayableItem(
+            id: "np-art", title: "T", artist: "A", artworkURL: URL(string: "https://art.example/cover.png"),
+            source: .file(url))
+        let testHarness = harness(queue: [item], artworkSession: stub.makeSession())
+        testHarness.engine.load(item, playWhenReady: false)
+        await waitUntil("artwork published") { testHarness.nowPlaying.info?[MPMediaItemPropertyArtwork] != nil }
+        let artwork = try XCTUnwrap(testHarness.nowPlaying.info?[MPMediaItemPropertyArtwork] as? MPMediaItemArtwork)
         XCTAssertEqual(artwork.bounds.size, CGSize(width: 8, height: 6))
     }
 
     func testStoppingClearsTheLockScreen() async throws {
         let item = try tone(3, name: "np-stop")
-        let h = harness(queue: [item])
-        h.engine.load(item, playWhenReady: true)
-        XCTAssertNotNil(h.nowPlaying.info)
-        h.engine.stop()
-        XCTAssertNil(h.nowPlaying.info)
-        XCTAssertEqual(h.nowPlaying.lastState?.hasItem, false)
+        let testHarness = harness(queue: [item])
+        testHarness.engine.load(item, playWhenReady: true)
+        XCTAssertNotNil(testHarness.nowPlaying.info)
+        testHarness.engine.stop()
+        XCTAssertNil(testHarness.nowPlaying.info)
+        XCTAssertEqual(testHarness.nowPlaying.lastState?.hasItem, false)
     }
 
     func testTheBuilderOmitsWhatIsUnknown() {
         let item = PlayableItem(id: "x", title: "T", artist: "A", source: .asset { throw CancellationError() })
-        let info = NowPlayingInfoBuilder.info(.init(item: item, position: -1, duration: 0, isPlaying: true, rate: 2, subtitleOverride: "", artwork: nil))
+        let info = NowPlayingInfoBuilder.info(
+            .init(item: item, position: -1, duration: 0, isPlaying: true, rate: 2, subtitleOverride: "", artwork: nil))
         XCTAssertNil(info[MPMediaItemPropertyAlbumTitle])
         XCTAssertNil(info[MPMediaItemPropertyPlaybackDuration], "no duration until one is known")
         XCTAssertNil(info[MPNowPlayingInfoPropertyAssetURL])
@@ -208,19 +226,22 @@ final class NowPlayingInfoTests: EngineTestCase {
             ("webdav:https://host/a.mp3|webdav:https://host/a.mp3", true),
             ("smb:nas.local/Music/Artist/song.flac", true),
             ("content://media/external/audio/media/42", true),
-            ("ipod-library://item/item.mp3?id=1", true),
+            ("ipod-library://item/item.mp3?id=1", true)
         ]
         for (id, hashed) in cases {
-            let source: PlayableItem.Source = id.hasPrefix("file:") ? .file(fileURL) : .asset { throw CancellationError() }
+            let source: PlayableItem.Source =
+                id.hasPrefix("file:") ? .file(fileURL) : .asset { throw CancellationError() }
             let item = PlayableItem(id: id, title: "T", artist: "A", source: source)
-            let info = NowPlayingInfoBuilder.info(.init(
-                item: item, position: 0, duration: 0, isPlaying: true, rate: 1, subtitleOverride: nil, artwork: nil
-            ))
+            let info = NowPlayingInfoBuilder.info(
+                .init(
+                    item: item, position: 0, duration: 0, isPlaying: true, rate: 1, subtitleOverride: nil, artwork: nil
+                ))
             let published = info[MPNowPlayingInfoPropertyExternalContentIdentifier] as? String
             if hashed {
                 let digits = published?.dropFirst(2) ?? ""
-                XCTAssertTrue(published?.hasPrefix("h-") == true && digits.count == 16
-                              && digits.allSatisfy(\.isHexDigit), "\(id) is published hashed, got \(published ?? "nil")")
+                XCTAssertTrue(
+                    published?.hasPrefix("h-") == true && digits.count == 16
+                        && digits.allSatisfy(\.isHexDigit), "\(id) is published hashed, got \(published ?? "nil")")
                 // A literal, so a change to the hash (it would orphan every id the system holds) fails.
                 if id == "smb:nas.local/Music/Artist/song.flac" {
                     XCTAssertEqual(published, "h-a2206b6ea1b5f879", "the hash is stable")
@@ -243,205 +264,19 @@ final class NowPlayingInfoTests: EngineTestCase {
     }
 
     static func png(width: Int, height: Int) throws -> Data {
-        let context = try XCTUnwrap(CGContext(
-            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ))
+        let context = try XCTUnwrap(
+            CGContext(
+                data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ))
         context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
         let image = try XCTUnwrap(context.makeImage())
         let data = NSMutableData()
-        let destination = try XCTUnwrap(CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil))
+        let destination = try XCTUnwrap(
+            CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil))
         CGImageDestinationAddImage(destination, image, nil)
         XCTAssertTrue(CGImageDestinationFinalize(destination))
         return data as Data
-    }
-}
-
-/// Interruptions and "headphones unplugged" — the iOS forms of Android's audio focus and
-/// becoming-noisy handling. The events are fed by hand; on iOS the engine's session controller
-/// feeds the same method from `AVAudioSession` notifications.
-@MainActor
-final class AudioSessionEventTests: EngineTestCase {
-    func testAnInterruptionPausesAndResumesWhenTheSystemSaysSo() async throws {
-        let item = try tone(6, name: "session-interrupt")
-        let h = harness(queue: [item])
-        h.engine.load(item, playWhenReady: true)
-        await waitUntil("playing") { h.engine.isPlaying }
-
-        h.engine.handleAudioSessionEvent(.interruptionBegan)
-        XCTAssertFalse(h.engine.playWhenReady)
-        await waitUntil("stopped") { !h.engine.isPlaying }
-        h.engine.handleAudioSessionEvent(.interruptionEnded(shouldResume: true))
-        XCTAssertTrue(h.engine.playWhenReady)
-        await waitUntil("resumed") { h.engine.isPlaying }
-    }
-
-    func testEveryAudioSessionEventIsAlsoHandedToTheHost() async throws {
-        let item = try tone(6, name: "session-host")
-        let h = harness(queue: [item])
-        var seen: [AudioSessionEvent] = []
-        h.engine.onAudioSessionEvent = { seen.append($0) }
-        h.engine.handleAudioSessionEvent(.interruptionBegan)
-        h.engine.handleAudioSessionEvent(.interruptionEnded(shouldResume: false))
-        XCTAssertEqual(seen, [.interruptionBegan, .interruptionEnded(shouldResume: false)])
-    }
-
-    func testAnInterruptionEndingWithoutTheHintStaysPaused() async throws {
-        let item = try tone(6, name: "session-noresume")
-        let h = harness(queue: [item])
-        h.engine.load(item, playWhenReady: true)
-        await waitUntil("playing") { h.engine.isPlaying }
-        h.engine.handleAudioSessionEvent(.interruptionBegan)
-        h.engine.handleAudioSessionEvent(.interruptionEnded(shouldResume: false))
-        XCTAssertFalse(h.engine.playWhenReady)
-    }
-
-    func testAnInterruptionWhilePausedDoesNotStartPlayback() async throws {
-        let item = try tone(6, name: "session-paused")
-        let h = harness(queue: [item])
-        h.engine.load(item, playWhenReady: false)
-        h.engine.handleAudioSessionEvent(.interruptionBegan)
-        h.engine.handleAudioSessionEvent(.interruptionEnded(shouldResume: true))
-        XCTAssertFalse(h.engine.playWhenReady, "the listener had paused; an ended call must not start music")
-    }
-
-    func testPullingTheHeadphonesPausesForGood() async throws {
-        let item = try tone(6, name: "session-noisy")
-        let h = harness(queue: [item])
-        h.engine.load(item, playWhenReady: true)
-        await waitUntil("playing") { h.engine.isPlaying }
-        h.engine.handleAudioSessionEvent(.outputDeviceUnavailable)
-        XCTAssertFalse(h.engine.playWhenReady)
-        await waitUntil("stopped") { !h.engine.isPlaying }
-        // An interruption ending afterwards is no reason to start blaring out of the speaker.
-        h.engine.handleAudioSessionEvent(.interruptionEnded(shouldResume: true))
-        XCTAssertFalse(h.engine.playWhenReady)
-    }
-
-    func testAMediaServicesResetRebuildsThePlayersAndCarriesOn() async throws {
-        let item = try tone(8, name: "session-reset")
-        let h = harness(queue: [item])
-        h.engine.load(item, playWhenReady: true)
-        await waitUntil("playing") { h.engine.isPlaying && h.engine.position > 1 }
-        let before = h.engine.deck(.a).player
-        h.engine.handleAudioSessionEvent(.mediaServicesReset)
-        XCTAssertFalse(h.engine.deck(.a).player === before, "new players")
-        XCTAssertEqual(h.engine.currentItem?.id, item.id)
-        await waitUntil("playing again") { h.engine.isPlaying }
-        XCTAssertGreaterThan(h.engine.position, 0.9, "from where it was, not from the top")
-        XCTAssertEqual(h.delegate.changes.count, 1, "the same item, not announced again")
-    }
-
-    /// What AVFoundation does when media services restart: the item says so, as if it had failed.
-    private func report(_ code: Int, on entry: DeckEntry) {
-        NotificationCenter.default.post(name: AVPlayerItem.failedToPlayToEndTimeNotification, object: entry.playerItem,
-                                        userInfo: [AVPlayerItemFailedToPlayToEndTimeErrorKey: NSError(domain: AVFoundationErrorDomain, code: code)])
-    }
-
-    /// Observed on an iPad: the playing and the queued item fail with `-11819` in the same
-    /// millisecond, and the session's notification follows seconds later. The copy is opened again
-    /// where it was, on new players, as one recovery that spends nothing.
-    func testAResetTheItemsReportReopensTheSameItemWhereItWasOnNewPlayers() async throws {
-        let item = try tone(10, name: "reset-items")
-        let next = try tone(4, name: "reset-items-next")
-        let h = harness(queue: [item, next])
-        var reasons: [RecoveryReason] = []
-        h.engine.sourceRecovery = { _, reason in
-            reasons.append(reason)
-            return nil
-        }
-        h.engine.load(item, playWhenReady: true)
-        await waitUntil("playing, the next one queued") { h.engine.isPlaying && h.engine.position > 1 && h.engine.active.queued != nil }
-        let reached = h.engine.position
-        let before = h.engine.deck(.a).player
-
-        // Read first: the first report empties the deck, and with it goes the second's listener.
-        let current = try XCTUnwrap(h.engine.active.current)
-        let queued = try XCTUnwrap(h.engine.active.queued)
-        report(-11819, on: current)
-        report(-11819, on: queued)
-
-        await waitUntil("new players, playing") { h.engine.deck(.a).player !== before && h.engine.isPlaying }
-        XCTAssertEqual(reasons, [.systemFault], "one recovery for both items, and never a retry")
-        XCTAssertGreaterThanOrEqual(h.engine.position, reached - 0.5, "from where it was, not from the top")
-        XCTAssertEqual(h.engine.currentItem?.id, item.id)
-        XCTAssertEqual(h.delegate.changes.count, 1, "the same item, not announced again")
-        XCTAssertEqual(h.engine.recovery.attemptCount(for: item.id), 0, "a reset spends none of the item's retries")
-        XCTAssertTrue(h.delegate.failures.isEmpty, "nothing failed as far as the listener goes")
-        XCTAssertNil(h.engine.lastError)
-        await waitUntil("the next item queued again") { h.engine.active.queued?.item.id == next.id }
-
-        // The notification arriving late finds the players it has to replace, and costs a reopen.
-        let rebuilt = h.engine.deck(.a).player
-        h.engine.handleAudioSessionEvent(.mediaServicesReset)
-        await waitUntil("playing on again") { h.engine.deck(.a).player !== rebuilt && h.engine.isPlaying }
-        XCTAssertGreaterThanOrEqual(h.engine.position, reached - 0.5)
-        XCTAssertEqual(reasons, [.systemFault, .systemFault])
-        XCTAssertEqual(h.engine.recovery.attemptCount(for: item.id), 0)
-    }
-
-    /// Which item says so first is chance. The queued one saying so isn't a fault in that item: the
-    /// playing one's player is just as dead.
-    func testAResetTheQueuedItemReportsFirstRebuildsThePlayersToo() async throws {
-        let item = try tone(10, name: "reset-queued")
-        let next = try tone(4, name: "reset-queued-next")
-        let h = harness(queue: [item, next])
-        h.engine.load(item, playWhenReady: true)
-        await waitUntil("playing, the next one queued") { h.engine.isPlaying && h.engine.position > 1 && h.engine.active.queued != nil }
-        let reached = h.engine.position
-        let before = h.engine.deck(.a).player
-
-        report(-11819, on: try XCTUnwrap(h.engine.active.queued))
-
-        await waitUntil("new players, playing") { h.engine.deck(.a).player !== before && h.engine.isPlaying }
-        XCTAssertEqual(h.engine.currentItem?.id, item.id)
-        XCTAssertGreaterThanOrEqual(h.engine.position, reached - 0.5)
-    }
-
-    #if os(iOS)
-    /// A reset takes the session's set-up with it. The notification may come much later or not at
-    /// all, so the items' report sets it up and activates it again itself.
-    func testAResetTheItemsReportSetsTheAudioSessionUpAgain() async throws {
-        let item = try tone(8, name: "reset-session")
-        let h = harness(queue: [item])
-        let session = FakeAudioSession()
-        h.engine.audioSession = session
-        h.engine.load(item, playWhenReady: true)
-        await waitUntil("playing") { h.engine.isPlaying && h.engine.position > 0.3 }
-        let activations = session.activations
-        let before = h.engine.deck(.a).player
-
-        report(-11819, on: try XCTUnwrap(h.engine.active.current))
-
-        await waitUntil("playing again") { h.engine.deck(.a).player !== before && h.engine.isPlaying }
-        XCTAssertEqual(session.resets, 1)
-        XCTAssertEqual(session.activations, activations + 1)
-    }
-    #endif
-
-    /// A decoder taken away for now is the system's fault as well, with no player lost: an ordinary
-    /// retry on the item's budget, which doesn't ask for the copy to be thrown away.
-    func testAnotherSystemErrorRetriesTheSameCopyOnTheItemsBudget() async throws {
-        let item = try tone(8, name: "system-decoder")
-        let h = harness(queue: [item])
-        var reasons: [RecoveryReason] = []
-        h.engine.sourceRecovery = { _, reason in
-            reasons.append(reason)
-            return nil
-        }
-        h.engine.load(item, playWhenReady: true)
-        await waitUntil("playing") { h.engine.isPlaying && h.engine.position > 1 }
-        let reached = h.engine.position
-        // As a failing item's player is. One still playing isn't retried.
-        h.engine.active.player.pause()
-        await waitUntil("stopped") { !h.engine.active.isPlaying }
-
-        report(-11839, on: try XCTUnwrap(h.engine.active.current))
-
-        await waitUntil("retried") { !reasons.isEmpty }
-        await waitUntil("playing again") { h.engine.isPlaying && h.engine.position >= reached - 0.5 }
-        XCTAssertEqual(reasons, [.systemFault])
-        XCTAssertEqual(h.engine.recovery.attemptCount(for: item.id), 1)
     }
 }

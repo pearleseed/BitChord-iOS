@@ -33,25 +33,33 @@ public struct PaletteSwatch: Hashable, Sendable, CustomStringConvertible {
         let white: UInt32 = 0xFFFF_FFFF
         let black: UInt32 = 0xFF00_0000
         // White first, as most swatches are dark.
-        let lightBody = ColorUtilsPort.calculateMinimumAlpha(foreground: white, background: argb, minContrastRatio: Self.minContrastBodyText)
-        let lightTitle = ColorUtilsPort.calculateMinimumAlpha(foreground: white, background: argb, minContrastRatio: Self.minContrastTitleText)
+        let lightBody = ColorUtilsPort.calculateMinimumAlpha(
+            foreground: white, background: argb, minContrastRatio: Self.minContrastBodyText)
+        let lightTitle = ColorUtilsPort.calculateMinimumAlpha(
+            foreground: white, background: argb, minContrastRatio: Self.minContrastTitleText)
         if let lightBody, let lightTitle {
             return (ColorUtilsPort.setAlpha(white, lightTitle), ColorUtilsPort.setAlpha(white, lightBody))
         }
-        let darkBody = ColorUtilsPort.calculateMinimumAlpha(foreground: black, background: argb, minContrastRatio: Self.minContrastBodyText)
-        let darkTitle = ColorUtilsPort.calculateMinimumAlpha(foreground: black, background: argb, minContrastRatio: Self.minContrastTitleText)
+        let darkBody = ColorUtilsPort.calculateMinimumAlpha(
+            foreground: black, background: argb, minContrastRatio: Self.minContrastBodyText)
+        let darkTitle = ColorUtilsPort.calculateMinimumAlpha(
+            foreground: black, background: argb, minContrastRatio: Self.minContrastTitleText)
         if let darkBody, let darkTitle {
             return (ColorUtilsPort.setAlpha(black, darkTitle), ColorUtilsPort.setAlpha(black, darkBody))
         }
         // Mismatched: whichever of white or black works for each on its own.
-        let body = lightBody.map { ColorUtilsPort.setAlpha(white, $0) } ?? ColorUtilsPort.setAlpha(black, darkBody ?? 255)
-        let title = lightTitle.map { ColorUtilsPort.setAlpha(white, $0) } ?? ColorUtilsPort.setAlpha(black, darkTitle ?? 255)
+        let body =
+            lightBody.map { ColorUtilsPort.setAlpha(white, $0) } ?? ColorUtilsPort.setAlpha(black, darkBody ?? 255)
+        let title =
+            lightTitle.map { ColorUtilsPort.setAlpha(white, $0) } ?? ColorUtilsPort.setAlpha(black, darkTitle ?? 255)
         return (title, body)
     }
 
     public var description: String {
         let hsl = self.hsl
-        return String(format: "Swatch #%06X pop=%d hsl=(%.1f, %.3f, %.3f)", argb & 0xFF_FFFF, population, hsl.hue, hsl.saturation, hsl.lightness)
+        return String(
+            format: "Swatch #%06X pop=%d hsl=(%.1f, %.3f, %.3f)", argb & 0xFF_FFFF, population, hsl.hue, hsl.saturation,
+            hsl.lightness)
     }
 }
 
@@ -86,39 +94,39 @@ public struct PaletteTarget: Hashable, Sendable {
     private static let minVibrantSaturation: Float = 0.35
 
     private func light() -> PaletteTarget {
-        var t = self
-        t.minimumLightness = Self.minLightLuma
-        t.targetLightness = Self.targetLightLuma
-        return t
+        var progress = self
+        progress.minimumLightness = Self.minLightLuma
+        progress.targetLightness = Self.targetLightLuma
+        return progress
     }
 
     private func normal() -> PaletteTarget {
-        var t = self
-        t.minimumLightness = Self.minNormalLuma
-        t.targetLightness = Self.targetNormalLuma
-        t.maximumLightness = Self.maxNormalLuma
-        return t
+        var progress = self
+        progress.minimumLightness = Self.minNormalLuma
+        progress.targetLightness = Self.targetNormalLuma
+        progress.maximumLightness = Self.maxNormalLuma
+        return progress
     }
 
     private func dark() -> PaletteTarget {
-        var t = self
-        t.targetLightness = Self.targetDarkLuma
-        t.maximumLightness = Self.maxDarkLuma
-        return t
+        var progress = self
+        progress.targetLightness = Self.targetDarkLuma
+        progress.maximumLightness = Self.maxDarkLuma
+        return progress
     }
 
     private func vibrant() -> PaletteTarget {
-        var t = self
-        t.minimumSaturation = Self.minVibrantSaturation
-        t.targetSaturation = Self.targetVibrantSaturation
-        return t
+        var progress = self
+        progress.minimumSaturation = Self.minVibrantSaturation
+        progress.targetSaturation = Self.targetVibrantSaturation
+        return progress
     }
 
     private func muted() -> PaletteTarget {
-        var t = self
-        t.targetSaturation = Self.targetMutedSaturation
-        t.maximumSaturation = Self.maxMutedSaturation
-        return t
+        var progress = self
+        progress.targetSaturation = Self.targetMutedSaturation
+        progress.maximumSaturation = Self.maxMutedSaturation
+        return progress
     }
 
     public static let lightVibrant = PaletteTarget().light().vibrant()
@@ -140,8 +148,8 @@ public struct PaletteTarget: Hashable, Sendable {
             sum += weight
         }
         if sum != 0 {
-            for i in weights.indices where weights[i] > 0 {
-                weights[i] /= sum
+            for index in weights.indices where weights[index] > 0 {
+                weights[index] /= sum
             }
         }
         return (weights[0], weights[1], weights[2])
@@ -255,8 +263,8 @@ public struct ArtworkSwatchPalette: Hashable, Sendable {
         for swatch in swatches {
             let hsl = swatch.hsl
             guard hsl.saturation >= target.minimumSaturation, hsl.saturation <= target.maximumSaturation,
-                  hsl.lightness >= target.minimumLightness, hsl.lightness <= target.maximumLightness,
-                  !used.contains(swatch.argb)
+                hsl.lightness >= target.minimumLightness, hsl.lightness <= target.maximumLightness,
+                !used.contains(swatch.argb)
             else { continue }
 
             var saturationScore: Float = 0

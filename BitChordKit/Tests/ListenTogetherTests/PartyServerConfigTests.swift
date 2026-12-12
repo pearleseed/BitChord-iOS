@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import ListenTogether
 
 /// Ports the server-routing halves of `JamInviteLinkTest`: URL validation, probe order,
@@ -42,13 +43,17 @@ final class PartyServerConfigTests: XCTestCase {
     /// `PartyClient.setCustomServerUrl` takes only an address this function returns unchanged.
     /// One it didn't (a percent-encoded path) trapped there, from a user's typing.
     func testANormalizedAddressNormalizesToItself() {
-        for input in ["https://example.com/my%20server", "example.com/a%3Fb", "https://example.com/caf%C3%A9/x/",
-                      "HTTP://[2001:DB8::1]:8080", "http://192.168.1.50:8080/nested/path/"] {
+        for input in [
+            "https://example.com/my%20server", "example.com/a%3Fb", "https://example.com/caf%C3%A9/x/",
+            "HTTP://[2001:DB8::1]:8080", "http://192.168.1.50:8080/nested/path/"
+        ] {
             guard case .valid(let normalized) = PartyServerConfig.parseAndNormalizeServerUrl(input) else {
                 XCTFail("'\(input)' should be valid")
                 continue
             }
-            XCTAssertEqual(.valid(normalizedUrl: normalized), PartyServerConfig.parseAndNormalizeServerUrl(normalized), "input '\(input)'")
+            XCTAssertEqual(
+                .valid(normalizedUrl: normalized), PartyServerConfig.parseAndNormalizeServerUrl(normalized),
+                "input '\(input)'")
         }
     }
 
@@ -229,12 +234,15 @@ final class PartyServerConfigTests: XCTestCase {
     // MARK: Fallback eligibility
 
     func testFallbackErrorClassification() {
-        XCTAssertTrue(PartyServerConfig.isEligibleForFallback(
-            statusCode: nil, transportError: URLError(.cannotFindHost)))
-        XCTAssertTrue(PartyServerConfig.isEligibleForFallback(
-            statusCode: nil, transportError: URLError(.cannotConnectToHost)))
-        XCTAssertTrue(PartyServerConfig.isEligibleForFallback(
-            statusCode: nil, transportError: URLError(.timedOut)))
+        XCTAssertTrue(
+            PartyServerConfig.isEligibleForFallback(
+                statusCode: nil, transportError: URLError(.cannotFindHost)))
+        XCTAssertTrue(
+            PartyServerConfig.isEligibleForFallback(
+                statusCode: nil, transportError: URLError(.cannotConnectToHost)))
+        XCTAssertTrue(
+            PartyServerConfig.isEligibleForFallback(
+                statusCode: nil, transportError: URLError(.timedOut)))
         XCTAssertTrue(PartyServerConfig.isEligibleForFallback(statusCode: 500))
         XCTAssertTrue(PartyServerConfig.isEligibleForFallback(statusCode: 502))
         XCTAssertTrue(PartyServerConfig.isEligibleForFallback(statusCode: 504))
@@ -248,8 +256,9 @@ final class PartyServerConfigTests: XCTestCase {
         XCTAssertFalse(PartyServerConfig.isEligibleForFallback(statusCode: 400))
         XCTAssertFalse(PartyServerConfig.isEligibleForFallback(statusCode: 401))
         XCTAssertFalse(PartyServerConfig.isEligibleForFallback(statusCode: 422))
-        XCTAssertFalse(PartyServerConfig.isEligibleForFallback(
-            statusCode: nil, transportError: NSError(domain: "local", code: 1)))
+        XCTAssertFalse(
+            PartyServerConfig.isEligibleForFallback(
+                statusCode: nil, transportError: NSError(domain: "local", code: 1)))
         XCTAssertFalse(PartyServerConfig.isEligibleForFallback(statusCode: nil))
     }
 

@@ -1,6 +1,7 @@
 import Theming
 import UIKit
 import XCTest
+
 @testable import BitChord
 
 /// Tint, mesh and blur read their colours from the bytes the artwork cache draws, so a cover is
@@ -50,8 +51,8 @@ final class CoverServer: URLProtocol {
         lock.withLock { counts[url] ?? 0 }
     }
 
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override static func canInit(with request: URLRequest) -> Bool { true }
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
         guard let url = request.url else { return }
@@ -60,13 +61,16 @@ final class CoverServer: URLProtocol {
             return Self.counts[url]!
         }
         if url.lastPathComponent == "portal.jpg" || (url.lastPathComponent == "portal-then-cover.jpg" && count == 1) {
-            let page = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "text/html"])!
+            let page = HTTPURLResponse(
+                url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "text/html"])!
             client?.urlProtocol(self, didReceive: page, cacheStoragePolicy: .notAllowed)
-            client?.urlProtocol(self, didLoad: Data("<!DOCTYPE html><html><body>Sign in to the Wi-Fi</body></html>".utf8))
+            client?.urlProtocol(
+                self, didLoad: Data("<!DOCTYPE html><html><body>Sign in to the Wi-Fi</body></html>".utf8))
             client?.urlProtocolDidFinishLoading(self)
             return
         }
-        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "image/png"])!
+        let response = HTTPURLResponse(
+            url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "image/png"])!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Self.picture(for: url))
         client?.urlProtocolDidFinishLoading(self)
@@ -76,7 +80,10 @@ final class CoverServer: URLProtocol {
 
     private static func picture(for url: URL) -> Data {
         if url.lastPathComponent == "broken.jpg" {
-            return Data([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00])
+            return Data([
+                0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00,
+                0x01, 0x00, 0x00
+            ])
         }
         let sides = url.deletingPathExtension().lastPathComponent.split(separator: "x").compactMap { Int($0) }
         guard url.pathExtension == "jpg", sides.count == 2 else { return png }

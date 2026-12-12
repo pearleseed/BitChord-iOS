@@ -1,25 +1,24 @@
-/*
- * Ported from Orchard (https://github.com/SFG5453/Orchard).
- *
- * Copyright (C) 2026 SFG545 (original Orchard implementation)
- * Copyright (C) 2026 Kushagra Singh (BitChord adaptation)
- *
- * Orchard's original source is licensed under the GNU Affero General Public
- * License, version 3 or later. Per AGPLv3 section 13, this file is combined
- * here into BitChord -- a work licensed under the GNU General Public
- * License, version 3 or later -- and remains itself governed by the AGPLv3
- * as part of that combination.
- *
- * This program is distributed in the hope that it will be useful, but
- * WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero
- * General Public License for more details.
- *
- * You should have received a copy of the GNU Affero General Public License
- * along with this program. If not, see <https://www.gnu.org/licenses/>.
- */
+// Ported from Orchard (https://github.com/SFG5453/Orchard).
+//
+// Copyright (C) 2026 SFG545 (original Orchard implementation)
+// Copyright (C) 2026 Kushagra Singh (BitChord adaptation)
+//
+// Orchard's original source is licensed under the GNU Affero General Public
+// License, version 3 or later. Per AGPLv3 section 13, this file is combined
+// here into BitChord -- a work licensed under the GNU General Public
+// License, version 3 or later -- and remains itself governed by the AGPLv3
+// as part of that combination.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero
+// General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 import AutomixAnalyzer
+import BitChordCore
 import Foundation
 import os
 
@@ -35,7 +34,7 @@ import os
 /// loud is it there, and is anyone singing" — plus a beat grid from autocorrelation, which the
 /// model pass refines where it can.
 enum TrackFeatures {
-    private static let logger = Logger(subsystem: "com.music.bitchord", category: "Automix")
+    private static let logger = BitChordLogging.logger("Automix")
 
     /// The rate the analyzer's window and hop constants assume, deliberately low, because envelope
     /// and structure work needs time resolution rather than bandwidth, and an eighth of the
@@ -105,8 +104,9 @@ enum TrackFeatures {
             guard let array = root[name] as? [Any] else { return [] }
             return array.compactMap { entry in
                 guard let point = entry as? [String: Any],
-                      let time = number(point["t"]), let energy = number(point["e"]),
-                      time.isFinite, energy.isFinite else { return nil }
+                    let time = number(point["t"]), let energy = number(point["e"]),
+                    time.isFinite, energy.isFinite
+                else { return nil }
                 return EnergySample(time: time, energy: energy)
             }
         }
@@ -209,7 +209,8 @@ enum MelSpectrogram {
         }
         guard let pointer, frames > 0 else { return nil }
         defer { bc_automix_free(pointer) }
-        return Spectrogram(values: Array(UnsafeBufferPointer(start: pointer, count: frames * mels)), frames: frames, mels: mels)
+        return Spectrogram(
+            values: Array(UnsafeBufferPointer(start: pointer, count: frames * mels)), frames: frames, mels: mels)
     }
 }
 
@@ -232,12 +233,15 @@ enum VocalSpectrogram {
 
     /// Nil when the rate is wrong, the channels differ in length, or the input is shorter than one
     /// padded frame — all of which mean "no mask available" rather than an error.
-    static func compute(left: [Float], right: [Float], sampleRate: Double = VocalSpectrogram.sampleRate) -> Spectrogram? {
+    static func compute(
+        left: [Float], right: [Float], sampleRate: Double = VocalSpectrogram.sampleRate
+    ) -> Spectrogram? {
         if left.isEmpty || left.count != right.count { return nil }
         var frames = 0
         let pointer = left.withUnsafeBufferPointer { leftBuffer in
             right.withUnsafeBufferPointer { rightBuffer in
-                bc_automix_vocal_spectrogram(leftBuffer.baseAddress, rightBuffer.baseAddress, leftBuffer.count, sampleRate, &frames)
+                bc_automix_vocal_spectrogram(
+                    leftBuffer.baseAddress, rightBuffer.baseAddress, leftBuffer.count, sampleRate, &frames)
             }
         }
         guard let pointer, frames > 0 else { return nil }

@@ -1,5 +1,6 @@
 import BitChordTestSupport
 import XCTest
+
 @testable import NetworkLibrary
 
 /// PROPFIND multistatus parsing: ports the WebDavTest.kt XML cases against
@@ -11,7 +12,8 @@ final class WebDavParsingTests: XCTestCase {
 
     func testParsesMultistatus() throws {
         let xml = try fixture("propfind-library.xml")
-        let entries = WebDavClient.parseMultistatus(xml: xml, dirUrl: "https://cloud.example.com/remote.php/dav/files/user/Music")
+        let entries = WebDavClient.parseMultistatus(
+            xml: xml, dirUrl: "https://cloud.example.com/remote.php/dav/files/user/Music")
         // The directory itself is dropped.
         XCTAssertEqual(entries.count, 3)
         let audio = try XCTUnwrap(entries.first { $0.displayName == "Artist - Title.mp3" })
@@ -38,7 +40,8 @@ final class WebDavParsingTests: XCTestCase {
 
     func testBlankXmlYieldsNoEntries() {
         XCTAssertEqual(WebDavClient.parseMultistatus(xml: "  ", dirUrl: "https://cloud.example.com/Music"), [])
-        XCTAssertEqual(WebDavClient.parseMultistatus(xml: "not xml at all", dirUrl: "https://cloud.example.com/Music"), [])
+        XCTAssertEqual(
+            WebDavClient.parseMultistatus(xml: "not xml at all", dirUrl: "https://cloud.example.com/Music"), [])
     }
 
     func testDirectoryEchoWithTrailingSlashIsDropped() {

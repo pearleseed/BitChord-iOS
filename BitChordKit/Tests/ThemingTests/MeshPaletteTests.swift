@@ -1,5 +1,6 @@
 import CoreGraphics
 import XCTest
+
 @testable import Theming
 
 /// The blob mesh's four colours (`paletteOf` in MeshGradient.kt).
@@ -8,20 +9,24 @@ final class MeshPaletteTests: XCTestCase {
         // Five well-separated hues with different areas.
         let colors = [argb(200, 40, 40), argb(40, 160, 60), argb(40, 60, 200), argb(220, 200, 40), argb(160, 40, 200)]
         let widths = [30, 25, 20, 15, 10] // columns out of 100
-        let pixels = makePixels(width: 100, height: 10) { x, _ in
+        let pixels = makePixels(width: 100, height: 10) { horizontal, _ in
             var edge = 0
             for (index, width) in widths.enumerated() {
                 edge += width
-                if x < edge { return colors[index] }
+                if horizontal < edge { return colors[index] }
             }
             return colors[4]
         }
         let palette = MeshPalette(pixels: pixels)
-        XCTAssertEqual(palette.colors.map(\.argb), [argb(200, 40, 40), argb(40, 160, 56), argb(40, 56, 200), argb(216, 200, 40)])
+        XCTAssertEqual(
+            palette.colors.map(\.argb), [argb(200, 40, 40), argb(40, 160, 56), argb(40, 56, 200), argb(216, 200, 40)])
     }
 
     func testNearDuplicatesCollapseSoBlobsDoNotMergeIntoOneWash() {
-        let close = [ThemeColor(argb: argb(200, 40, 40)), ThemeColor(argb: argb(208, 48, 40)), ThemeColor(argb: argb(40, 60, 200))]
+        let close = [
+            ThemeColor(argb: argb(200, 40, 40)), ThemeColor(argb: argb(208, 48, 40)),
+            ThemeColor(argb: argb(40, 60, 200))
+        ]
         let kept = MeshPalette.distinctEnough(close)
         XCTAssertEqual(kept.map(\.argb), [argb(200, 40, 40), argb(40, 60, 200)])
         // Same hue but far apart in lightness is distinct.
@@ -63,7 +68,9 @@ final class MeshPaletteTests: XCTestCase {
         let turned = palette.rotated(degrees: 120)
         XCTAssertEqual(turned.colors[0].argb, 0xFF00_FF00)
         XCTAssertEqual(turned.colors[1].hsl.lightness, palette.colors[1].hsl.lightness, accuracy: 0.005)
-        XCTAssertEqual(turned.colors[1].hsl.hue, (palette.colors[1].hsl.hue + 120).truncatingRemainder(dividingBy: 360), accuracy: 1)
+        XCTAssertEqual(
+            turned.colors[1].hsl.hue, (palette.colors[1].hsl.hue + 120).truncatingRemainder(dividingBy: 360),
+            accuracy: 1)
     }
 
     func testFromCGImage() throws {
@@ -82,12 +89,13 @@ final class MeshPaletteTests: XCTestCase {
 /// What the blob mesh draws for a palette, and where.
 final class MeshGradientPlanTests: XCTestCase {
     func testColoursAreTunedRichAndTheFloorIsDimmed() {
-        let colors = MeshGradientColors(palette: MeshPalette(colors: [
-            ThemeColor(argb: argb(250, 250, 250)), // too light: clamped to 0.58
-            ThemeColor(argb: argb(10, 10, 40)), // too dark: raised to 0.28
-            ThemeColor(argb: argb(120, 90, 80)),
-            ThemeColor(argb: argb(40, 160, 60)),
-        ]))
+        let colors = MeshGradientColors(
+            palette: MeshPalette(colors: [
+                ThemeColor(argb: argb(250, 250, 250)), // too light: clamped to 0.58
+                ThemeColor(argb: argb(10, 10, 40)), // too dark: raised to 0.28
+                ThemeColor(argb: argb(120, 90, 80)),
+                ThemeColor(argb: argb(40, 160, 60))
+            ]))
         XCTAssertEqual(colors.blobs.count, 4)
         XCTAssertEqual(colors.blobs[0].hsl.lightness, 0.58, accuracy: 0.005)
         XCTAssertEqual(colors.blobs[1].hsl.lightness, 0.28, accuracy: 0.005)
@@ -98,7 +106,8 @@ final class MeshGradientPlanTests: XCTestCase {
     }
 
     func testShortPalettesArePaddedFromTheStockColours() {
-        let two = MeshGradientColors(palette: MeshPalette(colors: [ThemeColor(argb: 0xFFFF_0000), ThemeColor(argb: 0xFF00_00FF)]))
+        let two = MeshGradientColors(
+            palette: MeshPalette(colors: [ThemeColor(argb: 0xFFFF_0000), ThemeColor(argb: 0xFF00_00FF)]))
         XCTAssertEqual(two.blobs[2], MeshGradientColors.tuned(MeshPalette.fallbackColors[0]))
         XCTAssertEqual(two.blobs[3], MeshGradientColors.tuned(MeshPalette.fallbackColors[1]))
         let none = MeshGradientColors(palette: MeshPalette(colors: []))
@@ -124,12 +133,16 @@ final class MeshGradientPlanTests: XCTestCase {
     }
 
     func testMotionFollowsSettings() {
-        XCTAssertEqual(MeshGradientMotion.phaseChange(animated: true, reduceAnimation: false, continuous: false),
-                       .settle(by: Double(Float(Double.pi * 0.45)), duration: 8))
-        XCTAssertEqual(MeshGradientMotion.phaseChange(animated: true, reduceAnimation: false, continuous: true, driftDuration: 8),
-                       .orbit(by: 2 * .pi, duration: 32))
-        XCTAssertEqual(MeshGradientMotion.phaseChange(animated: true, reduceAnimation: true, continuous: true), .snap(to: 0))
-        XCTAssertEqual(MeshGradientMotion.phaseChange(animated: false, reduceAnimation: false, continuous: false), .snap(to: 0))
+        XCTAssertEqual(
+            MeshGradientMotion.phaseChange(animated: true, reduceAnimation: false, continuous: false),
+            .settle(radians: Double(Float(Double.pi * 0.45)), duration: 8))
+        XCTAssertEqual(
+            MeshGradientMotion.phaseChange(animated: true, reduceAnimation: false, continuous: true, driftDuration: 8),
+            .orbit(radians: 2 * .pi, duration: 32))
+        XCTAssertEqual(
+            MeshGradientMotion.phaseChange(animated: true, reduceAnimation: true, continuous: true), .snap(phase: 0))
+        XCTAssertEqual(
+            MeshGradientMotion.phaseChange(animated: false, reduceAnimation: false, continuous: false), .snap(phase: 0))
         XCTAssertEqual(MeshGradientMotion.colorFade(animated: true, reduceAnimation: false), 1.4)
         XCTAssertNil(MeshGradientMotion.colorFade(animated: false, reduceAnimation: false))
         XCTAssertNil(MeshGradientMotion.colorFade(animated: true, reduceAnimation: true))
@@ -137,13 +150,15 @@ final class MeshGradientPlanTests: XCTestCase {
 
     func testCrossfadeInterpolatesEachSlotThroughOklab() {
         let from = MeshGradientColors(palette: .fallback)
-        let to = MeshGradientColors(palette: MeshPalette(colors: [ThemeColor(argb: 0xFF10_A040)]))
-        XCTAssertEqual(MeshGradientColors.interpolate(from: from, to: to, fraction: 0), from)
-        XCTAssertEqual(MeshGradientColors.interpolate(from: from, to: to, fraction: 1), to)
-        let middle = MeshGradientColors.interpolate(from: from, to: to, fraction: 0.5)
+        let destination = MeshGradientColors(palette: MeshPalette(colors: [ThemeColor(argb: 0xFF10_A040)]))
+        XCTAssertEqual(MeshGradientColors.interpolate(from: from, to: destination, fraction: 0), from)
+        XCTAssertEqual(MeshGradientColors.interpolate(from: from, to: destination, fraction: 1), destination)
+        let middle = MeshGradientColors.interpolate(from: from, to: destination, fraction: 0.5)
         for index in 0..<4 {
-            XCTAssertEqual(middle.blobs[index], ThemeColor.interpolateOklab(from: from.blobs[index], to: to.blobs[index], fraction: 0.5))
+            XCTAssertEqual(
+                middle.blobs[index],
+                ThemeColor.interpolateOklab(from: from.blobs[index], to: destination.blobs[index], fraction: 0.5))
         }
-        XCTAssertEqual(middle.base, ThemeColor.interpolateOklab(from: from.base, to: to.base, fraction: 0.5))
+        XCTAssertEqual(middle.base, ThemeColor.interpolateOklab(from: from.base, to: destination.base, fraction: 0.5))
     }
 }

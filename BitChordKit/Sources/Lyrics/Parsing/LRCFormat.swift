@@ -87,11 +87,12 @@ public enum LRCFormat {
 
     /// Two digits mean centiseconds, three mean milliseconds.
     static func milliseconds(_ minutes: String, _ seconds: String, _ fraction: String) -> Int {
-        let fractionMs: Int = switch fraction.count {
-        case 2: (Int(fraction) ?? 0) * 10
-        case 3: Int(fraction) ?? 0
-        default: 0
-        }
+        let fractionMs: Int =
+            switch fraction.count {
+            case 2: (Int(fraction) ?? 0) * 10
+            case 3: Int(fraction) ?? 0
+            default: 0
+            }
         return (Int(minutes) ?? 0) * 60_000 + (Int(seconds) ?? 0) * 1_000 + fractionMs
     }
 

@@ -15,12 +15,14 @@ struct DownloadManagerSheet: View {
 
     var body: some View {
         let context = DownloadsContext.shared(for: model)
-        DownloadManagerList(session: context.service.session,
-                            waitingForWiFi: context.service.isWaitingForWiFi,
-                            onCancel: { context.service.cancelDownload($0) },
-                            onRetry: { context.service.retryDownload($0) },
-                            onClose: { dismiss() })
-            .onDisappear { context.service.session.markSeen() }
+        DownloadManagerList(
+            session: context.service.session,
+            waitingForWiFi: context.service.isWaitingForWiFi,
+            onCancel: { context.service.cancelDownload($0) },
+            onRetry: { context.service.retryDownload($0) },
+            onClose: { dismiss() }
+        )
+        .onDisappear { context.service.session.markSeen() }
     }
 }
 
@@ -52,10 +54,11 @@ struct DownloadManagerList: View {
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(items) { item in
-                        DownloadManagerRow(item: item,
-                                           waitingForWiFi: waitingForWiFi,
-                                           onCancel: { onCancel(item.videoId) },
-                                           onRetry: { onRetry(item.videoId) })
+                        DownloadManagerRow(
+                            item: item,
+                            waitingForWiFi: waitingForWiFi,
+                            onCancel: { onCancel(item.videoId) },
+                            onRetry: { onRetry(item.videoId) })
                     }
                 }
                 .padding(.bottom, 24)
@@ -83,7 +86,7 @@ struct DownloadManagerList: View {
                 Button(L10n.cancelAll) {
                     // Only what is still going. Cancelling a finished row would drop it from the
                     // list, which is the one thing this sheet exists to still be showing.
-                    items.filter { !$0.progress.settled }.forEach { onCancel($0.videoId) }
+                    for item in items where !item.progress.settled { onCancel(item.videoId) }
                 }
                 .accessibilityIdentifier("downloadManager.cancelAll")
             } else {
@@ -181,8 +184,10 @@ struct DownloadManagerRow: View {
     /// The release is worth naming where there is one: in forty rows off three albums, the credit
     /// alone doesn't say which batch a row belongs to.
     private var credit: String {
-        let parts = [item.song.artist.isEmpty ? nil : item.song.artist,
-                     item.from.flatMap { $0.isEmpty || $0 == item.song.artist ? nil : $0 }].compactMap { $0 }
+        let parts = [
+            item.song.artist.isEmpty ? nil : item.song.artist,
+            item.from.flatMap { $0.isEmpty || $0 == item.song.artist ? nil : $0 }
+        ].compactMap { $0 }
         return parts.isEmpty ? L10n.unknownArtist : parts.joined(separator: " · ")
     }
 
@@ -210,15 +215,19 @@ struct DownloadManagerRow: View {
     @ViewBuilder
     private var action: some View {
         if failed {
-            rowButton(symbol: "arrow.clockwise", label: L10n.retry, identifier: "downloadManager.retry", perform: onRetry)
+            rowButton(
+                symbol: "arrow.clockwise", label: L10n.retry, identifier: "downloadManager.retry", perform: onRetry)
         } else if !item.progress.settled {
-            rowButton(symbol: AppSymbol.close, label: L10n.cancel, identifier: "downloadManager.cancel", perform: onCancel)
+            rowButton(
+                symbol: AppSymbol.close, label: L10n.cancel, identifier: "downloadManager.cancel", perform: onCancel)
         } else {
             Color.clear.frame(width: 36, height: 36)
         }
     }
 
-    private func rowButton(symbol: String, label: String, identifier: String, perform: @escaping () -> Void) -> some View {
+    private func rowButton(
+        symbol: String, label: String, identifier: String, perform: @escaping () -> Void
+    ) -> some View {
         Button(action: perform) {
             Image(systemName: symbol)
                 .font(.system(size: 16, weight: .semibold))

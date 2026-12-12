@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import Automix
 
 /// Port of VersionAudioAlignerCorrelationTest.kt.
@@ -70,9 +71,11 @@ final class VersionAlignmentCorrelationTests: XCTestCase {
 
     func testEnvelopesShorterThanTheMinimumOverlapSearchNothing() {
         // Under three seconds of envelope each: no lag has enough overlap to score.
-        let result = VersionAudioAligner.crossCorrelate([Float](repeating: 0.2, count: 100), [Float](repeating: 0.3, count: 100))
+        let result = VersionAudioAligner.crossCorrelate(
+            [Float](repeating: 0.2, count: 100), [Float](repeating: 0.3, count: 100))
         XCTAssertEqual(result.confidence, -1, "nothing was scored, so the sentinel survives")
-        XCTAssertLessThan(result.confidence, VersionAudioAligner.minConfidence, "and it can never pass for a measurement")
+        XCTAssertLessThan(
+            result.confidence, VersionAudioAligner.minConfidence, "and it can never pass for a measurement")
     }
 
     /// The pre-FFT implementation, verbatim, as the reference oracle.
@@ -101,9 +104,9 @@ final class VersionAlignmentCorrelationTests: XCTestCase {
 
             var sumSrc = 0.0
             var sumTgt = 0.0
-            for k in 0..<overlapLen {
-                sumSrc += Double(sourceEnv[srcStart + k])
-                sumTgt += Double(targetEnv[tgtStart + k])
+            for key in 0..<overlapLen {
+                sumSrc += Double(sourceEnv[srcStart + key])
+                sumTgt += Double(targetEnv[tgtStart + key])
             }
             let meanSrc = sumSrc / Double(overlapLen)
             let meanTgt = sumTgt / Double(overlapLen)
@@ -111,22 +114,23 @@ final class VersionAlignmentCorrelationTests: XCTestCase {
             var num = 0.0
             var denSrc = 0.0
             var denTgt = 0.0
-            for k in 0..<overlapLen {
-                let diffSrc = Double(sourceEnv[srcStart + k]) - meanSrc
-                let diffTgt = Double(targetEnv[tgtStart + k]) - meanTgt
+            for key in 0..<overlapLen {
+                let diffSrc = Double(sourceEnv[srcStart + key]) - meanSrc
+                let diffTgt = Double(targetEnv[tgtStart + key]) - meanTgt
                 num += diffSrc * diffTgt
                 denSrc += diffSrc * diffSrc
                 denTgt += diffTgt * diffTgt
             }
             let denom = (denSrc * denTgt).squareRoot()
             if denom > 1e-6 {
-                let r = num / denom
-                if r > bestCorrelation {
-                    bestCorrelation = r
+                let red = num / denom
+                if red > bestCorrelation {
+                    bestCorrelation = red
                     bestLag = lag
                 }
             }
         }
-        return VersionAudioAligner.Correlation(lagFrames: bestLag, confidence: bestCorrelation, floor: minLag, ceiling: maxLag)
+        return VersionAudioAligner.Correlation(
+            lagFrames: bestLag, confidence: bestCorrelation, floor: minLag, ceiling: maxLag)
     }
 }

@@ -1,7 +1,8 @@
 import AVFoundation
-import XCTest
 import BitChordCore
 import BitChordTestSupport
+import XCTest
+
 @testable import Sources
 
 /// JioSaavn parsing on responses recorded from the live API (2026-09-26, "Tum Hi Ho"), the URL
@@ -31,7 +32,8 @@ final class JioSaavnTests: XCTestCase {
         XCTAssertEqual(song.id, "aRZbUYD7")
         XCTAssertTrue(song.supports320)
         // And the envelope shape still reads, should the endpoint change its mind.
-        let enveloped = Data(#"{"songs":[{"id":"x","title":"T","more_info":{"320kbps":"false","encrypted_media_url":"abc"}}]}"#.utf8)
+        let enveloped = Data(
+            #"{"songs":[{"id":"x","title":"T","more_info":{"320kbps":"false","encrypted_media_url":"abc"}}]}"#.utf8)
         XCTAssertEqual(JioSaavnService.parseDetails(enveloped)?.id, "x")
     }
 
@@ -39,22 +41,28 @@ final class JioSaavnTests: XCTestCase {
     /// catalogue's 320 flag upgrades it.
     func testDecryptsTheRecordedMediaURLAndPicksThe320Rendition() throws {
         let song = try XCTUnwrap(JioSaavnService.parseDetails(try fixtures.data("jiosaavn_details_aRZbUYD7.json")))
-        XCTAssertEqual(JioSaavnService.decrypt(song.encryptedMediaURL), "https://aac.saavncdn.com/430/5c5ea5cc00e3bff45616013226f376fe_96.mp4")
+        XCTAssertEqual(
+            JioSaavnService.decrypt(song.encryptedMediaURL),
+            "https://aac.saavncdn.com/430/5c5ea5cc00e3bff45616013226f376fe_96.mp4")
         let best = JioSaavnService.bestStream(encryptedURL: song.encryptedMediaURL, supports320: song.supports320)
-        XCTAssertEqual(best, JioSaavnStream(url: "https://aac.saavncdn.com/430/5c5ea5cc00e3bff45616013226f376fe_320.mp4", kbps: 320))
+        XCTAssertEqual(
+            best,
+            JioSaavnStream(url: "https://aac.saavncdn.com/430/5c5ea5cc00e3bff45616013226f376fe_320.mp4", kbps: 320))
         XCTAssertEqual(JioSaavnService.decrypt(""), "")
         XCTAssertEqual(JioSaavnService.decrypt("not base64 at all!"), "")
     }
 
     func testUpgradesAParameterized96kbpsCDNURLWithoutLosingItsQuery() {
-        let selected = JioSaavnService.selectBestStream(decryptedURL: "https://aac.saavncdn.com/871/song_96.mp4?Expires=123&Signature=abc", supports320: true)
+        let selected = JioSaavnService.selectBestStream(
+            decryptedURL: "https://aac.saavncdn.com/871/song_96.mp4?Expires=123&Signature=abc", supports320: true)
         XCTAssertEqual(selected?.url, "https://aac.saavncdn.com/871/song_320.mp4?Expires=123&Signature=abc")
         XCTAssertEqual(selected?.kbps, 320)
     }
 
     func testNeverCallsAnUnrecognisedUnchangedURL320kbps() {
         let url = "https://aac.saavncdn.com/871/song.mp4?token=abc"
-        XCTAssertEqual(JioSaavnService.selectBestStream(decryptedURL: url, supports320: true), JioSaavnStream(url: url, kbps: nil))
+        XCTAssertEqual(
+            JioSaavnService.selectBestStream(decryptedURL: url, supports320: true), JioSaavnStream(url: url, kbps: nil))
     }
 
     /// Rewriting to `_320` when the catalogue says there is none fetched nothing better and once
@@ -70,7 +78,9 @@ final class JioSaavnTests: XCTestCase {
         let clean = JioSaavnSong(id: "clean", title: "Starboy", explicitContent: "0")
         let explicit = JioSaavnSong(id: "explicit", title: "Starboy", explicitContent: "1")
         let anotherClean = JioSaavnSong(id: "clean-2", title: "Starboy", explicitContent: "0")
-        XCTAssertEqual(JioSaavnService.prioritizeExplicit([clean, explicit, anotherClean]).map(\.id), ["explicit", "clean", "clean-2"])
+        XCTAssertEqual(
+            JioSaavnService.prioritizeExplicit([clean, explicit, anotherClean]).map(\.id),
+            ["explicit", "clean", "clean-2"])
     }
 
     func testAcceptsTextualExplicitFlagsDefensively() {
@@ -90,7 +100,9 @@ final class JioSaavnTests: XCTestCase {
 
     func testSearchSendsAndroidsRequestAndMapsRowsToSongs() async throws {
         let stub = URLProtocolStub()
-        stub.register(host: "www.jiosaavn.com", path: "/api.php", response: .data(try fixtures.data("jiosaavn_search_tum_hi_ho.json")))
+        stub.register(
+            host: "www.jiosaavn.com", path: "/api.php",
+            response: .data(try fixtures.data("jiosaavn_search_tum_hi_ho.json")))
         let songs = try await source(stub).search("Tum Hi Ho Arijit Singh", limit: 3)
 
         let request = try XCTUnwrap(stub.requests.first)
@@ -116,9 +128,12 @@ final class JioSaavnTests: XCTestCase {
 
     func testStreamDecryptsTheDetailsAnswerIntoA320AacStream() async throws {
         let stub = URLProtocolStub()
-        stub.register(host: "www.jiosaavn.com", path: "/api.php", response: .data(try fixtures.data("jiosaavn_details_aRZbUYD7.json")))
-        let stream = try await XCTUnwrapAsync(try await source(stub).stream(trackId: "aRZbUYD7", tier: .best))
-        XCTAssertEqual(stream.url.absoluteString, "https://aac.saavncdn.com/430/5c5ea5cc00e3bff45616013226f376fe_320.mp4")
+        stub.register(
+            host: "www.jiosaavn.com", path: "/api.php",
+            response: .data(try fixtures.data("jiosaavn_details_aRZbUYD7.json")))
+        let stream = try await unwrapAsync(try await source(stub).stream(trackId: "aRZbUYD7", tier: .best))
+        XCTAssertEqual(
+            stream.url.absoluteString, "https://aac.saavncdn.com/430/5c5ea5cc00e3bff45616013226f376fe_320.mp4")
         XCTAssertEqual(stream.origin, .jioSaavn)
         XCTAssertEqual(stream.format, StreamFormat(codec: "mp4", kbps: 320))
         XCTAssertEqual(stream.format.isLossless, false)
@@ -148,18 +163,20 @@ final class JioSaavnTests: XCTestCase {
 /// object is really there. Skipped unless `BITCHORD_LIVE_TESTS=1`.
 final class JioSaavnLiveTests: XCTestCase {
     override func setUpWithError() throws {
-        try XCTSkipUnless(ProcessInfo.processInfo.environment["BITCHORD_LIVE_TESTS"] == "1", "set BITCHORD_LIVE_TESTS=1 to run")
+        try XCTSkipUnless(
+            ProcessInfo.processInfo.environment["BITCHORD_LIVE_TESTS"] == "1", "set BITCHORD_LIVE_TESTS=1 to run")
     }
 
     func testSearchesStreamsAndServes320kbpsForAWellKnownSong() async throws {
         let session = URLSession(configuration: BitChordHTTP.makeConfiguration())
-        let source = JioSaavnSource(config: SourceConfig(id: "jio", kind: .jioSaavn, enabled: true), service: JioSaavnService(session: session))
+        let source = JioSaavnSource(
+            config: SourceConfig(id: "jio", kind: .jioSaavn, enabled: true), service: JioSaavnService(session: session))
         let songs = try await source.search("Tum Hi Ho Arijit Singh", limit: 10)
         let target = TrackMatcher.Target("Tum Hi Ho", "Arijit Singh", durationSec: 262, album: "Aashiqui 2")
         let match = try XCTUnwrap(TrackMatcher.best(songs, target), "no match among \(songs.map(\.title))")
         let trackId = try XCTUnwrap(SourceRegistry.parseTrackKey(match.videoId)?.trackId)
 
-        let stream = try await XCTUnwrapAsync(try await source.stream(trackId: trackId, tier: .best))
+        let stream = try await unwrapAsync(try await source.stream(trackId: trackId, tier: .best))
         XCTAssertEqual(stream.format.kbps, 320)
         XCTAssertTrue(stream.url.absoluteString.contains("_320.mp4"), stream.url.absoluteString)
 
@@ -170,10 +187,15 @@ final class JioSaavnLiveTests: XCTestCase {
         let http = try XCTUnwrap(response as? HTTPURLResponse)
         XCTAssertTrue([200, 206].contains(http.statusCode), "HTTP \(http.statusCode)")
         XCTAssertEqual(http.value(forHTTPHeaderField: "Content-Type"), "audio/mp4")
-        XCTAssertEqual(String(decoding: data.dropFirst(4).prefix(4), as: UTF8.self), "ftyp")
+        XCTAssertEqual(String(repairingUTF8: data.dropFirst(4).prefix(4)), "ftyp")
         let total = http.value(forHTTPHeaderField: "Content-Range")?.split(separator: "/").last.flatMap { Int64($0) }
         let kbps = total.map { Double($0) * 8 / 1_000 / 262 }
-        print("JioSaavn live: \(match.title) — \(stream.url.lastPathComponent), \(total ?? -1) bytes ≈ \(Int(kbps ?? 0)) kbps")
+        print(
+            """
+            JioSaavn live: \(match.title) — \(stream.url.lastPathComponent), \(total ?? -1) bytes ≈\
+             \(Int(kbps ?? 0)) kbps
+            """
+        )
         XCTAssertGreaterThan(kbps ?? 0, 280, "the _320 object is really ~320 kbps")
     }
 
@@ -182,15 +204,18 @@ final class JioSaavnLiveTests: XCTestCase {
     /// runtime.
     @MainActor
     func testTheResolverSubstitutesJioSaavnForAYouTubeTrackAndAVFoundationOpensIt() async throws {
-        let environment = SourceEnvironment(session: URLSession(configuration: BitChordHTTP.makeConfiguration()),
-                                            deviceCodecs: .fixed(false), dolbyAtmosEnabled: { false })
+        let environment = SourceEnvironment(
+            session: URLSession(configuration: BitChordHTTP.makeConfiguration()),
+            deviceCodecs: .fixed(false), dolbyAtmosEnabled: { false })
         let registry = SourceRegistry(store: nil, environment: environment)
         registry.setEnabled(try XCTUnwrap(registry.configs.first { $0.kind == .jioSaavn }).id, true)
         let resolver = SourceResolver(registry: registry)
-        let youTubeRow = Song(videoId: "Umqb9KENgmk", title: "Tum Hi Ho (From \"Aashiqui 2\")", artist: "Arijit Singh",
-                              durationText: "4:22", albumName: "Aashiqui 2")
+        let youTubeRow = Song(
+            videoId: "Umqb9KENgmk", title: "Tum Hi Ho (From \"Aashiqui 2\")", artist: "Arijit Singh",
+            durationText: "4:22", albumName: "Aashiqui 2")
 
-        let stream = try await XCTUnwrapAsync(try await resolver.substituteForYouTube(TrackMatcher.targetOf(youTubeRow), request: .playback(.high)))
+        let stream = try await unwrapAsync(
+            try await resolver.substituteForYouTube(TrackMatcher.targetOf(youTubeRow), request: .playback(.high)))
         XCTAssertEqual(stream.origin, .jioSaavn)
         XCTAssertEqual(stream.format.kbps, 320)
         XCTAssertEqual(stream.durationSeconds, 262)

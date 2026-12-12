@@ -40,8 +40,9 @@ final class PartyPlaybackBridge: PartyPlayerBridge, @unchecked Sendable {
             guard let player else { return false }
             // Transitions would start the next song at a different moment on every device.
             player.engine.transitionsSuspended = true
-            player.queue.setItems(tracks.map(PartyTrackMapping.toSong), startIndex: index, startPositionMs: positionMs,
-                                  playback: startPlaying ? .play : .pause)
+            player.queue.setItems(
+                tracks.map(PartyTrackMapping.toSong), startIndex: index, startPositionMs: positionMs,
+                playback: startPlaying ? .play : .pause)
             return true
         }
     }
@@ -81,11 +82,11 @@ final class PartyPlaybackBridge: PartyPlayerBridge, @unchecked Sendable {
         }
     }
 
-    func moveUpcoming(from: Int, to: Int) async {
+    func moveUpcoming(from: Int, to destination: Int) async {
         await MainActor.run {
             guard let player else { return }
             let base = player.queueState.currentIndex + 1
-            player.queue.moveItem(from: base + from, to: base + to)
+            player.queue.moveItem(from: base + from, to: base + destination)
         }
     }
 }

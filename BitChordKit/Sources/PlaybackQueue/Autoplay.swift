@@ -1,5 +1,5 @@
-import Foundation
 import BitChordCore
+import Foundation
 
 // Ports playback/Autoplay.kt and the AutoPlay constants of PlaybackService.kt.
 

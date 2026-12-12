@@ -25,13 +25,13 @@ public enum RemoteListing {
     /// when it carries nothing worth showing.
     public static func message(for error: Error) -> String {
         if let localized = error as? LocalizedError,
-           let description = localized.errorDescription,
-           !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let description = localized.errorDescription,
+            !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         {
             return description
         }
         if let description = (error as NSError).userInfo[NSLocalizedDescriptionKey] as? String,
-           !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         {
             return description
         }

@@ -54,7 +54,8 @@ public final class LyricsSession {
         return sources
     }
 
-    private static let untouched = Dictionary(uniqueKeysWithValues: LyricsSource.allCases.map { ($0, LyricsProviderState.notFetched) })
+    private static let untouched = Dictionary(
+        uniqueKeysWithValues: LyricsSource.allCases.map { ($0, LyricsProviderState.notFetched) })
 
     public init(
         repository: LyricsRepository = .shared,
@@ -85,7 +86,7 @@ public final class LyricsSession {
         currentTrack = track
         currentPreferences = preferences
         selectedSource = nil
-        manualLookups.values.forEach { $0.cancel() }
+        for task in manualLookups.values { task.cancel() }
         manualLookups.removeAll()
         results.removeAll()
         providerStates = Self.untouched
@@ -130,7 +131,7 @@ public final class LyricsSession {
     public func reset() {
         generation += 1
         lookup?.cancel()
-        manualLookups.values.forEach { $0.cancel() }
+        for task in manualLookups.values { task.cancel() }
         manualLookups.removeAll()
         results.removeAll()
         loadedFor = nil

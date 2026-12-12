@@ -25,7 +25,9 @@ final class PlayMediaIntentHandler: NSObject, INPlayMediaIntentHandling {
         let named = candidates.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         guard var query = named.first else { return nil }
         // "Play Get Lucky by Daft Punk": the artist narrows the search the way typing both would.
-        if search?.mediaName != nil, let artist = search?.artistName, !artist.isEmpty, !query.localizedCaseInsensitiveContains(artist) {
+        if search?.mediaName != nil, let artist = search?.artistName, !artist.isEmpty,
+            !query.localizedCaseInsensitiveContains(artist)
+        {
             query += " \(artist)"
         }
         return query

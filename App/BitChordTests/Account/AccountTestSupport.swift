@@ -3,6 +3,7 @@ import Foundation
 import InnerTube
 import SwiftUI
 import XCTest
+
 @testable import BitChord
 
 // Helpers for the Account tests. Names carry "Account" so they can't collide with helpers other
@@ -28,7 +29,8 @@ func makeAccountTestApp(settings: AppSettings? = nil) -> AppModel {
     return AppModel(
         settings: settings ?? makeAccountTestSettings(),
         likeState: LikeState(),
-        searchHistory: SearchHistory(defaults: UserDefaults(suiteName: "bitchord.account.history.\(UUID().uuidString)")!),
+        searchHistory: SearchHistory(
+            defaults: UserDefaults(suiteName: "bitchord.account.history.\(UUID().uuidString)")!),
         network: NetworkMonitor(),
         innerTube: InnerTubeClient(session: makeAccountOfflineSession()),
         audioCache: nil,
@@ -44,8 +46,8 @@ func makeAccountOfflineSession() -> URLSession {
 }
 
 final class AccountOfflineURLProtocol: URLProtocol {
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override static func canInit(with request: URLRequest) -> Bool { true }
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
         client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
     }
@@ -56,20 +58,27 @@ final class AccountOfflineURLProtocol: URLProtocol {
 /// them.
 func makeAccountTestSessions() -> [GoogleAccountSession] {
     let personal = YouTubeProfile(profileId: "p-personal", name: "Maya", handle: "@maya", dataSyncId: "ds-personal")
-    let brand = YouTubeProfile(profileId: "p-brand", name: "Night Drive", pageId: "page-brand", dataSyncId: "page-brand",
-                               isBrandAccount: true)
+    let brand = YouTubeProfile(
+        profileId: "p-brand", name: "Night Drive", pageId: "page-brand", dataSyncId: "page-brand",
+        isBrandAccount: true)
     let work = YouTubeProfile(profileId: "p-work", name: "Maya Work", dataSyncId: "ds-work")
     return [
-        GoogleAccountSession(accountId: "acct-a", cookie: "SAPISID=a; __Secure-3PAPISID=a", name: "Maya",
-                             email: "maya@example.com", profiles: [personal, brand], activeProfileId: personal.profileId),
-        GoogleAccountSession(accountId: "acct-b", cookie: "SAPISID=b; __Secure-3PAPISID=b", name: "Maya Work",
-                             email: "", profiles: [work], activeProfileId: work.profileId),
+        GoogleAccountSession(
+            accountId: "acct-a", cookie: "SAPISID=a; __Secure-3PAPISID=a", name: "Maya",
+            email: "maya@example.com", profiles: [personal, brand], activeProfileId: personal.profileId),
+        GoogleAccountSession(
+            accountId: "acct-b", cookie: "SAPISID=b; __Secure-3PAPISID=b", name: "Maya Work",
+            email: "", profiles: [work], activeProfileId: work.profileId)
     ]
 }
 
 /// An account manager over an in-memory store holding `sessions`, the first one active, restored.
 @MainActor
-func makeAccountTestManager(_ sessions: [GoogleAccountSession] = makeAccountTestSessions()) async -> YouTubeAccountManager {
+func makeAccountTestManager(
+    _ sessions: [GoogleAccountSession] = makeAccountTestSessions()
+) async
+    -> YouTubeAccountManager
+{
     let store = YouTubeAuthStore(credentials: InMemoryCredentialStore())
     store.replaceSessions(sessions)
     if let first = sessions.first {
@@ -100,8 +109,10 @@ extension View {
 /// Hosts `view` in a window, forces layout, lets SwiftUI settle, and checks something was drawn.
 @MainActor
 @discardableResult
-func accountHostAndLayOut<V: View>(_ view: V, size: CGSize = CGSize(width: 393, height: 852), settle: TimeInterval = 0.4,
-                                   file: StaticString = #filePath, line: UInt = #line) -> UIHostingController<V> {
+func accountHostAndLayOut<V: View>(
+    _ view: V, size: CGSize = CGSize(width: 393, height: 852), settle: TimeInterval = 0.4,
+    file: StaticString = #filePath, line: UInt = #line
+) -> UIHostingController<V> {
     let host = UIHostingController(rootView: view)
     let window = UIWindow(frame: CGRect(origin: .zero, size: size))
     window.rootViewController = host
@@ -129,7 +140,8 @@ func accountSnapshotHasContent(_ view: UIView) -> Bool {
         view.drawHierarchy(in: view.bounds, afterScreenUpdates: true)
     }
     guard let cgImage = image.cgImage, let data = cgImage.dataProvider?.data,
-          let bytes = CFDataGetBytePtr(data) else { return false }
+        let bytes = CFDataGetBytePtr(data)
+    else { return false }
     let length = CFDataGetLength(data)
     let stride = max(cgImage.bitsPerPixel / 8, 1)
     guard length >= stride else { return false }

@@ -23,7 +23,10 @@ final class CarPlayCoordinator: NSObject {
     private var trackers: [ChangeTracker] = []
     private let isPinnedToOriginal: (String) -> Bool
 
-    init(library: CarLibrary, player: PlayerController, isPinnedToOriginal: @escaping (String) -> Bool = { OriginalVersion.shared.isPinned($0) }) {
+    init(
+        library: CarLibrary, player: PlayerController,
+        isPinnedToOriginal: @escaping (String) -> Bool = { OriginalVersion.shared.isPinned($0) }
+    ) {
         self.library = library
         self.player = player
         self.isPinnedToOriginal = isPinnedToOriginal
@@ -40,13 +43,16 @@ final class CarPlayCoordinator: NSObject {
         interfaceController.delegate = self
         interfaceController.setRootTemplate(makeRootTemplate(), animated: false, completion: nil)
         startNowPlaying()
-        trackers.append(ChangeTracker.track({ [weak self] in self?.player.currentSong?.videoId }) { [weak self] videoId in
-            self?.markPlaying(videoId)
-        })
+        trackers.append(
+            ChangeTracker.track(
+                { [weak self] in self?.player.currentSong?.videoId },
+                apply: { [weak self] videoId in
+                    self?.markPlaying(videoId)
+                }))
     }
 
     func disconnect() {
-        trackers.forEach { $0.cancel() }
+        for tracker in trackers { tracker.cancel() }
         trackers = []
         CPNowPlayingTemplate.shared.remove(self)
         openLists = [:]
@@ -69,7 +75,8 @@ final class CarPlayCoordinator: NSObject {
         }
         let tabs = folders.map { folder -> CPListTemplate in
             if folder.id == CarNodeID.more { moreLeading = overflow }
-            let template = makeList(for: folder.id, title: folder.title, leading: folder.id == CarNodeID.more ? overflow : [])
+            let template = makeList(
+                for: folder.id, title: folder.title, leading: folder.id == CarNodeID.more ? overflow : [])
             template.tabTitle = folder.title
             template.tabImage = UIImage(systemName: Self.tabSymbol(folder.id))
             return template
@@ -119,8 +126,9 @@ final class CarPlayCoordinator: NSObject {
     /// ``CarLibrary``'s caches keep this from costing a fetch each time.
     func refresh(_ template: CPTemplate) {
         guard let list = template as? CPListTemplate,
-              let id = openLists.first(where: { $0.value === list })?.key,
-              !loading.contains(id) else { return }
+            let id = openLists.first(where: { $0.value === list })?.key,
+            !loading.contains(id)
+        else { return }
         Task { @MainActor [weak self] in await self?.reload(id) }
     }
 
@@ -137,7 +145,8 @@ final class CarPlayCoordinator: NSObject {
 
     func section(for nodes: [CarNode], folderTitle: String, folderId: String) -> CPListSection {
         let limit = CPListTemplate.maximumItemCount
-        return CPListSection(items: nodes.prefix(limit).map { listItem(for: $0, folderTitle: folderTitle, folderId: folderId) })
+        return CPListSection(
+            items: nodes.prefix(limit).map { listItem(for: $0, folderTitle: folderTitle, folderId: folderId) })
     }
 
     func listItem(for node: CarNode, folderTitle: String, folderId: String) -> CPListItem {
@@ -148,7 +157,9 @@ final class CarPlayCoordinator: NSObject {
             loadArtwork(artworkURL.flatMap(URL.init(string:)), into: item)
             item.handler = { [weak self] _, completion in
                 guard let self else { return completion() }
-                self.interfaceController?.pushTemplate(self.makeList(for: id, title: title), animated: true) { _, _ in completion() }
+                self.interfaceController?.pushTemplate(self.makeList(for: id, title: title), animated: true) { _, _ in
+                    completion()
+                }
             }
             return item
         case .song(let song):
@@ -199,9 +210,12 @@ final class CarPlayCoordinator: NSObject {
         template.isUpNextButtonEnabled = true
         template.isAlbumArtistButtonEnabled = false
         template.add(self)
-        trackers.append(ChangeTracker.track({ [weak self] in self?.nowPlayingButtons() ?? [] }) { [weak self] buttons in
-            self?.apply(buttons)
-        })
+        trackers.append(
+            ChangeTracker.track(
+                { [weak self] in self?.nowPlayingButtons() ?? [] },
+                apply: { [weak self] buttons in
+                    self?.apply(buttons)
+                }))
     }
 
     func nowPlayingButtons() -> [CarNowPlayingButton] {
@@ -220,12 +234,12 @@ final class CarPlayCoordinator: NSObject {
 
     func makeButton(_ button: CarNowPlayingButton) -> CPNowPlayingButton {
         switch button {
-        case .shuffle(let on):
+        case .shuffle(let enabled):
             // The widget follows through WidgetSnapshotObserver, which watches shuffle.
             let shuffle = CPNowPlayingShuffleButton { [weak self] _ in
                 self?.player.toggleShuffle()
             }
-            shuffle.isSelected = on
+            shuffle.isSelected = enabled
             return shuffle
         case .favorite:
             return CPNowPlayingImageButton(image: UIImage(systemName: button.symbol) ?? UIImage()) { [weak self] _ in

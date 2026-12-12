@@ -1,6 +1,7 @@
-import XCTest
 import BitChordCore
 import BitChordTestSupport
+import XCTest
+
 @testable import InnerTube
 
 /// Everything that changes the account: ratings, saves, subscriptions, library feedback and playlist
@@ -11,7 +12,9 @@ final class AccountWriteTests: XCTestCase {
 
     override func setUp() async throws {
         stub = InnerTubeStub()
-        stub.stub.register(host: "music.youtube.com", path: "/", response: .text(try Fixtures.text("signed_in/music_shell_signed_in_personal.html")))
+        stub.stub.register(
+            host: "music.youtube.com", path: "/",
+            response: .text(try Fixtures.text("signed_in/music_shell_signed_in_personal.html")))
         client = stub.makeClient()
         await client.setCookie("SID=1; SAPISID=secret")
     }
@@ -32,8 +35,14 @@ final class AccountWriteTests: XCTestCase {
             ("create", { _ = try await guest.createPlaylist(title: "t", privacy: .private) }),
             ("delete", { try await guest.deletePlaylist(playlistId: "p") }),
             ("add", { try await guest.addToPlaylist(playlistId: "p", videoIds: ["v"]) }),
-            ("remove", { try await guest.removeFromPlaylist(playlistId: "p", entries: [PlaylistEntryRef(setVideoId: "s", videoId: "v")]) }),
-            ("rename", { try await guest.renamePlaylist(playlistId: "p", title: "t") }),
+            (
+                "remove",
+                {
+                    try await guest.removeFromPlaylist(
+                        playlistId: "p", entries: [PlaylistEntryRef(setVideoId: "s", videoId: "v")])
+                }
+            ),
+            ("rename", { try await guest.renamePlaylist(playlistId: "p", title: "t") })
         ]
         for (name, write) in writes {
             do {
@@ -49,7 +58,9 @@ final class AccountWriteTests: XCTestCase {
     // MARK: - Ratings
 
     func testRatingsUseTheLikeEndpointsWithAVideoTarget() async throws {
-        let endpoints: [(LikeStatus, String)] = [(.like, "like/like"), (.dislike, "like/dislike"), (.indifferent, "like/removelike")]
+        let endpoints: [(LikeStatus, String)] = [
+            (.like, "like/like"), (.dislike, "like/dislike"), (.indifferent, "like/removelike")
+        ]
         for (_, endpoint) in endpoints { try stub.on(endpoint, fixture: "signed_in/like_ok.json") }
         for (status, endpoint) in endpoints {
             try await client.rate(videoId: "FGBhQbmPwH8", status: status)
@@ -92,7 +103,8 @@ final class AccountWriteTests: XCTestCase {
         stub.on("subscription/subscribe", "{}")
         stub.on("subscription/unsubscribe", #"{"error":{"code":403}}"#)
         try await client.setSubscribed(channelId: "UC_kRDKYrUlrbtrSiyu5Tflg", subscribed: true)
-        XCTAssertEqual(try body("subscription/subscribe").a("channelIds")?.map(\.primitiveContent), ["UC_kRDKYrUlrbtrSiyu5Tflg"])
+        XCTAssertEqual(
+            try body("subscription/subscribe").a("channelIds")?.map(\.primitiveContent), ["UC_kRDKYrUlrbtrSiyu5Tflg"])
         do {
             try await client.setSubscribed(channelId: "UC_x", subscribed: false)
             XCTFail("expected a refusal")
@@ -180,10 +192,12 @@ final class AccountWriteTests: XCTestCase {
 
     func testRemovingNamesEachEntryByBothIds() async throws {
         stub.on("browse/edit_playlist", #"{"status":"STATUS_SUCCEEDED"}"#)
-        try await client.removeFromPlaylist(playlistId: "PLroad123", entries: [
-            PlaylistEntryRef(setVideoId: "56B44F6D10557CC6", videoId: "FGBhQbmPwH8"),
-            PlaylistEntryRef(setVideoId: "289F4A46DF0A30D2", videoId: "FGBhQbmPwH8"),
-        ])
+        try await client.removeFromPlaylist(
+            playlistId: "PLroad123",
+            entries: [
+                PlaylistEntryRef(setVideoId: "56B44F6D10557CC6", videoId: "FGBhQbmPwH8"),
+                PlaylistEntryRef(setVideoId: "289F4A46DF0A30D2", videoId: "FGBhQbmPwH8")
+            ])
         let actions = try XCTUnwrap(try body("browse/edit_playlist").a("actions"))
         XCTAssertEqual(actions.map { $0.s("action") }, ["ACTION_REMOVE_VIDEO", "ACTION_REMOVE_VIDEO"])
         XCTAssertEqual(actions.map { $0.s("setVideoId") }, ["56B44F6D10557CC6", "289F4A46DF0A30D2"])

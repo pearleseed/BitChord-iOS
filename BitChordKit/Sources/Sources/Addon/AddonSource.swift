@@ -1,5 +1,5 @@
-import Foundation
 import BitChordCore
+import Foundation
 
 // Ports data/sources/AddonSource.kt. iOS difference: where Android declared a DASH transport to
 // ExoPlayer, this converts the manifest (``DashToHLS``), because AVPlayer can't play DASH.
@@ -31,9 +31,11 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
         self.config = config
         sourceConfig = config
         self.environment = environment
-        client = AddonClient(baseUrl: config.baseUrl, session: environment.session, atmosWanted: {
-            await environment.atmosWanted()
-        })
+        client = AddonClient(
+            baseUrl: config.baseUrl, session: environment.session,
+            atmosWanted: {
+                await environment.atmosWanted()
+            })
     }
 
     // MARK: Health
@@ -47,11 +49,11 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
         switch await client.manifest() {
         case .success(let manifest):
             let parts = [manifest.displayName.nonBlank, manifest.version.nonBlank.map { "v\($0)" }].compactMap { $0 }
-            return .ok(detail: parts.isEmpty ? nil : parts.joined(separator: " "))
+            return .available(detail: parts.isEmpty ? nil : parts.joined(separator: " "))
         case .failure(let failure):
             if case .success = await client.probeSearch() {
                 SourcesLog.d("\(displayName): no manifest, but search answers")
-                return .ok(detail: "No manifest · search works")
+                return .available(detail: "No manifest · search works")
             }
             let reason = failure.localizedDescription.nonBlank ?? "Could not reach the addon"
             if case AddonError.rejected = failure { return .rejected(reason) }
@@ -71,7 +73,9 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
     /// One request, one catalogue, in the order the addon returned it. `waitForAll` means nothing
     /// here (one HTTP round trip). The tier is the stream's when a stream is what this is for, and
     /// lossless for the search box.
-    public func search(_ query: String, limit: Int, waitForAll: Bool, tier: StreamRequest.Tier?) async throws -> [Song] {
+    public func search(
+        _ query: String, limit: Int, waitForAll: Bool, tier: StreamRequest.Tier?
+    ) async throws -> [Song] {
         if query.nonBlank == nil { return [] }
         let tierName = tier.map(ModuleSource.tierName) ?? AddonClient.tierLossless
         let tracks: [AddonTrack]
@@ -95,7 +99,8 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
                 albumName: track.album.nonBlank,
                 // Atmos is read before the tier label and not from it: Tidal publishes immersive
                 // rows as `audioQuality: LOW`.
-                sourceQuality: track.isDolbyAtmos ? SourceQuality.immersive : ModuleSource.sourceQuality("\(track.audioQuality) \(track.format)")
+                sourceQuality: track.isDolbyAtmos
+                    ? SourceQuality.immersive : ModuleSource.sourceQuality("\(track.audioQuality) \(track.format)")
             )
         }
     }
@@ -138,7 +143,11 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
     /// Everything between a URL the addon named and one the player may open. Three refusals —
     /// unopenable, encrypted, immersive where it can't play — then the transport: HLS is passed on
     /// typed, DASH is converted.
-    private func openable(_ url: String, _ answer: AddonStream, trackId: String, tierName: String) async throws -> ResolvedStream? {
+    private func openable(
+        _ url: String, _ answer: AddonStream, trackId: String, tierName: String
+    ) async throws
+        -> ResolvedStream?
+    {
         if ModuleSource.malformed(url) {
             SourcesLog.w("\(displayName): malformed URL for \(trackId); skipping it — \(url.prefix(120))")
             return nil
@@ -168,13 +177,17 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
         // Said out loud rather than left to be sniffed: an addon serving HLS from an extensionless
         // path (the reference addon does, at `/dash/{id}`) is the shape that fails as an unreadable
         // container.
-        let transport = answer.transport
+        let transport =
+            answer.transport
             ?? (DashToHLS.looksLikeDash(url: url, mimeType: answer.mimeType) ? .dash : nil)
         switch transport {
         case .hls:
             stream.mimeType = AddonTransport.hls.mimeType
         case .dash:
-            guard let converted = await DashToHLS.playable(stream, environment: environment, atmosAllowed: atmosAllowed, label: "\(displayName) \(trackId)") else {
+            guard
+                let converted = await DashToHLS.playable(
+                    stream, environment: environment, atmosAllowed: atmosAllowed, label: "\(displayName) \(trackId)")
+            else {
                 return nil
             }
             stream = converted
@@ -189,7 +202,9 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
     /// last the URL's extension — the guess that catches a server that walked down to `.128.mp3`.
     /// Nil when nothing knows: "unknown" is information, and "no" when it doesn't know is not.
     static func format(of answer: AddonStream, url: String, tierName: String) -> StreamFormat {
-        let mimeCodec = answer.mimeType.map { $0.afterLast("/").before(";").trimmingCharacters(in: .whitespaces).lowercased() }
+        let mimeCodec = answer.mimeType.map {
+            $0.afterLast("/").before(";").trimmingCharacters(in: .whitespaces).lowercased()
+        }
         let codec: String?
         if let stated = answer.statedCodec, audioCodecs.contains(stated) {
             codec = stated
@@ -240,7 +255,8 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
     private func remember(_ tracks: [AddonTrack]) {
         rowsLock.withLock {
             for track in tracks {
-                if rows.updateValue(track, forKey: track.id) == nil { rowOrder.append(track.id) }
+                let previous = rows.updateValue(track, forKey: track.id)
+                if previous == nil { rowOrder.append(track.id) }
             }
             if rows.count > Self.maxRows {
                 let excess = rows.count - Self.maxRows
@@ -260,6 +276,6 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
     /// it would miss ``StreamFormat/isDolbyAtmos``; the free-text path maps it to `eac3-joc`.
     private static let audioCodecs: Set<String> = [
         "flac", "alac", "wav", "aiff", "mp3", "aac", "he-aac", "m4a", "mp4",
-        "ogg", "opus", "vorbis", "webm", "eac3-joc", "ec3-joc",
+        "ogg", "opus", "vorbis", "webm", "eac3-joc", "ec3-joc"
     ]
 }

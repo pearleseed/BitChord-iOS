@@ -13,7 +13,7 @@ struct SkeletonBlock: View {
     var height: CGFloat
     var cornerRadius: CGFloat = 6
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.prefersReducedMotion) private var reduceMotion
     private static let period = 1.8
 
     var body: some View {
@@ -23,8 +23,9 @@ struct SkeletonBlock: View {
         if reduceMotion {
             block
         } else {
-            TimelineView(.animation) { context in
-                let phase = context.date.timeIntervalSinceReferenceDate
+            TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
+                let phase =
+                    context.date.timeIntervalSinceReferenceDate
                     .truncatingRemainder(dividingBy: Self.period) / Self.period
                 block.opacity(1 - 0.55 * (1 - cos(2 * .pi * phase)) / 2)
             }

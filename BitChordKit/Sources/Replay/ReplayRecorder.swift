@@ -1,5 +1,5 @@
-import Foundation
 import BitChordCore
+import Foundation
 
 // Ports data/stats/ListeningRecorder.kt: turns the player's ticking into the numbers
 // ReplayListeningStats keeps.
@@ -52,7 +52,9 @@ public final class ReplayListeningRecorder: @unchecked Sendable {
 
     /// - `sink`: where samples land (a `ReplayListeningStats`, or a spy in tests).
     /// - `nowMillis`: wall-clock milliseconds. Tests fix it for determinism.
-    public init(sink: any ReplayListeningSink, nowMillis: @escaping () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }) {
+    public init(
+        sink: any ReplayListeningSink, nowMillis: @escaping () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }
+    ) {
         self.sink = sink
         self.nowMillis = nowMillis
     }
@@ -91,7 +93,8 @@ public final class ReplayListeningRecorder: @unchecked Sendable {
             let counts = !playCounted && playedThisTrack >= Self.playThresholdMs(trackLengthMs: length)
             if counts { playCounted = true }
 
-            sink.replayRecord(song, playedMs: step, countsAsPlay: counts, at: Date(timeIntervalSince1970: Double(now) / 1000))
+            sink.replayRecord(
+                song, playedMs: step, countsAsPlay: counts, at: Date(timeIntervalSince1970: Double(now) / 1000))
             samplesSinceFlush += 1
             if samplesSinceFlush >= Self.flushEvery {
                 samplesSinceFlush = 0
@@ -116,6 +119,6 @@ public final class ReplayListeningRecorder: @unchecked Sendable {
     }
 }
 
-private extension Int64 {
-    func clamped(atLeast floor: Int64) -> Int64 { Swift.max(self, floor) }
+extension Int64 {
+    fileprivate func clamped(atLeast floor: Int64) -> Int64 { Swift.max(self, floor) }
 }
