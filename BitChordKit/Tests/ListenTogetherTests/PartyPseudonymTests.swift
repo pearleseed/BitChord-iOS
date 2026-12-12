@@ -47,16 +47,19 @@ final class PartyPseudonymTests: XCTestCase {
         let result = await next.switchParty(targetServer: "https://b.example", targetCode: "ABC123")
         // A refused switch still has to use the target server's identity.
         if case .targetFailedRecovered = result {} else { XCTFail("lost current party") }
+        let switched = await next.switchParty(targetServer: "https://b.example", targetCode: "J4M001")
+        XCTAssertEqual(switched, .success(partyCode: "J4M001"))
         await next.leaveParty()
         let bodies = try stub.requests.filter { $0.url?.path == "/api/parties" || $0.url?.lastPathComponent == "join" }
             .map {
                 try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap($0.httpBody)) as? [String: Any])
             }
-        guard bodies.count == 4 else { return XCTFail("Expected 4 membership requests, got \(bodies.count)") }
+        guard bodies.count == 5 else { return XCTFail("Expected 5 membership requests, got \(bodies.count)") }
         for field in ["userId", "deviceId"] {
             let ids = try bodies.map { try XCTUnwrap($0[field] as? String) }
             XCTAssertEqual(ids[0], ids[2])
             XCTAssertEqual(ids[1], ids[3])
+            XCTAssertEqual(ids[1], ids[4])
             XCTAssertNotEqual(ids[0], ids[1])
             XCTAssertTrue(ids.allSatisfy { $0.count == 32 })
         }

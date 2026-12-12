@@ -62,6 +62,22 @@ final class PartyMembershipVaultTests: XCTestCase {
         XCTAssertTrue(keys.keys.isEmpty)
     }
 
+    func testStartupOnlyReleasesTheOriginalServerSlot() async throws {
+        let dir = try TemporaryDirectory(prefix: "Party")
+        let files = try seed(dir)
+        let store = PartyServerStore(files: files, defaultServer: server, credentials: keys)
+        store.setCustomServer(other)
+        let stub = URLProtocolStub()
+        stub.register(host: "a.example", response: .status(200))
+        stub.register(host: "b.example", response: .status(200))
+        let reopened = PartyServerStore(files: files, defaultServer: server, credentials: keys)
+        await PartyClient(store: reopened, urlSession: stub.makeSession()).start()
+        let authenticated = stub.requests.filter { $0.value(forHTTPHeaderField: "Authorization") != nil }
+        XCTAssertEqual(authenticated.map { $0.url?.absoluteString }, [server + "/api/parties/ABC123/leave"])
+        XCTAssertTrue(keys.keys.isEmpty)
+        XCTAssertNil(reopened.savedMembership())
+    }
+
     func testAmbiguousFallbackIsNeverSubmitted() throws {
         let dir = try TemporaryDirectory(prefix: "Party")
         let files = try seed(dir, custom: other)
