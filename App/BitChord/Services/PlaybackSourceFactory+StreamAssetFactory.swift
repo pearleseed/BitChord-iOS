@@ -41,7 +41,9 @@ extension PlaybackSourceFactory {
                 var cachedKey: AudioCacheKey?
                 if let sourceKey {
                     let key = AudioCacheKey.source(sourceKey.configId, track: sourceKey.trackId)
-                    if await cache.isFullyCached(key) { cachedKey = key }
+                    if resolver.permitsPlayback(sourceID: sourceKey.configId), await cache.isFullyCached(key) {
+                        cachedKey = key
+                    }
                 } else {
                     // Played from the Offline backup page: the listener asked for what is on this
                     // device, so it starts off the disk and any better copy swaps in afterwards.
@@ -225,6 +227,11 @@ extension PlaybackSourceFactory {
                         + (picked.belowRequest ? " (below request)" : ""), about: song.videoId)
             }
             var stamped = picked
+            if let id = picked.sourceConfigId, !resolver.permitsPlayback(sourceID: id) {
+                readAheadStreams.forget(song.videoId)
+                stamped = try await resolver.resolveStream(for: song, request: wanted)
+                refind = nil
+            }
             if refind != nil, stamped.origin != .youtube {
                 // A copy found ahead counts as expired past its freshness, so the byte source finds
                 // it again before reading on (a lookup already stamped it when it was found).
@@ -244,7 +251,11 @@ extension PlaybackSourceFactory {
             let foundAgain: HTTPAudioSource.Resolver?
             if let refindAhead {
                 foundAgain = {
-                    if let fresh = try? await refindAhead(), fresh.origin == stream.origin,
+                    let refreshed = try? await refindAhead()
+                    if let id = stream.sourceConfigId, !resolver.permitsPlayback(sourceID: id) {
+                        throw SourceResolutionError.noSource(song.title)
+                    }
+                    if let fresh = refreshed, fresh.origin == stream.origin,
                         fresh.sourceConfigId == stream.sourceConfigId
                     {
                         return fresh

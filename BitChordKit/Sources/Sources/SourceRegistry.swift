@@ -94,10 +94,11 @@ extension SourceRegistry {
     // MARK: Reading (any thread)
 
     /// The enabled sources, sorted by rank (stable, so addons keep their stored order). The user's
-    /// standing choice and nothing else: both playback and downloads start here.
-    public nonisolated func active() -> [MusicSource] {
+    /// standing choice and the current output and access policy apply to every lookup.
+    public nonisolated func active(download: Bool = false) -> [MusicSource] {
         let current = snapshot.value
         return Self.enabledConfigs(current.configs)
+            .filter { $0.kind != .addon || $0.addonPolicy.permits(environment, download: download) }
             .enumerated()
             .sorted {
                 $0.element.kind.rank != $1.element.kind.rank
@@ -113,9 +114,13 @@ extension SourceRegistry {
 
     /// ``active()``, minus the kinds the connection's ceiling doesn't pay for (the request's
     /// `permittedSources`, from ``AudioQuality/permits(_:)``). Every path that starts a *stream*
-    /// asks this; downloads keep asking ``active()``.
+    /// asks this. Downloads use their own permission filter.
     public nonisolated func activeForPlayback(_ request: StreamRequest) -> [MusicSource] {
         active().filter { request.permits($0.kind) }
+    }
+
+    public nonisolated func outputBlocked(_ config: SourceConfig) -> Bool {
+        config.addonPolicy.checkValidLossless && environment.verifiedLosslessOutput() != true
     }
 
     public nonisolated func instance(_ configId: String) -> MusicSource? {
@@ -201,7 +206,11 @@ extension SourceRegistry {
             if let existing = previous[config.id], existing.config == config {
                 instances[config.id] = existing
             } else {
-                instances[config.id] = factory(config, environment)
+                var context = environment
+                context.policyChanged = { [weak self] policy in
+                    await self?.record(policy, for: config)
+                }
+                instances[config.id] = factory(config, context)
             }
         }
         snapshot.value = Snapshot(configs: next, instances: instances)
@@ -211,6 +220,16 @@ extension SourceRegistry {
             old.release()
         }
         if persist, storeIsReadable { store?.save(.init(sources: next, jioSaavnOptInV1: true)) }
+    }
+
+    private func record(_ policy: AddonPolicy, for original: SourceConfig) {
+        guard let index = configs.firstIndex(where: { $0.id == original.id && $0.baseUrl == original.baseUrl }),
+            configs[index].addonPolicy != policy
+        else { return }
+        configs[index].addonPolicy = policy
+        // Keep the client which just read this manifest, including its in-flight calls.
+        snapshot.value = Snapshot(configs: configs, instances: snapshot.value.instances)
+        if storeIsReadable { store?.save(.init(sources: configs, jioSaavnOptInV1: true)) }
     }
 
     // MARK: Identifying a pasted URL
@@ -225,6 +244,10 @@ extension SourceRegistry {
     public nonisolated func identify(
         _ url: String, editing existing: SourceConfig? = nil
     ) async throws -> SourceConfig {
+        if let known = duplicateOf(AddonClient.normalizeBase(url)) {
+            if known.addonPolicy.accessDenied { throw AddonError.accessDenied }
+            if outputBlocked(known) { throw AddonError.outputRequired }
+        }
         let environment = environment
         let detected = try await SourceFormats.identify(
             url, session: environment.session,
@@ -237,6 +260,7 @@ extension SourceRegistry {
             config.kind = .addon
             config.baseUrl = baseUrl
             config.label = manifest.displayName
+            config.addonPolicy = manifest.policy
             return config
         case .moduleIndex(_, let indexUrl):
             guard var config = existing, config.kind == .customModule else {
@@ -281,16 +305,25 @@ extension SourceRegistry {
     /// Health-checks a config that hasn't been saved — the editor's Test button. Built fresh: the
     /// stored instance would report on the old address, which is what the user is correcting.
     public nonisolated func probeCandidate(_ config: SourceConfig) async -> SourceHealth {
+        await checkedCandidate(config).health
+    }
+
+    /// A probe may learn stricter permissions than the initial identification request.
+    public nonisolated func checkedCandidate(_ config: SourceConfig) async -> (
+        config: SourceConfig, health: SourceHealth
+    ) {
+        if outputBlocked(config) { return (config, .rejected(AddonError.outputRequired.localizedDescription)) }
         let source = factory(config, environment)
         defer { source.release() }
-        return await source.health()
+        let health = await source.health()
+        return ((source as? AddonSource)?.config ?? config, health)
     }
 
     /// Test and Save ask the same question: identify, refuse a duplicate, then probe. `save` stores
     /// a success — even when the probe was unhappy, since a server that is asleep is still worth
     /// keeping, while a URL nothing can be made of is not.
     public func check(_ url: String, editing existing: SourceConfig? = nil, save: Bool) async -> SourceCheck {
-        let found: SourceConfig
+        var found: SourceConfig
         do {
             found = try await identify(url, editing: existing)
         } catch {
@@ -302,7 +335,9 @@ extension SourceRegistry {
                 config: found, health: nil, message: "\(duplicate.displayName) is already added", isGood: false,
                 saved: false)
         }
-        let health = await probeCandidate(found)
+        let checked = await checkedCandidate(found)
+        found = checked.config
+        let health = checked.health
         guard !Task.isCancelled, existing.map({ config($0.id) != nil }) ?? true else {
             return SourceCheck(config: nil, health: nil, message: "", isGood: false, saved: false)
         }
@@ -329,6 +364,8 @@ extension SourceRegistry {
         var results: [String: SourceHealth] = [:]
         for config in configs where config.kind.needsServer && config.isComplete {
             guard let source = instance(config.id) else { continue }
+            guard !outputBlocked(config), !config.addonPolicy.accessDenied else { continue }
+            await (source as? AddonSource)?.refreshManifest()
             let health = await source.health()
             let named = await (source as? AddonSource)?.manifestName()
             guard !Task.isCancelled, instance(config.id) === source else { continue }

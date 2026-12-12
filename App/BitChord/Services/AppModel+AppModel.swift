@@ -259,6 +259,9 @@ final class AppModel {
         sourceRegistry = SourceRegistry(
             environment: .live(
                 settings: settings,
+                verifiedLosslessOutput: {
+                    AudioRouting.verifiedLosslessOutput(AudioRouting.currentOutputs().map(\.kind))
+                },
                 youTubeSearch: InnerTubeSongSearch(repository: repository),
                 youTubeStreams: youTubeStreams
             ))

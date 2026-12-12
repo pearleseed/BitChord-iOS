@@ -7,6 +7,45 @@ import XCTest
 
 @MainActor
 final class DownloadRecoveryTests: XCTestCase {
+    func testDeniedAddonReceivesNoPlaylistProbesOrRetries() async throws {
+        let harness = DownloadHarness(root: try makeTemporaryDirectory(), workers: 1)
+        harness.resolver.allowsDownload = { _ in false }
+        harness.resolver.answer { _, _ in
+            ResolvedStream(url: URL(string: "https://addon.test/song.flac")!, origin: .addon, sourceConfigId: "a")
+        }
+        harness.manager.download(
+            [song("a"), song("b")], as: DownloadTarget(id: "VL5", title: "Playlist", playlist: true))
+        await harness.manager.waitUntilIdle()
+        harness.manager.retry("a")
+        await harness.manager.waitUntilIdle()
+        XCTAssertEqual(harness.resolver.requests.count, 3)
+        XCTAssertTrue(harness.stub.requests.isEmpty)
+    }
+
+    func testRetryChecksTheReplacementStreamAfterARefusal() async throws {
+        let body = pattern(3_000)
+        let harness = DownloadHarness(root: try makeTemporaryDirectory(), chunkBytes: 1_000)
+        let refused = LockedFlag()
+        let revoked = LockedFlag()
+        harness.resolver.allowsDownload = { $0.sourceConfigId != "replacement" || !revoked.isSet }
+        harness.resolver.answer { _, _ in
+            let id = refused.isSet ? "replacement" : "original"
+            return ResolvedStream(
+                url: googleVideoURL(id, length: body.count), origin: .addon, mimeType: "audio/mp4",
+                sourceConfigId: id)
+        }
+        harness.stub.register(host: youTubeHost) { request in
+            if refused.set() { return .status(403) }
+            if revoked.set() { return .failure(.networkConnectionLost) }
+            return try rangeResponder(body)(request)
+        }
+        harness.manager.enqueue(song("r"))
+        await harness.manager.waitUntilIdle()
+        XCTAssertEqual(harness.resolver.requests.count, 2)
+        XCTAssertEqual(ranges(harness.stub), ["bytes=0-999", "bytes=0-999"])
+        XCTAssertNil(harness.library.savedFileURL(for: "r"))
+    }
+
     func testAnUnknownTransportFailureRetriesTheSameRangeWithoutResolvingAgain() async throws {
         let body = pattern(3_000)
         let harness = DownloadHarness(root: try makeTemporaryDirectory(), chunkBytes: 1_000)

@@ -13,10 +13,14 @@ public enum AddonError: LocalizedError, Hashable, Sendable {
     case unavailable(String)
     /// Android `AddonNotFound`: the addon answered and does not have what was asked for.
     case notFound
+    case accessDenied
+    case outputRequired
 
     public var errorDescription: String? {
         switch self {
         case .rejected(let reason), .unavailable(let reason): return reason
+        case .accessDenied: return "This addon requires unsupported authentication. Choose a public source."
+        case .outputRequired: return "Connect a wired, USB or HDMI output to use this addon."
         case .notFound: return "Not held by this addon"
         }
     }
@@ -33,6 +37,27 @@ final class AddonClient: @unchecked Sendable {
     let baseUrl: String
 
     private let session: URLSession
+    private let environment: SourceEnvironment?
+    private var policy: AddonPolicy
+    var currentPolicy: AddonPolicy { quietLock.withLock { policy } }
+
+    var restriction: AddonError? {
+        let current = currentPolicy
+        if current.accessDenied { return .accessDenied }
+        if current.checkValidLossless, environment?.verifiedLosslessOutput() != true { return .outputRequired }
+        if AddonPolicy.downloading, !current.allowDownloads { return .rejected("Streaming only") }
+        return nil
+    }
+
+    private func record(_ manifest: AddonPolicy?) async {
+        let updated = quietLock.withLock {
+            if let manifest, !policy.accessDenied { policy = manifest }
+            if manifest == nil { policy.accessDenied = true }
+            return policy
+        }
+        await environment?.policyChanged(updated)
+    }
+
     private let atmosWanted: @Sendable () async -> Bool
     let manifests: SharedCalls<AddonManifest>
     let searches: SharedCalls<AddonSearchResponse>
@@ -52,10 +77,14 @@ final class AddonClient: @unchecked Sendable {
     init(
         baseUrl rawBaseUrl: String,
         session: URLSession,
+        policy: AddonPolicy = AddonPolicy(),
+        environment: SourceEnvironment? = nil,
         atmosWanted: @escaping @Sendable () async -> Bool
     ) {
         baseUrl = Self.normalizeBase(rawBaseUrl)
         self.session = session
+        self.policy = policy
+        self.environment = environment
         self.atmosWanted = atmosWanted
         let log: @Sendable (String) -> Void = { SourcesLog.d($0) }
         manifests = SharedCalls(ttl: Self.manifestTTL, log: log)
@@ -131,6 +160,7 @@ extension AddonClient {
                         let declared = manifest.resources.joined(separator: ", ")
                         return .failure(AddonError.rejected("This addon declares \(declared) — BitChord needs search"))
                     }
+                    await record(manifest.policy)
                     return .success(manifest)
                 case .failure(AddonError.notFound):
                     // A manifest 404 is not "no such track", it is "no addon here".
@@ -317,6 +347,7 @@ extension AddonClient {
             let wait = quietLock.withLock { quietUntil.timeIntervalSinceNow }
             if wait > 0 { try await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
 
+            if let restriction { throw restriction }
             var request = URLRequest(url: url)
             request.setValue("application/json", forHTTPHeaderField: "Accept")
             request.setValue(BitChordHTTP.UserAgent.addon, forHTTPHeaderField: "User-Agent")
@@ -331,6 +362,9 @@ extension AddonClient {
                     throw AddonError.rejected("Empty response")
                 }
                 return data
+            case 401, 403:
+                await record(nil)
+                throw AddonError.accessDenied
             case 404:
                 throw AddonError.notFound
             // A 5xx is a bad minute and will be tried again next track; a 4xx is the app asking for

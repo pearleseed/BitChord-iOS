@@ -10,7 +10,11 @@ import Foundation
 /// between what the addon says and what the rest of the app understands. One addon is one
 /// catalogue and one search; a user wanting two catalogues adds two addons.
 public final class AddonSource: MusicSource, @unchecked Sendable {
-    public let config: SourceConfig?
+    public var config: SourceConfig? {
+        var current = sourceConfig
+        current.addonPolicy = client.currentPolicy
+        return current
+    }
     private let sourceConfig: SourceConfig
     private let client: AddonClient
     private let environment: SourceEnvironment
@@ -28,11 +32,11 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
     private static let maxRows = 256
 
     public init(config: SourceConfig, environment: SourceEnvironment) {
-        self.config = config
         sourceConfig = config
         self.environment = environment
         client = AddonClient(
             baseUrl: config.baseUrl, session: environment.session,
+            policy: config.addonPolicy, environment: environment,
             atmosWanted: {
                 await environment.atmosWanted()
             })
@@ -40,21 +44,30 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
 
     // MARK: Health
 
+    func refreshManifest() async {
+        await client.manifests.clearCompleted()
+        client.quietLock.withLock { client.settingsMemo.removeAll() }
+    }
+
     /// Whether this addon is there and usable. The manifest answers reachable, well formed and
     /// searchable at once; ``AddonError/rejected(_:)`` is a rejection, anything else is a bad
     /// minute. No readable manifest is not no addon: one that answers a search is healthy, and says
     /// which kind of working it is.
     public func health() async -> SourceHealth {
+        if let restriction = client.restriction { return .rejected(restriction.localizedDescription) }
         if sourceConfig.baseUrl.nonBlank == nil { return .rejected("An addon URL is required") }
         switch await client.manifest() {
         case .success(let manifest):
+            if let restriction = client.restriction { return .rejected(restriction.localizedDescription) }
             let parts = [manifest.displayName.nonBlank, manifest.version.nonBlank.map { "v\($0)" }].compactMap { $0 }
             return .available(detail: parts.isEmpty ? nil : parts.joined(separator: " "))
         case .failure(let failure):
+            if let restriction = client.restriction { return .rejected(restriction.localizedDescription) }
             if case .success = await client.probeSearch() {
                 SourcesLog.d("\(displayName): no manifest, but search answers")
                 return .available(detail: "No manifest · search works")
             }
+            if let restriction = client.restriction { return .rejected(restriction.localizedDescription) }
             let reason = failure.localizedDescription.nonBlank ?? "Could not reach the addon"
             if case AddonError.rejected = failure { return .rejected(reason) }
             SourcesLog.w("addon unreachable for \(displayName): \(reason)")
@@ -76,7 +89,7 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
     public func search(
         _ query: String, limit: Int, waitForAll: Bool, tier: StreamRequest.Tier?
     ) async throws -> [Song] {
-        if query.nonBlank == nil { return [] }
+        if client.restriction != nil || query.nonBlank == nil { return [] }
         let tierName = tier.map(ModuleSource.tierName) ?? AddonClient.tierLossless
         let tracks: [AddonTrack]
         switch await client.search(query, tier: tierName) {
@@ -87,6 +100,7 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
             SourcesLog.w("\(displayName): search failed — \(failure.localizedDescription)")
             return []
         }
+        guard client.restriction == nil else { return [] }
         let kept = tracks.filter { $0.id.nonBlank != nil && $0.title.nonBlank != nil }.prefix(max(limit, 0))
         remember(Array(kept))
         return kept.map { track in
@@ -108,6 +122,7 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
     // MARK: Stream
 
     public func stream(trackId: String, tier: StreamRequest.Tier) async throws -> ResolvedStream? {
+        guard client.restriction == nil else { return nil }
         let tierName = ModuleSource.tierName(tier)
         let answer: AddonStream
         switch await client.stream(trackId, tier: tierName) {
@@ -124,8 +139,7 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
         guard let url = answer.url.nonBlank else {
             // It answered, and has nothing for this one. Its own words when it gave any: some are a
             // backend that came up empty, others a credential to set on the addon's setup page.
-            let why = answer.error?.nonBlank.map { " — \($0)" } ?? ""
-            SourcesLog.w("\(displayName): no stream for \(trackId)\(why)")
+            SourcesLog.w("\(displayName): no stream for \(trackId)")
             return try await fromRow(trackId, tierName)
         }
         return try await openable(url, answer, trackId: trackId, tierName: tierName)
@@ -148,8 +162,9 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
     ) async throws
         -> ResolvedStream?
     {
+        guard client.restriction == nil else { return nil }
         if ModuleSource.malformed(url) {
-            SourcesLog.w("\(displayName): malformed URL for \(trackId); skipping it — \(url.prefix(120))")
+            SourcesLog.w("\(displayName): malformed URL for \(trackId); skipping it")
             return nil
         }
         if answer.isEncrypted {

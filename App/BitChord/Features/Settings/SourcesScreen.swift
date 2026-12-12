@@ -1,5 +1,6 @@
 import BitChordCore
 import NetworkLibrary
+import PlaybackPolicy
 import Sources
 import SwiftUI
 
@@ -30,7 +31,11 @@ struct SourcesScreen: View {
         .navigationTitle(L10n.source)
         .navigationBarTitleDisplayMode(.large)
         .onAppear { if self.model == nil { self.model = model } }
-        .task { await model.refreshHealth() }
+        .task {
+            for await _ in AudioRouting.routeChanges() {
+                await model.refreshHealth()
+            }
+        }
         .task {
             for await status in app.network.statusUpdates() { metered = status.isMetered }
         }
@@ -181,7 +186,7 @@ private struct SourceRow: View {
                     Text(status)
                         .font(.subheadline)
                         .foregroundStyle(statusIsError ? Color.red : Color.secondary)
-                        .lineLimit(large ? nil : 2)
+                        .lineLimit(large || config.kind == .addon ? nil : 2)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }

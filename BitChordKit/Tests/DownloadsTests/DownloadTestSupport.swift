@@ -173,6 +173,9 @@ enum TestImages {
 final class FakeResolver: StreamResolving, @unchecked Sendable {
     let lock = NSLock()
     private var handler: @Sendable (Song, StreamRequest) throws -> ResolvedStream
+    var allowsDownload: @Sendable (ResolvedStream) -> Bool = { _ in true }
+    func permitsDownload(_ stream: ResolvedStream) -> Bool { allowsDownload(stream) }
+
     private var asked: [(Song, StreamRequest)] = []
 
     init(_ handler: @escaping @Sendable (Song, StreamRequest) throws -> ResolvedStream) {

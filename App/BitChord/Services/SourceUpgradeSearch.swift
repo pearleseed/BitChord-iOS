@@ -30,15 +30,14 @@ final class SourceUpgradeSearch: QualityUpgradeSearching, @unchecked Sendable {
 
     func isEligibleUpgrade(_ stream: ResolvedStream) -> Bool {
         guard let id = stream.sourceConfigId, let kind = stream.origin.sourceKind, kind != .youtube else { return true }
-        guard let config = registry.config(id) else { return false }
-        return config.enabled && config.isComplete && request().permits(config.kind)
+        return registry.activeForPlayback(request()).contains { $0.configId == id }
     }
 
     func sourceURL(for id: String) -> String? { registry.config(id)?.baseUrl }
 
     @MainActor var availableSourceURLs: [String: String] {
         Dictionary(
-            SourceRegistry.enabledConfigs(registry.configs).filter { $0.kind != .youtube }
+            registry.configs.filter { $0.kind != .youtube && resolver.permitsPlayback(sourceID: $0.id) }
                 .map { ($0.id, $0.baseUrl) }, uniquingKeysWith: { first, _ in first })
     }
 

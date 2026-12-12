@@ -7,6 +7,7 @@ import Foundation
 /// transfer's own task and must not block.
 struct TransferHooks: Sendable {
     /// Holds until the Wi-Fi-only policy allows the current connection (returns at once otherwise).
+    let checkStream: @Sendable (ResolvedStream) throws -> Void
     let waitForNetwork: @Sendable () async throws -> Void
     /// Whether requests may use expensive/constrained networks right now (false under Wi-Fi only).
     let allowsMeteredNetwork: @Sendable () async -> Bool
@@ -122,7 +123,9 @@ extension Downloader {
             for (name, value) in state.stream.headers { request.setValue(value, forHTTPHeaderField: name) }
             request.setValue("bytes=\(state.written)-\(state.written + length - 1)", forHTTPHeaderField: "Range")
             let base = state.written
-            let result = try await transfer(request, key: "\(jobKey)@\(state.written)", hooks: hooks) { received, _ in
+            let result = try await transfer(
+                request, stream: state.stream, key: "\(jobKey)@\(state.written)", hooks: hooks
+            ) { received, _ in
                 hooks.progress(base + min(received, length), total)
             }
             defer { try? FileManager.default.removeItem(at: result.fileURL) }
@@ -248,7 +251,8 @@ extension Downloader {
         try await hooks.waitForNetwork()
         var request = URLRequest(url: stream.url)
         for (name, value) in stream.headers { request.setValue(value, forHTTPHeaderField: name) }
-        let result = try await transfer(request, key: "\(jobKey)@direct", hooks: hooks) { received, expected in
+        let result = try await transfer(request, stream: stream, key: "\(jobKey)@direct", hooks: hooks) {
+            received, expected in
             // Only with a stated length to measure against: an unstated one leaves the progress
             // indeterminate rather than dividing by zero.
             if let expected { hooks.progress(received, expected) }

@@ -10,6 +10,9 @@ public protocol YouTubeSongSearching: Sendable {
 
 /// What every source needs from the app, injected once into ``SourceRegistry``.
 public struct SourceEnvironment: Sendable {
+    /// Read at the point of use, including retries. Unknown outputs cannot satisfy a gate.
+    public var verifiedLosslessOutput: @Sendable () -> Bool?
+    var policyChanged: @Sendable (AddonPolicy) async -> Void = { _ in }
     /// For addons, JioSaavn and module fetches.
     public var session: URLSession
     public var deviceCodecs: DeviceCodecs
@@ -23,6 +26,7 @@ public struct SourceEnvironment: Sendable {
     public var youTubeStreams: StreamResolving?
 
     public init(
+        verifiedLosslessOutput: @escaping @Sendable () -> Bool? = { nil },
         session: URLSession = BitChordHTTP.session,
         deviceCodecs: DeviceCodecs = .shared,
         dolbyAtmosEnabled: @escaping @Sendable () async -> Bool,
@@ -30,6 +34,7 @@ public struct SourceEnvironment: Sendable {
         youTubeSearch: YouTubeSongSearching? = nil,
         youTubeStreams: StreamResolving? = nil
     ) {
+        self.verifiedLosslessOutput = verifiedLosslessOutput
         self.session = session
         self.deviceCodecs = deviceCodecs
         self.dolbyAtmosEnabled = dolbyAtmosEnabled
@@ -41,10 +46,12 @@ public struct SourceEnvironment: Sendable {
     /// The app's wiring: the shared session, this device's decoders, and `settings.dolbyAtmos`.
     public static func live(
         settings: AppSettings,
+        verifiedLosslessOutput: @escaping @Sendable () -> Bool? = { nil },
         youTubeSearch: YouTubeSongSearching?,
         youTubeStreams: StreamResolving?
     ) -> SourceEnvironment {
         SourceEnvironment(
+            verifiedLosslessOutput: verifiedLosslessOutput,
             dolbyAtmosEnabled: { await settings.dolbyAtmos },
             youTubeSearch: youTubeSearch,
             youTubeStreams: youTubeStreams

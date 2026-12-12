@@ -14,6 +14,7 @@ public struct AddonManifest: Decodable, Hashable, Sendable {
     public var id: String
     public var name: String
     public var version: String
+    public var policy = AddonPolicy()
     public var resources: [String]
     /// The settings schema the addon declares. Read for its *defaults*, not to build a UI: the
     /// protocol has the host send what the user picked as query parameters, and with no form the
@@ -34,6 +35,7 @@ public struct AddonManifest: Decodable, Hashable, Sendable {
         id = codingContainer.lenientString("id") ?? ""
         name = codingContainer.lenientString("name") ?? ""
         version = codingContainer.lenientString("version") ?? ""
+        policy = AddonPolicy(codingContainer)
         resources = codingContainer.lenientStrings("resources")
         settings = codingContainer.lenientArray("settings", of: AddonSetting.self)
     }

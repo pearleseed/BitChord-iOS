@@ -4,6 +4,16 @@ import XCTest
 
 /// Output route descriptors (ports AudioRouting's classification, dedupe and naming).
 final class AudioRoutingTests: XCTestCase {
+    func testLosslessOutputUsesTheConnectionTypeOnly() {
+        for kind in [AudioRouting.Kind.usb, .hdmi, .wired] {
+            XCTAssertEqual(AudioRouting.verifiedLosslessOutput([kind, .bluetooth]), true)
+        }
+        XCTAssertNil(AudioRouting.verifiedLosslessOutput([]))
+        XCTAssertNil(AudioRouting.verifiedLosslessOutput([.bluetooth]))
+        XCTAssertNil(AudioRouting.verifiedLosslessOutput([.airPlay]))
+        XCTAssertEqual(AudioRouting.verifiedLosslessOutput([.phone]), false)
+    }
+
     func testPortTypesMapToTheKindsWorthTellingApart() {
         XCTAssertEqual(AudioRouting.kind(of: .builtInSpeaker), .phone)
         XCTAssertEqual(AudioRouting.kind(of: .builtInReceiver), .phone)

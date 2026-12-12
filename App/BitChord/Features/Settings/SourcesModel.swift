@@ -61,10 +61,17 @@ final class SourcesModel {
     /// The second line of a row: what the source is, or what is wrong with it. The ceiling outranks
     /// the health line — a source that won't be asked isn't described by whether it answered.
     func statusLine(_ config: SourceConfig, ceiling: AudioQuality, metered: Bool) -> String {
+        if config.addonPolicy.accessDenied { return L10n.tr("source_auth_denied") }
+        if registry.outputBlocked(config) { return L10n.tr("source_output_required") }
+        var details: [String] = []
+        if !config.addonPolicy.allowDownloads { details.append(L10n.tr("source_streaming_only")) }
+        if config.addonPolicy.bitchordAuth { details.append(L10n.tr("source_auth_public")) }
         if Self.skippedByQuality(config, ceiling: ceiling) {
-            return L10n.sourceSkippedByQuality(metered ? L10n.mobileData : L10n.wifi, ceiling.settingsLabel)
+            details.append(L10n.sourceSkippedByQuality(metered ? L10n.mobileData : L10n.wifi, ceiling.settingsLabel))
+        } else {
+            details.append(Self.statusLine(config, health: health[config.id]))
         }
-        return Self.statusLine(config, health: health[config.id])
+        return details.joined(separator: " · ")
     }
 
     static func statusLine(_ config: SourceConfig, health: SourceHealth?) -> String {
@@ -81,6 +88,7 @@ final class SourcesModel {
 
     /// Only a rejection is coloured: a server that is merely down will be up again on its own.
     func isRejected(_ config: SourceConfig) -> Bool {
+        if config.addonPolicy.accessDenied { return true }
         if case .rejected = health[config.id] { return true }
         return false
     }
@@ -153,11 +161,15 @@ final class AddonEditorModel {
         status = nil
         defer { busy = false }
         let editing = isNew ? nil : original
-        let found: SourceConfig
+        var found: SourceConfig
         do {
             found = try await registry.identify(url.trimmingCharacters(in: .whitespacesAndNewlines), editing: editing)
         } catch {
             statusIsGood = false
+            if let restriction = error as? AddonError, restriction == .accessDenied || restriction == .outputRequired {
+                status = L10n.tr(restriction == .accessDenied ? "source_auth_denied" : "source_output_required")
+                return false
+            }
             let message = error.localizedDescription
             status = message.isEmpty ? L10n.sourceUnrecognised : message
             return false
@@ -169,7 +181,9 @@ final class AddonEditorModel {
             status = L10n.sourceAlreadyAdded(existing.displayName)
             return false
         }
-        let health = await registry.probeCandidate(found)
+        let checked = await registry.checkedCandidate(found)
+        found = checked.config
+        let health = checked.health
         guard !Task.isCancelled, isNew || registry.config(original.id) != nil else { return false }
         statusIsGood = health.isOk
         switch health {
@@ -177,6 +191,8 @@ final class AddonEditorModel {
             status = ([L10n.connected, found.kind.label] + [detail].compactMap { $0 }).joined(separator: " · ")
         case .rejected(let reason), .unreachable(let reason): status = reason
         }
+        if found.addonPolicy.accessDenied { status = L10n.tr("source_auth_denied") }
+        if registry.outputBlocked(found) { status = L10n.tr("source_output_required") }
         guard save else { return false }
         if let existing = registry.duplicateOf(found.baseUrl, exceptId: editing?.id) {
             statusIsGood = false

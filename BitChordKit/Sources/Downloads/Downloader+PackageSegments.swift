@@ -6,7 +6,9 @@ extension Downloader {
     // MARK: Offline packages (HLS / DASH)
 
     /// The segment list for a manifest, init segment first.
-    func packageSegments(_ stream: ResolvedStream, dash: Bool) async throws -> [URL] {
+    func packageSegments(
+        _ stream: ResolvedStream, dash: Bool, check: () throws -> Void = {}
+    ) async throws -> [URL] {
         if dash {
             let manifest = try await text(stream.url, headers: stream.headers, what: "DASH manifest")
             let plan = try OfflineDash.parse(manifest)
@@ -20,6 +22,7 @@ extension Downloader {
         var playlistURL = stream.url
         // One level of indirection at most: a master playlist names media playlists.
         for _ in 0..<2 {
+            try check()
             let playlist = try await text(playlistURL, headers: stream.headers, what: "HLS playlist")
             // Segments cut out of one file by byte range: the saver fetches whole URLs, so it
             // would write the same media many times over. Refused rather than saved wrong.
@@ -54,7 +57,8 @@ extension Downloader {
             let index = state.nextSegment
             var request = URLRequest(url: segments[index])
             for (name, value) in state.stream.headers { request.setValue(value, forHTTPHeaderField: name) }
-            let result = try await transfer(request, key: "\(jobKey)@seg\(index)", hooks: hooks, progress: nil)
+            let result = try await transfer(
+                request, stream: state.stream, key: "\(jobKey)@seg\(index)", hooks: hooks, progress: nil)
             defer { try? FileManager.default.removeItem(at: result.fileURL) }
             guard (200..<300).contains(result.statusCode) else {
                 throw OfflinePackageError(
@@ -127,6 +131,7 @@ extension Downloader {
     /// allowed connection.
     func transfer(
         _ base: URLRequest,
+        stream: ResolvedStream,
         key: String,
         hooks: TransferHooks,
         progress: (@Sendable (Int64, Int64?) -> Void)?
@@ -138,6 +143,7 @@ extension Downloader {
             let metered = await hooks.allowsMeteredNetwork()
             request.allowsExpensiveNetworkAccess = metered
             request.allowsConstrainedNetworkAccess = metered
+            try hooks.checkStream(stream)
             do {
                 return try await transport.download(request, key: key, progress: progress)
             } catch let error as URLError {

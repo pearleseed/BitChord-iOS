@@ -224,10 +224,19 @@ public struct StreamRequest: Codable, Hashable, Sendable {
 /// Implementations must be safe to call concurrently and should throw rather than return a URL they
 /// haven't verified. Honour `request.purpose`: a download needs a progressive file.
 public protocol StreamResolving: Sendable {
+    /// Check a previously selected source before playing a cached or prefetched answer.
+    func permitsPlayback(sourceID: String) -> Bool
+
+    /// Recheck a resolved or restored URL before probing it or continuing a transfer.
+    func permitsDownload(_ stream: ResolvedStream) -> Bool
     func resolveStream(for song: Song, request: StreamRequest) async throws -> ResolvedStream
 }
 
 extension StreamResolving {
+    public func permitsPlayback(sourceID: String) -> Bool { true }
+
+    public func permitsDownload(_ stream: ResolvedStream) -> Bool { true }
+
     /// Playback convenience: `maxKbps` nil means uncapped (lossless tier, every source permitted).
     public func resolveStream(for song: Song, maxKbps: Int?) async throws -> ResolvedStream {
         let request: StreamRequest

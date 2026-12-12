@@ -5,7 +5,14 @@ import Observation
 extension DownloadManager {
 
     /// Where this download's bytes come from and what to call the file.
+    nonisolated static func checkDownload(_ stream: ResolvedStream, resolver: any StreamResolving) throws {
+        guard resolver.permitsDownload(stream) else {
+            throw DownloadError("Source unavailable for downloads. Check Sources and retry.")
+        }
+    }
+
     func route(for stream: ResolvedStream) async throws -> DownloadRoute {
+        try Self.checkDownload(stream, resolver: resolver)
         let mime = stream.mimeType?.lowercased() ?? ""
         let badge = stream.format.downloadBadge
         if OfflineDash.handles(stream.url) || mime.contains("dash+xml") {
@@ -74,6 +81,7 @@ extension DownloadManager {
         let resolver = self.resolver
         let refusalHandler = self.refusalHandler
         return TransferHooks(
+            checkStream: { try Self.checkDownload($0, resolver: resolver) },
             waitForNetwork: { [weak self] in try await self?.waitForAllowedNetwork() },
             allowsMeteredNetwork: { [weak self] in await self?.allowsMeteredRequests ?? false },
             progress: { [weak self] done, total in
@@ -82,7 +90,11 @@ extension DownloadManager {
                 Task { @MainActor [weak self] in self?.setProgress(job, fraction) }
             },
             checkpoint: { [weak self] checkpoint in await self?.saveCheckpoint(job, checkpoint) },
-            reresolve: { try await resolver.resolveStream(for: song, request: .download(quality)) },
+            reresolve: {
+                let stream = try await resolver.resolveStream(for: song, request: .download(quality))
+                try Self.checkDownload(stream, resolver: resolver)
+                return stream
+            },
             refused: { url, status in await refusalHandler?(url, status) }
         )
     }

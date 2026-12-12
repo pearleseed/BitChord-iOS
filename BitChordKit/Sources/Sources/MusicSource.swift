@@ -17,6 +17,7 @@ public struct SourceConfig: Codable, Hashable, Sendable, Identifiable {
     public var baseUrl: String
     /// JioSaavn is opt-in because catalogue matches can select the wrong recording.
     public var enabled: Bool
+    public internal(set) var addonPolicy = AddonPolicy()
 
     public init(
         id: String = UUID().uuidString.lowercased(),
@@ -48,7 +49,7 @@ public struct SourceConfig: Codable, Hashable, Sendable, Identifiable {
         !kind.needsServer || baseUrl.nonBlank != nil
     }
 
-    private enum CodingKeys: String, CodingKey { case id, kind, label, baseUrl, enabled }
+    private enum CodingKeys: String, CodingKey { case id, kind, label, baseUrl, enabled, addonPolicy }
 
     /// Android's `SourceConfig` defaults, so a stored entry missing a field still loads. A kind this
     /// build doesn't know is a decode failure; ``SourceConfigStore`` drops that one entry only.
@@ -62,6 +63,7 @@ public struct SourceConfig: Codable, Hashable, Sendable, Identifiable {
             baseUrl: try codingContainer.decodeIfPresent(String.self, forKey: .baseUrl) ?? "",
             enabled: try codingContainer.decodeIfPresent(Bool.self, forKey: .enabled)
         )
+        addonPolicy = try codingContainer.decodeIfPresent(AddonPolicy.self, forKey: .addonPolicy) ?? AddonPolicy()
     }
 }
 

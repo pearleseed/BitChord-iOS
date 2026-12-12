@@ -46,6 +46,7 @@ public enum SourceFormats {
             do {
                 body = try await fetch(attemptURL, session: session)
             } catch {
+                if (error as? AddonError) == .accessDenied { throw error }
                 lastFailure = error
                 continue
             }
@@ -64,6 +65,7 @@ public enum SourceFormats {
             SourcesLog.d("identify(\(AddonClient.redact(base))) — no manifest, but /search answered")
             return .addon(manifest: synthesised(base), baseUrl: base)
         }
+        if probe.currentPolicy.accessDenied { throw AddonError.accessDenied }
         // What was actually found beats the transport error from a URL the user never typed.
         if let firstUnsupported { return firstUnsupported }
         throw lastFailure ?? AddonError.unavailable("Nothing answered at that address")
@@ -136,6 +138,7 @@ public enum SourceFormats {
         do {
             let (data, response) = try await session.data(for: request)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 200
+            if status == 401 || status == 403 { throw AddonError.accessDenied }
             guard (200..<300).contains(status) else {
                 throw status >= 500 ? AddonError.unavailable("HTTP \(status)") : AddonError.rejected("HTTP \(status)")
             }

@@ -22,6 +22,12 @@ import Foundation
 /// flickered while a Bluetooth profile connected — has an iOS counterpart: re-read on
 /// `AVAudioSession.routeChangeNotification` (``routeChanges()``) rather than caching a route.
 public enum AudioRouting {
+    /// A physical connection can be identified without guessing the active Bluetooth codec.
+    public static func verifiedLosslessOutput(_ outputs: [Kind]) -> Bool? {
+        if outputs.contains(where: { [.wired, .usb, .hdmi].contains($0) }) { return true }
+        return outputs.isEmpty || outputs.contains(where: { $0 != .phone }) ? nil : false
+    }
+
     /// Output kinds worth telling apart on screen, in the order they are listed.
     ///
     /// `airPlay` and `car` are iOS additions: Android has no AirPlay, and its car is a separate app.

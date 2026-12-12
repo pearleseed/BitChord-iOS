@@ -111,6 +111,16 @@ extension SourceResolver {
 
     // MARK: StreamResolving
 
+    public func permitsPlayback(sourceID: String) -> Bool {
+        registry.active().contains { $0.configId == sourceID }
+    }
+
+    public func permitsDownload(_ stream: ResolvedStream) -> Bool {
+        guard stream.origin == .addon else { return true }
+        guard let id = stream.sourceConfigId else { return false }
+        return registry.active(download: true).contains { $0.configId == id && $0.kind == .addon }
+    }
+
     /// The app-facing entry point.
     ///
     /// - A source-backed track (`src:` id) resolves through ``resolve(configId:trackId:target:request:)``,

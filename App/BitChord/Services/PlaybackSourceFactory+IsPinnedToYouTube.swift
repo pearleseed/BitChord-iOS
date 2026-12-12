@@ -67,6 +67,7 @@ extension PlaybackSourceFactory {
         // its own key, and a playlist the cache can't lay out isn't cached at all.
         let copySource: @Sendable (ResolvedStream) async -> (any AudioRangeDataSource)? = { stream in
             guard stream.origin != .youtube else { return nil }
+            if let id = stream.sourceConfigId, !resolver.permitsPlayback(sourceID: id) { return nil }
             // Nobody is listening to a track ahead, so no deadline: a wait cut short ends this pass
             // with nothing fetched, though the layout lands moments later.
             if SegmentedAudioSource.handles(stream) {

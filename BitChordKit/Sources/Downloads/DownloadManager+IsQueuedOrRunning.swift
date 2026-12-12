@@ -72,7 +72,7 @@ extension DownloadManager {
         let store = library.store
 
         let record: DownloadProgressRecord
-        if let saved = job.progress {
+        if let saved = job.progress, resolver.permitsDownload(saved.transfer.stream) {
             record = saved
         } else {
             try await waitForAllowedNetwork()
@@ -105,6 +105,7 @@ extension DownloadManager {
             }
             var transfer = TransferCheckpoint(written: 0, stream: stream, reresolved: false)
             var total: Int64?
+            try Self.checkDownload(stream, resolver: resolver)
             switch route.kind {
             case .ranged:
                 guard let length = try await downloader.contentLength(of: stream) else {
@@ -112,7 +113,9 @@ extension DownloadManager {
                 }
                 total = length
             case .hls, .dash:
-                transfer.segments = try await downloader.packageSegments(stream, dash: route.kind == .dash)
+                transfer.segments = try await downloader.packageSegments(stream, dash: route.kind == .dash) {
+                    try Self.checkDownload(stream, resolver: resolver)
+                }
             case .direct:
                 break
             }
@@ -127,6 +130,7 @@ extension DownloadManager {
         let route = record.route
         // A resumed job skipped the wait above, and the lyric services don't honour Wi-Fi only.
         try await waitForAllowedNetwork()
+        try Self.checkDownload(record.transfer.stream, resolver: resolver)
         // Started before the transfer, so the lyric services are raced while the bytes move. Done
         // after it instead, every download would pay the slowest of them in dead time.
         let wantsLyrics =

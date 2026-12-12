@@ -35,9 +35,18 @@ extension SourceResolver {
     public func resolve(
         configId: String, trackId: String, target: TrackMatcher.Target, request: StreamRequest
     ) async throws -> ResolvedStream? {
+        try await AddonPolicy.$downloading.withValue(request.purpose == .download) {
+            try await resolveSelection(configId: configId, trackId: trackId, target: target, request: request)
+        }
+    }
+
+    private func resolveSelection(
+        configId: String, trackId: String, target: TrackMatcher.Target, request: StreamRequest
+    ) async throws -> ResolvedStream? {
         let tier = request.tier
         // Downloads aren't budgeted by the connection's ceiling (see forDownload).
-        let active = request.purpose == .download ? registry.active() : registry.activeForPlayback(request)
+        let active =
+            request.purpose == .download ? registry.active(download: true) : registry.activeForPlayback(request)
         // A pin identifies where the row came from; it does not override the source switch. Looking
         // the instance up directly reopened disabled sources' tracks already in the queue.
         let pinned = active.first { $0.configId == configId }
@@ -197,13 +206,21 @@ extension SourceResolver {
         -> ResolvedStream?
     {
         guard target.title.nonBlank != nil else { return nil }
+        return try await AddonPolicy.$downloading.withValue(true) {
+            try await downloadCandidate(target, request: request)
+        }
+    }
+
+    private func downloadCandidate(_ target: TrackMatcher.Target, request: StreamRequest) async throws
+        -> ResolvedStream?
+    {
         let wantsLossless: Bool
         switch request.tier {
         case .lossless: wantsLossless = true
         case .best: wantsLossless = false
         case .capped: return nil
         }
-        let active = registry.active()
+        let active = registry.active(download: true)
         // An absent (disabled) YouTube means everything enabled outranks it.
         let youtubeId = active.first { $0.kind == .youtube }?.configId ?? ""
         let ranked = Self.rankedAbove(youtubeId, active)
