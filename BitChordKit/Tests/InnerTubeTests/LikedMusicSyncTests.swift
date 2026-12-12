@@ -24,6 +24,16 @@ final class LikedMusicSyncTests: XCTestCase {
         (0..<count).map { song("v\(offset + $0)") }
     }
 
+    func testDelayedLikesDoNotRepopulateAfterProfileChange() async {
+        let state = likeState!
+        let page = YTMusicRepository.SongPage(songs: [song("old")], continuation: nil)
+        await repository.syncLikedMusic(from: "old") { _ in
+            await state.clear()
+            return page
+        }
+        XCTAssertNil(state.status(for: "old"))
+    }
+
     // MARK: - Pagination beyond the old 1000-song (10 page) boundary
 
     func testLikedSyncFollowsContinuationsPastTheOldTenPageCap() async {

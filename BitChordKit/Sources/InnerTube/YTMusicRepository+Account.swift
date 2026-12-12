@@ -47,7 +47,8 @@ extension YTMusicRepository {
     /// using ``LibraryPage/likedContinuation``, so a liked track past the first page still reads as
     /// liked without holding this page open.
     public func library() async throws -> LibraryPage {
-        try await call("library") {
+        let generation = await ratings.generation
+        return try await call("library") {
             async let liked = try? self.browseSongs(browseId: Self.likedMusicBrowseId)
             async let added = (try? self.songsPaged(Self.librarySongsBrowseId)) ?? []
             let shelves = await withTaskGroup(of: (Int, HomeShelf).self) { group -> [HomeShelf] in
@@ -63,7 +64,7 @@ extension YTMusicRepository {
             let likedPage = await liked
             let likedSongs = likedPage?.songs ?? []
             let likedIds = Set(likedSongs.map(\.videoId))
-            await self.seedLiked(likedIds)
+            guard await self.seedLiked(likedIds, generation: generation) else { throw CancellationError() }
             return LibraryPage(
                 likedSongs: likedSongs,
                 // Thumbs-up'd tracks are also in the library feed; only what Liked Music doesn't
@@ -91,20 +92,24 @@ extension YTMusicRepository {
         loadNext: (@Sendable (String) async -> SongPage?)? = nil
     ) async {
         guard let firstToken else { return }
+        let generation = await ratings.generation
         let load = loadNext ?? { [self] token in try? await self.moreSongs(token: token) }
         var seen = Set<String>()
         var next: String? = firstToken
         while let token = next, seen.insert(token).inserted {
             guard let page = await load(token) else { return }
             if Task.isCancelled { return }
-            await seedLiked(Set(page.songs.map(\.videoId)))
+            guard await seedLiked(Set(page.songs.map(\.videoId)), generation: generation) else { return }
             next = page.continuation
         }
     }
 
-    private func seedLiked(_ ids: Set<String>) async {
-        let target = likeState
-        await MainActor.run { (target ?? LikeState.shared).seedLiked(ids) }
+    @MainActor private var ratings: LikeState { likeState ?? .shared }
+
+    @MainActor private func seedLiked(_ ids: Set<String>, generation: Int) -> Bool {
+        guard ratings.generation == generation, !Task.isCancelled else { return false }
+        ratings.seedLiked(ids)
+        return true
     }
 
     /// The playlists a track can be added to. Paged, because accounts with long playlist collections

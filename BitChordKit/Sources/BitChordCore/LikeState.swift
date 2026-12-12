@@ -15,6 +15,9 @@ public final class LikeState {
 
     public private(set) var overrides: [String: LikeStatus] = [:]
 
+    /// Invalidates outstanding Library reads even when the listener switches away and back.
+    @ObservationIgnored public private(set) var generation = 0
+
     public init() {}
 
     /// The session's rating for `videoId`, if one is known.
@@ -42,6 +45,7 @@ public final class LikeState {
     }
 
     public func clear() {
+        generation += 1
         overrides = [:]
     }
 }
