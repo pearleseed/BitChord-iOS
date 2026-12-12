@@ -41,10 +41,10 @@ struct PlayerLyricStrip: View {
     private var content: some View {
         let lines = session.lines ?? []
         if !lines.isEmpty {
-            if PlayerLyricLine.isSynced(lines) {
+            if session.source?.allowsExport != false && PlayerLyricLine.isSynced(lines) {
                 SyncedLyricStripLine(lines: lines, player: player, offsetMs: settings.lyricsOffsetMs, onOpen: onOpen)
             } else {
-                // Plain lyrics have no current line to show: the strip becomes the way in.
+                // Plain lyrics and lyrics credited on the full panel use this as the way in.
                 LyricStripRow(instrumental: true, onOpen: onOpen) {
                     Text(L10n.openLyrics)
                         .truncationMode(.tail)
@@ -144,10 +144,14 @@ enum LyricStripMetrics {
 @Observable
 final class LyricStripTracker {
     private(set) var index = -1
-    @ObservationIgnored var lines: [LyricLine] = []
+    @ObservationIgnored var lines: [LyricLine] = [] { didSet { window = nil } }
+    @ObservationIgnored private var window: Range<Int>?
 
     func update(positionMs: Int) {
+        if window?.contains(positionMs) == true { return }
         let next = lines.lastIndex { $0.timeMs <= positionMs } ?? -1
+        let end = lines.dropFirst(next + 1).lazy.map(\.timeMs).min() ?? Int.max
+        window = positionMs..<max(positionMs, end)
         if next != index { index = next }
     }
 }
@@ -228,6 +232,7 @@ private struct SyncedLyricStripLine: View {
                     typeface: LyricTypeface.strip.scaled(for: UIContentSizeCategory(dynamicTypeSize)),
                     room: 0,
                     sweeps: true,
+                    letterByLetter: settings.letterByLetterLyrics,
                     rises: false,
                     feather: true,
                     maxLines: 1,

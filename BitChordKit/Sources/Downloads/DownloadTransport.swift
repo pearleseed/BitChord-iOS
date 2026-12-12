@@ -41,7 +41,7 @@ public protocol DownloadTransport: AnyObject, Sendable {
     ///
     /// If a transfer with this `key` is already in flight (started before a relaunch) it is joined
     /// rather than repeated, and if one already finished while nobody was waiting, its result is
-    /// returned at once. Cancelling the calling task cancels the transfer.
+    /// returned at once. Each key has one caller at a time, and cancelling that caller cancels the transfer.
     ///
     /// - Parameter progress: called with bytes received so far and the expected total (nil when the
     ///   server didn't say), from an arbitrary thread.
@@ -81,6 +81,7 @@ public final class URLSessionDownloadTransport: NSObject, DownloadTransport, URL
     private static let storageFailure = DownloadError("Couldn't save the download to this device's storage")
 
     private struct Waiter {
+        let id: UUID
         let continuation: CheckedContinuation<TransportResult, Error>
         let progress: (@Sendable (Int64, Int64?) -> Void)?
     }
@@ -92,10 +93,14 @@ public final class URLSessionDownloadTransport: NSObject, DownloadTransport, URL
     }
 
     private let stagingDirectory: URL
+    private let isBackground: Bool
     private let lock = NSLock()
     private var session: URLSession!
     private var waiters: [String: Waiter] = [:]
     private var tasks: [String: URLSessionDownloadTask] = [:]
+    private var cancellingTasks: Set<Int> = []
+    // Delegate events can arrive before the initial task snapshot is applied.
+    private var completedDuringReattach: Set<Int>?
     private var detached = false
     private var backgroundCompletion: (@Sendable () -> Void)?
     private var reattach: Task<Void, Never>?
@@ -134,6 +139,9 @@ public final class URLSessionDownloadTransport: NSObject, DownloadTransport, URL
     /// sessions always wait).
     public init(configuration: URLSessionConfiguration, stagingDirectory: URL) {
         self.stagingDirectory = stagingDirectory
+        let isBackground = configuration.identifier != nil
+        self.isBackground = isBackground
+        completedDuringReattach = isBackground ? [] : nil
         super.init()
         if configuration.identifier == nil {
             configuration.waitsForConnectivity = true
@@ -145,13 +153,18 @@ public final class URLSessionDownloadTransport: NSObject, DownloadTransport, URL
         try? FileManager.default.createDirectory(at: stagingDirectory, withIntermediateDirectories: true)
         // Transfers started by an earlier launch of the app are still running in a background
         // session; learn their keys so they are joined, not duplicated.
-        reattach = Task { [weak self] in
-            guard let self else { return }
-            let running = await self.session.allTasks
-            self.lock.withLock {
-                for case let task as URLSessionDownloadTask in running {
-                    guard let key = task.taskDescription, self.tasks[key] == nil else { continue }
-                    self.tasks[key] = task
+        if isBackground {
+            reattach = Task { [weak self] in
+                guard let self else { return }
+                let running = await self.session.allTasks
+                self.lock.withLock {
+                    for case let task as URLSessionDownloadTask in running {
+                        guard let key = task.taskDescription, self.tasks[key] == nil,
+                            self.completedDuringReattach?.contains(task.taskIdentifier) != true
+                        else { continue }
+                        self.tasks[key] = task
+                    }
+                    self.completedDuringReattach = nil
                 }
             }
         }
@@ -176,34 +189,37 @@ public final class URLSessionDownloadTransport: NSObject, DownloadTransport, URL
     ) async throws -> TransportResult {
         try Task.checkCancellation()
         await reattach?.value
-        if let staged = lock.withLock({ takeStaged(key) }) { return staged }
+        let waiterID = UUID()
 
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<TransportResult, Error>) in
-                enum Next { case staged(TransportResult), cancelled, wait }
-                let next: Next = lock.withLock {
-                    if Task.isCancelled { return .cancelled }
-                    if let staged = takeStaged(key) { return .staged(staged) }
-                    waiters[key] = Waiter(continuation: continuation, progress: progress)
+                let result: Result<TransportResult, Error>? = lock.withLock {
+                    if Task.isCancelled || detached { return .failure(CancellationError()) }
+                    if waiters[key] != nil {
+                        return .failure(DownloadError("This transfer is already being downloaded"))
+                    }
+                    if tasks[key] == nil, let staged = takeStaged(key) { return .success(staged) }
+                    waiters[key] = Waiter(id: waiterID, continuation: continuation, progress: progress)
                     if tasks[key] == nil {
                         let task = session.downloadTask(with: request)
                         task.taskDescription = key
                         tasks[key] = task
                         task.resume()
                     }
-                    return .wait
+                    return nil
                 }
-                switch next {
-                case .staged(let result): continuation.resume(returning: result)
-                case .cancelled: continuation.resume(throwing: CancellationError())
-                case .wait: break
-                }
+                if let result { continuation.resume(with: result) }
             }
         } onCancel: {
             let (waiter, task): (Waiter?, URLSessionDownloadTask?) = lock.withLock {
+                guard waiters[key]?.id == waiterID else { return (nil, nil) }
                 let waiter = waiters.removeValue(forKey: key)
                 // Detached means the process is "dying": the transfer outlives its waiter.
                 let task = detached ? nil : tasks.removeValue(forKey: key)
+                if let task {
+                    cancellingTasks.insert(task.taskIdentifier)
+                    removeStaged(key)
+                }
                 return (waiter, task)
             }
             task?.cancel()
@@ -223,8 +239,9 @@ public final class URLSessionDownloadTransport: NSObject, DownloadTransport, URL
 
     public func discardResults(keepingPrefixes prefixes: Set<String>) {
         let fileManager = FileManager.default
-        guard let names = try? fileManager.contentsOfDirectory(atPath: stagingDirectory.path(percentEncoded: false)) else { return }
         lock.withLock {
+            guard let names = try? fileManager.contentsOfDirectory(atPath: stagingDirectory.path(percentEncoded: false))
+            else { return }
             for name in names where name.hasSuffix(".json") {
                 let metaURL = stagingDirectory.appending(path: name)
                 let key = (try? JSONDecoder().decode(StagedMeta.self, from: Data(contentsOf: metaURL)))?.key
@@ -256,7 +273,9 @@ public final class URLSessionDownloadTransport: NSObject, DownloadTransport, URL
         totalBytesExpectedToWrite: Int64
     ) {
         guard let key = downloadTask.taskDescription else { return }
-        let handler = lock.withLock { waiters[key]?.progress }
+        let handler = lock.withLock {
+            tasks[key]?.taskIdentifier == downloadTask.taskIdentifier ? waiters[key]?.progress : nil
+        }
         handler?(totalBytesWritten, totalBytesExpectedToWrite > 0 ? totalBytesExpectedToWrite : nil)
     }
 
@@ -270,52 +289,43 @@ public final class URLSessionDownloadTransport: NSObject, DownloadTransport, URL
         }
         let body = bodyURL(key)
         let fileManager = FileManager.default
-        do {
-            // Under the lock so ``discardResults(keepingPrefixes:)`` at launch never sees the body
-            // before its metadata and deletes it as belonging to nobody.
-            try lock.withLock {
+        // Keep ownership and the staged pair under the same lock. A cancelled task may still
+        // deliver this callback after another attempt for its key has started.
+        lock.withLock {
+            guard ownsCallbacks(downloadTask, key: key) else { return }
+            tasks[key] = downloadTask
+            do {
                 try fileManager.createDirectory(at: stagingDirectory, withIntermediateDirectories: true)
                 try? fileManager.removeItem(at: body)
                 try fileManager.moveItem(at: location, to: body)
                 let meta = StagedMeta(key: key, statusCode: response?.statusCode ?? 0, headers: headers)
                 try JSONEncoder().encode(meta).write(to: metaURL(key), options: .atomic)
-            }
-        } catch {
-            DebugLog.w("Downloads", "could not keep a finished transfer", error: error)
-            try? fileManager.removeItem(at: body)
-            // Told here, not left to the task's own completion: a finished transfer that couldn't
-            // be kept is a storage fault, and a failure that names the network would send the
-            // user chasing a connection problem that isn't there.
-            if let waiter = waiter(key) {
-                waiter.continuation.resume(throwing: Self.storageFailure)
+            } catch {
+                DebugLog.w("Downloads", "could not keep a finished transfer", error: error)
+                removeStaged(key)
             }
         }
     }
 
     public func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         guard let key = task.taskDescription else { return }
-        let waiter: Waiter? = lock.withLock {
-            if tasks[key] === task { tasks.removeValue(forKey: key) }
-            return waiters.removeValue(forKey: key)
+        let delivery: (Waiter, Result<TransportResult, Error>)? = lock.withLock {
+            let ownsCallbacks = ownsCallbacks(task, key: key)
+            completedDuringReattach?.insert(task.taskIdentifier)
+            cancellingTasks.remove(task.taskIdentifier)
+            guard ownsCallbacks else { return nil }
+            let owner = tasks.removeValue(forKey: key)
+            let waiter = waiters.removeValue(forKey: key)
+            if let error {
+                if owner != nil { removeStaged(key) }
+                return waiter.map { ($0, .failure(error)) }
+            }
+            // A finished transfer with no waiter stays on disk for the next launch.
+            guard let waiter else { return nil }
+            let result = takeStaged(key).map { Result<TransportResult, Error>.success($0) }
+            return (waiter, result ?? .failure(Self.storageFailure))
         }
-        if let error {
-            // A failed transfer leaves nothing worth keeping; the next attempt asks again.
-            try? FileManager.default.removeItem(at: bodyURL(key))
-            try? FileManager.default.removeItem(at: metaURL(key))
-            waiter?.continuation.resume(throwing: error)
-            return
-        }
-        guard let waiter else {
-            // Nobody is waiting: the app was suspended or killed when this landed. The staged
-            // body and its metadata stay on disk for the next launch to pick up.
-            return
-        }
-        if let staged = lock.withLock({ takeStaged(key) }) {
-            waiter.continuation.resume(returning: staged)
-        } else {
-            // Says storage, not network: the transfer arrived whole and nothing could be kept of it.
-            waiter.continuation.resume(throwing: Self.storageFailure)
-        }
+        if let (waiter, result) = delivery { waiter.continuation.resume(with: result) }
     }
 
     public func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
@@ -329,10 +339,16 @@ public final class URLSessionDownloadTransport: NSObject, DownloadTransport, URL
 
     // MARK: Staging
 
-    /// The waiter left for `key`, removed from the table, so a transfer resumed in one place can't
-    /// be resumed again.
-    private func waiter(_ key: String) -> Waiter? {
-        lock.withLock { waiters.removeValue(forKey: key) }
+    /// A background session can deliver a restored task's download file outside its initial task
+    /// snapshot. Adopt it if nobody is using the key. Call with the lock held.
+    private func ownsCallbacks(_ task: URLSessionTask, key: String) -> Bool {
+        if let owner = tasks[key] { return owner.taskIdentifier == task.taskIdentifier }
+        return isBackground && !cancellingTasks.contains(task.taskIdentifier)
+    }
+
+    private func removeStaged(_ key: String) {
+        try? FileManager.default.removeItem(at: bodyURL(key))
+        try? FileManager.default.removeItem(at: metaURL(key))
     }
 
     private func stem(_ key: String) -> String {

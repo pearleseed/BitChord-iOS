@@ -6,6 +6,21 @@ import XCTest
 
 /// YouTube's loudness figure reaches every copy of a recording, not only the stream that carried it.
 final class LoudnessFactsTests: XCTestCase {
+    @MainActor
+    func testLoudPresetKeepsNormalGainForOverlappingDecks() {
+        let settings = PlayerHarness(test: self).player.settings
+        settings.loudnessMode = .loud
+        XCTAssertEqual(AudioDSPSettings.from(settings).loudnessAdjustmentMillibels, 300)
+
+        settings.crossfadeSeconds = 4
+        XCTAssertEqual(settings.effectiveLoudnessMode, .normal)
+        XCTAssertEqual(AudioDSPSettings.from(settings).loudnessAdjustmentMillibels, 0)
+        XCTAssertEqual(settings.loudnessMode, .loud)
+
+        settings.loudnessMode = .quiet
+        XCTAssertEqual(AudioDSPSettings.from(settings).loudnessAdjustmentMillibels, -300)
+    }
+
     private func item(_ videoId: String, id: String? = nil) -> PlayableItem {
         var item = PlayableItem(song: Song(videoId: videoId, title: "t", artist: "a"), source: .file(URL(fileURLWithPath: "/dev/null")))
         if let id { item.id = id }

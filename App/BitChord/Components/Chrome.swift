@@ -102,6 +102,8 @@ struct QueueNoticeView: View {
         .padding(.vertical, 10)
         .background(.thinMaterial, in: Capsule())
         .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(notice.message))
         .accessibilityIdentifier("queueNotice")
     }
 }

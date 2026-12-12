@@ -58,6 +58,8 @@ public actor InnerTubeClient {
     private(set) var visitorDataIsSessionBound = false
 
     private(set) var scope: InnerTubeSessionScope?
+    private var refreshedClientVersion: String?
+    private var identityGeneration = 0
 
     /// The channel to act as, when the listener has said which. Once chosen it outranks the shell
     /// completely, including when what it chose is the account's own channel and the shell is the
@@ -85,6 +87,11 @@ public actor InnerTubeClient {
         self.retryBaseDelay = retryBaseDelay
     }
 
+    /// Validates a browser candidate with the same transport, independently of the active profile.
+    func makeValidationClient() -> InnerTubeClient {
+        InnerTubeClient(session: session, language: languageProvider, clock: clock, retryBaseDelay: retryBaseDelay)
+    }
+
     // MARK: - Session state
 
     public var isSignedIn: Bool { cookie != nil }
@@ -100,7 +107,9 @@ public actor InnerTubeClient {
     /// sent under another's cookie is answered with 401 on every request.
     public func setCookie(_ newValue: String?) {
         if cookie != newValue {
+            identityGeneration += 1
             scope = nil
+            refreshedClientVersion = nil
             visitorData = nil
             visitorDataIsSessionBound = false
             channelOverride = nil
@@ -112,10 +121,13 @@ public actor InnerTubeClient {
     /// Act as this channel from now on; both nil goes back to the shell's default. Takes effect on
     /// the next request — nothing is cached from it.
     public func selectChannel(pageId: String?, dataSyncId: String?, authUser: String? = nil) {
-        channelOverride = (pageId == nil && dataSyncId == nil)
+        let selection =
+            (pageId == nil && dataSyncId == nil && authUser == nil)
             ? nil
             : InnerTubeChannelSelection(pageId: pageId, dataSyncId: dataSyncId, authUser: authUser)
-        DebugLog.d(Self.log, "acting as channel pageId=\(pageId ?? "none") authUser=\(authUser ?? "as-is") (override=\(channelOverride != nil))")
+        if selection != channelOverride { identityGeneration += 1 }
+        channelOverride = selection
+        DebugLog.d(Self.log, "profile selected (override=\(selection != nil), delegated=\(pageId != nil))")
     }
 
     /// Takes the session scope from a page the listener was actually looking at, rather than working
@@ -137,7 +149,9 @@ public actor InnerTubeClient {
         clientVersion: String?,
         loggedIn: Bool
     ) {
-        let version = clientVersion ?? scope?.clientVersion
+        identityGeneration += 1
+        let version = clientVersion ?? liveWebRemixVersion
+        refreshedClientVersion = nil
         guard loggedIn else {
             DebugLog.w(Self.log, "captured page was signed out; not scoping requests to it")
             scope = version.map { InnerTubeSessionScope(dataSyncId: nil, pageId: nil, authUser: "0", clientVersion: $0) }
@@ -155,7 +169,7 @@ public actor InnerTubeClient {
             self.visitorData = bound
             visitorDataIsSessionBound = true
         }
-        DebugLog.d(Self.log, "adopted page scope: pageId=\(pageId ?? "none") authUser=\(authUser ?? "0")")
+        DebugLog.d(Self.log, "adopted page scope (delegated=\(pageId != nil))")
     }
 
     /// Installs a session captured from the login web view in one step: the cookie, the identity the
@@ -205,7 +219,8 @@ public actor InnerTubeClient {
     /// The WEB_REMIX version to claim, live if the shell has been read. Worth taking from the shell
     /// rather than pinning: the stats pings carry it as `cver`, and a version Google has never
     /// shipped invites being treated as something other than a music client.
-    var webRemixVersion: String { scope?.clientVersion ?? Self.fallbackClientVersion }
+    var webRemixVersion: String { liveWebRemixVersion ?? Self.fallbackClientVersion }
+    var liveWebRemixVersion: String? { refreshedClientVersion ?? scope?.clientVersion }
 
     /// Reads the session scope, once per cookie, before anything that depends on being the right
     /// account.
@@ -247,8 +262,8 @@ public actor InnerTubeClient {
         }
         DebugLog.d(
             Self.log,
-            "session scope: authUser=\(fresh.authUser) pageId=\(fresh.pageId ?? "none") "
-                + "dataSyncId=\(fresh.dataSyncId != nil ? "present" : "none") cver=\(fresh.clientVersion ?? Self.fallbackClientVersion)"
+            "session scope (delegated=\(fresh.pageId != nil), scoped=\(fresh.dataSyncId != nil), "
+                + "version=\(webRemixVersion))"
         )
     }
 
@@ -266,14 +281,7 @@ public actor InnerTubeClient {
     /// hundreds of kilobytes of JavaScript, and the values wanted are flat strings in it. A key that
     /// moves reads as absent, which is the same as not having asked.
     private func fetchSessionScope(_ sessionCookie: String) async throws -> InnerTubeSessionScope? {
-        var request = URLRequest(url: URL(string: "\(Self.musicOrigin)/")!)
-        request.setValue(BitChordHTTP.UserAgent.chromeDesktop, forHTTPHeaderField: "User-Agent")
-        request.setValue(InnerTubeLocale.acceptLanguage(for: languageProvider()), forHTTPHeaderField: "Accept-Language")
-        request.setValue(sessionCookie, forHTTPHeaderField: "Cookie")
-        if let sapisid = SAPISIDAuth.sapisid(fromCookieHeader: sessionCookie) {
-            request.setValue(authorization(sapisid, origin: Self.musicOrigin), forHTTPHeaderField: "Authorization")
-        }
-        let html = String(decoding: try await send(request, label: "music shell").0, as: UTF8.self)
+        let html = try await fetchMusicShell(cookie: sessionCookie)
         let parsed = Self.sessionScope(fromShell: html)
         if parsed?.signedIn != true {
             DebugLog.w(Self.log, "music.youtube.com served a signed-out shell; not scoping requests")
@@ -288,6 +296,23 @@ public actor InnerTubeClient {
             visitorDataIsSessionBound = true
         }
         return parsed.scope
+    }
+
+    private func fetchMusicShell(cookie: String?) async throws -> String {
+        var request = URLRequest(url: YouTubeWebLogin.musicURL)
+        request.setValue(BitChordHTTP.UserAgent.chromeDesktop, forHTTPHeaderField: "User-Agent")
+        request.setValue(InnerTubeLocale.acceptLanguage(for: languageProvider()), forHTTPHeaderField: "Accept-Language")
+        if let cookie {
+            request.setValue(cookie, forHTTPHeaderField: "Cookie")
+            if let sapisid = SAPISIDAuth.sapisid(fromCookieHeader: cookie) {
+                request.setValue(authorization(sapisid, origin: Self.musicOrigin), forHTTPHeaderField: "Authorization")
+            }
+        }
+        let (data, _) = try await send(request, label: "music shell")
+        guard let shell = String(data: data, encoding: .utf8) else {
+            throw InnerTubeError.invalidResponse("music shell: invalid UTF-8")
+        }
+        return shell
     }
 
     /// What a music.youtube.com shell says about the session it was served to. Nil when it doesn't
@@ -389,7 +414,7 @@ public actor InnerTubeClient {
             language: languageProvider(),
             region: Self.region,
             webRemixClientVersion: webRemixVersion,
-            liveClientVersion: scope?.clientVersion
+            liveClientVersion: liveWebRemixVersion
         )
     }
 
@@ -472,13 +497,49 @@ public actor InnerTubeClient {
     func postMusic(
         _ endpoint: String,
         query: [URLQueryItem] = [],
-        body extras: InnerTubeJSONObject = InnerTubeJSONObject()
+        body extras: InnerTubeJSONObject = InnerTubeJSONObject(),
+        recoverStaleVersion: Bool = false
     ) async throws -> InnerTubeJSON {
         if cookie != nil { await ensureSessionScope() }
-        let session = scope
-        let clientVersion = webRemixVersion
+        let generation = identityGeneration
+        let version = webRemixVersion
         let language = languageProvider()
+        do {
+            return try await postMusicRequest(
+                endpoint, query: query, extras: extras, clientVersion: version, language: language)
+        } catch let error as InnerTubeError where recoverStaleVersion && error == .httpStatus(400, endpoint: endpoint) {
+            DebugLog.w(Self.log, "\(endpoint) HTTP 400 (WEB_REMIX \(version), gl=\(Self.region), hl=\(language))")
+            try Task.checkCancellation()
+            guard identityGeneration == generation else { throw error }
+            let updated: String?
+            if webRemixVersion != version {
+                updated = webRemixVersion
+            } else if let shell = try? await fetchMusicShell(cookie: cookie) {
+                updated = ShellConfig.clientVersion.firstGroup(in: shell).nonBlank
+            } else {
+                updated = nil
+            }
+            try Task.checkCancellation()
+            guard identityGeneration == generation, let updated, updated != version else { throw error }
+            // The shell may be for a different channel. Only its client version is applicable.
+            refreshedClientVersion = updated
+            DebugLog.d(Self.log, "\(endpoint) retrying with WEB_REMIX \(updated)")
+            return try await postMusicRequest(
+                endpoint, query: query, extras: extras, clientVersion: updated, language: language)
+        }
+    }
+
+    private func postMusicRequest(
+        _ endpoint: String,
+        query: [URLQueryItem],
+        extras: InnerTubeJSONObject,
+        clientVersion: String,
+        language: String
+    ) async throws -> InnerTubeJSON {
+        let generation = identityGeneration
+        let session = scope
         let response = try await withRetry { () async throws -> InnerTubeJSON in
+            guard generation == identityGeneration else { throw CancellationError() }
             var components = URLComponents(string: "\(Self.musicBase)/\(endpoint)")!
             components.queryItems = [URLQueryItem(name: "prettyPrint", value: "false"), URLQueryItem(name: "hl", value: language)] + query
             var request = URLRequest(url: components.url!)
@@ -508,8 +569,8 @@ public actor InnerTubeClient {
             ).serialized()
             return try Self.jsonObject(from: try await send(request, label: endpoint).0, label: endpoint)
         }
-        if visitorData == nil, let fresh = response.o("responseContext").s("visitorData") {
-            visitorData = fresh
+        if identityGeneration == generation, visitorData == nil {
+            visitorData = response.o("responseContext").s("visitorData")
         }
         return response
     }

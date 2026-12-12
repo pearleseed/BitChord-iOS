@@ -214,6 +214,7 @@ public final class AudioPlayerEngine {
     @ObservationIgnored var resetWait: Task<Void, Never>?
     /// A ``replaceCurrent(with:)`` in flight, and which one (a newer swap supersedes it).
     @ObservationIgnored var swapTask: Task<Void, Never>?
+    @ObservationIgnored var swapDeadlineTask: Task<Void, Never>?
     @ObservationIgnored var swapGeneration = 0
     /// How the last swap's crossover began: how far the better copy was from the playing one, in
     /// the track's seconds (positive is ahead, a span skipped; negative behind, a span heard twice),

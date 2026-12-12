@@ -32,6 +32,7 @@ final class SourcesModel {
     func refreshHealth() async {
         let results = await registry.refreshHealth()
         health.merge(results) { _, new in new }
+        health = health.filter { registry.config($0.key) != nil }
     }
 
     /// The ceiling in force right now: the only one this screen can speak for.
@@ -104,6 +105,12 @@ final class SourcesModel {
         }
     }
 
+    func remove(_ config: SourceConfig) {
+        guard config.kind.isUserAdded else { return }
+        registry.remove(config.id)
+        health[config.id] = nil
+    }
+
     /// A drag within the addons.
     func moveAddons(from source: IndexSet, to destination: Int) {
         var ids = addons.map(\.id)
@@ -163,12 +170,18 @@ final class AddonEditorModel {
             return false
         }
         let health = await registry.probeCandidate(found)
+        guard !Task.isCancelled, isNew || registry.config(original.id) != nil else { return false }
         statusIsGood = health.isOk
         switch health {
         case .ok(let detail): status = ([L10n.connected, found.kind.label] + [detail].compactMap { $0 }).joined(separator: " · ")
         case .rejected(let reason), .unreachable(let reason): status = reason
         }
         guard save else { return false }
+        if let existing = registry.duplicateOf(found.baseUrl, exceptId: editing?.id) {
+            statusIsGood = false
+            status = L10n.sourceAlreadyAdded(existing.displayName)
+            return false
+        }
         if isNew { registry.add(found) } else { registry.update(found) }
         return true
     }

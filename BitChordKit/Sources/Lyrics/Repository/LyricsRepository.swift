@@ -4,7 +4,7 @@ import os
 
 /// Where the player gets its lyrics.
 ///
-/// Sixteen sources (`LyricsSource`), tried in the user's priority order:
+/// Sources (`LyricsSource`), tried in the user's priority order:
 ///  - BiniLyrics, BetterLyrics and PaxSenix — Apple Music TTML, per-syllable, from
 ///    independent hosts so one having a bad day doesn't cost the timing.
 ///  - LyricsPlus — the YouLy+ backend; finest timing of the lot, flakiest hosting.
@@ -67,7 +67,8 @@ public final class LyricsRepository: Sendable {
         innerTube: (any LyricsInnerTubeClient)? = nil,
         overrides: [LyricsSource: any LyricsProvider] = [:],
         identifier: (any LyricsRecordingIdentifier)? = nil,
-        store: LyricsDiskStore? = nil
+        store: LyricsDiskStore? = nil,
+        spicyLyricsEndpoint: String? = nil
     ) {
         self.store = store
         let innerTube = innerTube ?? LyricsWebRemixClient(session: session)
@@ -91,11 +92,16 @@ public final class LyricsRepository: Sendable {
             .musixmatch: MusixmatchProvider(session: session),
             .genius: GeniusProvider(session: session),
         ]
+        if let spicyLyricsEndpoint {
+            providers[.spicyLyrics] = SpicyLyricsProvider(endpoint: spicyLyricsEndpoint, session: session)
+        }
         for (source, provider) in overrides { providers[source] = provider }
         self.providers = providers
         self.identifier = identifier ?? (overrides[.biniLyrics] == nil ? bini : overrides[.biniLyrics] as? any LyricsRecordingIdentifier)
         self.paxSenix = paxSenix
     }
+
+    public var availableSources: Set<LyricsSource> { Set(providers.keys) }
 
     /// The api.paxsenix.org key the two authenticated PaxSenix sources send.
     public func setPaxSenixAPIKey(_ key: String) {
@@ -129,6 +135,13 @@ public final class LyricsRepository: Sendable {
         return saved
     }
 
+    /// Shareable lyrics for writing to a media file. Display-only sources are skipped at lookup.
+    public func lyricsForExport(for track: LyricsTrack, preferences: LyricsPreferences) async -> LyricsResult? {
+        var exportPreferences = preferences
+        exportPreferences.enabledSources = preferences.enabledSources.filter(\.allowsExport)
+        return await lyrics(for: track, preferences: exportPreferences)
+    }
+
     /// Lyrics for `track`.
     ///
     /// `sources` is the user's pick; anything not in it is not contacted at all, and an
@@ -151,6 +164,7 @@ public final class LyricsRepository: Sendable {
         prioritizeSyllableSync: Bool = false,
         onEvent: (@Sendable (LyricsProviderEvent) async -> Void)? = nil
     ) async -> LyricsResult? {
+        let sources = sources.intersection(availableSources)
         let sequence = order.filter { sources.contains($0) } + LyricsSource.allCases.filter { sources.contains($0) && !order.contains($0) }
         if sequence.isEmpty { return nil }
 
@@ -161,7 +175,8 @@ public final class LyricsRepository: Sendable {
             title: track.title.forLyricsSearch,
             artist: track.artist.artistForLyricsSearch,
             durationMs: track.durationMs,
-            album: track.album
+            album: track.album,
+            spotifyTrackID: track.spotifyTrackID
         )
 
         // Settled before anyone is asked for words. What the caller knows beats what we
@@ -182,12 +197,19 @@ public final class LyricsRepository: Sendable {
 
         let bag = LyricsTaskBag()
         let started = request
+        // Only an ISRC supplied by the caller is authoritative for Spicy Lyrics. Other providers
+        // can infer one from their own metadata searches and remember it for their own fallback.
+        var exactRequest = request
+        exactRequest.title = track.title.forSpicyLyricsSearch
+        exactRequest.isrc = track.isrc
+        let trusted = exactRequest
         let launch: @Sendable (LyricsSource) -> Task<LyricsResult?, Never> = { [self] source in
-            Task { await self.attempt(source, request: started, onEvent: onEvent) }
+            Task { await self.attempt(source, request: source == .spicyLyrics ? trusted : started, onEvent: onEvent) }
         }
         // Genius is a plain text web scraper. To preserve bandwidth and avoid rate limits, it
         // starts lazily and is only contacted if every higher-priority source missed.
-        for source in sequence where source != .genius {
+        // Spicy Lyrics also starts only when needed, so a higher-priority hit uses no quota.
+        for source in sequence where source != .genius && source != .spicyLyrics {
             bag.insert(source, launch(source))
         }
 
@@ -239,7 +261,7 @@ public final class LyricsRepository: Sendable {
                 return nil
             }
             if let isrc = answer?.isrc { recordings[request.videoId] = isrc }
-            let found = answer.map { Self.result(source, $0.lines) }
+            let found = answer.map { Self.result(source, $0.lines, attribution: $0.attribution) }
             lyricsLog.debug("\(source.rawValue, privacy: .public): \(found.map { "\($0.lines.count) lines, word-synced \($0.isWordSynced)" } ?? "miss", privacy: .public)")
             await onEvent?(.finished(source, found))
             return found
@@ -258,8 +280,11 @@ public final class LyricsRepository: Sendable {
     /// off the lead so it can be drawn under it. Done here rather than in each parser
     /// because most write it as a bracket and only TTML knows it structurally —
     /// `withBackgroundVocals` leaves that one's own split alone.
-    static func result(_ source: LyricsSource, _ lines: [LyricLine]) -> LyricsResult {
-        LyricsResult(source: source, lines: lines.withBackgroundVocals())
+    static func result(
+        _ source: LyricsSource, _ lines: [LyricLine], attribution: LyricsAttribution? = nil
+    ) -> LyricsResult {
+        let display = source == .spicyLyrics ? lines : lines.withBackgroundVocals()
+        return LyricsResult(source: source, lines: display, attribution: attribution)
     }
 
     /// The recording remembered for a video id, if any lookup has worked it out.

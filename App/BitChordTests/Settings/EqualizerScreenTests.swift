@@ -33,8 +33,12 @@ final class EqualizerScreenTests: XCTestCase {
     func testReadoutsPrintLikeAHardwareEqualizer() {
         XCTAssertEqual(EqualizerMath.formatGain(0.01), "0")
         XCTAssertEqual(EqualizerMath.formatGain(6), "+6")
-        XCTAssertEqual(EqualizerMath.formatGain(-3.5), "-3.5")
-        XCTAssertEqual(EqualizerMath.bandsHz.map(EqualizerMath.formatFrequency), ["60", "150", "400", "1k", "2.5k", "6k", "14k"])
+        let decimal = LanguageBundle.locale.decimalSeparator ?? "."
+        XCTAssertEqual(EqualizerMath.formatGain(-3.5), "-3\(decimal)5")
+        XCTAssertEqual(
+            EqualizerMath.bandsHz.map(EqualizerMath.formatFrequency),
+            ["60", "150", "400", "1k", "2\(decimal)5k", "6k", "14k"]
+        )
         XCTAssertEqual(EqualizerMath.signed(2), "+2")
         XCTAssertEqual(EqualizerMath.signed(0), "0")
     }

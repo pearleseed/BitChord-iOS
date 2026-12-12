@@ -390,11 +390,14 @@ final class AudioSignalAlterationTests: XCTestCase {
 
         output.loudnessGainDb = -4.2
         output.loudnessLufs = 3.1
-        let applying = AudioPipeline.build(stats: flacCD, output: output, dsp: .init(loudnessNormalization: true))
+        let applying = AudioPipeline.build(
+            stats: flacCD, output: output,
+            dsp: .init(loudnessNormalization: true, loudnessModeDescription: "Quiet"))
         XCTAssertTrue(applying.isSignalAltered)
         XCTAssertEqual(applying.bitExactVerdict, "No — loudness normalization")
         XCTAssertEqual(applying.stage(.dsp)?.value("Gain"), "-4.2 dB")
-        XCTAssertEqual(applying.stage(.dsp)?.value("Measured"), "+3.1 LUFS")
+        XCTAssertEqual(applying.stage(.dsp)?.value("Measured"), "+3.1 dB")
+        XCTAssertEqual(applying.stage(.dsp)?.value("Normalization"), "Quiet")
 
         let switchedOff = AudioPipeline.build(stats: flacCD, output: output, dsp: .init(loudnessNormalization: false))
         XCTAssertFalse(switchedOff.isSignalAltered)

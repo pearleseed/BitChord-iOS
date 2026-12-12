@@ -423,9 +423,11 @@ final class WidgetSnapshotObserver: PlaybackEventObserver {
     func write(playing: Bool? = nil) {
         guard let player else { return }
         guard var snapshot = Self.snapshot(of: player, playing: playing) else {
+            let hadSnapshot = lastWritten != nil || NowPlayingSnapshot.load(from: defaults) != nil
             NowPlayingSnapshot.clear(from: defaults)
             lastWritten = nil
-            reload()
+            lastArtworkURL = nil
+            if hadSnapshot { reload() }
             return
         }
         if snapshot.artworkURL == lastArtworkURL, let previous = lastWritten?.artworkFileName {
@@ -474,7 +476,9 @@ final class WidgetSnapshotObserver: PlaybackEventObserver {
     func playback(progress song: Song, positionMs: Int64, durationMs: Int64, isPlaying: Bool) {
         // Position only: saved for extrapolation, but not worth a widget reload.
         guard let player, var snapshot = Self.snapshot(of: player, playing: isPlaying) else { return }
-        snapshot.artworkFileName = lastWritten?.artworkFileName
+        if snapshot.artworkURL == lastWritten?.artworkURL {
+            snapshot.artworkFileName = lastWritten?.artworkFileName
+        }
         snapshot.save(to: defaults)
         lastWritten = snapshot
     }

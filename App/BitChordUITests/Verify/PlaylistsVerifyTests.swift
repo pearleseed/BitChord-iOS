@@ -61,12 +61,13 @@ final class PlaylistsVerifyTests: XCTestCase {
         // the demo cannot reach "Failed" (its writes never leave the device), but it can land on
         // "Already in playlist" or "Added to playlist". The exact mapping from counts to text is
         // pinned by the store tests; here the proof is that the batch leaves one notice.
-        let notice = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@ OR label == %@",
-                                                          "Added to", "Already in playlist")).firstMatch
+        let notice = app.descendants(matching: .any).matching(identifier: "queueNotice").firstMatch
         XCTAssertTrue(notice.waitForExistence(timeout: 30), "the batch left no notice")
+        let message = notice.label
         capture(app, "7-notice")
-        XCTAssertTrue(["Added to 2 playlists", "Added to playlist", "Already in playlist"].contains(notice.label),
-                      "unexpected notice for a two-playlist batch: \(notice.label)")
+        XCTAssertTrue(
+            ["Added to 2 playlists", "Added to playlist", "Already in playlist"].contains(message),
+            "unexpected notice for a two-playlist batch: \(message)")
         XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "sheet.playlistPicker").firstMatch.exists,
                        "the batch left the picker up")
     }

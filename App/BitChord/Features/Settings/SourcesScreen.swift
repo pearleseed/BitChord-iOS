@@ -62,6 +62,7 @@ struct SourcesList: View {
     @Binding var confirmJioSaavn: Bool
     let tester: RemoteLibraryTester
     @Environment(AppSettings.self) private var settings
+    @State private var removing: SourceConfig?
 
     var body: some View {
         @Bindable var settings = settings
@@ -110,6 +111,17 @@ struct SourcesList: View {
         .settingsGroupList()
         // Dragging a row only works in edit mode, which also draws the grips.
         .environment(\.editMode, .constant(.active))
+        .alert(
+            L10n.removeSource,
+            isPresented: Binding(
+                get: { removing != nil }, set: { if !$0 { removing = nil } }
+            ), presenting: removing
+        ) { config in
+            Button(L10n.removeSource, role: .destructive) { model.remove(config) }
+            Button(L10n.cancel, role: .cancel) {}
+        } message: { config in
+            Text(config.displayName)
+        }
     }
 
     private func row(_ config: SourceConfig, position: Int, ceiling: AudioQuality) -> some View {
@@ -123,7 +135,8 @@ struct SourcesList: View {
                 get: { config.enabled },
                 set: { on in if model.setEnabled(config, on) { confirmJioSaavn = true } }
             ) : nil,
-            onEdit: SourcesModel.isEditable(config) ? { editing = config } : nil
+            onEdit: SourcesModel.isEditable(config) ? { editing = config } : nil,
+            onRemove: config.kind.isUserAdded ? { removing = config } : nil
         )
     }
 }
@@ -139,6 +152,7 @@ private struct SourceRow: View {
     let dimmed: Bool
     let isOn: Binding<Bool>?
     let onEdit: (() -> Void)?
+    let onRemove: (() -> Void)?
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -182,6 +196,20 @@ private struct SourceRow: View {
                 Text(L10n.alwaysOn)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+            }
+            if let onRemove {
+                Menu {
+                    Button(role: .destructive, action: onRemove) {
+                        Label(L10n.removeSource, systemImage: "trash")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .frame(width: 36, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(config.displayName)
+                .accessibilityIdentifier("sources.actions.\(config.id)")
             }
         }
         .frame(minHeight: 40)

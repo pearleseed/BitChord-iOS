@@ -99,9 +99,17 @@ public final class YouTubeLoginWebController: NSObject, WKNavigationDelegate {
     /// Takes the session from the page as it stands — call when the listener confirms. A failure
     /// means "leave the screen open".
     public func capture() async -> Result<CapturedSession, WebSessionCaptureFailure> {
+        let page = webView.url
+        guard isPageReady, !isTornDown, YouTubeWebLogin.isReadyForConfirmation(page) else {
+            return .failure(.notSignedIn)
+        }
         let cookies = await webView.configuration.websiteDataStore.httpCookieStore.allCookies()
         let header = YouTubeWebLogin.cookieHeader(from: cookies, for: YouTubeWebLogin.musicURL)
-        guard let header, SAPISIDAuth.hasSigningSecret(header) else { return .failure(.noSigningCookie) }
+        guard isPageReady, !isTornDown, webView.url == page else { return .failure(.notSignedIn) }
+        guard let header, SAPISIDAuth.hasSigningSecret(header) else {
+            DebugLog.w(InnerTubeClient.log, "profile capture failed: no signing cookie")
+            return .failure(.noSigningCookie)
+        }
         // The completion-handler form, because a page without ytcfg answers null, which the async
         // overload reports as an error rather than as the fine answer it is.
         let probe: [String: String]? = await withCheckedContinuation { continuation in
@@ -109,9 +117,10 @@ public final class YouTubeLoginWebController: NSObject, WKNavigationDelegate {
                 continuation.resume(returning: YouTubeWebLogin.probeValues(result))
             }
         }
+        guard isPageReady, !isTornDown, webView.url == page else { return .failure(.notSignedIn) }
         let outcome = YouTubeWebLogin.captureSession(cookieHeader: header, probeResult: probe)
-        if case .failure = outcome {
-            DebugLog.w("InnerTube", "confirmation requested before the page exposed a signed-in identity")
+        if case let .failure(failure) = outcome {
+            DebugLog.w(InnerTubeClient.log, "profile capture failed: \(failure)")
         }
         return outcome
     }

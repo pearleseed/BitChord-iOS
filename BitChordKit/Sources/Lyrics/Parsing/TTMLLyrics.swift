@@ -170,6 +170,7 @@ public enum TTMLLyrics {
         var current = ""
         var start = 0
         var end = 0
+        var syllables: [LyricWord.Syllable] = []
         // Untimed text is punctuation hanging off a span, or a line that was never
         // word-timed at all. Either way it can't carry a word of its own.
         var timed = false
@@ -177,7 +178,11 @@ public enum TTMLLyrics {
         func flush() {
             let text = current.kTrimmed
             current = ""
-            if !text.isEmpty && timed { words.append(LyricWord(startMs: start, endMs: end, text: text)) }
+            if !text.isEmpty && timed {
+                words.append(
+                    LyricWord(startMs: start, endMs: end, text: text, syllables: syllables.count > 1 ? syllables : nil))
+            }
+            syllables.removeAll(keepingCapacity: true)
             timed = false
         }
 
@@ -200,7 +205,9 @@ public enum TTMLLyrics {
                 // Leading whitespace closes off whatever came before it.
                 if text.unicodeScalars.first?.kIsWhitespace == true { flush() }
                 if current.isEmpty { start = pieceStart }
-                current += text.kTrimmed
+                let content = text.kTrimmed
+                current += content
+                syllables.append(.init(startMs: pieceStart, endMs: pieceEnd, text: content))
                 end = pieceEnd
                 timed = true
                 if text.unicodeScalars.last?.kIsWhitespace == true { flush() }

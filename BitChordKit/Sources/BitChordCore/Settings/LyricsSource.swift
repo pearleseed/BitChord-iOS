@@ -27,6 +27,7 @@ public enum LyricsSource: String, Codable, Hashable, Sendable, CaseIterable, Ide
     case kuGou = "KUGOU"
     case lrcLib = "LRCLIB"
     case musixmatch = "MUSIXMATCH"
+    case spicyLyrics = "SPICY_LYRICS"
     case genius = "GENIUS"
 
     public var id: String { rawValue }
@@ -48,6 +49,7 @@ public enum LyricsSource: String, Codable, Hashable, Sendable, CaseIterable, Ide
         case .kuGou: return "KuGou"
         case .lrcLib: return "LRCLIB"
         case .musixmatch: return "Musixmatch"
+        case .spicyLyrics: return "Spicy Lyrics"
         case .genius: return "Genius"
         }
     }
@@ -69,6 +71,7 @@ public enum LyricsSource: String, Codable, Hashable, Sendable, CaseIterable, Ide
         case .kuGou: return "Whole lines, strong outside the English catalogue"
         case .lrcLib: return "Whole lines only, and always up"
         case .musixmatch: return "Whole lines, from the biggest lyrics database there is"
+        case .spicyLyrics: return "Community timing and lyrics through your app's backend"
         case .genius: return "Plain text fallback, massive web catalogue"
         }
     }
@@ -77,12 +80,28 @@ public enum LyricsSource: String, Codable, Hashable, Sendable, CaseIterable, Ide
     public var wordSynced: Bool {
         switch self {
         case .biniLyrics, .betterLyrics, .betterLyricsPortato, .paxSenix, .paxSenixMusixmatch,
-             .lyricsPlus, .simpMusic, .unison:
+            .lyricsPlus, .simpMusic, .unison, .spicyLyrics:
             return true
         case .paxSenixSpotify, .youtubeTranscript, .youtubeMusic, .megalobiz, .kuGou, .lrcLib,
              .musixmatch, .genius:
             return false
         }
+    }
+
+    /// Responses delivered by Spicy Lyrics are licensed for in-app display only.
+    public var allowsExport: Bool { self != .spicyLyrics }
+
+    public static let defaultEnabled: Set<LyricsSource> = Set(allCases).subtracting([.spicyLyrics])
+
+    public static func enabledSources(stored: String?, seen: String?) -> Set<LyricsSource> {
+        guard let stored else { return defaultEnabled }
+        let chosen = sources(named: stored)
+        let known = seen.map(sources(named:)) ?? legacySources
+        return chosen.union(defaultEnabled.subtracting(known))
+    }
+
+    private static func sources(named stored: String) -> Set<LyricsSource> {
+        Set(stored.split(separator: ",").compactMap { LyricsSource(rawValue: String($0)) })
     }
 
     /// The sources that existed before `lyrics_sources_seen` was written. Fixed forever: it

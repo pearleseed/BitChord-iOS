@@ -64,6 +64,39 @@ public struct LyricClockReconciler: Sendable {
 // MARK: - Focus (Android: ui/player/LyricFocus.kt, PlayerLyrics.scrollLead)
 
 public enum LyricFocus {
+    /// The playing and upcoming rows are constant until the next timestamp or overlapping vocal ends.
+    public struct Frame {
+        public let activeRows: [Int]
+        public let leadLine: Int?
+        let positionMs: Int
+        let nextUpdateMs: Int
+
+        public func contains(_ position: Int) -> Bool {
+            position >= positionMs && position < nextUpdateMs
+        }
+    }
+
+    public static func frame(_ lines: [LyricLine], positionMs: Int) -> Frame {
+        let rows = activeRows(lines, positionMs: positionMs)
+        let runUp = scrollLeadMs(lines, positionMs: positionMs)
+        let aheadRows = activeRows(lines, positionMs: positionMs + runUp)
+        let currentChange = nextChange(lines, rows: rows)
+        let aheadChange = nextChange(lines, rows: aheadRows).map { $0 - runUp }
+        return Frame(
+            activeRows: rows, leadLine: aheadRows.first, positionMs: positionMs,
+            nextUpdateMs: min(currentChange ?? .max, aheadChange ?? .max))
+    }
+
+    private static func nextChange(_ lines: [LyricLine], rows: [Int]) -> Int? {
+        let nextIndex = (rows.last ?? -1) + 1
+        let nextStart = lines.dropFirst(nextIndex).lazy.map(\.timeMs).min()
+        // The last started row stays selected until another starts. Older vocals leave when
+        // they finish, including the answering voice if it outlasts its lead.
+        let nextEnd = rows.dropLast().map { lines[$0].endMs }.min()
+        if let nextStart, let nextEnd { return min(nextStart, nextEnd) }
+        return nextStart ?? nextEnd
+    }
+
     /// The rows to keep lit at `positionMs`: the latest line whose stamp has passed, plus
     /// every earlier line still being sung — overlapping vocals spanning more than two rows
     /// included. Only lines that state an end (or whose answering vocal does) can overlap;

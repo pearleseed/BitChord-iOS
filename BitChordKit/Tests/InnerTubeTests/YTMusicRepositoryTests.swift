@@ -50,6 +50,77 @@ final class YTMusicRepositoryTests: XCTestCase {
         XCTAssertNil(more.continuation)
     }
 
+    func testGuestHomeRecoversOnceAfterShellReportsANewVersion() async throws {
+        let home = try Fixtures.text("home.json")
+        stub.stub.register(
+            host: "music.youtube.com", path: "/",
+            response: .text(#"{"LOGGED_IN":false,"INNERTUBE_CLIENT_VERSION":"1.20261209.01.00"}"#))
+        stub.stub.register(host: "music.youtube.com", path: "/youtubei/v1/browse") { request in
+            request.value(forHTTPHeaderField: "X-YouTube-Client-Version") == "1.20261209.01.00"
+                ? .json(home) : .json("{}", status: 400)
+        }
+
+        let feed = try await repository.home()
+        XCTAssertFalse(feed.shelves.isEmpty)
+        let requests = stub.requests(to: "browse")
+        XCTAssertEqual(requests.count, 2)
+        XCTAssertEqual(stub.stub.requests(toPath: "/").count, 1)
+        for request in requests + stub.stub.requests(toPath: "/") {
+            XCTAssertNil(request.value(forHTTPHeaderField: "Cookie"))
+            XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
+        }
+        XCTAssertEqual(
+            InnerTubeStub.body(of: try XCTUnwrap(requests.last)).o("context").o("client").s("clientVersion"),
+            "1.20261209.01.00")
+    }
+
+    func testSignedInHomeStopsAfterOneVersionRetryAndKeepsTheSelectedProfile() async throws {
+        stub.stub.register(
+            host: "music.youtube.com", path: "/",
+            response: .text(
+                #"{"LOGGED_IN":true,"DATASYNC_ID":"OTHER","SESSION_INDEX":0,"#
+                    + #""VISITOR_DATA":"other-visitor","INNERTUBE_CLIENT_VERSION":"1.20261209.01.00"}"#
+            ))
+        stub.on("browse", "{}", status: 400)
+        await client.adoptWebSession(
+            CapturedSession(
+                cookie: "SAPISID=brand", pageId: "113355", dataSyncId: "113355", authUser: "1",
+                visitorData: "brand-visitor", clientVersion: "1.20261109.01.00", loggedIn: true))
+        do {
+            _ = try await repository.home()
+            XCTFail("expected HTTP 400 from the retry")
+        } catch let error as InnerTubeError {
+            XCTAssertEqual(error, .httpStatus(400, endpoint: "browse"))
+        }
+
+        let requests = stub.requests(to: "browse")
+        XCTAssertEqual(
+            requests.map { $0.value(forHTTPHeaderField: "X-YouTube-Client-Version") },
+            ["1.20261109.01.00", "1.20261209.01.00"])
+        XCTAssertEqual(stub.stub.requests(toPath: "/").count, 1)
+        for request in requests {
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Cookie"), "SAPISID=brand")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "X-Goog-AuthUser"), "1")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "X-Goog-PageId"), "113355")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "X-Goog-Visitor-Id"), "brand-visitor")
+            XCTAssertEqual(InnerTubeStub.body(of: request).o("context").o("user").s("onBehalfOfUser"), "113355")
+        }
+    }
+
+    func testHomeDoesNotRetry400WhenTheShellReportsTheSameVersion() async {
+        stub.stub.register(
+            host: "music.youtube.com", path: "/", response: .text(#"{"INNERTUBE_CLIENT_VERSION":"1.20250101.01.00"}"#))
+        stub.on("browse", "{}", status: 400)
+        do {
+            _ = try await repository.home()
+            XCTFail("expected HTTP 400")
+        } catch {
+            XCTAssertEqual(error as? InnerTubeError, .httpStatus(400, endpoint: "browse"))
+        }
+        XCTAssertEqual(stub.requests(to: "browse").count, 1)
+        XCTAssertEqual(stub.stub.requests(toPath: "/").count, 1)
+    }
+
     func testRecentlyPlayedIsNothingSignedOutAndAsksNothing() async throws {
         let shelf = try await repository.homeRecentlyPlayed()
         XCTAssertNil(shelf)

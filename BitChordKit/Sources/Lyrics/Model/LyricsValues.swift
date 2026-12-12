@@ -19,6 +19,8 @@ public struct LyricsTrack: Hashable, Sendable, Codable {
     public var durationMs: Int
     /// The recording, where the caller knows it (a downloaded or local file's own tags).
     public var isrc: String?
+    /// A known Spotify recording ID supplied by the caller, when available.
+    public var spotifyTrackID: String?
     /// A file this track plays from on the device, read for embedded lyrics before the network.
     public var localFileURL: URL?
 
@@ -29,7 +31,8 @@ public struct LyricsTrack: Hashable, Sendable, Codable {
         album: String? = nil,
         durationMs: Int,
         isrc: String? = nil,
-        localFileURL: URL? = nil
+        localFileURL: URL? = nil,
+        spotifyTrackID: String? = nil
     ) {
         self.videoId = videoId
         self.title = title
@@ -37,6 +40,7 @@ public struct LyricsTrack: Hashable, Sendable, Codable {
         self.album = album
         self.durationMs = durationMs
         self.isrc = isrc
+        self.spotifyTrackID = spotifyTrackID
         self.localFileURL = localFileURL
     }
 }
@@ -70,7 +74,7 @@ public struct LyricsPreferences: Hashable, Sendable, Codable {
 
     public init(
         syncedLyricsEnabled: Bool = true,
-        enabledSources: Set<LyricsSource> = Set(LyricsSource.allCases),
+        enabledSources: Set<LyricsSource> = LyricsSource.defaultEnabled,
         sourceOrder: [LyricsSource] = LyricsSource.allCases,
         prioritizeSyllableSync: Bool = false,
         offsetMs: Int = 0,
@@ -94,25 +98,38 @@ public struct LyricsPreferences: Hashable, Sendable, Codable {
     /// The sources a lookup may contact: none when synced lyrics are off.
     public var activeSources: Set<LyricsSource> { syncedLyricsEnabled ? enabledSources : [] }
 
-    /// "Start over on *which* lyrics" (`resetLyricsSourceSettings`): every source on, in the
-    /// default order, syllable priority off. Synced lyrics themselves are left alone.
+    /// Restore the default providers and order, with syllable priority off.
     public func resettingSources() -> LyricsPreferences {
         var copy = self
-        copy.enabledSources = Set(LyricsSource.allCases)
+        copy.enabledSources = LyricsSource.defaultEnabled
         copy.sourceOrder = LyricsSource.allCases
         copy.prioritizeSyllableSync = false
         return copy
     }
 }
 
+public struct LyricsAttribution: Hashable, Sendable {
+    public struct Contributor: Hashable, Sendable {
+        public let name: String
+        public let url: URL
+    }
+
+    /// Nil when the response does not identify its source.
+    public let provider: String?
+    public let uploader: Contributor?
+    public let maker: Contributor?
+}
+
 /// Lyrics, and which source they turned out to come from.
 public struct LyricsResult: Hashable, Sendable {
     public var source: LyricsSource
     public var lines: [LyricLine]
+    public var attribution: LyricsAttribution?
 
-    public init(source: LyricsSource, lines: [LyricLine]) {
+    public init(source: LyricsSource, lines: [LyricLine], attribution: LyricsAttribution? = nil) {
         self.source = source
         self.lines = lines
+        self.attribution = attribution
     }
 
     /// Whether any line carries word timings.

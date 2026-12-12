@@ -82,6 +82,20 @@ final class SourcesScreenModelTests: XCTestCase {
         XCTAssertEqual(SourcesModel.statusLine(SourceConfig(kind: .youtube), health: nil), "Lossy · Full catalogue · Radio")
     }
 
+    func testRemovingAnEnabledAddonFromTheListKeepsYouTubeAvailable() async {
+        let addon = SourceConfig(id: "remove-me", kind: .addon, label: "Example", baseUrl: "https://remove.test")
+        let model = SourcesModel(registry: makeSettingsTestRegistry([addon]))
+        let builtIn = model.fixed.first { $0.kind == .youtube }
+        XCTAssertNotNil(builtIn)
+
+        model.remove(addon)
+        if let builtIn { model.remove(builtIn) }
+
+        XCTAssertTrue(model.addons.isEmpty)
+        XCTAssertNil(model.registry.instance(addon.id))
+        XCTAssertTrue(model.registry.active().contains { $0.kind == .youtube })
+    }
+
     /// Under a High ceiling addons are skipped: the row says so and the footer says what caps it.
     func testTheCeilingInForceSkipsSourcesItDoesNotPermit() {
         let addon = SourceConfig(id: "a", kind: .addon, label: "A", baseUrl: "https://a.test")

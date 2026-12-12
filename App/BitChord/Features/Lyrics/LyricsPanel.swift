@@ -32,17 +32,20 @@ struct LyricsPanel: View {
     private var session: LyricsSession? { injectedSession ?? ownSession }
     private var translation: LyricsTranslationController { injectedTranslation ?? ownTranslation }
     private var trackKey: String { player?.currentSong?.videoId ?? "" }
+    private var allowsExport: Bool { session?.source?.allowsExport != false }
 
     var body: some View {
         LyricsPanelContent(
             lines: session?.lines ?? [],
-            subLines: translation.subLines,
+            subLines: allowsExport ? translation.subLines : nil,
             looking: !(session?.isChecked ?? false),
             trackKey: trackKey,
             clock: clock,
             isPlaying: player?.isPlaying ?? false,
             translation: translation,
-            onSeek: seek
+            onSeek: seek,
+            allowsExport: allowsExport,
+            attribution: session?.attribution
         )
         .background {
             if let player {
@@ -58,7 +61,7 @@ struct LyricsPanel: View {
         .onChange(of: translationKey, initial: true) {
             translation.configure(
                 trackId: trackKey,
-                lines: session?.lines,
+                lines: allowsExport ? session?.lines : nil,
                 preferredLanguage: settings.translationLanguage,
                 appLanguageTag: LanguageBundle.override ?? LyricsTranslationTarget.appLanguageTag
             )
@@ -70,7 +73,7 @@ struct LyricsPanel: View {
         .onChange(of: shareKey, initial: true) {
             share?.configure(song: player?.currentSong, trackKey: trackKey, lines: session?.lines ?? [],
                              subLines: translation.subLines,
-                             artworkUrl: player?.currentSong?.thumbnailUrl)
+                artworkUrl: player?.currentSong?.thumbnailUrl, source: session?.source)
         }
         // `onDisappear` stops the display link; coming back with nothing else changed (a cover
         // dismissed over the player) has to start it again rather than wait for the next report,
@@ -95,7 +98,8 @@ struct LyricsPanel: View {
     /// song usually has the same line count and first line but different timings, and the
     /// translation and the strip must follow it.
     private var translationKey: TranslationKey {
-        TranslationKey(track: trackKey, language: settings.translationLanguage, lines: session?.lines,
+        TranslationKey(
+            track: trackKey, language: settings.translationLanguage, lines: allowsExport ? session?.lines : nil,
                        session: session.map(ObjectIdentifier.init))
     }
 
@@ -110,13 +114,16 @@ struct LyricsPanel: View {
     /// `LaunchedEffect(song.videoId, lines)` and the artwork the card carries).
     private struct ShareKey: Equatable {
         var song: Song?
+        var source: LyricsSource?
         var lines: [LyricLine]
         var subLines: [LyricLine]?
         var artworkUrl: String?
     }
 
     private var shareKey: ShareKey {
-        ShareKey(song: player?.currentSong, lines: session?.lines ?? [], subLines: translation.subLines,
+        ShareKey(
+            song: player?.currentSong, source: session?.source, lines: session?.lines ?? [],
+            subLines: translation.subLines,
                  artworkUrl: player?.currentSong?.thumbnailUrl)
     }
 
@@ -197,6 +204,8 @@ struct LyricsPanelContent: View {
     let isPlaying: Bool
     let translation: LyricsTranslationController
     let onSeek: (Int) -> Void
+    var allowsExport = true
+    var attribution: LyricsAttribution?
 
     @Environment(AppSettings.self) private var settings
     @Environment(\.lyricsPanelChrome) private var chrome
@@ -206,7 +215,7 @@ struct LyricsPanelContent: View {
     @State private var model = LyricsPanelModel()
 
     var body: some View {
-        let picking = share?.picking ?? false
+        let picking = allowsExport && (share?.picking ?? false)
         ZStack(alignment: .bottom) {
             if lines.isEmpty {
                 emptyState
@@ -219,23 +228,28 @@ struct LyricsPanelContent: View {
                     playing: isPlaying && chrome.active,
                     blurEnabled: settings.lyricsBlur && !settings.reduceDynamicBlur,
                     glowing: !reduceMotion && !settings.reduceDynamicBlur && settings.lyricsBlur,
-                    rises: !systemReduceMotion,
+                    rises: !reduceMotion,
+                    letterByLetter: settings.letterByLetterLyrics,
                     reduceMotion: reduceMotion,
                     systemReduceMotion: systemReduceMotion,
                     particleTrigger: reduceMotion ? 0 : translation.transition,
                     picking: picking,
                     picks: share?.picks ?? [],
-                    canPick: share != nil,
+                    canPick: allowsExport && share != nil,
                     onPick: { refused(share?.pick($0) ?? false) },
                     onToggle: { refused(share?.toggle($0) ?? false) },
-                    onSeek: onSeek
+                    onSeek: onSeek,
+                    attribution: attribution
                 )
             }
-            LyricsTranslationDiscs(translation: translation, hasLyrics: !lines.isEmpty,
-                                   shown: chrome.active && chrome.controlsOpen && !picking)
+            if allowsExport {
+                LyricsTranslationDiscs(
+                    translation: translation, hasLyrics: !lines.isEmpty,
+                    shown: chrome.active && chrome.controlsOpen && !picking)
+            }
             // The bar arrives and leaves without a transition of its own: it is an instruction over
             // the words, and one that has to be legible the instant it is on.
-            if let share, share.picking {
+            if let share, picking {
                 LyricsPickBar(shareEnabled: share.canShare,
                               onCancel: { share.cancel() },
                               onShare: { share.share() })
@@ -292,6 +306,29 @@ struct LyricsPanelContent: View {
 
 // MARK: - The list
 
+private struct LyricsAttributionFooter: View {
+    let attribution: LyricsAttribution
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(attribution.provider ?? L10n.lyricsAttributionUnknown)
+                .fontWeight(.semibold)
+            if let uploader = attribution.uploader {
+                Link(L10n.lyricsAttributionUploader(uploader.name), destination: uploader.url)
+            }
+            if let maker = attribution.maker {
+                Link(L10n.lyricsAttributionMaker(maker.name), destination: maker.url)
+            }
+        }
+        .font(.footnote)
+        .foregroundStyle(.white.opacity(0.8))
+        .padding(.horizontal, LyricsPanelMetrics.glowRoom)
+        .padding(.vertical, 16)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("lyrics.attribution")
+    }
+}
+
 /// The scrolling stack of lines, its auto-follow, and the hand-scroll hand-over.
 private struct LyricsList: View {
     let model: LyricsPanelModel
@@ -302,6 +339,7 @@ private struct LyricsList: View {
     let blurEnabled: Bool
     let glowing: Bool
     let rises: Bool
+    let letterByLetter: Bool
     let reduceMotion: Bool
     let systemReduceMotion: Bool
     let particleTrigger: Int
@@ -315,9 +353,10 @@ private struct LyricsList: View {
     let onPick: (Int) -> Void
     let onToggle: (Int) -> Void
     let onSeek: (Int) -> Void
+    let attribution: LyricsAttribution?
 
     @Environment(\.lyricsPanelChrome) private var chrome
-    @State private var viewportHeight: CGFloat = 0
+    @State private var hasViewport = false
     /// Keyed to the track, not the lines: toggling a translation replaces every line while the
     /// reader's place in the song is unchanged, and must not snap the page back to the top.
     @State private var placedTrack: String?
@@ -326,7 +365,7 @@ private struct LyricsList: View {
     @State private var fan = LyricFan()
     /// Where each row on screen sits in the list's frame. Plain storage, not state: it changes
     /// every scrolled frame and nothing is drawn from it.
-    @State private var rowTops = RowTops()
+    @State private var positions = LyricListPositions()
     /// When the page's last move ends. Plain storage.
     @State private var followScroll = FollowScroll()
     /// When a line that landed mid-move gets its follow, once that move is over. A `.task(id:)`
@@ -358,20 +397,30 @@ private struct LyricsList: View {
                                 )
                             ))
                             .id(index)
-                            .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .named(Self.space)).minY }) { rowTops.tops[index] = $0 }
+                            .onGeometryChange(
+                                for: CGFloat.self,
+                                of: { $0.frame(in: .named(Self.space)).minY },
+                                action: { positions.rowTops[index] = $0 }
+                            )
                             .onAppear { visibleRows.insert(index) }
                             .onDisappear {
                                 visibleRows.remove(index)
-                                rowTops.tops[index] = nil
+                                positions.rowTops[index] = nil
                             }
                     }
+                    if let attribution {
+                        LyricsAttributionFooter(attribution: attribution)
+                    }
+                    // Keep the last line reachable without publishing the deck's animated height.
+                    Color.clear
+                        .containerRelativeFrame(.vertical) { height, _ in height * 0.8 }
+                        .accessibilityHidden(true)
                 }
                 .padding(.horizontal, max(chrome.bleed - LyricsPanelMetrics.glowRoom, 0))
-                // Room to scroll the last line up to the top of the page.
-                .padding(.bottom, viewportHeight * 0.8)
                 .animation(reduceMotion ? nil : LyricMotion.easing(milliseconds: 460), value: subLines == nil)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .textSelection(.disabled)
             // The followed line rests at this margin, whatever its height: see followAnchor.
             .contentMargins(.top, LyricsPanelMetrics.followTop, for: .scrollContent)
             .coordinateSpace(name: Self.space)
@@ -380,14 +429,23 @@ private struct LyricsList: View {
             // letters, and knocked the platform-drawn lines off their frames.
             .mask(fadingEdges)
             .padding(.horizontal, -chrome.bleed)
-            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { viewportHeight = $0 }
+            .onGeometryChange(
+                for: CGFloat.self, of: { $0.size.height },
+                action: { height in
+                    positions.height = height
+                    let ready = height > 0
+                    if ready != hasViewport { hasViewport = ready }
+                }
+            )
             .modifier(ScrollInteractionTracking(model: model, onTravel: travel))
             .simultaneousGesture(SpatialTapGesture(coordinateSpace: .local).onEnded { value in
                 // With the controls away, the lower half of the page is the way to bring them back;
                 // a tap there reveals instead of seeking (LyricsControlsGesture.kt). A pick has the
                 // whole panel to itself: the transport must not surface under somebody choosing
                 // lines.
-                guard !chrome.controlsOpen, !picking, !model.isScrolling, value.location.y >= viewportHeight / 2 else { return }
+                    guard !chrome.controlsOpen, !picking, !model.isScrolling, hasViewport,
+                        value.location.y >= positions.height / 2
+                    else { return }
                 tapRevealedAt = Date()
                 chrome.onRevealControls()
             })
@@ -427,12 +485,12 @@ private struct LyricsList: View {
         var controlsOpen: Bool
         var active: Bool
         var track: String
-        var height: CGFloat
+        var hasViewport: Bool
     }
 
     private var followKey: FollowKey {
         FollowKey(focus: model.focusLine, browsing: model.browsing, picking: picking, controlsOpen: chrome.controlsOpen,
-                  active: chrome.active, track: trackKey, height: viewportHeight > 0 ? 1 : 0)
+            active: chrome.active, track: trackKey, hasViewport: hasViewport)
     }
 
     private var activeOnScreen: Bool { visibleRows.contains(model.focusLine) }
@@ -442,7 +500,8 @@ private struct LyricsList: View {
     private func follow(_ proxy: ScrollViewProxy, catchingUp: Bool = false) {
         let focus = model.focusLine
         let gap = model.lines.indices.contains(focus) && model.lines[focus].isGap ? focus : nil
-        guard chrome.active, model.isSynced, !model.browsing, !picking, model.lines.indices.contains(focus), viewportHeight > 0 else {
+        guard chrome.active, model.isSynced, !model.browsing, !picking, model.lines.indices.contains(focus), hasViewport
+        else {
             // No move to ride on: the break still opens and closes, on its own.
             if gap != openGap { withAnimation(LyricMotion.settle) { openGap = gap } }
             return
@@ -502,7 +561,9 @@ private struct LyricsList: View {
         let idle = fan.elapsedMs == 0
         // Onto a break, the row opening under the page pushes the rows behind it back down: they
         // barely move, and there is nothing to trail.
-        guard idle, !model.lines[focus].isGap, let top = rowTops.tops[focus], abs(top - LyricsPanelMetrics.followTop) > 1 else {
+        guard idle, !model.lines[focus].isGap, let top = positions.rowTops[focus],
+            abs(top - LyricsPanelMetrics.followTop) > 1
+        else {
             if !idle { endFan(run: fan.run) }
             return
         }
@@ -594,6 +655,7 @@ private struct LyricsList: View {
                     blur: blur,
                     glowing: glowing,
                     rises: rises,
+                    letterByLetter: letterByLetter,
                     reduceMotion: reduceMotion,
                     systemReduceMotion: systemReduceMotion,
                     clock: clock,
@@ -697,8 +759,9 @@ final class FollowScroll {
     }
 }
 
-private final class RowTops {
-    var tops: [Int: CGFloat] = [:]
+private final class LyricListPositions {
+    var height: CGFloat = 0
+    var rowTops: [Int: CGFloat] = [:]
 }
 
 /// Holds a row back against the page's own scroll (Android: the row's `translationY`). The page has
@@ -768,6 +831,7 @@ private struct LyricRow: View {
     let blur: CGFloat
     let glowing: Bool
     let rises: Bool
+    let letterByLetter: Bool
     /// Either Reduce setting: the sub-lyric reveal is switched off.
     let reduceMotion: Bool
     /// iOS's own: movement gives way to a short ease.
@@ -791,7 +855,7 @@ private struct LyricRow: View {
             if picking { onToggle() } else { onTap() }
         } label: {
             VStack(alignment: alignEnd ? .trailing : .leading, spacing: 0) {
-                voice(line, typeface: lead, room: room, glow: active && glowing && !browsing ? LyricRowStyle.glowAlpha : 0)
+                voice(line, typeface: lead, room: room, glow: glowing && !browsing ? LyricRowStyle.glowAlpha : 0)
                 if let sub, sub.text.lyricDiffers(from: line.text) {
                     voice(sub, typeface: .sub, room: 0, glow: 0, particles: particleTrigger)
                         .padding(.horizontal, room)
@@ -801,12 +865,15 @@ private struct LyricRow: View {
                         .transition(subTransition)
                 }
                 if let backing = line.background {
-                    voice(backing.withoutBracketPunctuation(), typeface: .backing, room: 0, glow: 0)
+                    voice(backing.withoutBracketPunctuation(), typeface: .backing, room: 0, glow: 0, backing: true)
                         .padding(.horizontal, room)
                         .padding(.bottom, room)
                         .opacity(LyricRowStyle.backingAlpha)
                     if let subBacking = sub?.background, subBacking.text.lyricDiffers(from: backing.text) {
-                        voice(subBacking.withoutBracketPunctuation(), typeface: .subBacking, room: 0, glow: 0)
+                        voice(
+                            subBacking.withoutBracketPunctuation(), typeface: .subBacking, room: 0, glow: 0,
+                            backing: true
+                        )
                             .padding(.horizontal, room)
                             .padding(.bottom, room)
                             .offset(y: -LyricsPanelMetrics.subTuck)
@@ -869,18 +936,24 @@ private struct LyricRow: View {
 
     /// Word-synced voices sweep; the rest light whole the moment they start, and hold back until
     /// then so a line-synced source agrees with a word-synced one about what "not yet" looks like.
-    private func voice(_ voice: LyricLine, typeface: LyricTypeface, room: CGFloat, glow: CGFloat, particles: Int = 0) -> some View {
+    private func voice(
+        _ voice: LyricLine, typeface: LyricTypeface, room: CGFloat, glow: CGFloat, particles: Int = 0,
+        backing: Bool = false
+    ) -> some View {
         let sweeps = voice.isWordSynced
         let dim = sweeps
             ? LyricRowStyle.tailAlpha(sung: sung)
             : LyricRowStyle.litAlpha(synced: synced, sung: sung, active: active)
         return ScaledLyricVoice(
             line: voice,
-            style: LyricVoiceStyle(typeface: typeface, alignEnd: alignEnd, room: room, sweeps: sweeps, rises: rises, feather: active),
+            style: LyricVoiceStyle(
+                typeface: typeface, alignEnd: alignEnd, room: room, sweeps: sweeps, letterByLetter: letterByLetter,
+                rises: rises, feather: active, fadesBacking: backing && synced && !reduceMotion),
             dimAlpha: dim,
             glowAlpha: glow,
             clock: clock,
-            particleTrigger: particles
+            particleTrigger: particles,
+            reduceMotion: reduceMotion
         )
     }
 }
@@ -893,6 +966,7 @@ private struct ScaledLyricVoice: View {
     let glowAlpha: CGFloat
     let clock: LyricFrameClock
     let particleTrigger: Int
+    let reduceMotion: Bool
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -900,7 +974,7 @@ private struct ScaledLyricVoice: View {
         var scaled = style
         scaled.typeface = style.typeface.scaled(for: UIContentSizeCategory(dynamicTypeSize))
         return LyricVoice(line: line, style: scaled, dimAlpha: dimAlpha, glowAlpha: glowAlpha, clock: clock,
-                          particleTrigger: particleTrigger)
+            particleTrigger: particleTrigger, reduceMotion: reduceMotion)
     }
 }
 

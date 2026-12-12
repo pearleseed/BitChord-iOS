@@ -128,8 +128,18 @@ public final class AppSettings {
     /// (``ResolvedStream/loudnessDb``). On by default: a queue drawn from several sources spans
     /// mastering eras fifteen decibels apart. It is still a gain, so the audio pipeline readout
     /// names it as the first stage altering samples.
-    public var loudnessNormalization: Bool = true {
-        didSet { write(.loudnessNormalization, loudnessNormalization) }
+    public var loudnessMode: LoudnessMode = .normal {
+        didSet {
+            write(.loudnessMode, loudnessMode.rawValue)
+            write(.loudnessNormalization, loudnessMode != .off)
+        }
+    }
+
+    public var loudnessNormalization: Bool {
+        get { loudnessMode != .off }
+        set {
+            if !newValue { loudnessMode = .off } else if loudnessMode == .off { loudnessMode = .normal }
+        }
     }
 
     /// Whether a source offering a Dolby Atmos rendition may serve it. The listener's answer,
@@ -297,7 +307,7 @@ public final class AppSettings {
     }
 
     /// Shows up to 25 previously played songs above Now playing in the queue.
-    public var showQueueHistory: Bool = false {
+    public var showQueueHistory: Bool = true {
         didSet { write(.showQueueHistory, showQueueHistory) }
     }
 
@@ -359,6 +369,11 @@ public final class AppSettings {
         didSet { write(.lyricsBlur, lyricsBlur) }
     }
 
+    /// Reveal and lift timed lyric characters in sequence within each word.
+    public var letterByLetterLyrics: Bool = true {
+        didSet { write(.letterByLetterLyrics, letterByLetterLyrics) }
+    }
+
     /// Positive values delay synced lyrics, negative bring them forward. Clamped to ±5 s.
     public var lyricsOffsetMs: Int = 0 {
         didSet {
@@ -374,9 +389,9 @@ public final class AppSettings {
         didSet { write(.translationLanguage, translationLanguage) }
     }
 
-    /// The databases ``syncedLyrics`` may ask. Empty is the same as off. A source added by an
-    /// upgrade is enabled rather than treated as switched off (see `lyrics_sources_seen`).
-    public var lyricsSources: Set<LyricsSource> = Set(LyricsSource.allCases) {
+    /// The databases ``syncedLyrics`` may ask. Empty is the same as off. Upgrades enable newly
+    /// added default providers, while optional providers require an explicit selection.
+    public var lyricsSources: Set<LyricsSource> = LyricsSource.defaultEnabled {
         didSet {
             write(.lyricsSources, Self.joinNames(LyricsSource.allCases.filter(lyricsSources.contains)))
             // Everything on the list this choice was made from, so a later build can tell a source
@@ -734,7 +749,7 @@ public final class AppSettings {
     /// Puts the lyrics source list, its order and ``prioritizeSyllableSync`` back the way a fresh
     /// install has them. ``syncedLyrics`` is left alone: this is "start over on *which* lyrics".
     public func resetLyricsSourceSettings() {
-        lyricsSources = Set(LyricsSource.allCases)
+        lyricsSources = LyricsSource.defaultEnabled
         lyricsSourceOrder = LyricsSource.allCases
         prioritizeSyllableSync = false
     }
@@ -894,7 +909,8 @@ public final class AppSettings {
         smartFadeEnabled = readBool(.smartFadeEnabled, default: false)
         automixPerformanceMode = readEnum(.automixPerformanceMode, default: .balanced)
         skipSilence = readBool(.skipSilence, default: false)
-        loudnessNormalization = readBool(.loudnessNormalization, default: true)
+        loudnessMode = readEnum(
+            .loudnessMode, default: readBool(.loudnessNormalization, default: true) ? .normal : .off)
         dolbyAtmos = readBool(.dolbyAtmos, default: true)
         migrateDirectSourceStream()
         directSourceStream = readEnum(.directSourceStream, default: .off)
@@ -928,7 +944,7 @@ public final class AppSettings {
         reduceAnimation = readBool(.reduceAnimation, default: false)
         reduceDynamicBlur = readBool(.reduceDynamicBlur, default: false)
         hideVolumeBar = readBool(.hideVolumeBar, default: false)
-        showQueueHistory = readBool(.showQueueHistory, default: false)
+        showQueueHistory = readBool(.showQueueHistory, default: true)
         hideSongStatus = readBool(.hideSongStatus, default: false)
         fullBleedArtwork = readBool(.fullBleedArtwork, default: true)
         legacyMeshGradient = readBool(.legacyMeshGradient, default: false)
@@ -941,6 +957,7 @@ public final class AppSettings {
 
         syncedLyrics = readBool(.syncedLyrics, default: true)
         lyricsBlur = readBool(.lyricsBlur, default: true)
+        letterByLetterLyrics = readBool(.letterByLetterLyrics, default: true)
         lyricsOffsetMs = readInt(.lyricsOffsetMs, default: 0)
         translationLanguage = readString(.translationLanguage) ?? ""
         lyricsSources = readLyricsSources()
@@ -1032,11 +1049,7 @@ public final class AppSettings {
     /// (absent from `lyrics_sources_seen`, or from the legacy list when that key predates it) is
     /// enabled rather than silently off. Names that no longer exist fall out.
     private func readLyricsSources() -> Set<LyricsSource> {
-        guard let stored = readString(.lyricsSources) else { return Set(LyricsSource.allCases) }
-        let chosen = Set(Self.parseNames(stored) as [LyricsSource])
-        let seen = readString(.lyricsSourcesSeen).map { Set(Self.parseNames($0) as [LyricsSource]) }
-            ?? LyricsSource.legacySources
-        return chosen.union(LyricsSource.allCases.filter { !seen.contains($0) })
+        LyricsSource.enabledSources(stored: readString(.lyricsSources), seen: readString(.lyricsSourcesSeen))
     }
 
     private func readDetailSongSorts() -> [String: SongSort] {

@@ -1,6 +1,7 @@
 import AudioCache
 import AVFoundation
 import BitChordCore
+import os
 import Playback
 import PlaybackPolicy
 import Sources
@@ -152,6 +153,35 @@ final class PlaybackSourceFactory {
             item.declaredFormat = badge
         }
         return item
+    }
+
+    func prepareUpgrade(for song: Song, tag: String, stream: ResolvedStream) -> (
+        item: PlayableItem, commit: @MainActor () -> Void
+    ) {
+        let preparedCache = OSAllocatedUnfairLock<(AudioCacheKey, SegmentedAudioSource?)?>(initialState: nil)
+        let source = PlayableItem.Source.asset(
+            forcedAssetFactory(for: song, stream: stream, tag: tag, silent: true) { key, segmented in
+                preparedCache.withLock { $0 = (key, segmented) }
+            })
+        let itemID = "\(Self.itemID(for: song))#\(tag)"
+        var item = PlayableItem(song: song, source: source, loudnessDb: facts.trackLoudness(song.videoId))
+        item.id = itemID
+        item.declaredFormat = stream.format
+        return (
+            item,
+            { [weak self] in
+                guard let self else { return }
+                self.setRendition(tag, stream: stream, for: song)
+                if let (key, segmented) = preparedCache.withLock({ $0 }) {
+                    self.playingKeys.set(key.rawValue, for: song.videoId, item: itemID)
+                    if let segmented { self.completeLater(key, source: segmented, videoId: song.videoId) }
+                } else {
+                    self.playingKeys.clearCurrent(for: song.videoId, item: itemID)
+                }
+                self.facts.record(itemID: itemID, stream: stream)
+                self.noteResolved(itemID: itemID, videoId: song.videoId, stream: stream)
+            }
+        )
     }
 
     /// What a saved file's badge says it is (Downloads' `downloadBadge`: "DOLBY", "FLAC"). The
@@ -358,7 +388,10 @@ final class PlaybackSourceFactory {
     ///
     /// `key` is the entry to fill when it isn't the rendition's: a silent reopen of a copy already
     /// under another key.
-    func forcedAssetFactory(for song: Song, stream: ResolvedStream, tag: String, silent: Bool = false, key: AudioCacheKey? = nil) -> PlayableItem.AssetFactory {
+    func forcedAssetFactory(
+        for song: Song, stream: ResolvedStream, tag: String, silent: Bool = false, key: AudioCacheKey? = nil,
+        cachePrepared: (@Sendable (AudioCacheKey, SegmentedAudioSource?) -> Void)? = nil
+    ) -> PlayableItem.AssetFactory {
         let cache = self.cache
         let facts = self.facts
         let session = self.session
@@ -376,6 +409,7 @@ final class PlaybackSourceFactory {
             }
             // A playlist stream goes through the cache as one file, so it is fetched once and kept.
             if let cache, SegmentedAudioSource.handles(stream), let source = await segmented?.source(for: stream) {
+                cachePrepared?(key, source)
                 if !silent {
                     playingKeys.set(key.rawValue, for: song.videoId, item: itemID)
                     let factory = self
@@ -394,6 +428,7 @@ final class PlaybackSourceFactory {
                 return asset
             }
             guard let cache else { return PlaybackSourceFactory.plainAsset(for: stream) }
+            cachePrepared?(key, nil)
             if !silent { playingKeys.set(key.rawValue, for: song.videoId, item: itemID) }
             return cache.makeAsset(for: key, stream: stream, session: session, refresh: nil, onRefused: onRefused)
         }
@@ -410,8 +445,11 @@ final class PlaybackSourceFactory {
     /// whose bytes are the copy's own and would be paid for twice; and the entry the row is playing.
     func emptyUpgradeSlot(for song: Song, stream: ResolvedStream, tag: String) async {
         let key = AudioCacheKey(trackID: song.videoId, rendition: tag)
-        guard let cache, upgradeSlotOrigins[key] != stream.url, playingKeys.key(for: song.videoId) != key.rawValue else { return }
+        guard !Task.isCancelled, let cache, upgradeSlotOrigins[key] != stream.url,
+            playingKeys.key(for: song.videoId) != key.rawValue
+        else { return }
         await cache.discardRendition(key)
+        guard !Task.isCancelled else { return }
         upgradeSlotOrigins[key] = stream.url
     }
 
@@ -1332,6 +1370,13 @@ final class PlayingCacheKeys: @unchecked Sendable {
 
     func key(for videoId: String) -> String? {
         lock.withLock { playing(videoId)?.key }
+    }
+
+    func clearCurrent(for videoId: String, item: String) {
+        lock.withLock {
+            opened.removeAll { $0.item == item }
+            current[videoId] = nil
+        }
     }
 
     /// Whether the row's playing copy was served whole from the disk cache, without resolving.

@@ -8,6 +8,24 @@ final class LoudnessNormalizationTests: XCTestCase {
 
     private let sampleRate = 48_000.0
 
+    func testPresetChangesGainWithoutExceedingTheExistingBounds() {
+        let normalizer = LoudnessNormalizer()
+        normalizer.setTrackLoudness(2)
+        XCTAssertEqual(normalizer.setMode(enabled: true, adjustmentMillibels: -300).gainDb, -5)
+        XCTAssertEqual(normalizer.setMode(enabled: true, adjustmentMillibels: 300).gainDb, 1)
+        XCTAssertEqual(normalizer.setTrackLoudness(-3).gainDb, 3)
+        XCTAssertEqual(normalizer.setTrackLoudness(nil), .inactive)
+    }
+
+    func testLoudPresetLimitsPeaksOnTheProcessedDeck() {
+        let normalizer = LoudnessNormalizer()
+        normalizer.setMode(enabled: true, adjustmentMillibels: 300)
+        normalizer.setTrackLoudness(0)
+        let samples: [Float] = [1, -1, -0.97, 0.97]
+        let output = DSPTestSignals.run(normalizer, samples, sampleRate: sampleRate)
+        XCTAssertLessThanOrEqual(output.map(abs).max() ?? 1, Float(pow(10.0, -1.0 / 20)))
+    }
+
     // ---- The gain Android computes -------------------------------------------
 
     func testGainIsTheNegatedFigureInMillibels() {

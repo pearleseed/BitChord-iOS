@@ -184,8 +184,10 @@ final class ReplayStoriesTests: XCTestCase {
         let runs = ReplayText.headline(.minutes, summary: summary, periodLabel: "2026")
         XCTAssertEqual(runs.filter(\.bold).map(\.text), [L10n.minuteCount(105)])
         XCTAssertTrue(ReplayText.minutesDetail(summary).hasPrefix(L10n.hourCount(1) + " "), ReplayText.minutesDetail(summary))
-        XCTAssertEqual(L10n.replayMinutesValue(12_345, formatted: "12,345"), L10n.minuteCount(12_345).replacingOccurrences(of: "12345", with: "12,345"),
-                       "a large total keeps its grouping")
+        let grouped = String(format: "%d", locale: LanguageBundle.locale, 12_345)
+        XCTAssertEqual(
+            L10n.replayMinutesValue(12_345, formatted: grouped), L10n.minuteCount(12_345),
+            "a large total keeps its grouping")
     }
 
     func testTheCardIsAFixedCanvasShrunkOnlyWhenTheFrameIsNarrowerThanAPhone() {

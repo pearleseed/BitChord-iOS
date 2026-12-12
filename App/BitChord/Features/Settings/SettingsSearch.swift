@@ -53,7 +53,7 @@ enum SettingsRowID: String, CaseIterable, Hashable {
     // Appearance
     case theme, reduceAnimation, reduceDynamicBlur, fullScreenCoverArt, legacyMeshGradient,
          animatedCoverArt, animatedCoverCellular, spotifyCanvas, syncedLyrics, lyricsBlur,
-         lyricsSources, translationLanguage
+        letterByLetterLyrics, lyricsSources, translationLanguage
     // Storage
     case songCacheLimit, clearSongCache, clearImageCache
     // Your data
@@ -87,7 +87,7 @@ struct SettingsVisibility: Hashable {
     var automix = false
     /// The cellular and Spotify rows only mean something while animated covers are on.
     var animatedCanvas = true
-    /// The lyrics blur, sources and translation rows only mean something while synced lyrics are on.
+    /// The lyrics appearance and source rows only apply while synced lyrics are on.
     var syncedLyrics = true
     /// The app icon row only where the system can change the icon: not on Mac Catalyst, which
     /// keeps one Dock icon.
@@ -148,6 +148,7 @@ enum SettingsCatalog {
         if v.syncedLyrics {
             appearance += [
                 row(.lyricsBlur, L10n.blurUnfocusedLyrics, "lyrics", "blur"),
+                row(.letterByLetterLyrics, L10n.letterByLetterLyrics, "lyrics", "karaoke", "word sync", "highlight"),
                 row(.lyricsSources, L10n.lyricsSources, "lyrics", "lrclib", "musixmatch"),
                 row(.translationLanguage, L10n.translationLanguage, "lyrics", "translate"),
             ]

@@ -5,6 +5,45 @@ import XCTest
 /// lines, and the arithmetic of the sweep (ported from Android's `WordSyncTest`).
 final class WordSyncTests: XCTestCase {
 
+    func testRevealAllocatesEqualSingingTimeToEachVisibleCharacter() {
+        let text = "a\u{0323}👩🏽‍🎤م"
+        let line = LyricLine(timeMs: 100, text: text, words: [.init(startMs: 100, endMs: 400, text: text)])
+        XCTAssertEqual(line.revealedChars(200), Float("a\u{0323}".utf16.count), accuracy: 0.001)
+        XCTAssertEqual(line.revealedChars(300), Float("a\u{0323}👩🏽‍🎤".utf16.count), accuracy: 0.001)
+        XCTAssertEqual(line.revealedChars(400), Float(text.utf16.count), accuracy: 0.001)
+    }
+
+    func testWholeWordModeLightsEachWordAtItsOwnStartAndRewinds() {
+        XCTAssertEqual(line.revealedChars(999, letterByLetter: false), 0)
+        XCTAssertEqual(line.revealedChars(1_000, letterByLetter: false), 3)
+        XCTAssertEqual(line.revealedChars(1_999, letterByLetter: false), 3)
+        XCTAssertEqual(line.revealedChars(2_000, letterByLetter: false), 7)
+        XCTAssertEqual(line.revealedChars(1_300, letterByLetter: false), 3)
+    }
+
+    func testTTMLUsesSyllableTimestampsForRevealAndKeepsWholeWordMode() throws {
+        let parsed = TTMLLyrics.parse(
+            """
+            <tt><body><div><p begin="1" end="2">
+            <span begin="1" end="1.25">e</span><span begin="1.5" end="2">nough</span>
+            </p></div></body></tt>
+            """)
+        let line = try XCTUnwrap(parsed.first)
+        XCTAssertEqual(line.words.map(\.text), ["enough"])
+        XCTAssertEqual(line.revealedChars(1_375), 1)
+        XCTAssertEqual(line.revealedChars(1_750), 3.5, accuracy: 0.001)
+        XCTAssertEqual(line.revealedChars(1_000, letterByLetter: false), 6)
+        let restored = try JSONDecoder().decode(LyricLine.self, from: JSONEncoder().encode(line))
+        XCTAssertEqual(restored.revealedChars(1_375), 1)
+    }
+
+    func testTranslatedRevealKeepsItsSourceTimingInEachMode() {
+        let translated = LyricLine(timeMs: 1_000, text: "một hai", timingSource: line)
+        XCTAssertEqual(translated.revealedChars(1_250), 1.5, accuracy: 0.001)
+        XCTAssertEqual(translated.revealedChars(1_250, letterByLetter: false), 3)
+        XCTAssertEqual(translated.revealedChars(2_000, letterByLetter: false), 7)
+    }
+
     // MARK: Apple TTML, as BetterLyrics serves it
 
     /// Trimmed from a live lyrics-api.boidu.dev response.
@@ -447,6 +486,15 @@ final class WordSyncTests: XCTestCase {
         XCTAssertEqual(word.sample(0, 0).bloom, 0, accuracy: 0.001)
         XCTAssertGreaterThan(word.sample(0, 800).bloom, 0.3)
         XCTAssertEqual(word.sample(0, 2_400).bloom, 0, accuracy: 0.001)
+    }
+
+    func testHeldAccentedCharacterGlowsAsOneClusterAndFadesAfterRelease() throws {
+        let word = try XCTUnwrap(held("a\u{0323}", 2_000).growingWords.first)
+        XCTAssertEqual(word.letterCount, 1)
+        XCTAssertEqual(word.releaseBloom(at: 1_880), 0)
+        XCTAssertGreaterThan(word.releaseBloom(at: 2_000), word.releaseBloom(at: 2_250))
+        XCTAssertGreaterThan(word.releaseBloom(at: 2_250), 0)
+        XCTAssertEqual(word.releaseBloom(at: 2_560), 0)
     }
 
     func testLettersLeanAwayFromTheMiddleOfTheWordAsItSwells() throws {

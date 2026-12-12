@@ -16,6 +16,8 @@ public protocol QualityUpgradeSearching: Sendable {
     /// alone, without a search. Read on the player's hot path (every progress sample), so it must be
     /// cheap and synchronous; keep a cached value.
     var canSubstituteForYouTube: Bool { get }
+    func hasUpgradeSource(excluding servedBy: String?) -> Bool
+    func isEligibleUpgrade(_ stream: ResolvedStream) -> Bool
 
     /// A stream from a source ranked above YouTube for `target`, or nil if none exists.
     ///
@@ -49,6 +51,11 @@ public protocol QualityUpgradeSearching: Sendable {
     func clearCompletedAnswers() async
 }
 
+extension QualityUpgradeSearching {
+    public func hasUpgradeSource(excluding servedBy: String?) -> Bool { canSubstituteForYouTube }
+    public func isEligibleUpgrade(_ stream: ResolvedStream) -> Bool { true }
+}
+
 /// The second look: a track that started on less than was asked for gets the question asked again,
 /// properly, while it plays.
 ///
@@ -59,7 +66,7 @@ public protocol QualityUpgradeSearching: Sendable {
 /// of silence; not waiting costs the FLAC. Neither trade has to be made once the search can happen
 /// with sound already coming out.
 ///
-/// So: play whatever can be had now, then look again with no time limit, and swap only if the answer
+/// So: play whatever can be had now, then look again under the playback lookup deadline, and swap only if the answer
 /// is genuinely the same recording *and* genuinely better than what is playing — usually the lossless
 /// copy that was asked for, but also a 320 kbps stream against YouTube's ~160. The swap is not free
 /// (there is a short break in the audio), which is why every guard here errs towards not doing it.
@@ -173,6 +180,7 @@ public final class QualityUpgrade: @unchecked Sendable {
 
     /// A track playing on less than was asked for.
     private struct Pending {
+        var generation = UUID()
         var target: Target
         /// The live lookup that lost the race rather than ran out of answers — still running, and
         /// worth waiting on rather than repeating, because whatever it returns is precisely the
@@ -365,14 +373,16 @@ public final class QualityUpgrade: @unchecked Sendable {
         servedBy: String? = nil
     ) -> Bool {
         let refused = lock.withLock { state.refused.contains(mediaId) }
-        if target.title.trimmingCharacters(in: .whitespaces).isEmpty || target.isVideo || refused ||
-            !search.canSubstituteForYouTube {
+        let invalid = target.title.trimmingCharacters(in: .whitespaces).isEmpty || target.isVideo
+        if invalid || refused || !search.hasUpgradeSource(excluding: servedBy) {
             inFlight?.cancel()
             return false
         }
-        lock.withLock {
-            state.pending[mediaId] = Pending(target: target, inFlight: inFlight, playing: playing, servedBy: servedBy)
+        let displaced = lock.withLock {
+            state.pending.updateValue(
+                Pending(target: target, inFlight: inFlight, playing: playing, servedBy: servedBy), forKey: mediaId)
         }
+        if let previousLookup = displaced?.inFlight, previousLookup != inFlight { previousLookup.cancel() }
         nerdStats.onLosslessRaceStart(mediaId)
         TrackLog.d(
             Self.logCategory,
@@ -499,6 +509,13 @@ public final class QualityUpgrade: @unchecked Sendable {
     ///   asked about again this play.
     public func lookAgain(_ mediaId: String, playingDurationSec: Int?) async -> ResolvedStream? {
         guard let waiting = lock.withLock({ state.pending[mediaId] }) else { return nil }
+        func complete(with stream: ResolvedStream?, target: Target) -> ResolvedStream? {
+            answered(mediaId, generation: waiting.generation, with: stream, target: target)
+        }
+        guard search.hasUpgradeSource(excluding: waiting.servedBy) else {
+            waiting.inFlight?.cancel()
+            return complete(with: nil, target: waiting.target)
+        }
         let expectedSec = waiting.target.durationSec
         let effectiveSec = Self.effectiveTargetDuration(expectedSec: expectedSec, playingSec: playingDurationSec)
         if Self.isSevereMismatch(expectedSec: expectedSec, actualSec: playingDurationSec) {
@@ -519,10 +536,10 @@ public final class QualityUpgrade: @unchecked Sendable {
         // Android: a 189-second cut swapped into a 163-second song.
         if let lookup = waiting.inFlight {
             let late = await awaitUnlessCancelled(lookup)
-            if Task.isCancelled { return notAnswered(mediaId) }
-            if let late, Self.worthSwapping(late.format, over: playing),
+            if Task.isCancelled { return notAnswered(mediaId, generation: waiting.generation) }
+            if let late, search.isEligibleUpgrade(late), Self.worthSwapping(late.format, over: playing),
                Self.sameRecording(candidateSec: late.durationSeconds, playingSec: effectiveSec) {
-                return answered(mediaId, with: late, target: target)
+                return complete(with: late, target: target)
             }
             // Named, as Android names it: the live lookup logged its find, so a refusal that said
             // nothing would read as a swap that happened.
@@ -537,12 +554,12 @@ public final class QualityUpgrade: @unchecked Sendable {
                 )
             }
         }
-        if Task.isCancelled { return notAnswered(mediaId) }
+        if Task.isCancelled { return notAnswered(mediaId, generation: waiting.generation) }
 
         // `upgradeFor`'s own preconditions: no search without a title, without a length to check
         // candidates against, or for a music video.
         if target.title.trimmingCharacters(in: .whitespaces).isEmpty || target.durationSec == nil || target.isVideo {
-            return answered(mediaId, with: nil, target: target)
+            return complete(with: nil, target: target)
         }
 
         // The lookup finished with nothing better, so the question is asked again from scratch —
@@ -554,41 +571,58 @@ public final class QualityUpgrade: @unchecked Sendable {
                 excluding: waiting.servedBy,
                 isWorthSwapping: { Self.worthSwapping($0.format, over: playing) }
             )
-            if Task.isCancelled { return notAnswered(mediaId) }
-            return answered(mediaId, with: found, target: target)
+            if Task.isCancelled { return notAnswered(mediaId, generation: waiting.generation) }
+            return complete(with: found, target: target)
         } catch is CancellationError {
-            return notAnswered(mediaId)
+            return notAnswered(mediaId, generation: waiting.generation)
         } catch {
-            if Task.isCancelled { return notAnswered(mediaId) }
+            if Task.isCancelled { return notAnswered(mediaId, generation: waiting.generation) }
             // The search itself failed (no network, a source crashed). That is not an answer about
             // this track either, so it stays open for the next look.
             TrackLog.w(Self.logCategory, "second look for '\(target.title)' failed", error: error, about: mediaId)
-            return notAnswered(mediaId)
+            return notAnswered(mediaId, generation: waiting.generation)
         }
     }
 
     /// Records a verdict: the question has been asked, whatever the answer. Leaving it pending would
     /// re-run the whole search on every pause and resume, and leaving it out of `asked` would let
     /// adoptUnresolved offer it again at the next progress sample. Only a *no* ends the race here.
-    private func answered(_ mediaId: String, with found: ResolvedStream?, target: Target) -> ResolvedStream? {
+    private func answered(
+        _ mediaId: String, generation: UUID, with found: ResolvedStream?, target: Target
+    ) -> ResolvedStream? {
         let followUp = found.flatMap { stream -> Pending? in
             guard needsLosslessFollowUp(stream.format) else { return nil }
             return Pending(target: target, inFlight: nil, playing: stream.format, servedBy: stream.sourceConfigId)
         }
-        lock.withLock {
+        let recorded = lock.withLock {
+            guard state.pending[mediaId]?.generation == generation else { return false }
             state.pending[mediaId] = nil
             state.asked.insert(mediaId)
             if let followUp { state.followUps[mediaId] = followUp }
+            return true
         }
+        guard recorded else { return nil }
         if found == nil { nerdStats.onLosslessRaceEnd(mediaId) }
         return found
     }
 
     /// The search was cancelled on its way to an answer: the track is left exactly as it was found,
     /// still pending, and only the badge goes out.
-    private func notAnswered(_ mediaId: String) -> ResolvedStream? {
-        nerdStats.onLosslessRaceEnd(mediaId)
+    private func notAnswered(_ mediaId: String, generation: UUID) -> ResolvedStream? {
+        if lock.withLock({ state.pending[mediaId]?.generation == generation }) { nerdStats.onLosslessRaceEnd(mediaId) }
         return nil
+    }
+
+    /// Finishes an unsuccessful upgrade for the current play. A replay can try again.
+    public func settleUnavailable(_ mediaId: String) {
+        let lookup = lock.withLock {
+            state.asked.insert(mediaId)
+            state.followUps[mediaId] = nil
+            state.shelved[mediaId] = nil
+            return state.pending.removeValue(forKey: mediaId)?.inFlight
+        }
+        lookup?.cancel()
+        nerdStats.onLosslessRaceEnd(mediaId)
     }
 
     /// A fresh play of `mediaId` has begun — re-open a verdict that no longer describes what is
@@ -669,6 +703,7 @@ public final class QualityUpgrade: @unchecked Sendable {
         let (inFlight, followUp): (Task<ResolvedStream?, Never>?, Pending?) = lock.withLock {
             let inFlight = state.pending[mediaId]?.inFlight
             state.pending[mediaId]?.inFlight = nil
+            state.pending[mediaId]?.generation = UUID()
             let followUp = state.followUps.removeValue(forKey: mediaId)
             state.forced[mediaId] = nil
             state.auditioning.remove(mediaId)
@@ -742,7 +777,7 @@ public final class QualityUpgrade: @unchecked Sendable {
     /// YouTube's, which every rung permits.
     public func permitsForPlayback(_ stream: ResolvedStream) -> Bool {
         guard let kind = stream.origin.sourceKind else { return true }
-        return requestForNow().permits(kind)
+        return requestForNow().permits(kind) && search.isEligibleUpgrade(stream)
     }
 
     /// The ceiling was lowered (Android `QualityUpgrade.onCeilingLowered`):
@@ -755,7 +790,10 @@ public final class QualityUpgrade: @unchecked Sendable {
     public func onCeilingLowered(keep: Set<String>, permitted: (ResolvedStream) -> Bool) {
         let (lookups, followUps): ([Task<ResolvedStream?, Never>], [Pending]) = lock.withLock {
             let lookups = state.pending.values.compactMap(\.inFlight)
-            for id in state.pending.keys { state.pending[id]?.inFlight = nil }
+            for id in state.pending.keys {
+                state.pending[id]?.inFlight = nil
+                state.pending[id]?.generation = UUID()
+            }
             let followUps = Array(state.followUps.values)
             state.followUps.removeAll()
             state.shelved = state.shelved.filter { permitted($0.value) }

@@ -100,11 +100,12 @@ final class SyncedLyricsPanelTests: XCTestCase {
     func testUnfocusedLinesFallAwayAndBlurUnlessBrowsingOrSwitchedOff() {
         XCTAssertEqual(LyricRowStyle.alpha(synced: true, active: true, browsing: false, distance: 0), 1)
         XCTAssertEqual(LyricRowStyle.alpha(synced: true, active: false, browsing: false, distance: 1), 0.8)
-        XCTAssertEqual(LyricRowStyle.alpha(synced: true, active: false, browsing: false, distance: -9), 0.46)
+        XCTAssertEqual(LyricRowStyle.alpha(synced: true, active: false, browsing: false, distance: -9), 0.50)
         XCTAssertEqual(LyricRowStyle.alpha(synced: true, active: false, browsing: true, distance: 3), 0.8, "reading by hand flattens the stack")
         XCTAssertEqual(LyricRowStyle.alpha(synced: false, active: false, browsing: false, distance: 3), 0.95)
 
-        XCTAssertEqual(LyricRowStyle.blur(synced: true, active: false, browsing: false, distance: 4, blurEnabled: true), 2.4)
+        XCTAssertEqual(
+            LyricRowStyle.blur(synced: true, active: false, browsing: false, distance: 4, blurEnabled: true), 1.8)
         XCTAssertEqual(LyricRowStyle.blur(synced: true, active: true, browsing: false, distance: 0, blurEnabled: true), 0)
         XCTAssertEqual(LyricRowStyle.blur(synced: true, active: false, browsing: true, distance: 4, blurEnabled: true), 0)
         XCTAssertEqual(LyricRowStyle.blur(synced: true, active: false, browsing: false, distance: 4, blurEnabled: false), 0)
@@ -233,6 +234,69 @@ final class SyncedLyricsPanelTests: XCTestCase {
     }
 
     // MARK: The sweep's edge
+
+    func testWholeWordHighlightWithReducedMotionOnlyRedrawsAtWordBoundaries() throws {
+        let view = hostedLineView()
+        let line = LyricLine(
+            timeMs: 1_000, text: "chào bạn",
+            words: [
+                LyricWord(startMs: 1_000, endMs: 1_500, text: "chào"),
+                LyricWord(startMs: 1_800, endMs: 2_400, text: "bạn")
+            ])
+        let clock = LyricFrameClock(positionMs: 1_000)
+        view.configure(
+            line: line, style: LyricVoiceStyle(typeface: .synced, letterByLetter: false, rises: false),
+            rightToLeftLayout: false, dimAlpha: 0.45, glowAlpha: 0, clock: clock, animated: false)
+        view.layoutIfNeeded()
+        let lit = try XCTUnwrap(view.layer.sublayers?[2])
+        lit.displayIfNeeded()
+
+        clock.report(positionMs: 1_200, isPlaying: false)
+        XCTAssertFalse(lit.needsDisplay())
+        clock.report(positionMs: 1_800, isPlaying: false)
+        XCTAssertTrue(lit.needsDisplay())
+        lit.displayIfNeeded()
+        clock.report(positionMs: 1_000, isPlaying: false)
+        XCTAssertTrue(lit.needsDisplay())
+    }
+
+    func testTextKitReusesOfferedAndHuggedLayoutsAndSweepsUnicodeClusters() {
+        let view = LyricLineUIView()
+        let text = "a\u{0323}👩🏽‍🎤m"
+        let style = LyricVoiceStyle(typeface: .strip, maxLines: 1, hugs: true)
+        view.configure(
+            line: LyricLine(timeMs: 0, text: text), style: style, rightToLeftLayout: false,
+            dimAlpha: 1, glowAlpha: 0, clock: nil, animated: false)
+        let offered = view.textLayout(forWidth: 340)
+        let huggedWidth = view.fittingSize(forWidth: 340).width
+        let hugged = view.textLayout(forWidth: huggedWidth)
+        XCTAssertNotIdentical(offered, hugged)
+        XCTAssertIdentical(offered, view.textLayout(forWidth: 340))
+        XCTAssertIdentical(hugged, view.textLayout(forWidth: huggedWidth))
+        let firstEnd = Float("a\u{0323}".utf16.count)
+        let emojiEnd = Float("a\u{0323}👩🏽‍🎤".utf16.count)
+        let from = offered.sweepEdge(revealed: firstEnd, row: 0)
+        let end = offered.sweepEdge(revealed: emojiEnd, row: 0)
+        XCTAssertGreaterThan(end, from)
+        XCTAssertEqual(offered.sweepEdge(revealed: (firstEnd + emojiEnd) / 2, row: 0), (from + end) / 2, accuracy: 0.01)
+    }
+
+    func testRTLWordSweepMovesLeftAndKeepsJoinedGlyphsTogether() {
+        let layout = LyricTextLayout(text: "مرحبا بالعالم", typeface: .synced, width: 340, rightToLeftLayout: true)
+        XCTAssertTrue(layout.rightToLeftText)
+        XCTAssertFalse(layout.canMoveCharactersIndependently(0..<5))
+        XCTAssertGreaterThan(layout.sweepEdge(revealed: 1, row: 0), layout.sweepEdge(revealed: 5, row: 0))
+    }
+
+    func testBackingVoiceFadesOnItsOwnTiming() {
+        let backing = LyricLine(timeMs: 1_650, text: "ah", sungUntilMs: 2_450)
+        XCTAssertEqual(LyricRowStyle.backingOpacity(line: backing, positionMs: 1_000), 0.46, accuracy: 0.001)
+        XCTAssertGreaterThan(LyricRowStyle.backingOpacity(line: backing, positionMs: 1_650), 0.46)
+        XCTAssertEqual(LyricRowStyle.backingOpacity(line: backing, positionMs: 2_320), 1)
+        XCTAssertLessThan(LyricRowStyle.backingOpacity(line: backing, positionMs: 2_600), 1)
+        XCTAssertEqual(LyricRowStyle.backingOpacity(line: backing, positionMs: 2_900), 0.46, accuracy: 0.001)
+        XCTAssertEqual(LyricRowStyle.backingOpacity(line: LyricLine(timeMs: 0, text: "plain"), positionMs: 0), 1)
+    }
 
     /// No line shows through the letter being sung. The soft edge's erase stopped
     /// exactly at the edge, where the lit copy's clip stops too, so the pixel the edge cuts kept
@@ -579,10 +643,10 @@ final class SyncedLyricsPanelTests: XCTestCase {
         // Plays from `from` to `to`, noting a row below the break that moves faster than the
         // page's glide. The limit is per elapsed time, not per runner frame, so a loaded runner
         // does not turn one sparse sample into a false jump.
-        func play(from: Int, to: Int) {
+        func play(from: Int, to end: Int) {
             clock.reset(positionMs: from, isPlaying: true)
             var last: (tops: [CGFloat], at: Date)?
-            while clock.positionMs < to {
+            while clock.positionMs < end {
                 RunLoop.main.run(until: Date().addingTimeInterval(0.008))
                 // A row's layer seen before its first commit reads as the window's origin: skipped.
                 let tops = below.compactMap { host.lyricsVoice($0)?.drawnTopInWindow }.filter { abs($0) > 0.5 }

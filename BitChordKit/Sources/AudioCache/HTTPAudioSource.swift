@@ -572,14 +572,7 @@ public final class HTTPAudioSource: AudioRangeDataSource, @unchecked Sendable {
 
     /// `bytes 0-1023/5000` → (0, 1023, 5000); total is nil for `*`.
     public static func parseContentRange(_ header: String) -> (start: Int64, end: Int64, total: Int64?)? {
-        let trimmed = header.trimmingCharacters(in: .whitespaces)
-        guard trimmed.lowercased().hasPrefix("bytes") else { return nil }
-        let spec = trimmed.dropFirst(5).trimmingCharacters(in: .whitespaces)
-        let parts = spec.split(separator: "/", maxSplits: 1)
-        guard parts.count == 2 else { return nil }
-        let bounds = parts[0].split(separator: "-", maxSplits: 1)
-        guard bounds.count == 2, let start = Int64(bounds[0]), let end = Int64(bounds[1]), end >= start else { return nil }
-        return (start, end, parts[1] == "*" ? nil : Int64(parts[1]))
+        BitChordHTTP.parseContentRange(header).map { ($0.start, $0.end, $0.total) }
     }
 
     static func queryValue(_ name: String, in url: URL) -> String? {

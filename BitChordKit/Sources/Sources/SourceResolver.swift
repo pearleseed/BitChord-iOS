@@ -38,18 +38,21 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
     private let directSourceWait: TimeInterval
     private let aheadSourceWait: TimeInterval
     private let substituteTimeout: TimeInterval
+    private let upgradeLookupTimeout: TimeInterval
     private let lookupsLock = NSLock()
     /// The ranked sources' lookups a YouTube win left running, by video id; see ``takeStillLooking(_:)``.
     private var stillLooking: [String: Task<ResolvedStream?, Never>] = [:]
 
-    /// `directSourceWait`, `aheadSourceWait` and `substituteTimeout` replace the caps of the same
-    /// names; tests use them to avoid sleeping that long.
-    public init(registry: SourceRegistry, directSourceWait: TimeInterval? = nil, aheadSourceWait: TimeInterval? = nil,
-                substituteTimeout: TimeInterval? = nil) {
+    /// The optional waits replace the default caps of the same names for tests.
+    public init(
+        registry: SourceRegistry, directSourceWait: TimeInterval? = nil, aheadSourceWait: TimeInterval? = nil,
+        substituteTimeout: TimeInterval? = nil, upgradeLookupTimeout: TimeInterval? = nil
+    ) {
         self.registry = registry
         self.directSourceWait = directSourceWait ?? Self.directSourceWait
         self.aheadSourceWait = aheadSourceWait ?? Self.aheadSourceWait
         self.substituteTimeout = substituteTimeout ?? Self.substituteTimeout
+        self.upgradeLookupTimeout = upgradeLookupTimeout ?? Self.upgradeLookupTimeout
         environment = registry.environment
     }
 
@@ -127,10 +130,7 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
         // the second look (Android `DirectSourceGate.startedOnYouTube`) instead of cancelling it.
         // Their limit still bounds it. Every other way out of the race cancels it.
         let lookup = Task<ResolvedStream?, Never> {
-            let found = try? await self.withTimeout(sourcesTimeout, {
-                try await self.substituteForYouTube(target, request: request)
-            })
-            return found ?? nil
+            try? await self.substituteForYouTube(target, request: request, lookupLimit: sourcesTimeout)
         }
         var handedOff = false
         defer { if !handedOff { lookup.cancel() } }
@@ -304,12 +304,24 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
     /// half, racing YouTube's own walk; ``upgradeFor(_:playing:servedBy:request:)`` is where a slow
     /// source's better answer gets its hearing.
     public func substituteForYouTube(_ target: TrackMatcher.Target, request: StreamRequest) async throws -> ResolvedStream? {
+        try await substituteForYouTube(target, request: request, lookupLimit: substituteTimeout)
+    }
+
+    private func substituteForYouTube(
+        _ target: TrackMatcher.Target, request: StreamRequest, lookupLimit: TimeInterval
+    ) async throws -> ResolvedStream? {
         // Video rows keep YouTube's own stream: a catalogue match is another recording and can be a
         // wrong song altogether.
         guard target.title.nonBlank != nil, !target.isVideo else { return nil }
-        let active = registry.activeForPlayback(request)
-        guard let youtube = active.first(where: { $0.kind == .youtube }) else { return nil }
-        guard let (source, stream) = try await bestAcross(Self.rankedAbove(youtube.configId, active), target, request.tier, provesFirstBytes: true) else {
+        let candidates = upgradeSources(request, excluding: nil)
+        // Give the providers the deadline directly. An outer task group would still
+        // wait for a cancelled provider when handing this lookup to the upgrade.
+        guard
+            let (source, stream) = try await bestAcross(
+                candidates, target, request.tier, provesFirstBytes: true, lookupLimit: lookupLimit,
+                isEligible: { self.isActive($0, for: request) }
+            )
+        else {
             return nil
         }
         SourcesLog.d("substituted: '\(target.title)' served by \(source.displayName) over YouTube at \(stream.format.summary)"
@@ -360,13 +372,12 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
         request: StreamRequest
     ) async throws -> ResolvedStream? {
         guard target.title.nonBlank != nil, target.durationSec != nil, !target.isVideo else { return nil }
-        let active = registry.activeForPlayback(request)
-        guard let youtube = active.first(where: { $0.kind == .youtube }) else { return nil }
-        let candidates = Self.rankedAbove(youtube.configId, active).filter { $0.configId != servedBy }
+        let candidates = upgradeSources(request, excluding: servedBy)
         guard let (source, chosen) = try await bestAcross(
             candidates, target, request.tier,
             waitForAll: true, strictLength: true, requireSharedArtist: true, provesFirstBytes: true,
-            patience: Self.upgradePatience,
+                patience: Self.upgradePatience, lookupLimit: upgradeLookupTimeout,
+                isEligible: { self.isActive($0, for: request) },
             accept: { candidate, stream in
                 let worth = Self.worthSwapping(stream.format, playing: playing)
                 if !worth {
@@ -454,6 +465,21 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
         (registry.activeForPlayback(request).firstIndex { $0.kind == .youtube } ?? 0) > 0
     }
 
+    public func hasUpgradeSource(_ request: StreamRequest, excluding servedBy: String?) -> Bool {
+        guard let servedBy else { return canSubstituteForYouTube(request) }
+        return !upgradeSources(request, excluding: servedBy).isEmpty
+    }
+
+    private func upgradeSources(_ request: StreamRequest, excluding servedBy: String?) -> [MusicSource] {
+        let active = registry.activeForPlayback(request)
+        guard let youtube = active.first(where: { $0.kind == .youtube }) else { return [] }
+        return Self.rankedAbove(youtube.configId, active).filter { $0.configId != servedBy }
+    }
+
+    private func isActive(_ source: MusicSource, for request: StreamRequest) -> Bool {
+        registry.activeForPlayback(request).contains { $0 === source }
+    }
+
     // MARK: The race
 
     /// The best stream `sources` can serve for `target` — all asked at once — with the source that
@@ -480,6 +506,8 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
         requireSharedArtist: Bool = false,
         provesFirstBytes: Bool = false,
         patience: TimeInterval? = nil,
+        lookupLimit: TimeInterval? = nil,
+        isEligible: @escaping @Sendable (MusicSource) -> Bool = { _ in true },
         accept: @escaping @Sendable (MusicSource, ResolvedStream) -> Bool = { _, _ in true }
     ) async throws -> (MusicSource, ResolvedStream)? {
         guard !sources.isEmpty else { return nil }
@@ -489,8 +517,14 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
         }
         let atmos = await environment.atmosWanted()
         return try await withThrowingTaskGroup(of: Event.self) { group in
-            for (index, source) in sources.enumerated() {
+            if let lookupLimit {
                 group.addTask {
+                    try await Task.sleep(for: .seconds(lookupLimit))
+                    return .settle
+                }
+            }
+            for (index, source) in sources.enumerated() {
+                let resolve: @Sendable () async throws -> Event = {
                     // One line per source asked, answer or not: a source that had nothing, or was
                     // cut off by another's answer, otherwise leaves no trace at all.
                     let asked = ContinuousClock.now
@@ -503,7 +537,7 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
                         SourcesLog.d("\(source.displayName) answered '\(target.title)' with \(stream?.format.summary ?? "nothing") "
                             + "in \(TrackLog.ms(since: asked))ms")
                         // Weighed before it is proved: no request for a copy that wouldn't be taken.
-                        if let found = stream, !accept(source, found) { stream = nil }
+                        if let found = stream, !isEligible(source) || !accept(source, found) { stream = nil }
                         if provesFirstBytes, let found = stream {
                             let sounded = await self.firstBytesArrive(found)
                             try Task.checkCancellation()
@@ -519,36 +553,66 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
                         throw error
                     }
                 }
+                group.addTask {
+                    guard lookupLimit != nil else { return try await resolve() }
+                    // The playback upgrade can settle without waiting on a provider that
+                    // continues working after cancellation. Only its answer is joined here.
+                    let gate = ResumeOnce<Result<Event, Error>>()
+                    let work = Task {
+                        do { gate.resume(with: .success(try await resolve())) } catch {
+                            gate.resume(with: .failure(error))
+                        }
+                    }
+                    defer { work.cancel() }
+                    let result = await withTaskCancellationHandler {
+                        await withCheckedContinuation { gate.install($0) }
+                    } onCancel: {
+                        gate.resume(with: .failure(CancellationError()))
+                    }
+                    try Task.checkCancellation()
+                    // A source invalidated by the registry can cancel its own lookup.
+                    // That does not invalidate another provider's answer.
+                    switch result {
+                    case .failure(let error) where error is CancellationError: return .answer(index, nil)
+                    default: return try result.get()
+                    }
+                }
             }
             defer { group.cancelAll() }
-            var best: (index: Int, stream: ResolvedStream)?
+            var answers: [(index: Int, stream: ResolvedStream)] = []
+            func bestAnswer() -> (MusicSource, ResolvedStream)? {
+                let best = answers.filter { isEligible(sources[$0.index]) }.min { left, right in
+                    if Self.isBetter(left.stream.format, than: right.stream.format) { return true }
+                    if Self.isBetter(right.stream.format, than: left.stream.format) { return false }
+                    return left.index < right.index
+                }
+                return best.map { (sources[$0.index], $0.stream) }
+            }
             var settling = false
             var outstanding = sources.count
             while let event = try await group.next() {
                 switch event {
                 case .settle:
-                    return best.map { (sources[$0.index], $0.stream) }
+                    try Task.checkCancellation()
+                    return bestAnswer()
                 case .answer(let index, let stream):
                     outstanding -= 1
-                    guard let stream else { break }
-                    // Ties go to rank: an equal stream from a lower-ranked source doesn't displace.
-                    if best == nil || Self.isBetter(stream.format, than: best!.stream.format)
-                        || (!Self.isBetter(best!.stream.format, than: stream.format) && index < best!.index) {
-                        best = (index, stream)
-                    }
+                    guard let stream, isEligible(sources[index]) else { break }
+                    answers.append((index, stream))
                     // Waiting for all, a `patience` still bounds how long a usable answer waits on
                     // the rest: one source that stops answering mustn't hold it for its timeouts.
                     if let settleAfter = waitForAll ? patience : Optional(Self.coalesceWindow), !settling, outstanding > 0 {
                         settling = true
                         group.addTask {
-                            try? await Task.sleep(nanoseconds: UInt64(settleAfter * 1_000_000_000))
+                            try await Task.sleep(for: .seconds(settleAfter))
                             return .settle
                         }
                     }
                 }
                 if outstanding == 0 { break }
             }
-            return best.map { (sources[$0.index], $0.stream) }
+            try Task.checkCancellation()
+            return bestAnswer()
         }
     }
 
@@ -661,7 +725,7 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
         for (name, value) in stream.headers { request.setValue(value, forHTTPHeaderField: name) }
         request.setValue("bytes=0-\(Self.firstBytesRange - 1)", forHTTPHeaderField: "Range")
         let session = environment.session
-        let sounded = try? await withDeadline(Self.firstBytesTimeout) { @Sendable () async throws -> Bool in
+        let sounded = try? await withDeadline(Self.firstBytesTimeout) { @Sendable [request] () async throws -> Bool in
             let (bytes, response) = try await session.bytes(for: request)
             guard let status = (response as? HTTPURLResponse)?.statusCode, (200..<300).contains(status) else { return false }
             for try await _ in bytes { return true }
@@ -786,6 +850,8 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
     /// for a slow catalogue's better answer, not for a dead one's timeouts. A lossy win that wasn't
     /// the lossless asked for gets a second pass, which finds a slower source's answer cached.
     static let upgradePatience: TimeInterval = 8
+    /// The second look's source lookup limit when no usable copy arrives.
+    static let upgradeLookupTimeout: TimeInterval = 20
     /// The range ``firstBytesArrive(_:)`` asks for. Only its first byte is waited for; the rest is
     /// there so a server that only answers ranges a player would ask for answers this one too.
     static let firstBytesRange = 16 * 1_024

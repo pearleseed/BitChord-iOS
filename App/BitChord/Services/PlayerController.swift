@@ -364,6 +364,9 @@ final class PlayerController {
     @discardableResult
     func clearQueue() -> QueueEditResult { refusalNotice(queue.clearUserQueue()) }
 
+    @discardableResult
+    func clearPlayedHistory() -> QueueEditResult { refusalNotice(queue.clearPlayedHistory()) }
+
     // MARK: - Transport
 
     func togglePlayPause() {
@@ -762,6 +765,15 @@ final class PlayerController {
             sources.clearRendition(for: song)
         }
         reopenCurrent()
+    }
+
+    /// Keeps the current rendition until the engine commits the replacement.
+    func tryUpgrade(
+        _ song: Song, tag: String, stream: ResolvedStream, whenReady: @escaping @MainActor () -> Bool
+    ) -> String {
+        let (item, commit) = sources.prepareUpgrade(for: song, tag: tag, stream: stream)
+        engine.replaceCurrent(with: item, whenReady: whenReady, didCommit: commit)
+        return item.id
     }
 
     private func updateTransitionSuspension() {

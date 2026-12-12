@@ -51,7 +51,7 @@ public final class YTMusicRepository: Sendable {
     /// signed out it comes back empty.
     public func home() async throws -> HomeFeed {
         try await call("home") {
-            let home = try await self.client.browse("FEmusic_home")
+            let home = try await self.client.browseHome()
             return HomeFeed(shelves: InnerTubeParser.parseHome(home), continuation: InnerTubeParser.continuationToken(home))
         }
     }
@@ -325,12 +325,14 @@ public final class YTMusicRepository: Sendable {
 
     /// Signed-in profile for the settings header.
     public func account() async throws -> Account {
-        try await call("account") {
-            guard let account = InnerTubeParser.parseAccount(try await self.client.accountMenu()) else {
-                throw InnerTubeError.missingData("No account details")
-            }
-            return account
+        try await call("account") { try await Self.readAccount(from: self.client) }
+    }
+
+    static func readAccount(from client: InnerTubeClient) async throws -> Account {
+        guard let account = InnerTubeParser.parseAccount(try await client.accountMenu()) else {
+            throw InnerTubeError.missingData("No account details")
         }
+        return account
     }
 
     /// The channels this login can act as — its own, plus any brand channels.

@@ -132,6 +132,30 @@ final class LyricFocusTests: XCTestCase {
         XCTAssertEqual(LyricFocus.activeRows(overlap, positionMs: 500), [])
     }
 
+    func testFocusFrameReusesTheSameResultBetweenTimingChanges() {
+        let sheet =
+            overlap + [
+                LyricLine(
+                    timeMs: 7_000, text: "next", sungUntilMs: 7_400,
+                    background: LyricLine(timeMs: 7_300, text: "echo", sungUntilMs: 9_300)),
+                LyricLine(timeMs: 8_500, text: "following", sungUntilMs: 10_000)
+            ] + (0..<200).map { LyricLine(timeMs: 12_000 + $0 * 1_100, text: "line \($0)") }
+
+        let positions = Array(stride(from: 0, through: 230_000, by: 8)) + [8_500, 9_300, 100, 1_000, 2_000]
+        var frame: LyricFocus.Frame?
+        var recomputations = 0
+        for position in positions {
+            if frame?.contains(position) != true {
+                frame = LyricFocus.frame(sheet, positionMs: position)
+                recomputations += 1
+            }
+            let ahead = position + LyricFocus.scrollLeadMs(sheet, positionMs: position)
+            XCTAssertEqual(frame?.activeRows, LyricFocus.activeRows(sheet, positionMs: position))
+            XCTAssertEqual(frame?.leadLine, LyricFocus.activeRows(sheet, positionMs: ahead).first)
+        }
+        XCTAssertLessThan(recomputations, positions.count / 20)
+    }
+
     func testTheScrollRunUpIsTheSilenceBeforeTheNextLineBounded() {
         let lines = [
             LyricLine(timeMs: 1_000, text: "a", sungUntilMs: 1_600),

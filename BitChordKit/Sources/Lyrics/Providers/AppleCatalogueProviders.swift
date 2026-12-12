@@ -341,17 +341,25 @@ public final class LyricsPlusProvider: LyricsProvider, Sendable {
         var current = ""
         var start = 0
         var end = 0
+        var timing: [LyricWord.Syllable] = []
         for syllable in syllables {
             guard let text = syllable.text, !text.kIsBlank, let time = syllable.time else { continue }
             if current.isEmpty { start = time }
-            current += text.kTrimmed
+            let content = text.kTrimmed
+            current += content
             end = time + (syllable.duration ?? 0)
+            timing.append(.init(startMs: time, endMs: end, text: content))
             if text.unicodeScalars.last?.kIsWhitespace == true {
-                words.append(LyricWord(startMs: start, endMs: end, text: current))
+                words.append(
+                    LyricWord(startMs: start, endMs: end, text: current, syllables: timing.count > 1 ? timing : nil))
                 current = ""
+                timing.removeAll(keepingCapacity: true)
             }
         }
-        if !current.isEmpty { words.append(LyricWord(startMs: start, endMs: end, text: current)) }
+        if !current.isEmpty {
+            words.append(
+                LyricWord(startMs: start, endMs: end, text: current, syllables: timing.count > 1 ? timing : nil))
+        }
         return words
     }
 }

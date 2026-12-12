@@ -4,8 +4,24 @@ import Foundation
 
 enum L10n {
     /// Looks a key up in the app's string catalog, honouring the in-app language override.
-    static func tr(_ key: String) -> String {
-        NSLocalizedString(key, tableName: "Localizable", bundle: LanguageBundle.current, comment: "")
+    static func tr(_ key: String, fallback: String = "") -> String {
+        NSLocalizedString(key, tableName: "Localizable", bundle: LanguageBundle.current, value: fallback, comment: "")
+    }
+
+    static var spicyLyricsSourceDetail: String {
+        tr("spicy_lyrics_source_detail", fallback: "Community timing and lyrics through your app's backend")
+    }
+
+    static var lyricsAttributionUnknown: String {
+        tr("lyrics_attribution_unknown", fallback: "Unknown source")
+    }
+
+    static func lyricsAttributionUploader(_ name: String) -> String {
+        String(format: tr("lyrics_attribution_uploader", fallback: "Uploaded by %@"), name)
+    }
+
+    static func lyricsAttributionMaker(_ name: String) -> String {
+        String(format: tr("lyrics_attribution_maker", fallback: "Made by %@"), name)
     }
 
     /// About the album
@@ -680,6 +696,12 @@ enum L10n {
     static var less: String { tr("less") }
     /// Library
     static var library: String { tr("library") }
+    static var letterByLetterLyrics: String { tr("letter_by_letter_lyrics", fallback: "Letter-by-letter lyrics") }
+    static var letterByLetterLyricsSubtitle: String {
+        tr(
+            "letter_by_letter_lyrics_subtitle",
+            fallback: "Highlight each character as it’s sung. Turn off to highlight whole words.")
+    }
     /// Nothing in your library yet
     static var libraryEmpty: String { tr("library_empty") }
     /// Sign in to your Google account to see your liked songs, playlists, and YouTube Music history.
@@ -944,6 +966,14 @@ enum L10n {
     static var loudnessNormalization: String { tr("loudness_normalization") }
     /// Levels every track to the same loudness
     static var loudnessNormalizationSubtitle: String { tr("loudness_normalization_subtitle") }
+    static var loudnessNormalizationModeDetail: String {
+        tr("loudness_normalization_mode_detail", fallback: "Loud uses Normal gain when tracks overlap.")
+    }
+    static var loudnessQuiet: String { tr("loudness_preset_quiet", fallback: "Quiet") }
+    static var loudnessNormal: String { tr("loudness_preset_normal", fallback: "Normal") }
+    static var loudnessLoud: String { tr("loudness_preset_loud", fallback: "Loud") }
+    static var pipelineLoudnessReference: String { tr("pipeline_loudness_reference", fallback: "Reference loudness") }
+    static var pipelineBypassed: String { tr("pipeline_bypassed", fallback: "Bypassed") }
     /// Target loudness
     static var loudnessTarget: String { tr("loudness_target") }
     /// Quieter suits headphones; louder suits a car or a phone speaker

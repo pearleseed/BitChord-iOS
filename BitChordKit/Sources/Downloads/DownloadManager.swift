@@ -377,21 +377,24 @@ public final class DownloadManager {
             if isCurrent(job) {
                 if Task.isCancelled || error is CancellationError {
                     active.removeValue(forKey: id)
+                    session.forget(id)
                 } else {
                     // Full fidelity stays in the unified log; the shareable line carries the
                     // user-language reason only: a reflected URLSession error can name the
                     // stream URL (and its session token), and a paste must not copy that.
                     DebugLog.w("Downloads", "download failed for \(id)", error: error)
-                    TrackLog.w("Downloads", "download failed for \(id) — \(Self.friendly(error))", about: id)
                     let reason = Self.friendly(error)
+                    TrackLog.w("Downloads", "download failed for \(id) — \(reason)", about: id)
                     active[id] = .failed(reason: reason)
                     session.failed(id, reason: reason)
                 }
             }
         }
         guard !terminated else { return }
-        if isCurrent(job) { running.removeValue(forKey: id) }
-        lastProgress.removeValue(forKey: id)
+        if isCurrent(job) {
+            running.removeValue(forKey: id)
+            lastProgress.removeValue(forKey: id)
+        }
         persistQueue()
         startWorkers()
         notifyIfIdle()
@@ -759,14 +762,36 @@ public final class DownloadManager {
 
     // MARK: Errors
 
-    /// A failure a user can read. Errors raised in this module are already written for them;
-    /// anything else is a network fault with a class name for a message.
+    private static func transportFailure(_ error: URLError, storage: String) -> String {
+        let code = error.code.rawValue
+        switch error.code {
+        case .unknown: return "The system couldn’t complete the download — try again (\(code))"
+        case .cancelled: return "The system cancelled the download — try again (\(code))"
+        case .userAuthenticationRequired: return "The audio source requires sign-in (\(code))"
+        case .cannotCreateFile, .cannotOpenFile, .cannotCloseFile, .cannotWriteToFile, .cannotRemoveFile,
+            .cannotMoveFile:
+            return storage
+        default: return "Download failed — \(error.localizedDescription) (\(code))"
+        }
+    }
+
+    /// A user-facing reason for the failed track.
     static func friendly(_ error: Error) -> String {
         if let error = error as? DownloadError { return error.message }
         if let error = error as? OfflinePackageError { return error.message }
-        // Named by its fault, not one message for all of them (Android's per-check messages): a
-        // reader is acting on the difference between "nothing to connect to" and "timed out".
-        if let error = error as? URLError { return "Download failed — \(error.localizedDescription) (\(error.code.rawValue))" }
+        let storage = "Couldn't save the download to this device's storage"
+        if let error = error as? URLError {
+            return transportFailure(error, storage: storage)
+        }
+        if let error = error as? CocoaError {
+            switch error.code {
+            case .fileNoSuchFile, .fileReadUnknown, .fileReadNoPermission, .fileReadNoSuchFile,
+                .fileWriteUnknown, .fileWriteNoPermission, .fileWriteOutOfSpace, .fileWriteVolumeReadOnly,
+                .fileWriteFileExists:
+                return storage
+            default: break
+            }
+        }
         if let described = (error as? LocalizedError)?.errorDescription, !described.isBlank { return described }
         return "Download failed — check your connection"
     }

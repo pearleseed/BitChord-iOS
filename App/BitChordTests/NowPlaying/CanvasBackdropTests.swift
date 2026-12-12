@@ -149,6 +149,20 @@ final class CanvasBackdropTests: XCTestCase {
 
     // MARK: Still art until the clip is ready
 
+    func testDismantlingCanvasDetachesTheSwiftUIStateCallbacks() {
+        let view = PlayerCanvasUIView()
+        view.onRendered = { _ in XCTFail("dismantled view still holds the rendered callback") }
+        view.onAspect = { _ in XCTFail("dismantled view still holds the aspect callback") }
+        view.onFrame = { _ in XCTFail("dismantled view still holds the frame callback") }
+
+        PlayerCanvasClipView.dismantleUIView(view, coordinator: ())
+
+        view.onRendered(false)
+        view.onAspect(1)
+        XCTAssertNil(view.onFrame)
+        XCTAssertNil(view.playerLayer.player)
+    }
+
     func testAClipThatNeverDisplaysLeavesTheStillArt() async throws {
         let view = PlayerCanvasUIView(frame: CGRect(x: 0, y: 0, width: 300, height: 300))
         var rendered: [Bool] = []

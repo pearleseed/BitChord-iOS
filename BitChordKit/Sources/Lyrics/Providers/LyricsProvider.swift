@@ -12,14 +12,19 @@ public struct LyricsProviderRequest: Hashable, Sendable {
     public var album: String?
     /// The recording, where the caller or `BiniLyricsProvider` identified it.
     public var isrc: String?
+    public var spotifyTrackID: String?
 
-    public init(videoId: String, title: String, artist: String, durationMs: Int, album: String? = nil, isrc: String? = nil) {
+    public init(
+        videoId: String, title: String, artist: String, durationMs: Int, album: String? = nil, isrc: String? = nil,
+        spotifyTrackID: String? = nil
+    ) {
         self.videoId = videoId
         self.title = title
         self.artist = artist
         self.durationMs = durationMs
         self.album = album
         self.isrc = isrc
+        self.spotifyTrackID = spotifyTrackID
     }
 
     /// Kotlin's `(durationMs / 1000).toInt()`.
@@ -31,10 +36,12 @@ public struct LyricsProviderRequest: Hashable, Sendable {
 public struct LyricsProviderAnswer: Hashable, Sendable {
     public var lines: [LyricLine]
     public var isrc: String?
+    public var attribution: LyricsAttribution?
 
-    public init(lines: [LyricLine], isrc: String? = nil) {
+    public init(lines: [LyricLine], isrc: String? = nil, attribution: LyricsAttribution? = nil) {
         self.lines = lines
         self.isrc = isrc
+        self.attribution = attribution
     }
 }
 

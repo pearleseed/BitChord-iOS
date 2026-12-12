@@ -18,7 +18,30 @@ final class AppSettingsTests: XCTestCase {
 
     // MARK: Defaults
 
-    func testAFreshInstallHasAndroidsDefaults() {
+    func testLetterByLetterLyricsDefaultsOnAndPreservesAnExplicitOffSetting() {
+        let settings = makeSettings()
+        XCTAssertTrue(settings.letterByLetterLyrics)
+        settings.letterByLetterLyrics = false
+        XCTAssertFalse(makeSettings().letterByLetterLyrics)
+        XCTAssertEqual(settings.exportPrefs()["letter_by_letter_lyrics"], .bool(false))
+    }
+
+    func testLoudnessPresetMigratesAndRoundTripsThroughBackups() {
+        defaults.set(false, forKey: "loudness_normalization")
+        let settings = makeSettings()
+        XCTAssertEqual(settings.loudnessMode, .off)
+
+        settings.loudnessMode = .quiet
+        let backup = settings.exportPrefs()
+        XCTAssertEqual(backup["loudness_normalization"], .bool(true))
+        XCTAssertEqual(backup["loudness_normalization_mode"], .string("quiet"))
+        _ = settings.importPrefs(["loudness_normalization": .bool(true)])
+        XCTAssertEqual(settings.loudnessMode, .normal)
+        _ = settings.importPrefs(backup)
+        XCTAssertEqual(settings.loudnessMode, .quiet)
+    }
+
+    func testAFreshInstallHasTheAppDefaults() {
         let s = makeSettings()
         XCTAssertEqual(s.audioQualityWifi, .lossless)
         XCTAssertEqual(s.audioQualityCellular, .lossless)
@@ -48,57 +71,65 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertFalse(s.equalizerFocused)
         XCTAssertEqual(s.equalizerBalance, 0)
         XCTAssertEqual(s.equalizerBands, Array(repeating: 0, count: 7))
-        XCTAssertEqual(s.themeMode, .dark)
-        XCTAssertFalse(s.showNerdStats)
-        XCTAssertTrue(s.keepDiagnosticLog, "the log is on until the owner turns it off")
-        XCTAssertFalse(s.reduceAnimation)
-        XCTAssertFalse(s.reduceDynamicBlur)
-        XCTAssertFalse(s.hideVolumeBar)
-        XCTAssertFalse(s.showQueueHistory)
-        XCTAssertFalse(s.hideSongStatus)
-        XCTAssertTrue(s.fullBleedArtwork)
-        XCTAssertFalse(s.legacyMeshGradient)
-        XCTAssertEqual(s.lastPlayerScreen, .main)
-        XCTAssertTrue(s.animatedCanvas)
-        XCTAssertFalse(s.canvasOverCellular)
-        XCTAssertTrue(s.spotifyCanvasAutoHide)
-        XCTAssertFalse(s.prioritizeSpotifyCanvas)
-        XCTAssertEqual(s.directSourceStream, .off)
-        XCTAssertTrue(s.syncedLyrics)
-        XCTAssertTrue(s.lyricsBlur)
-        XCTAssertEqual(s.lyricsOffsetMs, 0)
-        XCTAssertEqual(s.translationLanguage, "")
-        XCTAssertEqual(s.lyricsSources, Set(LyricsSource.allCases))
-        XCTAssertEqual(s.lyricsSourceOrder, LyricsSource.allCases)
-        XCTAssertFalse(s.prioritizeSyllableSync)
-        XCTAssertEqual(s.paxSenixApiKey, "")
-        XCTAssertTrue(s.replayGenres)
-        XCTAssertEqual(s.localMusicSort, .titleAsc)
-        XCTAssertEqual(s.downloadedMusicSort, .titleAsc)
-        XCTAssertEqual(s.localMusicViewType, .list)
-        XCTAssertEqual(s.downloadedMusicViewType, .list)
-        XCTAssertEqual(s.homeRecentsViewType, .list)
-        XCTAssertEqual(s.librarySort, .default)
-        XCTAssertTrue(s.detailSongSorts.isEmpty)
-        XCTAssertTrue(s.pinnedPlaylists.isEmpty)
-        XCTAssertFalse(s.isWebDAVConfigured)
-        XCTAssertFalse(s.isSMBConfigured)
-        XCTAssertFalse(s.lastfmEnabled)
-        XCTAssertFalse(s.lastfmScrobbleEnabled)
-        XCTAssertFalse(s.lastfmNowPlaying)
-        XCTAssertEqual(s.scrobbleMinDuration, 30)
-        XCTAssertEqual(s.scrobbleDelayPercent, 0.5)
-        XCTAssertEqual(s.scrobbleDelaySeconds, 180)
-        XCTAssertFalse(s.listenBrainzEnabled)
-        XCTAssertEqual(s.discordToken, "")
-        XCTAssertTrue(s.discordRpcEnabled)
-        XCTAssertFalse(s.discordUseDetails)
-        XCTAssertTrue(s.discordShowAudioQuality)
-        XCTAssertEqual(s.discordStatus, "online")
-        XCTAssertEqual(s.discordActivityType, "listening")
-        XCTAssertTrue(s.discordButton1Visible)
-        XCTAssertTrue(s.discordButton2Visible)
-        XCTAssertFalse(s.discordInfoDismissed)
+    }
+
+    func testFreshAppearanceAndLyricsDefaults() {
+        let settings = makeSettings()
+        XCTAssertEqual(settings.themeMode, .dark)
+        XCTAssertFalse(settings.showNerdStats)
+        XCTAssertTrue(settings.keepDiagnosticLog, "the log is on until the owner turns it off")
+        XCTAssertFalse(settings.reduceAnimation)
+        XCTAssertFalse(settings.reduceDynamicBlur)
+        XCTAssertFalse(settings.hideVolumeBar)
+        XCTAssertTrue(settings.showQueueHistory)
+        XCTAssertFalse(settings.hideSongStatus)
+        XCTAssertTrue(settings.fullBleedArtwork)
+        XCTAssertFalse(settings.legacyMeshGradient)
+        XCTAssertEqual(settings.lastPlayerScreen, .main)
+        XCTAssertTrue(settings.animatedCanvas)
+        XCTAssertFalse(settings.canvasOverCellular)
+        XCTAssertTrue(settings.spotifyCanvasAutoHide)
+        XCTAssertFalse(settings.prioritizeSpotifyCanvas)
+        XCTAssertEqual(settings.directSourceStream, .off)
+        XCTAssertTrue(settings.syncedLyrics)
+        XCTAssertTrue(settings.lyricsBlur)
+        XCTAssertEqual(settings.lyricsOffsetMs, 0)
+        XCTAssertEqual(settings.translationLanguage, "")
+        XCTAssertEqual(settings.lyricsSources, LyricsSource.defaultEnabled)
+        XCTAssertEqual(settings.lyricsSourceOrder, LyricsSource.allCases)
+        XCTAssertFalse(settings.prioritizeSyllableSync)
+        XCTAssertEqual(settings.paxSenixApiKey, "")
+    }
+
+    func testFreshLibraryAndIntegrationsDefaults() {
+        let settings = makeSettings()
+        XCTAssertTrue(settings.replayGenres)
+        XCTAssertEqual(settings.localMusicSort, .titleAsc)
+        XCTAssertEqual(settings.downloadedMusicSort, .titleAsc)
+        XCTAssertEqual(settings.localMusicViewType, .list)
+        XCTAssertEqual(settings.downloadedMusicViewType, .list)
+        XCTAssertEqual(settings.homeRecentsViewType, .list)
+        XCTAssertEqual(settings.librarySort, .default)
+        XCTAssertTrue(settings.detailSongSorts.isEmpty)
+        XCTAssertTrue(settings.pinnedPlaylists.isEmpty)
+        XCTAssertFalse(settings.isWebDAVConfigured)
+        XCTAssertFalse(settings.isSMBConfigured)
+        XCTAssertFalse(settings.lastfmEnabled)
+        XCTAssertFalse(settings.lastfmScrobbleEnabled)
+        XCTAssertFalse(settings.lastfmNowPlaying)
+        XCTAssertEqual(settings.scrobbleMinDuration, 30)
+        XCTAssertEqual(settings.scrobbleDelayPercent, 0.5)
+        XCTAssertEqual(settings.scrobbleDelaySeconds, 180)
+        XCTAssertFalse(settings.listenBrainzEnabled)
+        XCTAssertEqual(settings.discordToken, "")
+        XCTAssertTrue(settings.discordRpcEnabled)
+        XCTAssertFalse(settings.discordUseDetails)
+        XCTAssertTrue(settings.discordShowAudioQuality)
+        XCTAssertEqual(settings.discordStatus, "online")
+        XCTAssertEqual(settings.discordActivityType, "listening")
+        XCTAssertTrue(settings.discordButton1Visible)
+        XCTAssertTrue(settings.discordButton2Visible)
+        XCTAssertFalse(settings.discordInfoDismissed)
     }
 
     func testAFreshInstallRecordsTheDownloadQualityItWasAlreadyUsing() {
@@ -150,7 +181,7 @@ final class AppSettingsTests: XCTestCase {
         s.reduceAnimation = true
         s.reduceDynamicBlur = true
         s.hideVolumeBar = true
-        s.showQueueHistory = true
+        s.showQueueHistory = false
         s.hideSongStatus = true
         s.fullBleedArtwork = false
         s.legacyMeshGradient = true
@@ -244,7 +275,7 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertTrue(r.reduceAnimation)
         XCTAssertTrue(r.reduceDynamicBlur)
         XCTAssertTrue(r.hideVolumeBar)
-        XCTAssertTrue(r.showQueueHistory)
+        XCTAssertFalse(r.showQueueHistory)
         XCTAssertTrue(r.hideSongStatus)
         XCTAssertFalse(r.fullBleedArtwork)
         XCTAssertTrue(r.legacyMeshGradient)
@@ -474,9 +505,10 @@ final class AppSettingsTests: XCTestCase {
 
     // MARK: Lyrics sources
 
-    func testLyricsSourcesDefaultToAllInDeclarationOrder() {
+    func testLyricsSourcesDefaultToEnabledSourcesInDeclarationOrder() {
         let s = makeSettings()
-        XCTAssertEqual(s.enabledLyricsSourcesInOrder, LyricsSource.allCases)
+        XCTAssertEqual(
+            s.enabledLyricsSourcesInOrder, LyricsSource.allCases.filter(LyricsSource.defaultEnabled.contains))
         s.syncedLyrics = false
         XCTAssertTrue(s.enabledLyricsSourcesInOrder.isEmpty)
     }
@@ -512,7 +544,7 @@ final class AppSettingsTests: XCTestCase {
         s.lyricsSourceOrder = [.genius]
         s.prioritizeSyllableSync = true
         s.resetLyricsSourceSettings()
-        XCTAssertEqual(s.lyricsSources, Set(LyricsSource.allCases))
+        XCTAssertEqual(s.lyricsSources, LyricsSource.defaultEnabled)
         XCTAssertEqual(s.lyricsSourceOrder, LyricsSource.allCases)
         XCTAssertFalse(s.prioritizeSyllableSync)
         XCTAssertFalse(s.syncedLyrics)

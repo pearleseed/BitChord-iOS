@@ -160,7 +160,7 @@ private struct BottomAccessory: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .task(id: notice.id) {
                         try? await Task.sleep(for: .seconds(2.5))
-                        guard player.notice?.id == notice.id else { return }
+                        guard !Task.isCancelled, player.notice?.id == notice.id else { return }
                         withAnimation(.easeOut(duration: 0.25)) { player.notice = nil }
                     }
             }

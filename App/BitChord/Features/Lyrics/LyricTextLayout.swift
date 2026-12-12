@@ -71,6 +71,10 @@ final class LyricTextLayout {
     private(set) var rows: [Row] = []
     private(set) var size: CGSize = .zero
     let length: Int
+    lazy var inkedWidth: CGFloat = (rows.map(\.right).max() ?? 0) - (rows.map(\.left).min() ?? 0)
+    /// Clusters that span multiple UTF-16 units share one continuous sweep.
+    private let compoundCharacters: [Int: Range<Int>]
+    private var independentSpans: [Range<Int>: Bool] = [:]
 
     let storage: NSTextStorage
     let layoutManager: NSLayoutManager
@@ -84,6 +88,16 @@ final class LyricTextLayout {
         self.rightToLeftLayout = rightToLeftLayout
         length = (text as NSString).length
         rightToLeftText = Self.isRightToLeft(text)
+        var compounds: [Int: Range<Int>] = [:]
+        var start = 0
+        for character in text {
+            let end = start + character.utf16.count
+            if end - start > 1 {
+                for offset in start..<end { compounds[offset] = start..<end }
+            }
+            start = end
+        }
+        compoundCharacters = compounds
 
         let paragraph = NSMutableParagraphStyle()
         paragraph.minimumLineHeight = typeface.lineHeight
@@ -191,14 +205,33 @@ final class LyricTextLayout {
     func sweepEdge(revealed: Float, row index: Int) -> CGFloat {
         let row = rows[index]
         let whole = min(max(Int(revealed), row.characters.lowerBound), row.characters.upperBound)
-        let here = x(ofBoundary: whole, row: index)
-        let next = x(ofBoundary: min(whole + 1, row.characters.upperBound), row: index)
-        return here + (next - here) * CGFloat(revealed - Float(whole))
+        let cluster = compoundCharacters[whole] ?? whole..<(whole + 1)
+        let here = x(ofBoundary: cluster.lowerBound, row: index)
+        let next = x(ofBoundary: min(cluster.upperBound, row.characters.upperBound), row: index)
+        let through = min(max((revealed - Float(cluster.lowerBound)) / Float(cluster.count), 0), 1)
+        return here + (next - here) * CGFloat(through)
     }
 
     /// The glyphs that draw `characters`.
     func glyphs(for characters: Range<Int>) -> NSRange {
         layoutManager.glyphRange(forCharacterRange: NSRange(location: characters.lowerBound, length: characters.count), actualCharacterRange: nil)
+    }
+
+    func canMoveCharactersIndependently(_ span: Range<Int>) -> Bool {
+        if rightToLeftText { return false }
+        if let independent = independentSpans[span] { return independent }
+        for character in span where (compoundCharacters[character]?.lowerBound ?? character) == character {
+            let cluster = compoundCharacters[character] ?? character..<(character + 1)
+            var actual = NSRange()
+            let nominal = NSRange(location: cluster.lowerBound, length: cluster.count)
+            _ = layoutManager.glyphRange(forCharacterRange: nominal, actualCharacterRange: &actual)
+            if actual != nominal {
+                independentSpans[span] = false
+                return false
+            }
+        }
+        independentSpans[span] = true
+        return true
     }
 
     /// Draws `glyphs` at their laid-out places, offset by `origin`, into the current context.

@@ -26,6 +26,7 @@ final class LyricsPanelModel {
     var browsing = false
     /// The list is moving under a finger or a fling.
     var isScrolling = false
+    @ObservationIgnored private var frame: LyricFocus.Frame?
 
     /// The row the stack arranges itself around.
     var focusLine: Int { leadLine >= 0 ? leadLine : scrollLine }
@@ -40,6 +41,7 @@ final class LyricsPanelModel {
         activeRows = []
         scrollLine = -1
         leadLine = -1
+        frame = nil
     }
 
     /// Re-derives the line-level state for a lyric position. Cheap, and silent unless something
@@ -51,12 +53,14 @@ final class LyricsPanelModel {
             if leadLine != -1 { leadLine = -1 }
             return
         }
-        let rows = LyricFocus.activeRows(lines, positionMs: positionMs)
+        if frame?.contains(positionMs) == true { return }
+        let next = LyricFocus.frame(lines, positionMs: positionMs)
+        frame = next
+        let rows = next.activeRows
         if rows != activeRows { activeRows = rows }
         let scroll = rows.first ?? -1
         if scroll != scrollLine { scrollLine = scroll }
-        let ahead = positionMs + LyricFocus.scrollLeadMs(lines, positionMs: positionMs)
-        let lead = LyricFocus.activeRows(lines, positionMs: ahead).first ?? -1
+        let lead = next.leadLine ?? -1
         if lead != leadLine { leadLine = lead }
     }
 
@@ -70,8 +74,8 @@ final class LyricsPanelModel {
 /// browsing flatten, INACTIVE_SCALE / PRESSED_SCALE). Pure, so the hierarchy is testable.
 enum LyricRowStyle {
     /// Indexed by distance from the playing line; the last entry stands for everything further.
-    static let falloffAlpha: [Double] = [1, 0.8, 0.7, 0.58, 0.46]
-    static let falloffBlur: [CGFloat] = [0, 1, 1, 1.7, 2.4]
+    static let falloffAlpha: [Double] = [1, 0.8, 0.7, 0.60, 0.50]
+    static let falloffBlur: [CGFloat] = [0, 0.6, 0.9, 1.3, 1.8]
     static let browsingAlpha = 0.8
     static let inactiveScale: CGFloat = 0.98
     static let pressedScale: CGFloat = 0.96
@@ -112,6 +116,15 @@ enum LyricRowStyle {
 
     /// The dim copy under a word-synced line's sweep: fully lit once the page has left it.
     static func tailAlpha(sung: Bool) -> Double { sung ? 1 : unsungAlpha }
+
+    /// The answering voice fades without moving the rows around it.
+    static func backingOpacity(line: LyricLine, positionMs: Int) -> Float {
+        guard line.hasKnownEnd else { return 1 }
+        let enter = min(max(Float(positionMs - line.timeMs + 120) / 260, 0), 1)
+        let exit = min(max(Float(line.endMs + 360 - positionMs) / 360, 0), 1)
+        let progress = min(enter, exit)
+        return 0.46 + 0.54 * progress * progress * (3 - 2 * progress)
+    }
 }
 
 /// The curve and timings every handover runs on (Android's LYRIC_EASING, LYRIC_SETTLE_MS).
@@ -162,7 +175,7 @@ enum LyricFollow: Equatable {
         switch self {
         case .jump: nil
         case .glide(let milliseconds): LyricMotion.easing(milliseconds: milliseconds)
-        case .staged: .smooth(duration: Double(durationMs) / 1_000)
+        case .staged: .spring(duration: Double(durationMs) / 1_000, bounce: 0.03)
         case .shortEase: LyricMotion.reduced
         }
     }
@@ -232,9 +245,17 @@ extension LyricLine {
         }
         var copy = self
         copy.text = strip(text)
-        copy.words = words.compactMap { word in
+        copy.words = words.compactMap { original in
+            var word = original
             let text = strip(word.text)
-            return text.isEmpty ? nil : LyricWord(startMs: word.startMs, endMs: word.endMs, text: text)
+            guard !text.isEmpty else { return nil }
+            if text != word.text {
+                word.syllables = word.syllables?.map {
+                    .init(startMs: $0.startMs, endMs: $0.endMs, text: strip($0.text))
+                }
+                word.text = text
+            }
+            return word
         }
         return copy
     }

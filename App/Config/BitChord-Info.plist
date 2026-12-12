@@ -31,6 +31,8 @@
 	<string>$(LASTFM_API_KEY)</string>
 	<key>LASTFM_API_SECRET</key>
 	<string>$(LASTFM_API_SECRET)</string>
+	<key>SPICY_LYRICS_ENDPOINT</key>
+	<string>$(SPICY_LYRICS_ENDPOINT)</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>
@@ -67,5 +69,10 @@
 		<string>fetch</string>
 		<string>processing</string>
 	</array>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+	</dict>
 </dict>
 </plist>

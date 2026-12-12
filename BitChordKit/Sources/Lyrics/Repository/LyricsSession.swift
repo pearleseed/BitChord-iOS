@@ -18,6 +18,7 @@ public final class LyricsSession {
     /// the file itself — what the file records is the lyrics, not which service they came
     /// from months ago.
     public private(set) var source: LyricsSource?
+    public private(set) var attribution: LyricsAttribution?
     /// Whether the lookup for the current track has finished. `lines` alone can't tell
     /// "still looking" from "looked, found nothing" — both are nil — and the player needs
     /// that distinction to say "Lyrics not available" only once it actually means it.
@@ -46,6 +47,12 @@ public final class LyricsSession {
     private var manualLookups: [LyricsSource: Task<Void, Never>] = [:]
     /// Completed hits are retained for the playing track so choosing one is instant.
     private var results: [LyricsSource: LyricsResult] = [:]
+
+    public var availableSources: Set<LyricsSource> {
+        var sources = repository.availableSources
+        if !currentPreferences.activeSources.contains(.spicyLyrics) { sources.remove(.spicyLyrics) }
+        return sources
+    }
 
     private static let untouched = Dictionary(uniqueKeysWithValues: LyricsSource.allCases.map { ($0, LyricsProviderState.notFetched) })
 
@@ -84,6 +91,7 @@ public final class LyricsSession {
         providerStates = Self.untouched
         lines = nil
         source = nil
+        attribution = nil
         lookup?.cancel()
         if sources.isEmpty {
             // Switched off, or every source unticked. Nothing to look up and nothing to say
@@ -113,6 +121,7 @@ public final class LyricsSession {
             let selected = self.selectedSource.flatMap { self.results[$0] } ?? found
             self.lines = selected?.lines
             self.source = selected?.source
+            self.attribution = selected?.attribution
             self.isChecked = true
         }
     }
@@ -130,13 +139,14 @@ public final class LyricsSession {
         providerStates = Self.untouched
         lines = nil
         source = nil
+        attribution = nil
         isChecked = false
     }
 
     /// Picks a provider from the player's sheet. Completed hits are applied from memory;
     /// misses are inert; only an untouched provider goes online.
     public func selectProvider(_ source: LyricsSource) {
-        guard let track = currentTrack else { return }
+        guard let track = currentTrack, availableSources.contains(source) else { return }
         switch providerStates[source] ?? .notFetched {
         case .found:
             selectedSource = source
@@ -203,6 +213,7 @@ public final class LyricsSession {
     private func show(_ result: LyricsResult) {
         lines = result.lines
         source = result.source
+        attribution = result.attribution
         isChecked = true
     }
 }

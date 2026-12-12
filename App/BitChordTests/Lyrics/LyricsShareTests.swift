@@ -47,6 +47,26 @@ final class LyricsShareTests: XCTestCase {
 
     // MARK: Picking
 
+    func testChangingToRestrictedLyricsDisablesCardCreationEvenWhenTheWordsMatch() {
+        let words = lines(["One", "Two"])
+        let controller = controller(words)
+        controller.pick(0)
+        XCTAssertTrue(controller.canShare)
+
+        controller.configure(
+            song: song, trackKey: "share-a", lines: words, subLines: nil,
+            artworkUrl: song.thumbnailUrl, source: .spicyLyrics)
+        controller.beginPicking()
+        controller.pick(0)
+        controller.toggle(1)
+        controller.share()
+
+        XCTAssertFalse(controller.picking)
+        XCTAssertFalse(controller.canShare)
+        XCTAssertTrue(controller.picks.isEmpty)
+        XCTAssertNil(controller.request)
+    }
+
     func testALongPressStartsPickingAndChoosesThatLine() {
         let controller = controller(lines(["One", "Two", "Three"]))
         controller.pick(1)

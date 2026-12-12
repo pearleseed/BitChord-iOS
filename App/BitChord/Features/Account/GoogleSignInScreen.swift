@@ -65,7 +65,7 @@ struct GoogleSignInScreen: View {
                     .foregroundStyle(.primary)
                     .accessibilityAddTraits(.isHeader)
                 if session.pageReady {
-                    Text(session.captureFailed ? L10n.profileUnavailable : L10n.switchProfileHint)
+                    Text(session.confirmationHint)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
@@ -109,7 +109,15 @@ final class GoogleSignInModel {
     let controller: YouTubeLoginWebController
     private(set) var pageReady = false
     private(set) var confirming = false
-    private(set) var captureFailed = false
+    enum ConfirmationFailure: Equatable { case capture, validation }
+    private(set) var confirmationFailure: ConfirmationFailure?
+    var confirmationHint: String {
+        switch confirmationFailure {
+        case .capture: L10n.profileUnavailable
+        case .validation: L10n.somethingWentWrong
+        case nil: L10n.switchProfileHint
+        }
+    }
     private var started = false
 
     init(controller: YouTubeLoginWebController? = nil) {
@@ -129,21 +137,21 @@ final class GoogleSignInModel {
     func setPageReady(_ ready: Bool) { pageReady = ready }
 
     /// Takes the session from the page and hands it to `accept`. A page with nothing to take, or a
-    /// session the account manager refuses, sets `captureFailed` and leaves the screen open.
+    /// session the account manager refuses sets a hint and leaves the screen open.
     func confirm(capture: (() async -> Result<CapturedSession, WebSessionCaptureFailure>)? = nil,
                  accept: (CapturedSession) async -> Bool) async -> Bool {
         guard !confirming else { return false }
-        captureFailed = false
+        confirmationFailure = nil
         confirming = true
         defer { confirming = false }
         let outcome: Result<CapturedSession, WebSessionCaptureFailure>
         if let capture { outcome = await capture() } else { outcome = await controller.capture() }
         guard case .success(let captured) = outcome else {
-            captureFailed = true
+            confirmationFailure = .capture
             return false
         }
         let accepted = await accept(captured)
-        if !accepted { captureFailed = true }
+        if !accepted { confirmationFailure = .validation }
         return accepted
     }
 

@@ -4,8 +4,7 @@ import SwiftUI
 import XCTest
 @testable import BitChord
 
-/// PORTING.md "Lyrics providers": 16 providers the listener turns on or off and reorders, and a
-/// picker to choose one for the current track.
+/// Settings and per-track selection for the available lyrics providers.
 @MainActor
 final class LyricsProviderUITests: XCTestCase {
     /// Turning off the top provider makes lyrics load from the next one, through the
@@ -32,7 +31,7 @@ final class LyricsProviderUITests: XCTestCase {
     }
 
     func testTheLastSourceStandingCantBeUntickedAndOrderIsIndependent() {
-        XCTAssertEqual(LyricsSource.allCases.count, 16)
+        XCTAssertEqual(LyricsSource.allCases.count, 17)
         XCTAssertNil(LyricsSourceSelection.toggling(.genius, in: [.genius]))
         XCTAssertFalse(LyricsSourceSelection.isToggleable(.genius, in: [.genius]))
         XCTAssertTrue(LyricsSourceSelection.isToggleable(.lrcLib, in: [.genius]))

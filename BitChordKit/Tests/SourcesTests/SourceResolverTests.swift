@@ -188,10 +188,13 @@ final class SourceResolverTests: XCTestCase {
     }()
 
     @MainActor
-    private func resolver(_ sources: [FakeSource] = [], youTube: StreamResolving? = nil, atmos: Bool = true,
-                          directSourceWait: TimeInterval = SourceResolver.directSourceWait,
-                          aheadSourceWait: TimeInterval = SourceResolver.aheadSourceWait,
-                          substituteTimeout: TimeInterval = SourceResolver.substituteTimeout) -> (SourceResolver, SourceRegistry) {
+    private func resolver(
+        _ sources: [FakeSource] = [], youTube: StreamResolving? = nil, atmos: Bool = true,
+        directSourceWait: TimeInterval = SourceResolver.directSourceWait,
+        aheadSourceWait: TimeInterval = SourceResolver.aheadSourceWait,
+        substituteTimeout: TimeInterval = SourceResolver.substituteTimeout,
+        upgradeLookupTimeout: TimeInterval? = nil
+    ) -> (SourceResolver, SourceRegistry) {
         let environment = SourceEnvironment(
             session: media.makeSession(),
             deviceCodecs: .fixed(true),
@@ -203,7 +206,8 @@ final class SourceResolverTests: XCTestCase {
             byId[config.id] ?? FakeSource(config.id, after: 0, format: nil, kind: config.kind)
         })
         return (SourceResolver(registry: registry, directSourceWait: directSourceWait, aheadSourceWait: aheadSourceWait,
-                               substituteTimeout: substituteTimeout), registry)
+                substituteTimeout: substituteTimeout, upgradeLookupTimeout: upgradeLookupTimeout), registry
+        )
     }
 
     @MainActor
@@ -473,6 +477,26 @@ final class SourceResolverTests: XCTestCase {
         XCTAssertTrue(addon.cancelled, "the stuck search is let go at the limit")
     }
 
+    @MainActor
+    func testHandedOffLookupEndsAtItsDeadlineEvenWhenTheProviderIgnoresCancellation() async throws {
+        let addon = FakeSource(
+            "stalled", after: 1_200, format: StreamFormat(codec: "flac"), kind: .addon, ignoresCancellation: true)
+        let (resolver, registry) = resolver([addon], youTube: FakeYouTubeResolver(delay: 5), substituteTimeout: 0.10)
+        seed(registry, [addon])
+        let track = song(raceTitle, raceArtist, "2:00", id: "yt123")
+        let stream = try await resolver.resolveStream(for: track, request: .playback(.lossless))
+        XCTAssertEqual(stream.origin, .youtube)
+        XCTAssertTrue(stream.belowRequest)
+
+        let lookup = try XCTUnwrap(resolver.takeStillLooking(track.videoId))
+        let started = ContinuousClock.now
+        let late = await lookup.value
+
+        XCTAssertTrue(addon.asked)
+        XCTAssertNil(late)
+        XCTAssertLessThan(ContinuousClock.now - started, .milliseconds(600))
+    }
+
     private var waiting: StreamRequest {
         var request = StreamRequest.playback(.lossless)
         request.waitsForSources = true
@@ -704,6 +728,78 @@ final class SourceResolverTests: XCTestCase {
         seed(registry, [addon])
         XCTAssertTrue(resolver.canSubstituteForYouTube(.playback(.lossless)))
         XCTAssertFalse(resolver.canSubstituteForYouTube(.playback(.low)))
+        for config in registry.configs where config.kind == .jioSaavn { registry.setEnabled(config.id, false) }
+        XCTAssertFalse(resolver.hasUpgradeSource(.playback(.lossless), excluding: addon.configId))
+    }
+
+    @MainActor
+    func testYouTubeOnlyReturnsThePlayableStreamAtEveryQualityWithoutAnUpgrade() async throws {
+        let (resolver, _) = resolver(youTube: FakeYouTubeResolver(delay: 0))
+        let track = song(raceTitle, raceArtist, "2:00", id: "yt123")
+        for quality in [AudioQuality.medium, .high, .lossless] {
+            let request = StreamRequest.playback(quality)
+            let stream = try await resolver.resolveStream(for: track, request: request)
+            XCTAssertEqual(stream.origin, .youtube)
+            XCTAssertFalse(stream.belowRequest)
+            XCTAssertNil(resolver.takeStillLooking(track.videoId))
+            let upgrade = try await resolver.upgradeFor(raceTarget(), playing: stream.format, request: request)
+            XCTAssertNil(upgrade)
+        }
+    }
+
+    @MainActor
+    func testRemovedSourceCannotReturnAnUpgradeFromItsRunningLookup() async throws {
+        let addon = FakeSource("removed", after: 150, format: StreamFormat(codec: "flac"), kind: .addon)
+        let (resolver, registry) = resolver([addon])
+        registry.add(SourceConfig(id: addon.configId, kind: .addon, baseUrl: "https://removed.test"))
+        let lookup = Task {
+            try await resolver.upgradeFor(
+                raceTarget(), playing: StreamFormat(codec: "aac", kbps: 128), request: .playback(.lossless))
+        }
+        let deadline = ContinuousClock.now + .seconds(1)
+        while !addon.asked, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertTrue(addon.asked)
+        registry.remove(addon.configId)
+        let upgrade = try await lookup.value
+        XCTAssertNil(upgrade)
+        XCTAssertFalse(resolver.canSubstituteForYouTube(.playback(.lossless)))
+    }
+
+    @MainActor
+    func testUpgradeCancellationDoesNotWaitForAnUnresponsiveProvider() async throws {
+        let addon = FakeSource(
+            "slow", after: 1_000, format: StreamFormat(codec: "flac"), kind: .addon, ignoresCancellation: true)
+        let (resolver, registry) = resolver([addon])
+        seed(registry, [addon])
+        let lookup = Task {
+            try await resolver.upgradeFor(
+                raceTarget(), playing: StreamFormat(codec: "aac", kbps: 128), request: .playback(.lossless))
+        }
+        let deadline = ContinuousClock.now + .seconds(1)
+        while !addon.asked, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertTrue(addon.asked)
+        let started = ContinuousClock.now
+        lookup.cancel()
+        do {
+            _ = try await lookup.value
+            XCTFail("The cancelled lookup returned a verdict")
+        } catch is CancellationError {
+            XCTAssertLessThan(ContinuousClock.now - started, .milliseconds(500))
+        }
+    }
+
+    @MainActor
+    func testUpgradeSettlesWhenNoProviderAnswersBeforeTheDeadline() async throws {
+        let addon = FakeSource(
+            "stalled", after: 1_000, format: StreamFormat(codec: "flac"), kind: .addon, ignoresCancellation: true)
+        let (resolver, registry) = resolver([addon], upgradeLookupTimeout: 0.10)
+        seed(registry, [addon])
+        let started = ContinuousClock.now
+        let upgrade = try await resolver.upgradeFor(
+            raceTarget(), playing: StreamFormat(codec: "aac", kbps: 128), request: .playback(.lossless))
+        XCTAssertTrue(addon.asked)
+        XCTAssertNil(upgrade)
+        XCTAssertLessThan(ContinuousClock.now - started, .milliseconds(500))
     }
 
     func testTargetIsReadBackOutOfAPlaybackURI() {
@@ -731,13 +827,17 @@ final class FakeSource: MusicSource, @unchecked Sendable {
     private let format: StreamFormat?
     private let candidates: [Song]?
     private let formats: [String: StreamFormat]
+    private let ignoresCancellation: Bool
     private let lock = NSLock()
     private var _asked = false
     private var _cancelled = false
     private var _streamed: [String] = []
 
-    init(_ name: String, after milliseconds: UInt64, format: StreamFormat?, kind: SourceKind = .jioSaavn,
-         candidates: [Song]? = nil, formats: [String: StreamFormat] = [:], config: SourceConfig? = nil) {
+    init(
+        _ name: String, after milliseconds: UInt64, format: StreamFormat?, kind: SourceKind = .jioSaavn,
+        candidates: [Song]? = nil, formats: [String: StreamFormat] = [:], config: SourceConfig? = nil,
+        ignoresCancellation: Bool = false
+    ) {
         self.config = config
         configId = name
         displayName = name
@@ -746,6 +846,7 @@ final class FakeSource: MusicSource, @unchecked Sendable {
         self.format = format
         self.candidates = candidates
         self.formats = formats
+        self.ignoresCancellation = ignoresCancellation
     }
 
     var asked: Bool { lock.withLock { _asked } }
@@ -757,7 +858,16 @@ final class FakeSource: MusicSource, @unchecked Sendable {
     func search(_ query: String, limit: Int, waitForAll: Bool, tier: StreamRequest.Tier?) async throws -> [Song] {
         lock.withLock { _asked = true }
         do {
-            try await Task.sleep(nanoseconds: delay * 1_000_000)
+            if ignoresCancellation {
+                let delay = delay
+                await withCheckedContinuation { continuation in
+                    DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(Int(delay))) {
+                        continuation.resume()
+                    }
+                }
+            } else {
+                try await Task.sleep(nanoseconds: delay * 1_000_000)
+            }
         } catch {
             lock.withLock { _cancelled = true }
             throw error

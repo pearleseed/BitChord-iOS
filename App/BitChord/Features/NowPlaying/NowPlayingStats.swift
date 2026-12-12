@@ -218,7 +218,8 @@ enum PlayerPipelineWording {
         case "Quality": return L10n.pipelineQuality
         case "PCM Format": return L10n.pipelinePcmFormat
         case "Gain": return L10n.pipelineLoudnessGain
-        case "Measured": return L10n.pipelineLoudnessMeasured
+        case "Measured": return L10n.pipelineLoudnessReference
+        case "Normalization": return L10n.loudnessNormalization
         case "EQ Preset": return L10n.pipelineEqPreset
         case "Stereo Expand": return L10n.pipelineStereoExpand
         case "Buffers": return L10n.pipelineBuffers
@@ -241,6 +242,7 @@ enum PlayerPipelineWording {
             equalizerDescription: settings.equalizerEnabled ? L10n.equalizer : nil,
             spatialAudio: settings.spatialAudio && tapped,
             loudnessNormalization: settings.loudnessNormalization && tapped,
+            loudnessModeDescription: tapped ? settings.effectiveLoudnessMode.settingsLabel : L10n.pipelineBypassed,
             playbackSpeed: settings.playbackSpeed,
             tapped: tapped
         )

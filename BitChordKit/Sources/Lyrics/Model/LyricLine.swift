@@ -1,24 +1,6 @@
 import Foundation
 import os
 
-/// One word of a line, with the stretch of the song it is sung over.
-///
-/// Apple's TTML splits long words into syllables; those are merged back into whole words
-/// on the way in, so `startMs` is the first syllable's start and `endMs` the last one's
-/// end. Whole words are what the sweep needs — a highlight that ran across "e" and "nough"
-/// separately reads as a stutter.
-public struct LyricWord: Hashable, Sendable, Codable {
-    public var startMs: Int
-    public var endMs: Int
-    public var text: String
-
-    public init(startMs: Int, endMs: Int, text: String) {
-        self.startMs = startMs
-        self.endMs = endMs
-        self.text = text
-    }
-}
-
 /// Which side of the panel a line is sung from.
 ///
 /// A duet is written in TTML as a `ttm:agent` per line, and Apple lays the two voices out
@@ -64,7 +46,7 @@ public struct LyricLine: Sendable {
         set { backgroundBox = newValue.map(LyricLineBox.init); invalidate() }
     }
 
-    /// Display-only translation: drive its sweep and bloom from the original vocal. See
+    /// Display-only translation: drive its highlight from the original vocal. See
     /// `LyricsTranslator` — a translated sentence cannot keep the source's word boundaries,
     /// so it borrows the source's character progress instead.
     public var timingSource: LyricLine? {
@@ -120,17 +102,26 @@ public struct LyricLine: Sendable {
         }
     }
 
+    /// The reveal and lift use the same cluster boundaries and source timing.
+    public var timedCharacters: [[TimedLyricCharacter]] {
+        let spans = wordSpans
+        return cache.timedCharacters { [words] in
+            zip(words, spans).map { $0.characters(startingAt: $1.lowerBound) }
+        }
+    }
+
     /// Whether anything on this line is off the floor at `positionMs`.
     ///
     /// Two comparisons, so the lines that are not being sung — which is every line but one,
     /// on every frame — settle the question without walking their words.
-    public func isLifted(_ positionMs: Int) -> Bool {
+    public func isLifted(_ positionMs: Int, letterByLetter: Bool = true) -> Bool {
         guard let first = words.first else { return false }
         if positionMs <= first.startMs { return false }
         // A word animated letter by letter runs on past the ordinary fall — its last letter
         // only starts moving as the word ends. Stopping at the fall would drop that letter
         // back to the line mid-swell.
-        return Float(positionMs) < Float(words[words.count - 1].endMs) + lyricRiseMs || isGrowing(positionMs)
+        return Float(positionMs) < Float(words[words.count - 1].endMs) + lyricRiseMs
+            || (letterByLetter && isGrowing(positionMs))
     }
 
     /// How far the word covering `positionMs` has lifted, 0…1.
@@ -168,39 +159,51 @@ public struct LyricLine: Sendable {
     /// How far through the line the singing has got, as a fractional UTF-16 index into
     /// `text`. The sweep reveals up to this character.
     ///
-    /// Within a word it interpolates across that word's own span, so a held note draws
-    /// slowly and a rattled-off one snaps. Whitespace between two words is credited to the
-    /// gap between them: it fills as the singer moves on rather than jumping ahead of the
-    /// next word's first letter.
-    public func revealedChars(_ positionMs: Int) -> Float {
+    /// A sweep divides each timed syllable or word among its grapheme clusters. Whitespace
+    /// fills across the gap between words. Whole-word mode lights each word at its start.
+    public func revealedChars(_ positionMs: Int, letterByLetter: Bool = true) -> Float {
         if let source = timingSource {
             if source.text.isEmpty { return 0 }
-            return kClamp(source.revealedChars(positionMs) / Float(source.text.kLength), 0, 1) * Float(text.kLength)
+            return kClamp(
+                source.revealedChars(positionMs, letterByLetter: letterByLetter) / Float(source.text.kLength), 0, 1)
+                * Float(text.kLength)
         }
         if words.isEmpty { return positionMs >= timeMs ? Float(text.kLength) : 0 }
-        var offset = 0
+        let spans = wordSpans
+        if !letterByLetter {
+            guard let lastStarted = words.lastIndex(where: { $0.startMs <= positionMs }) else { return 0 }
+            return Float(lastStarted == words.count - 1 ? text.kLength : spans[lastStarted].upperBound)
+        }
         for (index, word) in words.enumerated() {
-            // Where this word sits in `text`. Built by walking rather than searching, so a
-            // word repeated in the line still lines up.
-            let start = text.kIndexOf(word.text, from: offset) ?? offset
-            let end = start + word.text.kLength
+            let span = spans[index]
+            let start = span.lowerBound
+            let end = span.upperBound
             if positionMs < word.startMs { return Float(start) }
             if positionMs < word.endMs {
-                let span = max(word.endMs - word.startMs, 1)
-                let through = Float(positionMs - word.startMs) / Float(span)
-                return Float(start) + through * Float(word.text.kLength)
+                return revealedInWord(index, at: positionMs, end: end)
             }
             // Past this word: the trailing space fills over the pause before the next one,
             // so the highlight keeps creeping instead of resting on the word's last letter.
             if let next = words.kGet(index + 1), positionMs < next.startMs {
-                let gapStart = text.kIndexOf(next.text, from: end) ?? end
+                let gapStart = spans[index + 1].lowerBound
                 let pause = max(next.startMs - word.endMs, 1)
                 let through = Float(positionMs - word.endMs) / Float(pause)
                 return Float(end) + through * Float(gapStart - end)
             }
-            offset = end
         }
         return Float(text.kLength)
+    }
+
+    private func revealedInWord(_ index: Int, at positionMs: Int, end: Int) -> Float {
+        let position = Double(positionMs)
+        for character in timedCharacters[index] {
+            if position < character.startMs { return Float(character.range.lowerBound) }
+            if position < character.endMs {
+                let progress = (position - character.startMs) / (character.endMs - character.startMs)
+                return Float(Double(character.range.lowerBound) + progress * Double(character.range.count))
+            }
+        }
+        return Float(end)
     }
 
     /// How much of a word's lift is left at `positionMs` — 1 while it is being sung, easing
@@ -302,11 +305,12 @@ private final class LyricLineBox: Sendable {
     init(_ line: LyricLine) { self.line = line }
 }
 
-/// Memo for the two derived values the renderer asks for on every frame. Thread-safe so a
+/// Memo for the derived values the renderer asks for on every frame. Thread-safe so a
 /// line can be read from a render loop and a background task at once.
 private final class LyricLineCache: @unchecked Sendable {
     private let lock = OSAllocatedUnfairLock()
     private var spans: [Range<Int>]?
+    private var characters: [[TimedLyricCharacter]]?
     private var growing: [GrowingWord]?
 
     func wordSpans(_ compute: () -> [Range<Int>]) -> [Range<Int>] {
@@ -324,6 +328,15 @@ private final class LyricLineCache: @unchecked Sendable {
         if let growing { return growing }
         let value = compute()
         growing = value
+        return value
+    }
+
+    func timedCharacters(_ compute: () -> [[TimedLyricCharacter]]) -> [[TimedLyricCharacter]] {
+        lock.lock()
+        defer { lock.unlock() }
+        if let characters { return characters }
+        let value = compute()
+        characters = value
         return value
     }
 }

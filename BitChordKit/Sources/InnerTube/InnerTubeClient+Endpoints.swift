@@ -13,6 +13,11 @@ extension InnerTubeClient {
         return try await postMusic("browse", body: body)
     }
 
+    func browseHome() async throws -> InnerTubeJSON {
+        try await postMusic(
+            "browse", body: InnerTubeJSONObject(["browseId": "FEmusic_home"]), recoverStaleVersion: true)
+    }
+
     /// The next page of a paged browse response — playlists and library feeds come back roughly 100
     /// rows at a time. The web client passes the token in the body and the older query-string form
     /// is still honoured; both are sent so either is enough.
@@ -22,7 +27,7 @@ extension InnerTubeClient {
 
     /// Signed-in profile: display name, email/handle and avatar.
     public func accountMenu() async throws -> InnerTubeJSON {
-        try await postMusic("account/account_menu")
+        try await postMusic("account/account_menu", recoverStaleVersion: true)
     }
 
     /// Every channel this session can act as, as Innertube's account switcher lists them: the

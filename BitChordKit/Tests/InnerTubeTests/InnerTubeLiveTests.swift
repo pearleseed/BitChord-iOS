@@ -42,8 +42,33 @@ final class InnerTubeLiveTests: XCTestCase {
             _ = try await repository.moreHome(token: token)
         }
         for browseId in YTMusicRepository.homeSupplementBrowseIds {
-            let shelves = try await repository.homeSupplement(browseId: browseId)
-            XCTAssertFalse(shelves.isEmpty, browseId)
+            let response = try await client.browse(browseId)
+            let shelves = InnerTubeParser.parseHome(response)
+            // Some storefronts only publish widescreen video cards and navigation
+            // buttons here. Require proof of video-only results before accepting zero.
+            if shelves.isEmpty {
+                let carousels = InnerTubeParser.collectRenderers(response, "musicCarouselShelfRenderer")
+                let cards = carousels.flatMap { $0.a("contents") ?? [] }
+                    .filter { $0.o("musicNavigationButtonRenderer") == nil }
+                XCTAssertFalse(cards.isEmpty, browseId)
+                for card in cards {
+                    let row = card.o("musicTwoRowItemRenderer") ?? card.o("musicResponsiveListItemRenderer")
+                    let art = row.o("thumbnailRenderer") ?? row.o("thumbnail")
+                    let thumbnails = art.o("musicThumbnailRenderer").o("thumbnail").a("thumbnails")
+                    XCTAssertTrue(thumbnails.isNotSquare(), "Missing audio card on \(browseId)")
+                    // MPED wraps a video ID in a non-music track page. Album, playlist
+                    // and artist endpoints still require a parsed shelf.
+                    if let endpoint = row.o("navigationEndpoint").o("browseEndpoint") {
+                        let target = try XCTUnwrap(endpoint.s("browseId"))
+                        XCTAssertTrue(target.hasPrefix("MPED") && target.count == 15, browseId)
+                        let config = endpoint.o("browseEndpointContextSupportedConfigs")
+                            .o("browseEndpointContextMusicConfig")
+                        XCTAssertEqual(config.s("pageType"), "MUSIC_PAGE_TYPE_NON_MUSIC_AUDIO_TRACK_PAGE")
+                    }
+                }
+            } else {
+                XCTAssertTrue(shelves.allSatisfy { !$0.items.isEmpty && !$0.title.isEmpty }, browseId)
+            }
         }
         let visitor = await client.requestIdentity().visitorData
         XCTAssertNotNil(visitor, "the first response mints a visitor id for the session")

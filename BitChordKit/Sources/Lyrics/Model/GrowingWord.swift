@@ -14,8 +14,7 @@ import Foundation
 ///
 /// Peaks are precomputed here because they depend only on the word — its length and how
 /// long it is held — while the frame only ever asks where in the move a given letter has
-/// got to. Letters are counted in UTF-16 units, as on Android; the words that qualify
-/// (see `canGrow`) are ones where that is also one unit per visible letter.
+/// got to. Letters are counted in grapheme clusters.
 public struct GrowingWord: Sendable, Hashable {
     /// Which of the line's words this is.
     public let index: Int
@@ -23,7 +22,7 @@ public struct GrowingWord: Sendable, Hashable {
     public let endMs: Int
     /// When the last letter has finished moving and is just sitting lifted.
     public let restsAtMs: Int
-    /// How many letters (UTF-16 units) the word has.
+    /// How many grapheme clusters the word has.
     public let letterCount: Int
 
     private let scalePeak: [Float]
@@ -35,7 +34,7 @@ public struct GrowingWord: Sendable, Hashable {
         self.index = index
         startMs = word.startMs
         endMs = word.endMs
-        let chars = word.text.kLength
+        let chars = word.text.count
         letterCount = chars
 
         let held = Float(max(endMs - startMs, 1))
@@ -76,7 +75,7 @@ public struct GrowingWord: Sendable, Hashable {
         risePeak = rise
         bloomPeak = bloom
 
-        let last = Float(max(chars - 1, 0)) * GrowConstants.stagger + GrowConstants.span
+        let last = Float(max(chars - 1, 0)) * GrowConstants.stagger + GrowConstants.span * GrowConstants.phaseOut
         restsAtMs = startMs + kLong(Double(held * last))
     }
 
@@ -120,6 +119,14 @@ public struct GrowingWord: Sendable, Hashable {
         }
         return CharGrowth(scale: 1, shift: 0, rise: GrowConstants.rest, bloom: 0)
     }
+
+    /// A soft halo follows the released note while the lifted word settles.
+    public func releaseBloom(at positionMs: Int) -> Float {
+        let position = positionMs - endMs
+        guard position > -120, position < 560 else { return 0 }
+        let envelope = position < 0 ? Float(position + 120) / 120 : 1 - Float(position) / 560
+        return (bloomPeak.first ?? 0) * 0.32 * lyricSmooth(envelope)
+    }
 }
 
 /// Where one letter of a `GrowingWord` is.
@@ -154,7 +161,7 @@ extension LyricWord {
     /// letter of a word would come apart rather than swell. A hyphenated word is really two
     /// words and would break at the hyphen.
     var canGrow: Bool {
-        let length = text.kLength
+        let length = text.count
         if length == 0 || length > GrowConstants.maxChars { return false }
         if text.contains("-") || text.utf16.contains(where: { $0.isBlockScript || $0.isJoinedScript }) { return false }
         let held = endMs - startMs

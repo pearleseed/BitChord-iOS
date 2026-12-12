@@ -60,6 +60,7 @@ public enum PlaybackQualityBadge: Hashable, Sendable {
     ///     straight to "Hi-Res Lossless".
     ///   - effectiveQuality: the ceiling in force (``PlaybackQualityCeiling/effectiveQuality``).
     ///   - stats: the measured stream, nil until measured.
+    ///   - hasUpgradeSource: at least one enabled source can improve the current copy at this ceiling.
     ///
     /// The `isLoading` half is gated on `stats == nil`, not on "not lossless": buffering is also
     /// what a seek trips for a track whose quality question was settled long ago, and gating on
@@ -69,12 +70,13 @@ public enum PlaybackQualityBadge: Hashable, Sendable {
         isLoading: Bool,
         stillRacing: Bool,
         effectiveQuality: AudioQuality,
-        stats: NerdStats.Snapshot?
+        stats: NerdStats.Snapshot?,
+        hasUpgradeSource: Bool = true
     ) -> PlaybackQualityBadge? {
         let losslessRequested = effectiveQuality == .lossless
         // Dolby Atmos is final, like lossless: nothing is looked for past it.
         let settled = stats?.isLossless == true || stats?.isDolbyAtmos == true
-        if (stillRacing && !settled) || (isLoading && losslessRequested && stats == nil) {
+        if hasUpgradeSource, (stillRacing && !settled) || (isLoading && losslessRequested && stats == nil) {
             return .upgrading(alreadyHighQuality: stats?.isHiQuality == true)
         }
         guard let stats else { return nil }

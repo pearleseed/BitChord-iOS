@@ -19,6 +19,8 @@ extension AudioPlayerEngine {
     /// The least time ahead a synchronized start is scheduled in; with less, the copy starts plainly.
     static let swapSyncMargin: TimeInterval = 0.1
 
+    public var isSwappingRendition: Bool { swapTask != nil }
+
     /// Moves the current track onto `item`, another copy of the same recording on the same
     /// timeline (a quality upgrade, a revert to YouTube's own), with no gap in the audio.
     ///
@@ -30,36 +32,78 @@ extension AudioPlayerEngine {
     /// it. Transitions are held meanwhile (``transitionsSuspended``), so a crossfade can't take
     /// the standby deck from under it.
     ///
-    /// Paused, or mid-transition, it reopens as `load` does: there is nothing to hear, or the
-    /// standby deck is the blend's. A copy that isn't ready within ``swapDeadline`` (a dead server,
-    /// a playhead stuck buffering) is cut over to the same way; if the queue moves on first, the
-    /// copy is dropped.
-    public func replaceCurrent(with item: PlayableItem) {
+    /// A caller with an optional upgrade supplies `whenReady`. The engine keeps the original
+    /// until the replacement is ready, including when paused, and asks again before committing.
+    /// Other callers can reopen as `load` does when a crossover is unavailable.
+    public func replaceCurrent(
+        with item: PlayableItem,
+        whenReady: (@MainActor () -> Bool)? = nil,
+        didCommit: (@MainActor () -> Void)? = nil
+    ) {
         cancelSwap()
         lastSwap = nil
-        guard let replacing = currentItem?.id, isPlaying, active.current?.item.id == replacing, !crossfade.isTransitioning else {
+        guard whenReady?() != false else { return }
+        let canPrepare = isPlaying || (whenReady != nil && !playWhenReady)
+        guard let replacing = currentItem?.id, canPrepare, active.current?.item.id == replacing,
+            !crossfade.isTransitioning
+        else {
+            guard whenReady == nil else { return }
+            didCommit?()
             load(item, startingAt: position, playWhenReady: nil)
             return
         }
         swapGeneration += 1
         let generation = swapGeneration
         let deck = standby
+        let request = SwapRequest(replacing: replacing, whenReady: whenReady, didCommit: didCommit)
         swapTask = Task { [weak self] in
-            guard let self else { return }
-            let started = ContinuousClock.now
-            let crossed = await self.crossOver(to: item, on: deck, replacing: replacing)
-            guard !Task.isCancelled, self.swapGeneration == generation else { return }
-            self.swapTask = nil
-            if crossed {
-                PlaybackLog.info("swapped \(replacing) for \(item.id) with no gap, \(TrackLog.ms(since: started))ms after it was asked for",
-                                 about: item.trackID)
-                return
-            }
-            if deck === self.standby { deck.retire(rate: self.rate) }
-            guard self.currentItem?.id == replacing else { return }
-            PlaybackLog.warning("\(item.id) wasn't ready to swap in after \(TrackLog.ms(since: started))ms; cutting over", about: item.trackID)
-            self.load(item, startingAt: self.position, playWhenReady: nil)
+            await self?.performSwap(to: item, on: deck, request: request, generation: generation)
         }
+        if whenReady != nil {
+            swapDeadlineTask = Task { [weak self] in
+                guard (try? await Task.sleep(for: Self.swapDeadline)) != nil,
+                    let self, self.swapGeneration == generation
+                else { return }
+                PlaybackLog.warning(
+                    "\(item.id) did not open before the upgrade deadline; continuing \(replacing)", about: item.trackID)
+                self.cancelSwap()
+            }
+        }
+    }
+
+    private struct SwapRequest {
+        let replacing: String
+        let whenReady: (@MainActor () -> Bool)?
+        let didCommit: (@MainActor () -> Void)?
+    }
+
+    private func performSwap(
+        to item: PlayableItem, on deck: PlaybackDeck, request: SwapRequest, generation: Int
+    ) async {
+        let replacing = request.replacing
+        let started = ContinuousClock.now
+        let crossed = await crossOver(to: item, on: deck, request: request)
+        guard !Task.isCancelled, swapGeneration == generation else { return }
+        swapTask = nil
+        swapDeadlineTask?.cancel()
+        swapDeadlineTask = nil
+        let elapsed = TrackLog.ms(since: started)
+        if crossed {
+            let how = lastSwap == nil ? "while paused" : "with no gap"
+            PlaybackLog.info(
+                "swapped \(replacing) for \(item.id) \(how), \(elapsed)ms after it was asked for",
+                about: item.trackID)
+            return
+        }
+        if deck === standby { deck.retire(rate: rate) }
+        guard currentItem?.id == replacing else { return }
+        if request.whenReady != nil {
+            PlaybackLog.warning("\(item.id) wasn't ready to swap in; continuing \(replacing)", about: item.trackID)
+            return
+        }
+        PlaybackLog.warning("\(item.id) wasn't ready to swap in after \(elapsed)ms; cutting over", about: item.trackID)
+        request.didCommit?()
+        load(item, startingAt: position, playWhenReady: nil)
     }
 
     /// Drops a swap in flight (for a new one, a load, a stop): the standby deck it held is emptied
@@ -68,23 +112,59 @@ extension AudioPlayerEngine {
         guard let task = swapTask else { return }
         task.cancel()
         swapTask = nil
+        swapDeadlineTask?.cancel()
+        swapDeadlineTask = nil
         standby.retire(rate: rate)
         active.volume = 1
     }
 
-    /// Opens `item` on `deck`, cues it ahead of the playhead until it's ready there in time, then
-    /// starts it and hands the session over. False when it never got there, or the session left
-    /// `replacing` (a skip, a stop) on the way.
-    private func crossOver(to item: PlayableItem, on deck: PlaybackDeck, replacing: String) async -> Bool {
+    private func swapWhilePaused(
+        _ entry: DeckEntry, on deck: PlaybackDeck, request: SwapRequest, deadline: ContinuousClock.Instant
+    ) async -> Bool {
+        let session = active
+        let target = session.position
+        guard !Task.isCancelled, currentItem?.id == request.replacing, deck === standby,
+            let whenReady = request.whenReady, whenReady()
+        else { return false }
+        deck.setCurrent(entry, at: target)
+        deck.preroll()
+        while ContinuousClock.now < deadline {
+            guard !Task.isCancelled, currentItem?.id == request.replacing, active === session, deck === standby,
+                !playWhenReady, !deck.isIdle, abs(session.position - target) < Self.swapSlack, whenReady()
+            else { return false }
+            if deck.isReadyToPlay {
+                commitSwap(entry, on: deck, from: session, didCommit: request.didCommit)
+                return true
+            }
+            guard (try? await Task.sleep(for: .milliseconds(10))) != nil else { return false }
+        }
+        return false
+    }
+
+    /// Prepare the standby deck without disturbing the current recording.
+    private func crossOver(to item: PlayableItem, on deck: PlaybackDeck, request: SwapRequest) async -> Bool {
         let deadline = ContinuousClock.now + Self.swapDeadline
         deck.retire(rate: rate)
         deck.volume = 0
         // Precisely timed: the copy is cued mid-song, and the two have to meet on the same moment.
         guard let entry = try? await makeEntry(for: item, on: deck, preciselyTimed: true) else { return false }
+        if !playWhenReady {
+            return await swapWhilePaused(entry, on: deck, request: request, deadline: deadline)
+        }
+        return await cuePlayingCopy(entry, on: deck, request: request, deadline: deadline)
+    }
+
+    private func cuePlayingCopy(
+        _ entry: DeckEntry, on deck: PlaybackDeck, request: SwapRequest, deadline: ContinuousClock.Instant
+    ) async -> Bool {
         var lead = Self.swapLead
         var cue: TimeInterval?
         while ContinuousClock.now < deadline {
-            guard !Task.isCancelled, currentItem?.id == replacing, deck === standby else { return false }
+            guard !Task.isCancelled, currentItem?.id == request.replacing, deck === standby,
+                request.whenReady?() != false
+            else {
+                return false
+            }
             // Paused (nothing to hear: the cut is as good), or the copy failed to load: no point
             // waiting out the deadline.
             if !playWhenReady || (cue != nil && deck.isIdle) { return false }
@@ -102,7 +182,8 @@ extension AudioPlayerEngine {
                     continue
                 }
                 if late >= 0, playWhenReady {
-                    return await handOver(to: entry, on: deck, at: target, from: session, replacing: replacing)
+                    return await handOver(
+                        to: entry, on: deck, at: target, from: session, request: request)
                 }
             } else {
                 // Not cued yet, or a seek moved the playhead away from the cue.
@@ -122,18 +203,20 @@ extension AudioPlayerEngine {
         return false
     }
 
-    /// Starts `deck` (silent), waits for it to be heard at `cue`, crosses the two over and moves the
-    /// session onto it.
-    private func handOver(to entry: DeckEntry, on deck: PlaybackDeck, at cue: TimeInterval, from session: PlaybackDeck,
-                          replacing: String) async -> Bool {
+    /// Start the copy in sync, then move the session over.
+    private func handOver(
+        to entry: DeckEntry, on deck: PlaybackDeck, at cue: TimeInterval, from session: PlaybackDeck,
+        request: SwapRequest
+    ) async -> Bool {
         // Still the swap it began as: playing, on the same item and decks, and the two copies
         // still at the same point. They differ by at most the start latency plus the crossover;
         // more is a seek that moved only the session deck, and the fallback cut then lands where
         // the listener sought.
         let agreement = max(crossfade.startLatency, Self.swapSyncLead) * Double(rate) + Self.swapFade + 0.15
         func stillOn() -> Bool {
-            !Task.isCancelled && playWhenReady && currentItem?.id == replacing && active === session && standby === deck
-                && abs(session.position - deck.position) < agreement
+            !Task.isCancelled && playWhenReady && currentItem?.id == request.replacing && active === session
+                && standby === deck
+                && abs(session.position - deck.position) < agreement && request.whenReady?() != false
         }
         // In step with the session deck by the host clock, so the copy is heard at the cue exactly
         // when the session is, whatever each deck's or the route's latency. Timed off the measured
@@ -170,8 +253,9 @@ extension AudioPlayerEngine {
         let steps = 8
         for step in 1...steps {
             let progress = Double(step) / Double(steps)
-            deck.volume = TransitionGainCurve.equalPowerRise.gain(at: progress)
-            session.volume = TransitionGainCurve.equalPowerFall.gain(at: progress)
+            // These are aligned renditions of the same recording. Unity-sum gains preserve PCM headroom.
+            session.volume = TransitionGainCurve.linearFall.gain(at: progress)
+            deck.volume = TransitionGainCurve.linearRise.gain(at: progress)
             guard (try? await Task.sleep(for: .seconds(Self.swapFade / Double(steps)))) != nil, stillOn() else {
                 // Whoever interrupted (a skip, a stop, another swap) has the decks now; the copy
                 // goes quiet and the session deck, whatever it holds, back to full volume.
@@ -179,15 +263,23 @@ extension AudioPlayerEngine {
                 return false
             }
         }
+        lastSwap = (skew, inStep)
+        commitSwap(entry, on: deck, from: session, didCommit: request.didCommit)
+        return true
+    }
+
+    private func commitSwap(
+        _ entry: DeckEntry, on deck: PlaybackDeck, from session: PlaybackDeck,
+        didCommit: (@MainActor () -> Void)?
+    ) {
         active = deck
         standby = session
-        lastSwap = (skew, inStep)
         deck.volume = 1
         session.retire(rate: rate)
         updateAdvancePolicy()
+        didCommit?()
         itemBecameCurrent(entry.item, reason: .requested)
-        recovery.itemBecameAudible(entry.item.id)
+        if playWhenReady { recovery.itemBecameAudible(entry.item.id) }
         entryBecameCurrent(entry)
-        return true
     }
 }

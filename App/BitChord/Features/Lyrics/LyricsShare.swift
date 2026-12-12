@@ -84,7 +84,8 @@ final class LyricsShareController {
     /// Agrees with what `share()` sends: a pick of blank lines alone makes no card, so it can't
     /// light Share up only to do nothing.
     var canShare: Bool {
-        !overBudget && picks.contains { !(line(at: $0)?.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true) }
+        allowsExport && !overBudget
+            && picks.contains { !(line(at: $0)?.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true) }
     }
 
     /// The characters the picks add up to (Android's `usedChars`).
@@ -97,18 +98,25 @@ final class LyricsShareController {
     @ObservationIgnored private var lines: [LyricLine] = []
     @ObservationIgnored private var subLines: [LyricLine]?
     @ObservationIgnored private var artworkUrl: String?
+    @ObservationIgnored private var allowsExport = true
 
     /// The panel's lines, index for index with the picks. The picks index into `lines`, and the
     /// panel outlives changes to it — another track or a re-fetched verse would otherwise leave a
     /// stale set pointing at lines that are no longer there (Android's
     /// `LaunchedEffect(song.videoId, lines)`).
-    func configure(song: Song?, trackKey: String, lines: [LyricLine], subLines: [LyricLine]?, artworkUrl: String?) {
-        let changed = trackKey != self.trackKey || lines != self.lines
+    func configure(
+        song: Song?, trackKey: String, lines: [LyricLine], subLines: [LyricLine]?, artworkUrl: String?,
+        source: LyricsSource? = nil
+    ) {
+        let allowsExport = source?.allowsExport != false
+        let changed = trackKey != self.trackKey || lines != self.lines || allowsExport != self.allowsExport
         self.song = song
         self.trackKey = trackKey
-        self.lines = lines
-        self.subLines = subLines
+        self.lines = allowsExport ? lines : []
+        self.subLines = allowsExport ? subLines : nil
         self.artworkUrl = artworkUrl
+        self.allowsExport = allowsExport
+        if !allowsExport { request = nil }
         if changed { cancel() }
     }
 
@@ -120,6 +128,7 @@ final class LyricsShareController {
     /// Returns whether the line was refused, so the panel can say so for the first press too.
     @discardableResult
     func pick(_ index: Int) -> Bool {
+        guard allowsExport else { return false }
         if picking {
             return toggle(index)
         }
@@ -139,7 +148,7 @@ final class LyricsShareController {
     /// Kept apart from ``pick(_:)`` so a tap on it can never seek or toggle: it only ever turns the
     /// mode on, and it is a no-op once it already is, because the header is the way out then.
     func beginPicking() {
-        guard !picking else { return }
+        guard allowsExport, !picking else { return }
         Haptics.shared.play(.select)
         picking = true
         picks = []
@@ -149,6 +158,7 @@ final class LyricsShareController {
     /// Tap while picking: add or drop that line. Returns whether the line was refused.
     @discardableResult
     func toggle(_ index: Int) -> Bool {
+        guard allowsExport else { return false }
         if picks.contains(index) {
             picks.remove(index)
             overBudget = false
@@ -174,7 +184,7 @@ final class LyricsShareController {
 
     /// Hands the chosen lines over as a card request, then closes the pick.
     func share() {
-        guard let song else {
+        guard allowsExport, let song else {
             cancel()
             return
         }
@@ -250,6 +260,7 @@ struct LyricsPickBar: View {
                     in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("lyrics.pickBar")
     }
 }

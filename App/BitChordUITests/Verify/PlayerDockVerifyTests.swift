@@ -28,7 +28,7 @@ final class PlayerDockVerifyTests: XCTestCase {
         let from = mini(app).coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5))
         from.press(
             forDuration: 0.05,
-            thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.4)),
+            thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.54)),
             withVelocity: .slow,
             thenHoldForDuration: 0.6
         )
@@ -44,7 +44,8 @@ final class PlayerDockVerifyTests: XCTestCase {
         let high = try XCTUnwrap(number("high", in: afterHold))
         XCTAssertGreaterThan(holds, 5, "the pull stopped reaching the dock once the cover was up (risk 1): \(afterHold)")
         XCTAssertGreaterThan(high - low, 0.1, "t did not change after the cover appeared: \(afterHold)")
-        XCTAssertTrue(waitForProbe(app, "presented=0"), "a released half pull should dock again: \(probe(app))")
+        XCTAssertTrue((0.30..<0.5).contains(high), "expected a pull just below the opening threshold: \(afterHold)")
+        XCTAssertTrue(waitForProbe(app, "presented=0"), "a pull below half should dock again: \(probe(app))")
         capture(app, "5-half-pull-released")
 
         from.press(
@@ -132,7 +133,7 @@ final class PlayerDockVerifyTests: XCTestCase {
 
         app.buttons["nowPlaying.close"].firstMatch.tap()
         let closing = sampleFlight(app, label: "banner-close", until: "presented=0")
-        try assertSamplesLieBetweenTheCoverAndTheLanding(closing)
+        try assertSamplesLieBetweenTheCoverAndTheLanding(closing, height: Double(app.frame.height))
     }
 
     func testTheArtworkFliesInLandscape() throws {
@@ -185,16 +186,16 @@ final class PlayerDockVerifyTests: XCTestCase {
         let opening = sampleFlight(app, label: "\(label)-open", until: "presented=1 t=1.000")
         let landing = try XCTUnwrap(opening.last?.art, "no art at rest: \(probe(app))")
         XCTAssertTrue(opening.last?.covered == true, "the mini cover was visible under the open player: \(opening.last?.raw ?? "")")
-        try assertSamplesLieBetweenTheCoverAndTheLanding(opening)
+        try assertSamplesLieBetweenTheCoverAndTheLanding(opening, height: Double(app.frame.height))
 
         app.buttons["nowPlaying.close"].firstMatch.tap()
         let closing = sampleFlight(app, label: "\(label)-close", until: "presented=0")
-        try assertSamplesLieBetweenTheCoverAndTheLanding(closing)
+        try assertSamplesLieBetweenTheCoverAndTheLanding(closing, height: Double(app.frame.height))
         XCTAssertFalse(DockSample(probe(app)).covered, "the mini cover stayed hidden after the player docked: \(probe(app))")
         return landing
     }
 
-    private func assertSamplesLieBetweenTheCoverAndTheLanding(_ samples: [DockSample]) throws {
+    private func assertSamplesLieBetweenTheCoverAndTheLanding(_ samples: [DockSample], height: Double) throws {
         let flying = samples.filter { $0.t > 0.04 && $0.t < 0.96 }
         print("DOCKSAMPLES", samples.map(\.raw).joined(separator: "\n"))
         XCTAssertGreaterThanOrEqual(flying.count, 1, "no frame between the cover and open was sampled: \(samples.map(\.raw))")
@@ -204,24 +205,42 @@ final class PlayerDockVerifyTests: XCTestCase {
             let art = try XCTUnwrap(sample.art, "no artwork rect mid-flight: \(sample.raw)")
             let landing = try XCTUnwrap(sample.open, "no open rect mid-flight: \(sample.raw)")
             // The place it was given moves while the cover's safe area arrives; the curve is to that place.
-            // y(t) = mini.y - t² (mini.y - landing.y); the probe's t and its rect are a frame apart.
-            let t = sample.t
-            let x = mini[0] + t * (landing[0] - mini[0])
-            let width = mini[2] + t * (landing[2] - mini[2])
-            let y = mini[1] - t * t * (mini[1] - landing[1])
+            // Size and x ease out. The y curve starts at rest and reaches the speed of the sheet at landing.
+            let progress = sample.t
+            let growth = progress * (2 - progress)
+            let expectedX = mini[0] + growth * (landing[0] - mini[0])
+            let width = mini[2] + growth * (landing[2] - mini[2])
+            let distance = mini[1] - landing[1]
+            let squared = progress * progress
+            let expectedY =
+                distance >= height / 3
+                ? mini[1] - distance * squared * (3 - 2 * progress) + height * squared * (1 - progress)
+                : mini[1] - distance * squared
             let shown = try XCTUnwrap(sample.shown, "no drawn frame: \(sample.raw)")
             XCTAssertEqual(shown[1] + shown[3] / 2, art[1] + art[3] / 2, accuracy: 6, "the artwork is drawn \(shown) where the dock placed it \(art): \(sample.raw)")
             XCTAssertEqual(art[2], width, accuracy: 12, "the artwork's size left the way from the cover \(mini) to its place \(landing): \(sample.raw)")
-            XCTAssertEqual(art[0], x, accuracy: 8, "the artwork left its x on the way from the cover \(mini) to its place \(landing): \(sample.raw)")
-            XCTAssertEqual(art[1], y, accuracy: 14, "the artwork left its y on the way from the cover \(mini) to its place \(landing): \(sample.raw)")
+            XCTAssertEqual(
+                art[0], expectedX, accuracy: 8,
+                "the artwork left its x on the way from the cover \(mini) to its place \(landing): \(sample.raw)")
+            XCTAssertEqual(
+                art[1], expectedY, accuracy: 14,
+                "the artwork left its y on the way from the cover \(mini) to its place \(landing): \(sample.raw)")
         }
     }
 
     /// Reads the probe and captures the screen until `end` shows up in the probe (or about 20 s).
     private func sampleFlight(_ app: XCUIApplication, label: String, until end: String) -> [DockSample] {
         var samples: [DockSample] = []
+        var collectedMidpoint = false
         for step in 0..<40 {
-            let sample = DockSample(probe(app))
+            let frames = probe(app).components(separatedBy: " | ")
+            let sample = DockSample(frames[0])
+            // The tap may have blocked until the end. The probe retains a real
+            // mid-flight frame even when XCTest missed every intermediate screenshot.
+            if !collectedMidpoint, frames.count == 2 {
+                collectedMidpoint = true
+                samples.append(DockSample(frames[1]))
+            }
             samples.append(sample)
             capture(app, "\(label)-\(step)")
             if end.split(separator: " ").allSatisfy({ sample.raw.contains($0) }) { break }
@@ -248,7 +267,7 @@ final class PlayerDockVerifyTests: XCTestCase {
     private func waitForProbe(_ app: XCUIApplication, _ needle: String, timeout: TimeInterval = 10) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
-            let value = probe(app)
+            let value = probe(app).components(separatedBy: " | ")[0]
             if needle.split(separator: " ").allSatisfy({ value.contains($0) }) { return true }
             Thread.sleep(forTimeInterval: 0.2)
         }

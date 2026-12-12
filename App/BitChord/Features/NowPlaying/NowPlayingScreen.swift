@@ -2,6 +2,7 @@ import BitChordCore
 import Canvas
 import ListenTogether
 import Lyrics
+import os
 import PlaybackPolicy
 import PlaybackQueue
 import SwiftUI
@@ -19,6 +20,8 @@ import Theming
 ///
 /// Swipe the artwork sideways to skip, down to close, up to open the queue.
 struct NowPlayingScreen: View {
+    private static let lyricsSignposter = OSSignposter(subsystem: "com.music.bitchord", category: "Lyrics")
+
     @Environment(PlayerController.self) private var player
     @Environment(AppRouter.self) private var router
     @Environment(AppModel.self) private var app
@@ -78,7 +81,11 @@ struct NowPlayingScreen: View {
         .onChange(of: lyricsShare.request?.id) {
             // Share hands the passage over the moment it is confirmed: the sheet is drawn over the
             // panel, so backing out of it leaves the lyrics underneath exactly where they were.
-            if lyricsShare.request != nil { model.sheet = .lyricsShare }
+            if lyricsShare.request != nil {
+                model.sheet = .lyricsShare
+            } else if model.sheet == .lyricsShare {
+                model.sheet = nil
+            }
         }
         .onAppear {
             model.persistPane = { [settings] screen in settings.lastPlayerScreen = screen }
@@ -133,7 +140,10 @@ struct NowPlayingScreen: View {
         .onChange(of: player.currentStream, initial: true) { _, stream in
             model.streamDidChange(stream, entry: player.currentSong?.queueEntryId)
         }
-        .onChange(of: model.panes.lyricsOpen, initial: true) { _, open in
+        .onChange(of: model.panes.lyricsOpen, initial: true) { wasOpen, open in
+            if open != wasOpen {
+                Self.lyricsSignposter.emitEvent(open ? "Lyrics opened" : "Lyrics closed")
+            }
             // Lyrics are read continuously: hold off the screen timeout while they're up.
             UIApplication.shared.isIdleTimerDisabled = open
             // A pick belongs to the panel and its bar: leaving the lyrics takes both away, and the

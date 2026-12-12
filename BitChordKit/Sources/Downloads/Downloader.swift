@@ -150,17 +150,11 @@ struct Downloader: Sendable {
                 continue
             }
             guard (200..<300).contains(result.statusCode) else {
-                throw DownloadError("Download failed (HTTP \(result.statusCode))")
+                throw Self.httpFailure(result.statusCode)
             }
             // A server that ignores Range answers 200 with the whole file. From the start that is
             // simply the file; anywhere else it would splice the opening into the middle.
-            let limit: Int64
-            if result.statusCode == 200 {
-                guard state.written == 0 else { throw DownloadError("The server ignored the requested range — try again") }
-                limit = total
-            } else {
-                limit = length
-            }
+            let limit = try Self.validatedLength(of: result, base: base, length: length, total: total)
             let appended = try Self.append(result.fileURL, to: handle, limit: limit)
             // A range that stops short is not fatal — the next pass asks for what is left — but one
             // that yields nothing at all would loop here forever.
@@ -171,6 +165,26 @@ struct Downloader: Sendable {
         }
         try handle.synchronize()
         return state.written
+    }
+
+    /// Validate the actual file before touching the checkpoint. A shorter, correctly
+    /// labelled slice is usable, but a duplicate slice can silently corrupt the track.
+    private static func validatedLength(
+        of result: TransportResult, base: Int64, length: Int64, total: Int64
+    ) throws -> Int64 {
+        let size = result.byteCount
+        let unexpected = DownloadError("The server returned an unexpected byte range — try again")
+        if result.statusCode == 200 {
+            guard base == 0 else { throw DownloadError("The server ignored the requested range — try again") }
+            guard size == total else { throw unexpected }
+            return total
+        }
+        guard result.statusCode == 206, let header = result.header("Content-Range"),
+            let range = BitChordHTTP.parseContentRange(header), range.start == base,
+            range.end < base + length, range.total == nil || range.total == total,
+            size == range.end - base + 1
+        else { throw unexpected }
+        return range.end - base + 1
     }
 
     /// How many bytes the whole track is.
@@ -236,7 +250,7 @@ struct Downloader: Sendable {
         }
         defer { try? FileManager.default.removeItem(at: result.fileURL) }
         guard (200..<300).contains(result.statusCode) else {
-            throw DownloadError("Download failed (HTTP \(result.statusCode))")
+            throw Self.httpFailure(result.statusCode)
         }
         // A captive portal answers a plain-HTTP source with its sign-in page, a 200 that passes
         // every other check here. Saved, it became a finished track that can't play.
@@ -420,8 +434,13 @@ struct Downloader: Sendable {
 
     // MARK: One request, with the waits it deserves
 
-    /// One transfer, retried after transient network failures, and held (not counted as a failure)
-    /// while the Wi-Fi-only policy keeps it off the current connection.
+    private static func httpFailure(_ status: Int) -> DownloadError {
+        if status == 401 { return DownloadError("The audio source requires sign-in (HTTP 401)") }
+        return DownloadError("Download failed (HTTP \(status))")
+    }
+
+    /// One transfer with bounded retries. A retry pauses while the Wi-Fi-only policy waits for an
+    /// allowed connection.
     private func transfer(
         _ base: URLRequest,
         key: String,
@@ -437,17 +456,17 @@ struct Downloader: Sendable {
             request.allowsConstrainedNetworkAccess = metered
             do {
                 return try await transport.download(request, key: key, progress: progress)
-            } catch let error as URLError where error.code == .cancelled {
-                throw CancellationError()
-            } catch let error as URLError where error.networkUnavailableReason != nil {
-                // Refused a metered network under Wi-Fi only: wait for one that's allowed. The pause
-                // keeps this from spinning if the system and the monitor briefly disagree.
-                try await Task.sleep(for: .seconds(1))
-                try await hooks.waitForNetwork()
-            } catch let error as URLError where Self.isTransient(error) && attempt < retryDelays.count {
-                let delay = retryDelays[attempt]
+            } catch let error as URLError {
+                try Task.checkCancellation()
+                let refusedMeteredNetwork = !metered && error.networkUnavailableReason != nil
+                guard attempt < retryDelays.count, refusedMeteredNetwork || Self.isTransient(error) else { throw error }
+                // The monitor can briefly disagree with a URLSession connectivity decision.
+                let delay = refusedMeteredNetwork ? max(1, retryDelays[attempt]) : retryDelays[attempt]
                 attempt += 1
-                DebugLog.d("Downloads", "retrying \(key) in \(delay)s after \(error.code.rawValue)")
+                let position = key.split(separator: "@").last ?? ""
+                TrackLog.d(
+                    "Downloads",
+                    "retrying transfer \(position) in \(delay)s after NSURLErrorDomain \(error.code.rawValue)")
                 try await Task.sleep(for: .seconds(delay))
                 try await hooks.waitForNetwork()
             }
@@ -456,7 +475,9 @@ struct Downloader: Sendable {
 
     static func isTransient(_ error: URLError) -> Bool {
         switch error.code {
-        case .timedOut, .networkConnectionLost, .notConnectedToInternet, .cannotConnectToHost,
+        // URLSession sometimes reports an interrupted transfer with only the generic code.
+        // The same byte range can be tried again within the request's retry budget.
+        case .unknown, .timedOut, .networkConnectionLost, .notConnectedToInternet, .cannotConnectToHost,
              .cannotFindHost, .dnsLookupFailed, .internationalRoamingOff, .dataNotAllowed,
              .secureConnectionFailed, .backgroundSessionWasDisconnected:
             return true

@@ -12,6 +12,28 @@ import Foundation
 /// stack and can't share this session, so StreamResolution has to live with that (for example by
 /// preferring the IOS client, whose URLs aren't bound that way, or a resource loader).
 public enum BitChordHTTP {
+    public struct ContentRange: Sendable {
+        public let start: Int64
+        public let end: Int64
+        public let total: Int64?
+    }
+
+    /// `bytes 0-1023/5000` → (0, 1023, 5000); total is nil for `*`.
+    public static func parseContentRange(_ header: String) -> ContentRange? {
+        let trimmed = header.trimmingCharacters(in: .whitespaces)
+        guard trimmed.lowercased().hasPrefix("bytes ") else { return nil }
+        let spec = trimmed.dropFirst(5).trimmingCharacters(in: .whitespaces)
+        let parts = spec.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
+        guard parts.count == 2 else { return nil }
+        let bounds = parts[0].split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false)
+        guard bounds.count == 2, let start = Int64(bounds[0]), start >= 0,
+            let end = Int64(bounds[1]), end >= start
+        else { return nil }
+        if parts[1] == "*" { return ContentRange(start: start, end: end, total: nil) }
+        guard let total = Int64(parts[1]), total > end else { return nil }
+        return ContentRange(start: start, end: end, total: total)
+    }
+
     /// Idle time allowed between bytes before a request fails (OkHttp's read timeout was 30 s,
     /// its connect timeout 20 s; URLSession has one knob for both).
     public static let requestTimeout: TimeInterval = 30

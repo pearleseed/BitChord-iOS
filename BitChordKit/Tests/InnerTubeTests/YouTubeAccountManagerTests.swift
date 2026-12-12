@@ -95,8 +95,8 @@ final class YouTubeAccountManagerTests: XCTestCase {
         stub.on("account/account_menu", #"{"actions":[]}"#)
         let rejected = await manager.handleWebSession(captured(Self.cookieB, pageId: nil, dataSyncId: "OTHER", authUser: "0"), mode: .signIn)
         XCTAssertFalse(rejected)
-        // Two tries at validating (a retry after a short pause), then back to exactly the old identity.
-        XCTAssertEqual(stub.requests(to: "account/account_menu").count, 3)
+        // An account menu with no identity is a refusal, so it gets a single attempt.
+        XCTAssertEqual(stub.requests(to: "account/account_menu").count, 2)
         XCTAssertEqual(store.sessions.count, 1)
         let identity = await client.requestIdentity()
         XCTAssertEqual(identity.cookie, Self.cookieA)
@@ -265,9 +265,11 @@ final class YouTubeAccountManagerTests: XCTestCase {
         let identity = await client.requestIdentity()
         XCTAssertFalse(identity.isSignedIn)
     }
+}
 
-    // MARK: - Channel list and names
+// MARK: Channel list and names
 
+extension YouTubeAccountManagerTests {
     func testListedChannelsReplacePlaceholdersButAnEmptyListNeverDoes() async {
         store.replaceSessions([GoogleAccountSession(accountId: "a", cookie: Self.cookieA, profiles: [
             YouTubeProfile(profileId: "profile:0123456789abcdef", name: "Personal"),
@@ -275,18 +277,33 @@ final class YouTubeAccountManagerTests: XCTestCase {
         store.select(accountId: "a", profileId: "profile:0123456789abcdef")
         await manager.restore()
 
-        manager.persistDetectedProfiles([])
+        await manager.persistDetectedProfiles([])
         XCTAssertEqual(store.activeSession?.profiles.map(\.profileId), ["profile:0123456789abcdef"])
 
-        manager.persistDetectedProfiles([AccountChannel(name: "Ada", subtitle: "@ada", thumbnailUrl: nil, pageId: nil, dataSyncId: "SESSION_A", activeOnWeb: true)])
+        await manager.persistDetectedProfiles([
+            AccountChannel(
+                name: "Ada", subtitle: "@ada", thumbnailUrl: nil, pageId: nil, dataSyncId: "SESSION_A",
+                activeOnWeb: true)
+        ])
         XCTAssertEqual(store.activeSession?.profiles.map(\.profileId), ["SESSION_A"])
         // The placeholder was active: the one identity Google reported takes its place.
         XCTAssertEqual(store.activeSession?.activeProfileId, "SESSION_A")
+        XCTAssertEqual(manager.activeProfileId, "SESSION_A")
+        XCTAssertEqual(store.activeProfileId, "SESSION_A")
+        let active = await client.requestIdentity()
+        XCTAssertEqual(active.onBehalfOfUser, "SESSION_A")
+
+        makeManager()
+        await manager.restore()
+        XCTAssertEqual(manager.activeProfile?.profileId, "SESSION_A")
     }
 
     func testListedChannelsKeepTheActiveIdentityEvenWhenGoogleOmitsIt() async {
         await seedTwoAccounts()
-        manager.persistDetectedProfiles([AccountChannel(name: "Other", subtitle: "", thumbnailUrl: nil, pageId: "555", dataSyncId: "555", activeOnWeb: false)])
+        await manager.persistDetectedProfiles([
+            AccountChannel(
+                name: "Other", subtitle: "", thumbnailUrl: nil, pageId: "555", dataSyncId: "555", activeOnWeb: false)
+        ])
         XCTAssertEqual(store.sessions.first?.profiles.map(\.profileId), ["SESSION_A", "113355", "555"])
         XCTAssertEqual(store.sessions.first?.activeProfileId, "SESSION_A")
     }
@@ -300,5 +317,64 @@ final class YouTubeAccountManagerTests: XCTestCase {
         XCTAssertEqual(profile?.name, "Analytical Engine Radio")
         XCTAssertEqual(profile?.handle, "@engine-radio")
         XCTAssertEqual(store.sessions.first?.email, "@engine-radio")
+    }
+}
+
+// MARK: Session isolation and client updates
+
+extension YouTubeAccountManagerTests {
+    func testARejectedChannelWithTheSameCookieLeavesTheActiveVisitorContextIntact() async throws {
+        var active = captured()
+        active.visitorData = "active-visitor"
+        let initial = await manager.handleWebSession(active, mode: .signIn)
+        XCTAssertTrue(initial)
+        stub.on("account/account_menu", "{}", status: 403)
+
+        var rejected = captured(pageId: "224466", dataSyncId: "224466")
+        rejected.visitorData = "rejected-visitor"
+        let accepted = await manager.handleWebSession(rejected, mode: .switchChannel)
+
+        XCTAssertFalse(accepted)
+        XCTAssertEqual(store.activeSession?.activeProfileId, "113355")
+        XCTAssertEqual(store.activeSession?.profiles.map(\.profileId), ["113355"])
+        let identity = await client.requestIdentity()
+        XCTAssertEqual(identity.cookie, Self.cookieA)
+        XCTAssertEqual(identity.pageId, "113355")
+        XCTAssertEqual(identity.visitorData, "active-visitor")
+        XCTAssertEqual(changes.count, 1)
+    }
+
+    func testPersonalSignInCanValidateAfterAClientVersionUpdateAndRestore() async throws {
+        let menu = #"{"activeAccountHeaderRenderer":{"accountName":{"runs":[{"text":"Personal"}]}}}"#
+        stub.stub.register(
+            host: "music.youtube.com", path: "/",
+            response: .text(
+                #"{"LOGGED_IN":true,"DATASYNC_ID":"DIFFERENT","SESSION_INDEX":0,"#
+                    + #""INNERTUBE_CLIENT_VERSION":"1.20261209.01.00"}"#
+            ))
+        stub.stub.register(host: "music.youtube.com", path: "/youtubei/v1/account/account_menu") { request in
+            request.value(forHTTPHeaderField: "X-YouTube-Client-Version") == "1.20261209.01.00"
+                ? .json(menu) : .json("{}", status: 400)
+        }
+
+        let accepted = await manager.handleWebSession(
+            captured(pageId: nil, dataSyncId: "PERSONAL", authUser: "2"), mode: .signIn)
+        XCTAssertTrue(accepted)
+        XCTAssertEqual(store.activeSession?.activeProfile?.dataSyncId, "PERSONAL")
+        XCTAssertEqual(stub.requests(to: "account/account_menu").count, 2)
+        for request in stub.requests(to: "account/account_menu") {
+            XCTAssertNil(request.value(forHTTPHeaderField: "X-Goog-PageId"))
+            XCTAssertEqual(request.value(forHTTPHeaderField: "X-Goog-AuthUser"), "2")
+        }
+        let current = await client.requestIdentity()
+        XCTAssertEqual(current.liveClientVersion, "1.20261209.01.00")
+
+        let reopenedClient = stub.makeClient()
+        let reopened = YouTubeAccountManager(
+            client: reopenedClient, repository: YTMusicRepository(client: reopenedClient), store: store)
+        await reopened.restore()
+        let restored = await reopenedClient.requestIdentity()
+        XCTAssertEqual(restored.onBehalfOfUser, "PERSONAL")
+        XCTAssertEqual(restored.authUser, "2")
     }
 }

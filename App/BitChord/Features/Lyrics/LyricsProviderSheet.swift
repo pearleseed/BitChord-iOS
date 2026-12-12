@@ -37,8 +37,10 @@ struct LyricsProviderRowState: Equatable {
     }
 
     /// Every provider, in the listener's saved priority order, then any the order doesn't name.
-    static func orderedSources(_ savedOrder: [LyricsSource]) -> [LyricsSource] {
-        savedOrder + LyricsSource.allCases.filter { !savedOrder.contains($0) }
+    static func orderedSources(
+        _ savedOrder: [LyricsSource], available: Set<LyricsSource> = LyricsSource.defaultEnabled
+    ) -> [LyricsSource] {
+        (savedOrder + LyricsSource.allCases.filter { !savedOrder.contains($0) }).filter(available.contains)
     }
 }
 
@@ -74,7 +76,10 @@ struct LyricsProviderSheet: View {
                 .accessibilityAddTraits(.isHeader)
             ScrollView {
                 VStack(spacing: 6) {
-                    ForEach(LyricsProviderRowState.orderedSources(settings.lyricsSourceOrder), id: \.self) { source in
+                    ForEach(
+                        LyricsProviderRowState.orderedSources(
+                            settings.lyricsSourceOrder, available: session.availableSources), id: \.self
+                    ) { source in
                         let row = LyricsProviderRowState(
                             source: source,
                             state: session.providerStates[source] ?? .notFetched,

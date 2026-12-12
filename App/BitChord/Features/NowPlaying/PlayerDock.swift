@@ -341,6 +341,9 @@ final class PlayerDock {
             if !closing, slide == nil, fraction == 1 { return }
             if !closing, slide?.to == 1, velocity == 0 { return }
         }
+        #if DEBUG
+        flightSample = nil
+        #endif
         closing = false
         guard !isPresented else {
             start(to: 1, velocity: velocity)
@@ -362,6 +365,9 @@ final class PlayerDock {
         held = false
         guard isPresented, !closing else { return }
         closing = true
+        #if DEBUG
+        flightSample = nil
+        #endif
         cancelPendingOpen()
         if fraction == 0 || travel <= 0 { return finishClose() }
         start(to: 0, velocity: max(velocity, 0)) { [self] in finishClose() }
@@ -575,10 +581,42 @@ final class PlayerDock {
     /// a tap-open or a close without a finger holding it.
     private static let timeScale: Double = max(UserDefaults.standard.double(forKey: "dockTimeScale"), 1)
 
-    /// Where each artwork was last placed, in window points, for the probe.
-    var probeArt: [ArtworkRole: CGRect] = [:]
-    var probeOpen: [ArtworkRole: CGRect] = [:]
-    var probeShown: [ArtworkRole: CGRect] = [:]
+    /// Publish the rendered and expected rectangles together. Separate callbacks
+    /// exposed the previous frame's rendered rect next to a new placement.
+    struct ArtworkSample: Equatable {
+        let progress: CGFloat
+        let mini: CGRect?
+        let open: CGRect
+        let placed: CGRect
+        let shown: CGRect
+    }
+
+    private var artworkSamples: [ArtworkRole: ArtworkSample] = [:]
+
+    /// XCTest can wait for the entire spring before returning from a tap. Retain
+    /// one measured frame from each trip so the drive can still check its actual geometry.
+    struct FlightSample {
+        let artwork: ArtworkSample
+        let fraction: CGFloat
+        let covered: Bool
+    }
+
+    @ObservationIgnored private(set) var flightSample: FlightSample?
+
+    func recordArtwork(_ sample: ArtworkSample?, for role: ArtworkRole) {
+        artworkSamples[role] = sample
+        guard slide != nil, flightSample == nil, (0.4...0.6).contains(fraction), let sample else { return }
+        flightSample = FlightSample(artwork: sample, fraction: fraction, covered: coversMiniArt)
+    }
+
+    /// On rotation SwiftUI can keep the outgoing portrait thumbnail mounted at its initial
+    /// position. Read whichever surface is following this frame, preferring the active sleeve
+    /// over the banner behind it when both are moving together.
+    func artworkSample(at progress: CGFloat) -> ArtworkSample? {
+        guard let sleeve = artworkSamples[.sleeve] else { return artworkSamples[.banner] }
+        guard let banner = artworkSamples[.banner] else { return sleeve }
+        return abs(sleeve.progress - progress) <= abs(banner.progress - progress) ? sleeve : banner
+    }
 
     /// What `hold` saw after the cover was already up.
     @ObservationIgnored fileprivate(set) var holds = HoldTrace()
@@ -704,7 +742,15 @@ private struct Docked: ViewModifier {
             content
                 .frame(width: rect.width, height: rect.height)
                 #if DEBUG
-                .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { dock.probeShown[shape.role] = $0 }
+            .onGeometryChange(
+                for: PlayerDock.ArtworkSample.self,
+                of: { geometry in
+                    PlayerDock.ArtworkSample(
+                        progress: frame.t, mini: frame.mini?.rect, open: window,
+                        placed: rect, shown: geometry.frame(in: .global))
+                },
+                action: { dock.recordArtwork($0, for: shape.role) }
+            )
                 #endif
                 .modifier(BannerDissolve(share: shape.dissolves ? placed.dissolve : nil))
                 .clipShape(RoundedRectangle(cornerRadius: placed.corner, style: .continuous))
@@ -714,15 +760,7 @@ private struct Docked: ViewModifier {
                 .offset(placed.offset)
                 .position(x: rect.midX - origin.x, y: rect.midY - origin.y)
                 #if DEBUG
-                .onChange(of: rect, initial: true) { _, rect in
-                    dock.probeArt[shape.role] = rect
-                    dock.probeOpen[shape.role] = window
-                }
-                .onDisappear {
-                    dock.probeArt[shape.role] = nil
-                    dock.probeOpen[shape.role] = nil
-                    dock.probeShown[shape.role] = nil
-                }
+            .onDisappear { dock.recordArtwork(nil, for: shape.role) }
                 #endif
         }
         .allowsHitTesting(false)
@@ -779,20 +817,35 @@ private struct DockProbe: View {
         rect.map { [$0.minX, $0.minY, $0.width, $0.height].map { String(Int($0.rounded())) }.joined(separator: ",") } ?? "none"
     }
 
-    var body: some View {
-        let frame = router.dockFrame
-        let dock = router.nowPlaying
+    private func value(for dock: PlayerDock, frame: DockFrame) -> String {
         let holds = dock.holds
+        let sample = dock.artworkSample(at: frame.t)
+        let live = String(
+            format:
+                "t=%.3f fraction=%.3f mini=%@ art=%@ shown=%@ open=%@ covered=%d"
+                + " presented=%d holds=%d low=%.3f high=%.3f",
+            Double(sample?.progress ?? frame.t), Double(frame.fraction),
+            Self.text(sample?.mini ?? frame.mini?.rect), Self.text(sample?.placed),
+            Self.text(sample?.shown), Self.text(sample?.open),
+            dock.coversMiniArt ? 1 : 0, dock.isPresented ? 1 : 0, holds.count, Double(holds.low), Double(holds.high)
+        )
+        guard let flight = dock.flightSample else { return live }
+        let art = flight.artwork
+        return live
+            + String(
+                format: " | t=%.3f fraction=%.3f mini=%@ art=%@ shown=%@ open=%@ covered=%d",
+                Double(art.progress), Double(flight.fraction), Self.text(art.mini), Self.text(art.placed),
+                Self.text(art.shown), Self.text(art.open), flight.covered ? 1 : 0
+            )
+    }
+
+    var body: some View {
         Color.clear
             .frame(width: 1, height: 1)
             .accessibilityElement()
             .accessibilityLabel("dock")
             .accessibilityIdentifier("dock.probe")
-            .accessibilityValue(String(
-                format: "t=%.3f fraction=%.3f mini=%@ art=%@ shown=%@ open=%@ covered=%d presented=%d holds=%d low=%.3f high=%.3f",
-                Double(frame.t), Double(frame.fraction), Self.text(frame.mini?.rect), Self.text(dock.probeArt[.sleeve] ?? dock.probeArt[.banner]), Self.text(dock.probeShown[.sleeve] ?? dock.probeShown[.banner]), Self.text(dock.probeOpen[.sleeve] ?? dock.probeOpen[.banner]),
-                dock.coversMiniArt ? 1 : 0, dock.isPresented ? 1 : 0, holds.count, Double(holds.low), Double(holds.high)
-            ))
+            .accessibilityValue(value(for: router.nowPlaying, frame: router.dockFrame))
             .allowsHitTesting(false)
     }
 }

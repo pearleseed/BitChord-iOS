@@ -153,37 +153,7 @@ public final class MusixmatchProvider: LyricsProvider, Sendable {
             }
             let lineStart = milliseconds(startSeconds)
             let lineEnd = max(lineStart, milliseconds(endSeconds))
-            var words = [LyricWord]()
-            var current = ""
-            var currentStart = lineStart
-            var currentEnd = lineStart
-            var previousStart = lineStart
-
-            func flush() {
-                let text = current.kTrimmed
-                current = ""
-                if !text.isEmpty { words.append(LyricWord(startMs: currentStart, endMs: max(currentStart, currentEnd), text: text)) }
-            }
-
-            for (index, fragment) in fragments.enumerated() {
-                let raw = fragment.text
-                if raw.isEmpty { continue }
-                let start = max(lineStart, previousStart, milliseconds(startSeconds + fragment.offset))
-                let next = fragments.kGet(index + 1).map { milliseconds(startSeconds + $0.offset) } ?? lineEnd
-                let end = max(start, min(lineEnd, next))
-                previousStart = start
-
-                if raw.unicodeScalars.first?.kIsWhitespace == true { flush() }
-                let content = raw.kTrimmed
-                if !content.isEmpty {
-                    if current.isEmpty { currentStart = start }
-                    current += content
-                    currentEnd = end
-                }
-                if raw.unicodeScalars.last?.kIsWhitespace == true { flush() }
-            }
-            flush()
-
+            let words = richSyncWords(fragments, startSeconds: startSeconds, lineStart: lineStart, lineEnd: lineEnd)
             let stated = (entry["x"]?.content ?? "").kTrimmed
             let text = stated.isEmpty ? words.map(\.text).joined(separator: " ") : stated
             if text.isEmpty { continue }
@@ -195,6 +165,50 @@ public final class MusixmatchProvider: LyricsProvider, Sendable {
             ))
         }
         return parsed.kSortedBy(\.timeMs).withInstrumentalGaps()
+    }
+
+    private static func richSyncWords(
+        _ fragments: [(text: String, offset: Double)], startSeconds: Double, lineStart: Int, lineEnd: Int
+    ) -> [LyricWord] {
+        var words = [LyricWord]()
+        var current = ""
+        var currentStart = lineStart
+        var currentEnd = lineStart
+        var previousStart = lineStart
+        var syllables: [LyricWord.Syllable] = []
+
+        func flush() {
+            let text = current.kTrimmed
+            current = ""
+            if !text.isEmpty {
+                words.append(
+                    LyricWord(
+                        startMs: currentStart, endMs: max(currentStart, currentEnd), text: text,
+                        syllables: syllables.count > 1 ? syllables : nil))
+            }
+            syllables.removeAll(keepingCapacity: true)
+        }
+
+        for (index, fragment) in fragments.enumerated() {
+            let raw = fragment.text
+            if raw.isEmpty { continue }
+            let start = max(lineStart, previousStart, milliseconds(startSeconds + fragment.offset))
+            let next = fragments.kGet(index + 1).map { milliseconds(startSeconds + $0.offset) } ?? lineEnd
+            let end = max(start, min(lineEnd, next))
+            previousStart = start
+
+            if raw.unicodeScalars.first?.kIsWhitespace == true { flush() }
+            let content = raw.kTrimmed
+            if !content.isEmpty {
+                if current.isEmpty { currentStart = start }
+                current += content
+                currentEnd = end
+                syllables.append(.init(startMs: start, endMs: end, text: content))
+            }
+            if raw.unicodeScalars.last?.kIsWhitespace == true { flush() }
+        }
+        flush()
+        return words
     }
 
     /// Musixmatch's `mxm` subtitle JSON, converted only for the line-sync fallback.

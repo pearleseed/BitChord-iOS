@@ -86,13 +86,27 @@ final class StreamFactsBook: @unchecked Sendable {
     }
 }
 
+extension AppSettings {
+    // There is no limiter after the combined decks, so keep Normal headroom when they can overlap.
+    var effectiveLoudnessMode: LoudnessMode {
+        if loudnessMode == .loud, crossfadeSeconds > 0 || smartFadeEnabled { return .normal }
+        return loudnessMode
+    }
+}
+
 extension AudioDSPSettings {
     /// The chain's settings from the listener's: EQ, stereo widening and loudness normalization.
     /// Skip silence is left to the engine's own live detector and look-ahead scan, so the chain's
     /// detector stays off rather than doing the same work twice.
     @MainActor
     static func from(_ settings: AppSettings) -> AudioDSPSettings {
-        AudioDSPSettings(
+        let adjustment: Int =
+            switch settings.effectiveLoudnessMode {
+            case .off, .normal: 0
+            case .quiet: -300
+            case .loud: 300
+            }
+        return AudioDSPSettings(
             equalizer: EqualizerSettings(
                 isEnabled: settings.equalizerEnabled,
                 mode: EqualizerSettings.Mode(rawValue: settings.equalizerMode.rawValue) ?? .dynamic,
@@ -104,6 +118,7 @@ extension AudioDSPSettings {
             ),
             spatialAudio: settings.spatialAudio,
             loudnessNormalization: settings.loudnessNormalization,
+            loudnessAdjustmentMillibels: adjustment,
             skipSilence: false
         )
     }
@@ -183,7 +198,9 @@ final class AudioDSPProcessor: PlaybackAudioProcessor, @unchecked Sendable {
 
     static func alters(settings: AudioDSPSettings, automix: Bool, loudnessDb: Double?) -> Bool {
         if settings.equalizer.isEnabled || settings.spatialAudio || automix { return true }
-        let readout = LoudnessNormalizer.readout(enabled: settings.loudnessNormalization, loudnessDb: loudnessDb)
+        let readout = LoudnessNormalizer.readout(
+            enabled: settings.loudnessNormalization, loudnessDb: loudnessDb,
+            adjustmentMillibels: settings.loudnessAdjustmentMillibels)
         if let gain = readout.gainDb, gain != 0 { return true }
         return false
     }
@@ -194,7 +211,9 @@ final class AudioDSPProcessor: PlaybackAudioProcessor, @unchecked Sendable {
     func loudnessReadout(for item: PlayableItem, loudnessDb: Double?) -> LoudnessReadout? {
         let (settings, _) = state.withLock { $0 }
         guard settings.loudnessNormalization else { return nil }
-        let readout = LoudnessNormalizer.readout(enabled: true, loudnessDb: loudnessDb ?? facts.loudness(for: item))
+        let readout = LoudnessNormalizer.readout(
+            enabled: true, loudnessDb: loudnessDb ?? facts.loudness(for: item),
+            adjustmentMillibels: settings.loudnessAdjustmentMillibels)
         return readout.isActive ? readout : nil
     }
 }

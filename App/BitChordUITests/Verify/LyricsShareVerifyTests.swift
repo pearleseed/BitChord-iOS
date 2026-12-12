@@ -22,7 +22,7 @@ final class LyricsShareVerifyTests: XCTestCase {
 
         app.buttons["nowPlaying.lyrics"].firstMatch.tap()
         // A line with words: an empty row is nothing to pick and nothing to read.
-        let rows = app.buttons.matching(identifier: "lyrics.line").matching(NSPredicate(format: "label.length > 0"))
+        let rows = app.buttons.matching(identifier: "lyrics.line").matching(NSPredicate(format: "label != %@", ""))
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 40), "no lyric lines: the lookup did not answer")
         capture(app, "2-lyrics-up")
 

@@ -127,6 +127,23 @@ final class HomeFeedTests: XCTestCase {
         XCTAssertEqual(withSupplement.state.value?.map(\.title), ["Charts"], "a supplement already on screen stays")
     }
 
+    func testAHome400KeepsTheSameListenersShelvesWhileRetrying() async {
+        let catalog = ScriptedCatalog()
+        catalog.homeAnswer = { HomeFeed(shelves: [shelf("Quick picks", ["a"])], continuation: nil) }
+        let feed = HomeFeedModel(supplementIds: [])
+        await feed.load(catalog, listener: nil, signedIn: false)
+
+        catalog.homeAnswer = { throw InnerTubeError.httpStatus(400, endpoint: "browse") }
+        await feed.load(catalog, listener: nil, signedIn: false)
+        XCTAssertEqual(feed.state.value?.map(\.title), ["Quick picks"])
+        XCTAssertEqual(feed.loadError, L10n.somethingWentWrong)
+
+        catalog.homeAnswer = { HomeFeed(shelves: [shelf("Fresh picks", ["b"])], continuation: nil) }
+        await feed.load(catalog, listener: nil, signedIn: false)
+        XCTAssertEqual(feed.state.value?.map(\.title), ["Fresh picks"])
+        XCTAssertNil(feed.loadError)
+    }
+
     func testPagingStopsWhenAPageAddsNothingNew() async throws {
         let catalog = ScriptedCatalog()
         catalog.homeAnswer = { HomeFeed(shelves: [shelf("Quick picks", ["a"])], continuation: "t1") }

@@ -200,7 +200,8 @@ struct PlayerMenuButton: View {
     /// to make here, and the panel has to hold something to pick.
     private var lyricsShareVisible: Bool {
         guard share != nil else { return false }
-        return model.panes.lyricsOpen && !(model.lyrics.lines?.isEmpty ?? true)
+        return model.panes.lyricsOpen && model.lyrics.source?.allowsExport != false
+            && !(model.lyrics.lines?.isEmpty ?? true)
     }
 
     private var entry: PlayerMenuEntry {
@@ -366,11 +367,19 @@ enum PlayerQuality {
         // A copy opening off the disk isn't waiting on a better one: before it is measured, its
         // load read as "Upgrading quality" over an Atmos copy already kept whole.
         let onDisk = player.currentSong.map { player.sources.playingFromCache(for: $0.videoId) } ?? false
+        let ceiling = app.qualityCeiling.effectiveQuality
+        // Observing the registry keeps the badge in sync after a source is removed.
+        let hasUpgradeSource =
+            player.currentSong?.isVideo == false
+            && app.sourceRegistry.configs.contains { $0.kind != .youtube && $0.enabled }
+            && app.sourceResolver.hasUpgradeSource(
+                app.qualityCeiling.currentRequest, excluding: player.currentStream?.sourceConfigId)
         return PlaybackQualityBadge.resolve(
-            isLoading: player.isBuffering && !onDisk,
+            isLoading: player.isBuffering && !onDisk && player.qualityUpgrade?.phase != .unavailable,
             stillRacing: NerdStats.shared.isRacing(player.currentSong?.videoId),
-            effectiveQuality: app.qualityCeiling.effectiveQuality,
-            stats: snapshot(player: player)
+            effectiveQuality: ceiling,
+            stats: snapshot(player: player),
+            hasUpgradeSource: hasUpgradeSource
         )
     }
 }

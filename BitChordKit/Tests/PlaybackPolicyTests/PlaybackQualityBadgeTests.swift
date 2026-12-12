@@ -61,6 +61,21 @@ final class PlaybackQualityBadgeTests: XCTestCase {
         )
     }
 
+    func testYouTubeOnlyAtHighOrLosslessDoesNotShowAnUpgradeDuringBuffering() {
+        for quality in [AudioQuality.high, .lossless] {
+            XCTAssertNil(
+                PlaybackQualityBadge.resolve(
+                    isLoading: true, stillRacing: false, effectiveQuality: quality,
+                    stats: nil, hasUpgradeSource: false
+                ))
+            XCTAssertEqual(
+                PlaybackQualityBadge.resolve(
+                    isLoading: false, stillRacing: true, effectiveQuality: quality,
+                    stats: stats("audio/mp4a-latm", kbps: 320), hasUpgradeSource: false
+                ), .highQuality)
+        }
+    }
+
     func testDolbyAtmosAndHighQuality() {
         let atmos = PlaybackQualityBadge.resolve(isLoading: false, stillRacing: false, effectiveQuality: .lossless, stats: stats("audio/eac3", kbps: 768, rate: 48_000))
         XCTAssertEqual(atmos, .dolbyAtmos)

@@ -16,7 +16,8 @@ extension XCTestCase {
     /// `*DebugLaunch.swift` and `*DemoService.swift`).
     func launchForVerify(_ arguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-uitesting"] + arguments
+        // Another drive may have left the queue or lyrics open.
+        app.launchArguments = ["-uitesting", "-last_player_screen", "MAIN"] + arguments
         app.launch()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15), "the app did not come to the front")
         return app

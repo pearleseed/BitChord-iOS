@@ -1,5 +1,6 @@
 import BitChordCore
 import Foundation
+import InnerTube
 
 /// Home's feed (ports the home half of ui/MainViewModel.kt: `loadHome`, `refreshHome`,
 /// `loadMoreHome`, `publishHomeShelves`).
@@ -12,6 +13,7 @@ import Foundation
 @Observable
 final class HomeFeedModel {
     private(set) var state: LoadState<[HomeShelf]> = .loading
+    private(set) var loadError: String?
     /// Signed in and the history request is still out: Recents' skeleton leads the page.
     private(set) var recentlyPlayedLoading = false
     /// Pull to refresh in flight (the content stays up).
@@ -41,9 +43,9 @@ final class HomeFeedModel {
     /// Whether the feed was loaded for `listener` (nil = signed out).
     func isLoaded(for listener: String?) -> Bool { loadedFor == .some(listener) }
 
-    /// The first page, from scratch: the page drops back to its skeleton, or, for a listener we
-    /// switched away from, to the shelves they had then.
+    /// Loads the first page, keeping any shelves already available for this listener.
     func load(_ catalog: BrowseCatalog, listener: String?, signedIn: Bool) async {
+        let previous = isLoaded(for: listener) ? state.value : nil
         if listener == nil {
             snapshots.removeAll()
         } else if case .some(.some(let leaving)) = loadedFor, leaving != listener, let shelves = state.value {
@@ -52,8 +54,9 @@ final class HomeFeedModel {
         generation += 1
         let mine = generation
         loadedFor = .some(listener)
-        let snapshot = listener.flatMap { snapshots.removeValue(forKey: $0) }
+        let snapshot = previous ?? listener.flatMap { snapshots.removeValue(forKey: $0) }
         state = snapshot.map { LoadState.success($0) } ?? .loading
+        loadError = nil
         continuation = nil
         // Only what this load has published: a snapshot's shelves are stand-ins, each replaced in
         // place by its fresh copy as it lands, never a reason to drop that copy.
@@ -72,9 +75,8 @@ final class HomeFeedModel {
                     self.continuation = feed.continuation
                     self.publish(feed.shelves)
                 } catch {
-                    guard self.generation == mine, self.state.value == nil else { return }
-                    if error is CancellationError { return }
-                    self.state = .error(BrowseErrorText.friendly(error))
+                    guard self.generation == mine else { return }
+                    self.publishLoadError(error)
                 }
             }
             if signedIn {
@@ -98,7 +100,7 @@ final class HomeFeedModel {
         // page ends as a load from scratch would have. If nothing was published (every request
         // failed or came back empty, which leaves a load from scratch on its skeleton or an error),
         // the listener's own shelves stay up instead.
-        if snapshot != nil, generation == mine, !seenTitles.isEmpty, let shelves = state.value {
+        if snapshot != nil, generation == mine, loadError == nil, !seenTitles.isEmpty, let shelves = state.value {
             state = .success(shelves.filter { seenTitles.contains($0.feedKey) })
         }
     }
@@ -118,11 +120,17 @@ final class HomeFeedModel {
         defer { refreshing = false }
         let mine = generation
         async let recentFetch: HomeShelf?? = signedIn ? (try? await catalog.homeRecentlyPlayed()) : nil
-        if let feed = try? await catalog.home(), generation == mine, loadedFor == .some(listener) {
+        do {
+            let feed = try await catalog.home()
+            guard generation == mine, isLoaded(for: listener) else { return }
             continuation = feed.continuation
+            loadError = nil
             seenTitles.removeAll()
-            let shelves = feed.shelves.filter { seenTitles.insert($0.title.lowercased()).inserted }
+            let shelves = feed.shelves.filter { seenTitles.insert($0.feedKey).inserted }
             if !shelves.isEmpty { state = .success(shelves) }
+        } catch {
+            guard generation == mine, isLoaded(for: listener) else { return }
+            publishLoadError(error)
         }
         if let recentAnswer = await recentFetch, let recent = recentAnswer, generation == mine, loadedFor == .some(listener) {
             publish([recent], prepend: true)
@@ -147,6 +155,16 @@ final class HomeFeedModel {
     private func shelfRequestSettled(_ mine: Int) {
         guard generation == mine else { return }
         pendingShelves = max(0, pendingShelves - 1)
+    }
+
+    private func publishLoadError(_ error: Error) {
+        guard !(error is CancellationError), (error as? URLError)?.code != .cancelled else { return }
+        let message =
+            (error as? InnerTubeError) == .httpStatus(400, endpoint: "browse")
+            ? L10n.somethingWentWrong
+            : BrowseErrorText.friendly(error)
+        loadError = message
+        if state.value == nil { state = .error(message) }
     }
 
     /// `publishHomeShelves`: appends unseen shelves; a prepended shelf (Recents) replaces any shelf

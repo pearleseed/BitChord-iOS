@@ -18,8 +18,18 @@ extension String {
     /// confidently wrong rather than merely missing. A miss is recoverable; the wrong words
     /// scrolling in time with the right song is not.
     var forLyricsSearch: String {
+        lyricsSearchName(removing: LyricsQueryPatterns.credits + LyricsQueryPatterns.packaging)
+    }
+
+    /// Match exact titles for Spicy Lyrics while removing known YouTube packaging.
+    /// Keep contributor qualifiers, which can distinguish two performances of the same song.
+    var forSpicyLyricsSearch: String {
+        lyricsSearchName(removing: LyricsQueryPatterns.packaging)
+    }
+
+    private func lyricsSearchName(removing patterns: [LyricsRegex]) -> String {
         var name = self
-        for pattern in LyricsQueryPatterns.credits { name = pattern.replacing(in: name, with: " ") }
+        for pattern in patterns { name = pattern.replacing(in: name, with: " ") }
         let cleaned = LyricsQueryPatterns.whitespace.replacing(in: name, with: " ")
             .kTrimmed
             .kTrimmingEnd([",", "-", "–", "—"])
@@ -48,7 +58,10 @@ private enum LyricsQueryPatterns {
             caseInsensitive: true
         ),
         // The same, unbracketed and running to the end of the title.
-        LyricsRegex(javaSpace + #"+(feat|ft|featuring)\.?"# + javaSpace + "+.*$", caseInsensitive: true),
+        LyricsRegex(javaSpace + #"+(feat|ft|featuring)\.?"# + javaSpace + "+.*$", caseInsensitive: true)
+    ]
+
+    static let packaging = [
         // How the upload was labelled, not what was recorded.
         LyricsRegex(
             javaSpace + #"*[(\[]"# + javaSpace + "*(official" + javaSpace + "*)?(music" + javaSpace + "*)?"
@@ -56,6 +69,6 @@ private enum LyricsQueryPatterns {
                 + javaSpace + "*song)" + javaSpace + #"*[)\]]"#,
             caseInsensitive: true
         ),
-        LyricsRegex(javaSpace + #"*[(\[]"# + javaSpace + "*official" + javaSpace + #"*[)\]]"#, caseInsensitive: true),
+        LyricsRegex(javaSpace + #"*[(\[]"# + javaSpace + "*official" + javaSpace + #"*[)\]]"#, caseInsensitive: true)
     ]
 }

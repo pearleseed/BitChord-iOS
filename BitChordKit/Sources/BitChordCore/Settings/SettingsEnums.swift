@@ -1,5 +1,9 @@
 import Foundation
 
+public enum LoudnessMode: String, CaseIterable, Sendable {
+    case off, quiet, normal, loud
+}
+
 // Ports the enums and small value types declared in data/settings/AppSettings.kt.
 // Raw values are the Android enum names: they are what is persisted and what a backup carries.
 

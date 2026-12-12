@@ -55,6 +55,8 @@ public final class YouTubeAccountManager {
     @ObservationIgnored private let clearBrowserCookies: @MainActor () async -> Void
     @ObservationIgnored private let validationTimeout: Duration
     @ObservationIgnored private let validationRetryDelay: Duration
+    @ObservationIgnored private var validatingWebSession = false
+    @ObservationIgnored private var identityGeneration = 0
 
     /// - Parameters:
     ///   - clearBrowserCookies: forgets the in-app browser's Google login on sign-out (the app passes
@@ -102,17 +104,19 @@ public final class YouTubeAccountManager {
     /// session was acting as. Which account that cookie acts as is then read in the background, so
     /// the answer is usually in hand before the first request needs it.
     public func restore() async {
+        identityGeneration += 1
         let restored = store.activeSession
-        if let restored, store.activeAccountId == nil {
-            store.select(accountId: restored.accountId, profileId: restored.activeProfileId)
+        let profile = restored?.activeProfile
+        if let restored, store.activeAccountId != restored.accountId || store.activeProfileId != profile?.profileId {
+            store.select(accountId: restored.accountId, profileId: profile?.profileId)
         }
         accounts = store.sessions
         activeAccountId = restored?.accountId
-        activeProfileId = store.activeProfileId
+        activeProfileId = profile?.profileId
         isSignedIn = store.isSignedIn
-        selectedChannelKey = restored?.activeProfileId
-        selectedChannelName = restored?.activeProfile?.name
-        await client.activate(cookie: restored?.cookie, profile: restored?.activeProfile)
+        selectedChannelKey = profile?.profileId
+        selectedChannelName = profile?.name
+        await client.activate(cookie: restored?.cookie, profile: profile)
         if restored != nil {
             let client = self.client
             Task.detached { await client.ensureSessionScope() }
@@ -126,19 +130,24 @@ public final class YouTubeAccountManager {
     ///
     /// The captured cookie/profile pair is validated (the account menu must answer as it) *before*
     /// anything is written: persisting first once turned a half-finished channel chooser into a
-    /// durable, broken "Personal" account. A rejected candidate puts request signing back exactly as
-    /// it was.
+    /// durable, broken "Personal" account. Validation uses an independent client so the current
+    /// listener's requests keep their own session during the check.
     @discardableResult
     public func handleWebSession(_ session: CapturedSession, mode: WebSessionMode) async -> Bool {
-        guard session.loggedIn else { return false }
-        let oldAccountId = activeAccountId
-        let oldProfileId = activeProfileId
-        await client.adoptWebSession(session)
-
-        guard let account = await validatedAccount() else {
-            await restoreActiveSession(accountId: oldAccountId, profileId: oldProfileId)
+        guard session.loggedIn, SAPISIDAuth.hasSigningSecret(session.cookie), !validatingWebSession else {
             return false
         }
+        guard mode != .switchChannel || activeAccountId != nil else { return false }
+        validatingWebSession = true
+        defer { validatingWebSession = false }
+        let oldAccountId = activeAccountId
+        let generation = identityGeneration
+        let candidate = await client.makeValidationClient()
+        await candidate.adoptWebSession(session)
+        guard let account = await validatedAccount(on: candidate) else { return false }
+        var verifiedSession = session
+        verifiedSession.clientVersion = await candidate.liveWebRemixVersion
+        guard generation == identityGeneration, !Task.isCancelled else { return false }
 
         // A channel switch is another identity under the same Google login, never a new account. For
         // a fresh sign-in, matching a non-empty email upgrades the existing entry instead of adding a
@@ -152,10 +161,7 @@ public final class YouTubeAccountManager {
                 !account.email.isBlankText && $0.email.caseInsensitiveCompare(account.email) == .orderedSame
             }?.accountId ?? YouTubeAccounts.sessionId(cookie: session.cookie, dataSyncId: nil)
         }
-        guard let accountId else {
-            await restoreActiveSession(accountId: oldAccountId, profileId: oldProfileId)
-            return false
-        }
+        guard let accountId else { return false }
 
         let previous = store.sessions.first { $0.accountId == accountId }
         let profile = YouTubeProfile(
@@ -193,29 +199,35 @@ public final class YouTubeAccountManager {
         channels = []
         isSignedIn = true
 
+        identityGeneration += 1
+        let installed = identityGeneration
+        await client.adoptWebSession(verifiedSession)
+        guard identityGeneration == installed else { return false }
         onIdentityChange?(.signedIn(YouTubeProfileRef(accountId: accountId, profileId: profile.profileId), replacedListener: wasSignedIn))
         // Not awaited: the login screen can close while the channel list arrives.
         Task { await self.loadChannels(force: true) }
         return true
     }
 
-    /// The account menu as the candidate session, retried once after a short pause, within the
-    /// validation timeout.
-    private func validatedAccount() async -> Account? {
-        let repository = self.repository
+    /// Gives a temporarily unavailable account menu one retry within the validation timeout.
+    private func validatedAccount(on candidate: InnerTubeClient) async -> Account? {
         let retryDelay = validationRetryDelay
         return await Self.withTimeout(validationTimeout) {
-            if let account = try? await repository.account() { return account }
-            try? await Task.sleep(for: retryDelay)
-            return try? await repository.account()
+            do {
+                do {
+                    return try await YTMusicRepository.readAccount(from: candidate)
+                } catch let error as InnerTubeError {
+                    guard case let .httpStatus(status, _) = error, [502, 503, 504].contains(status) else { throw error }
+                    try await Task.sleep(for: retryDelay)
+                    return try await YTMusicRepository.readAccount(from: candidate)
+                }
+            } catch is CancellationError {
+                return nil
+            } catch {
+                DebugLog.w(InnerTubeClient.log, "profile validation failed: \(error.localizedDescription)")
+                return nil
+            }
         } ?? nil
-    }
-
-    /// Puts request signing back exactly as it was after a rejected candidate.
-    private func restoreActiveSession(accountId: String?, profileId: String?) async {
-        let account = store.sessions.first { $0.accountId == accountId }
-        let profile = account?.profiles.first { $0.profileId == profileId }
-        await client.activate(cookie: account?.cookie, profile: profile)
     }
 
     // MARK: - Profiles
@@ -226,6 +238,7 @@ public final class YouTubeAccountManager {
         guard let source = accounts.first(where: { $0.accountId == accountId }),
               let profile = supplied ?? source.profiles.first(where: { $0.profileId == profileId }) else { return }
         if accountId == activeAccountId && profile.profileId == activeProfileId { return }
+        identityGeneration += 1
         var updated = source
         // In place, so the selector order stays put (see YouTubeAuthStore.upsertSession).
         updated.profiles = source.profiles.replacingOrAppending(profile, by: \.profileId)
@@ -291,6 +304,7 @@ public final class YouTubeAccountManager {
     }
 
     private func signOutCompletely() async {
+        identityGeneration += 1
         store.signOut()
         await clearBrowserCookies()
         await client.setCookie(nil)
@@ -317,16 +331,15 @@ public final class YouTubeAccountManager {
         let identity = listenerKey
         guard let listed = try? await repository.accountChannels(), identity == listenerKey else { return }
         channels = listed
-        persistDetectedProfiles(listed)
+        await persistDetectedProfiles(listed)
     }
 
     /// Merges listed channels into the active login's profiles.
     ///
     /// A profile captured before its channel existed carries a provisional name-hash id rather than
-    /// the pageId/dataSyncId Google reports once the channel is live. When Google reports channels,
-    /// that placeholder is stale and dropped. An empty response (no channel yet, or a transient miss)
-    /// must never drop it — nor erase the active selection.
-    func persistDetectedProfiles(_ listed: [AccountChannel]) {
+    /// the pageId/dataSyncId Google reports once the channel is live. The active placeholder is
+    /// upgraded only when the switcher identifies the active profile.
+    func persistDetectedProfiles(_ listed: [AccountChannel]) async {
         guard let accountId = activeAccountId,
               let current = store.sessions.first(where: { $0.accountId == accountId }) else { return }
         let detected = listed.map { channel in
@@ -340,32 +353,32 @@ public final class YouTubeAccountManager {
                 isBrandAccount: channel.pageId != nil
             )
         }
-        let stalePlaceholders: Set<String> = detected.isEmpty
-            ? []
-            : Set(current.profiles.filter(\.isPlaceholder).map(\.profileId))
+        let reportedActive = zip(listed, detected).filter { $0.0.activeOnWeb }
+        let replacement =
+            current.activeProfile?.isPlaceholder == true && reportedActive.count == 1
+            ? reportedActive[0].1 : nil
         // The same set of profiles Android keeps, merged in place rather than re-appended so the
         // selector order stays put. A listed channel carries no jar entry; the one captured for it
         // (if any) still applies — the list only ever names channels of this same login.
-        var profiles = current.profiles.filter { !stalePlaceholders.contains($0.profileId) }
+        var profiles = current.profiles.filter { known in
+            detected.isEmpty || !known.isPlaceholder
+                || (known.profileId == current.activeProfileId && replacement == nil)
+        }
         for var channel in detected {
             if let known = profiles.first(where: { $0.profileId == channel.profileId }) {
                 channel.authUser = channel.authUser ?? known.authUser
             }
             profiles = profiles.replacingOrAppending(channel, by: \.profileId)
         }
-        let selected: String?
-        if let active = current.activeProfileId, !stalePlaceholders.contains(active) {
-            selected = active
-        } else if let active = current.activeProfileId, stalePlaceholders.contains(active) {
-            selected = detected.count == 1 ? detected[0].profileId : nil
-        } else {
-            selected = nil
-        }
         var updated = current
         updated.profiles = profiles
-        updated.activeProfileId = selected ?? profiles.first?.profileId
+        updated.activeProfileId = replacement?.profileId ?? current.activeProfileId ?? profiles.first?.profileId
         store.upsertSession(updated, activate: false)
         accounts = store.sessions
+        if let replacement, var selected = profiles.first(where: { $0.profileId == replacement.profileId }) {
+            selected.authUser = selected.authUser ?? current.activeProfile?.authUser
+            await selectProfile(accountId: accountId, profileId: selected.profileId, supplied: selected)
+        }
     }
 
     /// Fetches the active identity's profile, and names the chosen channel with it.

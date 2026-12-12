@@ -81,6 +81,7 @@ public struct AudioPipeline: Hashable, Sendable {
         public var equalizerDescription: String?
         public var spatialAudio: Bool
         public var loudnessNormalization: Bool
+        public var loudnessModeDescription: String?
         public var playbackSpeed: Float
         /// Whether the item runs through the app's processing tap at all (the engine's
         /// ``PlaybackSignalPath/processed``). A tap-less item's DSP rows are "Bypassed" / "—".
@@ -91,6 +92,7 @@ public struct AudioPipeline: Hashable, Sendable {
             equalizerDescription: String? = nil,
             spatialAudio: Bool = false,
             loudnessNormalization: Bool = true,
+            loudnessModeDescription: String? = nil,
             playbackSpeed: Float = 1,
             tapped: Bool = true
         ) {
@@ -98,6 +100,7 @@ public struct AudioPipeline: Hashable, Sendable {
             self.equalizerDescription = equalizerDescription
             self.spatialAudio = spatialAudio
             self.loudnessNormalization = loudnessNormalization
+            self.loudnessModeDescription = loudnessModeDescription
             self.playbackSpeed = playbackSpeed
             self.tapped = tapped
         }
@@ -200,13 +203,16 @@ public struct AudioPipeline: Hashable, Sendable {
             Row("PCM Format", dsp.tapped ? (output.dspFormat ?? dash) : "Bypassed"),
             Row("Sample Rate", dspRate.map { "\($0) Hz" } ?? dash),
             Row("Gain", loudnessGainText),
-            Row("Measured", output.loudnessLufs.map { "\(signed($0)) LUFS" } ?? dash),
+            Row("Measured", output.loudnessLufs.map { "\(signed($0)) dB" } ?? dash),
             Row("EQ Preset", equalizerActive ? (dsp.equalizerDescription ?? "On") : "Flat"),
             Row("Stereo Expand", spatialActive ? "250%" : "100%"),
             Row("Speed", speedActive ? "\(speedText(dsp.playbackSpeed)) (time-stretched)" : "1×"),
             Row("Buffers", buffersText(output: output) ?? dash),
             Row("Output API", output.sink.isEmpty ? "Core Audio" : output.sink),
         ]
+        if let description = dsp.loudnessModeDescription {
+            dspRows.insert(Row("Normalization", description), at: 2)
+        }
 
         var alterations: [Alteration] = []
         if loudnessActive, let gain = output.loudnessGainDb { alterations.append(.loudnessNormalization(gainDb: gain)) }

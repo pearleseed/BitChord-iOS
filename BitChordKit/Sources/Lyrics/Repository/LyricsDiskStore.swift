@@ -38,7 +38,7 @@ public final class LyricsDiskStore: Sendable {
     }
 
     public func save(_ result: LyricsResult, for videoId: String) {
-        guard let file = file(for: videoId),
+        guard result.source.allowsExport, let file = file(for: videoId),
               let data = try? JSONEncoder().encode(Saved(version: Self.version, source: result.source.rawValue, lines: result.lines)) else { return }
         if !FileManager.default.fileExists(atPath: directory.path) {
             try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -56,7 +56,8 @@ public final class LyricsDiskStore: Sendable {
     public func load(_ videoId: String) -> LyricsResult? {
         guard let file = file(for: videoId), let data = try? Data(contentsOf: file),
               let saved = try? JSONDecoder().decode(Saved.self, from: data), saved.version == Self.version,
-              let source = LyricsSource(rawValue: saved.source), !saved.lines.isEmpty else { return nil }
+            let source = LyricsSource(rawValue: saved.source), source.allowsExport, !saved.lines.isEmpty
+        else { return nil }
         return LyricsResult(source: source, lines: saved.lines)
     }
 

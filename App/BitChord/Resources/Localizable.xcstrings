@@ -34577,6 +34577,20 @@
         }
       }
     },
+    "letter_by_letter_lyrics" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Letter-by-letter lyrics" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Lời bài hát theo từng ký tự" } }
+      }
+    },
+    "letter_by_letter_lyrics_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Highlight each character as it’s sung. Turn off to highlight whole words." } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Tô sáng từng ký tự theo lời hát. Tắt để tô sáng cả từ." } }
+      }
+    },
     "library" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -48370,6 +48384,34 @@
         }
       }
     },
+    "loudness_normalization_mode_detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Loud uses Normal gain when tracks overlap." } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Chế độ Lớn dùng mức khuếch đại Bình thường khi hai bài phát chồng lên nhau." } }
+      }
+    },
+    "loudness_preset_loud" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Loud" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Lớn" } }
+      }
+    },
+    "loudness_preset_normal" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Normal" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Bình thường" } }
+      }
+    },
+    "loudness_preset_quiet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Quiet" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Nhỏ" } }
+      }
+    },
     "loudness_normalization" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -49174,6 +49216,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这些歌词已经是拉丁字母"
+          }
+        }
+      }
+    },
+    "lyrics_attribution_maker" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Made by %@"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đồng bộ bởi %@"
+          }
+        }
+      }
+    },
+    "lyrics_attribution_unknown" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unknown source"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không rõ nguồn"
+          }
+        }
+      }
+    },
+    "lyrics_attribution_uploader" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uploaded by %@"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đăng bởi %@"
           }
         }
       }
@@ -59849,6 +59942,23 @@
         }
       }
     },
+    "pipeline_bypassed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bypassed"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã bỏ qua"
+          }
+        }
+      }
+    },
     "pipeline_channels" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -61057,6 +61167,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "测量值"
+          }
+        }
+      }
+    },
+    "pipeline_loudness_reference" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reference loudness"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Độ lớn âm thanh tham chiếu"
           }
         }
       }
@@ -89008,6 +89135,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "sp_dc 令牌"
+          }
+        }
+      }
+    },
+    "spicy_lyrics_source_detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Community timing and lyrics through your app's backend"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lời nhạc và đồng bộ cộng đồng qua máy chủ của ứng dụng"
           }
         }
       }

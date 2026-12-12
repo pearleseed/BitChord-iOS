@@ -276,6 +276,14 @@ public final class SourceRegistry {
             return SourceCheck(config: found, health: nil, message: "\(duplicate.displayName) is already added", isGood: false, saved: false)
         }
         let health = await probeCandidate(found)
+        guard !Task.isCancelled, existing.map({ config($0.id) != nil }) ?? true else {
+            return SourceCheck(config: nil, health: nil, message: "", isGood: false, saved: false)
+        }
+        if let duplicate = duplicateOf(found.baseUrl, exceptId: existing?.id) {
+            return SourceCheck(
+                config: found, health: nil, message: "\(duplicate.displayName) is already added", isGood: false,
+                saved: false)
+        }
         let message: String
         switch health {
         case .ok(let detail): message = (["Connected", found.kind.label] + [detail].compactMap { $0 }).joined(separator: " · ")
@@ -293,9 +301,11 @@ public final class SourceRegistry {
         var results: [String: SourceHealth] = [:]
         for config in configs where config.kind.needsServer && config.isComplete {
             guard let source = instance(config.id) else { continue }
-            results[config.id] = await source.health()
-            if let addon = source as? AddonSource, let named = await addon.manifestName(),
-               let current = self.configs.first(where: { $0.id == config.id }), named != current.label {
+            let health = await source.health()
+            let named = await (source as? AddonSource)?.manifestName()
+            guard !Task.isCancelled, instance(config.id) === source else { continue }
+            results[config.id] = health
+            if let named, let current = self.configs.first(where: { $0.id == config.id }), named != current.label {
                 var renamed = current
                 renamed.label = named
                 update(renamed)

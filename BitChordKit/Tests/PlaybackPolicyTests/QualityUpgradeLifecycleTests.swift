@@ -197,6 +197,25 @@ final class QualityUpgradeLifecycleTests: XCTestCase {
         XCTAssertFalse(upgrade.hasAnswered(id))
     }
 
+    func testForgottenLookupCannotSettleANewerPlaybackOfTheSameTrack() async throws {
+        search.delay = .milliseconds(200)
+        search.candidates = [flac()]
+        upgrade.settledForLess(id, target: target, playing: opus)
+        let first = Task { await self.upgrade.lookAgain(id, playingDurationSec: 143) }
+        let deadline = ContinuousClock.now + .seconds(1)
+        while search.calls.isEmpty, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(1)) }
+        XCTAssertFalse(search.calls.isEmpty)
+
+        upgrade.forget(id)
+        upgrade.settledForLess(id, target: target, playing: opus)
+        let late = await first.value
+
+        XCTAssertNil(late)
+        XCTAssertTrue(upgrade.isPending(id))
+        XCTAssertFalse(upgrade.hasAnswered(id))
+        XCTAssertTrue(stats.isRacing(id))
+    }
+
     /// `upgradeFor`'s preconditions: without a length there is nothing to check a candidate against.
     func testNoSearchWithoutALengthToCheckAgainst() async {
         upgrade.settledForLess(id, target: QualityUpgrade.Target(title: "Bounce"), playing: opus)

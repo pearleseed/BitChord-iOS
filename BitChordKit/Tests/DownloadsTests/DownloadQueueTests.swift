@@ -9,21 +9,11 @@ import BitChordTestSupport
 // (URLProtocolStub standing in for the network) → part file → tags → library. No Android unit
 // test covers DownloadService or Downloads.run; these pin the behaviour those files describe.
 
-private let youTubeHost = "rr1---sn-test.googlevideo.com"
-
 private final class LookupCount: @unchecked Sendable {
     private let lock = NSLock()
     private var value = 0
     var count: Int { lock.withLock { value } }
     func add() { lock.withLock { value += 1 } }
-}
-
-private func pattern(_ count: Int) -> Data {
-    Data((0..<count).map { UInt8(truncatingIfNeeded: $0 &* 7 &+ 3) })
-}
-
-private func ranges(_ stub: URLProtocolStub) -> [String] {
-    stub.requests.filter { $0.url?.host() == youTubeHost }.compactMap { $0.value(forHTTPHeaderField: "Range") }
 }
 
 @MainActor

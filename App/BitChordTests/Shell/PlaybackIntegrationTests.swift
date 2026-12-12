@@ -919,7 +919,10 @@ final class QualityUpgradeWiringTests: XCTestCase {
 
         harness.player.play([song], startAt: 0)
         await waitUntil("the upgrade is swapped in", timeout: 20) {
-            harness.engine.currentItem?.id.hasSuffix("#hifi") == true && harness.engine.isPlaying
+            if case .upgraded? = harness.player.qualityUpgrade?.phase {
+                return harness.engine.currentItem?.id.hasSuffix("#hifi") == true && harness.engine.isPlaying
+            }
+            return false
         }
         XCTAssertEqual(harness.player.currentStream?.format.codec, "flac", "stats describe the copy now playing")
         guard case .upgraded(_, let to)? = harness.player.qualityUpgrade?.phase else { return XCTFail("the badge says upgraded") }
@@ -986,7 +989,10 @@ final class QualityUpgradeWiringTests: XCTestCase {
 
         harness.player.play([song], startAt: 0)
         await waitUntil("the upgrade is swapped in", timeout: 20) {
-            harness.engine.currentItem?.id.hasSuffix("#hifi") == true
+            if case .upgraded? = harness.player.qualityUpgrade?.phase {
+                return harness.engine.currentItem?.id.hasSuffix("#hifi") == true
+            }
+            return false
         }
         guard case .upgraded? = harness.player.qualityUpgrade?.phase else {
             return XCTFail("upgraded, got \(String(describing: harness.player.qualityUpgrade?.phase))")
@@ -1019,6 +1025,32 @@ final class QualityUpgradeWiringTests: XCTestCase {
         XCTAssertEqual(QualityUpgradeController.generation(playing: "original"), 1)
         XCTAssertEqual(QualityUpgradeController.generation(playing: "hifi"), 2)
         XCTAssertEqual(QualityUpgradeController.generation(playing: "hifi-2"), 1)
+    }
+
+    func testOpeningAnUpgradeDoesNotPublishTheCandidateBeforeCommit() async throws {
+        let cache = try makeTestCache(in: makeTemporaryDirectory(self))
+        let harness = PlayerHarness(test: self, cache: cache)
+        let song = Song(videoId: "standby", title: "Standby", artist: "Test")
+        let original = AudioCacheKey.youtube(videoId: song.videoId)
+        harness.factory.playingKeys.set(
+            original.rawValue, for: song.videoId, item: PlaybackSourceFactory.itemID(for: song))
+        let candidate = ResolvedStream(
+            url: URL(string: "https://source.test/track.flac")!, origin: .addon,
+            format: StreamFormat(codec: "flac"))
+        let upgrade = harness.factory.prepareUpgrade(for: song, tag: "hifi", stream: candidate)
+        guard case .asset(let open) = upgrade.item.source else { return XCTFail("missing standby asset") }
+
+        _ = try await open()
+
+        XCTAssertEqual(harness.factory.playingCacheKey(for: song.videoId), original)
+        XCTAssertNil(harness.factory.facts.stream(for: upgrade.item.id))
+        XCTAssertNil(harness.factory.renditionTag(for: song))
+
+        upgrade.commit()
+
+        XCTAssertEqual(harness.factory.playingCacheKey(for: song.videoId)?.rendition, "hifi")
+        XCTAssertEqual(harness.factory.facts.stream(for: upgrade.item.id)?.url, candidate.url)
+        XCTAssertEqual(harness.factory.renditionTag(for: song), "hifi")
     }
 
     func testAManualUpgradeIsThrottled() async throws {
@@ -2016,6 +2048,37 @@ final class QualityUpgradeWiringTests: XCTestCase {
 
         await waitUntil("the upgrade ends", timeout: 15) { upgrades.status?.phase == .unavailable }
         XCTAssertFalse(proved.value, "a copy the ceiling doesn't pay for is never proved")
+        XCTAssertFalse(upgradeAsked(harness))
+    }
+
+    func testSkippingTwentyTimesDuringSourceLookupsKeepsTheLastTrackPlaying() async throws {
+        let harness = PlayerHarness(test: self)
+        let search = FakeUpgradeSearch()
+        _ = controller(harness, search: search)
+        let track = try harness.song("rapidUpgrade", seconds: 30)
+        let next = try harness.song("rapidUpgradeNext", seconds: 30)
+        let last = try harness.song("rapidUpgradeLast", seconds: 30)
+        harness.resolver.markBelowRequest(track.videoId)
+        search.answer(track.title, with: try losslessCopy(harness, seconds: 30, name: "rapidUpgradeCopy"))
+        search.hold()
+
+        harness.player.play([track, next, last], startAt: 0)
+        for attempt in 0..<9 {
+            await waitUntil("lookup \(attempt + 1) starts") { search.searchedTitles.count >= attempt + 1 }
+            XCTAssertTrue(harness.player.next())
+            await waitUntil("the other track is playing") { harness.player.currentSong?.videoId == next.videoId }
+            XCTAssertTrue(harness.player.previous())
+        }
+        await waitUntil("the final lookup starts") { search.searchedTitles.count >= 10 }
+        XCTAssertTrue(harness.player.next())
+        XCTAssertTrue(harness.player.next())
+        search.release()
+
+        await waitUntil("the last track is still playing") {
+            harness.player.currentSong?.videoId == last.videoId && harness.engine.isPlaying
+                && harness.engine.position > 0.25
+        }
+        XCTAssertNil(harness.player.qualityUpgrade)
         XCTAssertFalse(upgradeAsked(harness))
     }
 

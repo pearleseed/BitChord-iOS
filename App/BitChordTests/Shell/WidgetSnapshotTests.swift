@@ -6,6 +6,20 @@ import XCTest
 /// The widget's now-playing snapshot in the App Group (PORTING.md "Home-screen widgets", app side).
 @MainActor
 final class WidgetSnapshotTests: XCTestCase {
+    func testSideloadedWidgetUsesTheAdvertisedAndAccessibleAppGroup() {
+        let native = "group.com.music.bitchord"
+        let remapped = native + ".TEAM"
+        let unrelated = "group.com.other.app"
+        XCTAssertEqual(
+            SharedConstants.selectAppGroup(native: native, advertised: [unrelated, remapped]) {
+                [native, unrelated, remapped].contains($0)
+            }, remapped)
+        XCTAssertEqual(
+            SharedConstants.selectAppGroup(native: native, advertised: [unrelated, remapped]) {
+                [native, unrelated].contains($0)
+            }, native)
+    }
+
     func testPlayingWritesWhatTheWidgetShows() async throws {
         let suite = "bitchord.shell.widget.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

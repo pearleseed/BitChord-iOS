@@ -399,6 +399,7 @@ final class PlaybackQueueControllerTests: XCTestCase {
         XCTAssertEqual(controller.removeFromQueue(at: 1), .refusedByHost)
         XCTAssertEqual(controller.moveInQueue(from: 1, to: 2), .refusedByHost)
         XCTAssertEqual(controller.clearUserQueue(), .refusedByHost)
+        XCTAssertEqual(controller.clearPlayedHistory(), .refusedByHost)
         XCTAssertEqual(controller.skipToNext(), .refusedByHost)
         XCTAssertEqual(controller.skipToPrevious(), .refusedByHost)
         XCTAssertEqual(controller.state, before)
@@ -420,5 +421,28 @@ final class PlaybackQueueControllerTests: XCTestCase {
         XCTAssertEqual(PlaybackOrigin.of(testSong("t", album: "Album"), queueLabel: "Queue"), .playingFrom("Album"))
         XCTAssertEqual(PlaybackOrigin.of(testSong("t"), queueLabel: "Queue"), .playingFrom("Queue"))
         XCTAssertEqual(QueueSource.playingFrom(testSong("t"), queueLabel: "Queue"), QueueSource(title: "Queue", type: .queue))
+    }
+}
+
+// MARK: Previously played
+
+extension PlaybackQueueControllerTests {
+    func testClearPlayedHistoryKeepsTheCurrentEntryAndAllUpcomingTiers() {
+        let songs = [
+            testSong("same"), testSong("earlier"), testSong("same"),
+            testSong("next", tier: .userQueue), testSong("album"), testSong("radio", tier: .autoplay)
+        ]
+        controller.setItems(songs, startIndex: 2)
+        let before = controller.state
+        let changes = recorder.changes
+        let initialIntents = intents
+
+        XCTAssertEqual(controller.clearPlayedHistory(), .done)
+        XCTAssertEqual(controller.state.currentIndex, 0)
+        XCTAssertEqual(controller.state.songs, Array(before.songs.dropFirst(2)))
+        XCTAssertEqual(recorder.changes, changes)
+        XCTAssertEqual(intents, initialIntents + 1)
+        XCTAssertEqual(controller.clearPlayedHistory(), .ignored)
+        XCTAssertEqual(intents, initialIntents + 1)
     }
 }

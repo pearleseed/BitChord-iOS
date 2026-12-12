@@ -80,7 +80,9 @@ public final class DSPChain: FloatAudioProcessor, @unchecked Sendable {
     public func apply(_ settings: AudioDSPSettings) {
         equalizer.apply(settings.equalizer)
         spatial.isEnabled = settings.spatialAudio
-        loudness.setEnabled(settings.loudnessNormalization)
+        loudness.setMode(
+            enabled: settings.loudnessNormalization,
+            adjustmentMillibels: settings.loudnessAdjustmentMillibels)
         silenceDetector.isEnabled = settings.skipSilence
     }
 
@@ -206,16 +208,21 @@ public struct AudioDSPSettings: Equatable, Sendable {
 
     /// On by default, as on Android.
     public var loudnessNormalization: Bool
+    public var loudnessAdjustmentMillibels: Int
 
     public var skipSilence: Bool
 
-    public init(equalizer: EqualizerSettings = EqualizerSettings(),
-                spatialAudio: Bool = false,
-                loudnessNormalization: Bool = true,
-                skipSilence: Bool = false) {
+    public init(
+        equalizer: EqualizerSettings = EqualizerSettings(),
+        spatialAudio: Bool = false,
+        loudnessNormalization: Bool = true,
+        loudnessAdjustmentMillibels: Int = 0,
+        skipSilence: Bool = false
+    ) {
         self.equalizer = equalizer
         self.spatialAudio = spatialAudio
         self.loudnessNormalization = loudnessNormalization
+        self.loudnessAdjustmentMillibels = loudnessAdjustmentMillibels
         self.skipSilence = skipSilence
     }
 }

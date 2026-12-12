@@ -99,11 +99,13 @@ final class AppModel {
     @ObservationIgnored let palettes: ArtworkPaletteCache
     @ObservationIgnored let launch: AppLaunchOptions
 
-    /// Lyrics from the sixteen providers, with InnerTube's signed-in client behind the two YouTube ones.
+    /// Lyrics, with InnerTube's signed-in client behind the two YouTube providers.
     @ObservationIgnored private(set) lazy var lyrics = LyricsRepository(
         session: BitChordHTTP.session,
         innerTube: InnerTubeLyricsClient(client: innerTube),
-        store: launch.integratesWithSystem && !launch.isUITest ? .standard : nil
+        store: launch.integratesWithSystem && !launch.isUITest ? .standard : nil,
+        spicyLyricsEndpoint: launch.integratesWithSystem && !launch.isUITest
+            ? Bundle.main.object(forInfoDictionaryKey: "SPICY_LYRICS_ENDPOINT") as? String : nil
     )
 
     /// The playing track's lyrics, looked up as the track changes and shared by everything that
@@ -120,7 +122,7 @@ final class AppModel {
     @ObservationIgnored private lazy var downloadLyrics: DownloadLyricsProvider = { [lyrics, settings] song in
         let preferences = await MainActor.run { LyricsPreferences(settings: settings) }
         let track = LyricsTrack(videoId: song.videoId, title: song.title, artist: song.artist, album: song.albumName, durationMs: song.durationMillis)
-        guard let result = await lyrics.lyrics(for: track, preferences: preferences, onEvent: { _ in }) else { return nil }
+        guard let result = await lyrics.lyricsForExport(for: track, preferences: preferences) else { return nil }
         return DownloadLyrics(plain: LRCFormat.lrc(from: result.lines), enhanced: result.isWordSynced ? LRCFormat.enhancedLRC(from: result.lines) : nil)
     }
 

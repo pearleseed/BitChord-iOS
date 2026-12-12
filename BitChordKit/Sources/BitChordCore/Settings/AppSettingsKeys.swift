@@ -20,6 +20,7 @@ extension AppSettings {
         case automixPerformanceMode = "automix_performance_mode"
         case skipSilence = "skip_silence"
         case loudnessNormalization = "loudness_normalization"
+        case loudnessMode = "loudness_normalization_mode"
         case dolbyAtmos = "dolby_atmos"
         /// Android's on/off switch for "Direct source stream" (on is Always). Still written beside
         /// ``directSourceStream`` so a backup restores on Android and older builds; read only
@@ -67,6 +68,7 @@ extension AppSettings {
         // Lyrics
         case syncedLyrics = "synced_lyrics"
         case lyricsBlur = "lyrics_blur"
+        case letterByLetterLyrics = "letter_by_letter_lyrics"
         case lyricsOffsetMs = "lyrics_offset_ms"
         case translationLanguage = "translation_language"
         case lyricsSources = "lyrics_sources"
@@ -143,7 +145,8 @@ extension AppSettings {
             case .playbackSpeed, .equalizerBalance, .scrobbleDelayPercent:
                 return .float
             case .audioQualityLegacy, .audioQualityWifi, .audioQualityCellular, .downloadQuality,
-                 .directSourceStream, .automixPerformanceMode, .equalizerMode, .equalizerBands, .themeMode,
+                .directSourceStream, .automixPerformanceMode, .loudnessMode, .equalizerMode, .equalizerBands,
+                .themeMode,
                  .lastPlayerScreen, .translationLanguage, .lyricsSources, .lyricsSourcesSeen,
                  .lyricsSourceOrder, .localMusicSort, .downloadedMusicSort, .librarySort,
                  .detailSongSorts, .localMusicViewType, .downloadedMusicViewType,

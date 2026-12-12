@@ -145,9 +145,8 @@ final class StatsForNerdsTests: XCTestCase {
 }
 
 /// On an iPad in landscape the artwork stays inside its column, never off the left edge or
-/// under the title and scrubber. The frames are read from what was drawn (the cover is a flat
-/// colour, so its pixels are its edges), because the artwork's layout frame is the column's square
-/// whatever the picture inside it does.
+/// under the title and scrubber. Check both the artwork slot and the pixels painted into it.
+/// The gradient at the foot of the cover fades before the stats line.
 @MainActor
 final class LandscapeArtworkFitTests: XCTestCase {
     private static let windows: [(name: String, size: CGSize)] = [
@@ -167,7 +166,7 @@ final class LandscapeArtworkFitTests: XCTestCase {
         let harness = PlayerHarness(test: self)
         harness.settings.showNerdStats = true
         let app = makeNowPlayingApp(settings: harness.settings)
-        harness.player.play([try harness.song("fit-a", seconds: 8, format: .wav)])
+        harness.player.play([try harness.song("fit-a", seconds: 30, format: .wav)])
         await waitUntil("the decoder reports on the stream") {
             let playing = harness.player.currentSong.map(PlayerController.itemID(for:))
             return harness.player.stats?.itemID == playing && harness.player.stats?.sampleRateHz != nil
@@ -182,8 +181,20 @@ final class LandscapeArtworkFitTests: XCTestCase {
                 let model = NowPlayingModel()
                 await model.artwork.load(url)
                 XCTAssertNotNil(model.artwork.image, label)
+                var slotFrame: CGRect?
                 let host = hostAndLayOut(
                     LandscapePlayer(song: song, model: model, size: size)
+                        .overlayPreferenceValue(ArtworkSlotKey.self) { slots in
+                            GeometryReader { proxy in
+                                if let slot = slots.last(where: { $0.surface == .landscape }) {
+                                    // Accessibility and the rendered bitmap use window coordinates.
+                                    let origin = proxy.frame(in: .global).origin
+                                    Color.clear.onAppear {
+                                        slotFrame = proxy[slot.bounds].offsetBy(dx: origin.x, dy: origin.y)
+                                    }
+                                }
+                            }
+                        }
                         .environment(\.horizontalSizeClass, .regular)
                         .environment(\.verticalSizeClass, .regular)
                         .environment(model.lyrics)
@@ -197,7 +208,13 @@ final class LandscapeArtworkFitTests: XCTestCase {
                 // The two columns split the capped width down the middle of the window.
                 let columnWidth = min(size.width, LandscapePlayer.maxWidth) / 2
                 let leftColumn = CGRect(x: size.width / 2 - columnWidth, y: 0, width: columnWidth, height: size.height)
-                let artwork = try XCTUnwrap(host.view.coverBounds(), "no artwork drawn: \(label)")
+                let artwork = try XCTUnwrap(slotFrame, "missing artwork slot: \(label)")
+                let painted = try XCTUnwrap(host.view.coverBounds(), "no artwork drawn: \(label)")
+                XCTAssertTrue(
+                    artwork.insetBy(dx: -2, dy: -2).contains(painted), "\(painted) outside \(artwork): \(label)")
+                XCTAssertEqual(painted.width, artwork.width, accuracy: 3, label)
+                let opaqueHeight = artwork.height * (1 - NowPlayingLayout.heroFadeFraction)
+                XCTAssertGreaterThanOrEqual(painted.height, opaqueHeight - 2, label)
 
                 XCTAssertTrue(CGRect(origin: .zero, size: size).insetBy(dx: -2, dy: -2).contains(artwork),
                               "the artwork \(artwork) leaves the window: \(label)")
@@ -223,14 +240,12 @@ final class LandscapeArtworkFitTests: XCTestCase {
                     return found
                 }
 
-                // Android: the stats line is the sleeve's own overlay, bottom centre. It is the only
-                // pale text on the cover, so its pixels are the pale ones inside the artwork.
-                if let stats = host.view.drawnBounds(in: artwork, where: { red, green, blue in red > 200 && blue > 200 && green > 100 }) {
-                    XCTAssertGreaterThan(stats.midY, artwork.midY, "the stats line \(stats) is not at the artwork's foot \(artwork): \(label)")
-                    XCTAssertEqual(stats.midX, artwork.midX, accuracy: 6, "the stats line \(stats) is not centred on the artwork \(artwork): \(label)")
-                } else {
-                    XCTFail("no stats line drawn in the artwork \(artwork): \(label)")
-                }
+                // Measure the actual label, including when the pixels underneath it are transparent.
+                let text = try XCTUnwrap(PlayerNerdStatsText.line(PlayerQuality.snapshot(player: harness.player)))
+                let stats = try XCTUnwrap(frame(text), label)
+                XCTAssertTrue(artwork.insetBy(dx: -2, dy: -2).contains(stats), "\(stats) outside \(artwork): \(label)")
+                XCTAssertGreaterThan(stats.midY, artwork.midY, label)
+                XCTAssertEqual(stats.midX, artwork.midX, accuracy: 6, label)
 
                 // Android: the lyrics / output / queue row is the left column's, under the sleeve.
                 for name in [L10n.openLyrics, L10n.upNext] {

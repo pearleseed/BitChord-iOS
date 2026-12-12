@@ -466,6 +466,16 @@ public final class PlaybackQueueController {
         return .done
     }
 
+    /// Drops played entries while preserving the current entry and its upcoming queue.
+    @discardableResult
+    public func clearPlayedHistory() -> QueueEditResult {
+        guard !controlsLocked else { return .refusedByHost }
+        guard state.currentIndex > 0, state.songs.indices.contains(state.currentIndex) else { return .ignored }
+        onLocalIntent?()
+        removeItems(in: 0..<state.currentIndex)
+        return .done
+    }
+
     /// "Next" (the button, the lock screen, a headset, CarPlay). Repeat-all wraps to the top.
     @discardableResult
     public func skipToNext() -> QueueEditResult {

@@ -41,8 +41,12 @@ enum LyricsSourceSelection {
 struct LyricsSourcesSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(AppSettings.self) private var settings
+    @Environment(AppModel.self) private var app: AppModel?
     @State private var editingKey = false
     @State private var keyInput = ""
+
+    private var available: Set<LyricsSource> { app?.lyrics.availableSources ?? LyricsSource.defaultEnabled }
+    private var displayedOrder: [LyricsSource] { settings.lyricsSourceOrder.filter(available.contains) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -60,14 +64,18 @@ struct LyricsSourcesSheet: View {
             .padding(.bottom, 19)
 
             List {
-                ForEach(settings.lyricsSourceOrder, id: \.self) { source in
+                ForEach(displayedOrder, id: \.self) { source in
                     sourceRow(source)
                         .listRowBackground(Color.clear)
                         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 8))
                 }
                 .onMove { offsets, destination in
                     Haptics.shared.play(.select)
-                    settings.lyricsSourceOrder = LyricsSourceSelection.moving(settings.lyricsSourceOrder, from: offsets, to: destination)
+                    var reordered = LyricsSourceSelection.moving(displayedOrder, from: offsets, to: destination)
+                        .makeIterator()
+                    settings.lyricsSourceOrder = settings.lyricsSourceOrder.map { source in
+                        available.contains(source) ? (reordered.next() ?? source) : source
+                    }
                 }
             }
             .listStyle(.plain)
@@ -111,12 +119,13 @@ struct LyricsSourcesSheet: View {
     }
 
     private func sourceRow(_ source: LyricsSource) -> some View {
-        let checked = settings.lyricsSources.contains(source)
-        let toggleable = LyricsSourceSelection.isToggleable(source, in: settings.lyricsSources)
+        let selected = settings.lyricsSources.intersection(available)
+        let checked = selected.contains(source)
+        let toggleable = LyricsSourceSelection.isToggleable(source, in: selected)
         return Button {
-            guard let next = LyricsSourceSelection.toggling(source, in: settings.lyricsSources) else { return }
+            guard let next = LyricsSourceSelection.toggling(source, in: selected) else { return }
             Haptics.shared.play(checked ? .toggleOff : .toggleOn)
-            settings.lyricsSources = next
+            settings.lyricsSources = next.union(settings.lyricsSources.subtracting(available))
         } label: {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 1) {
@@ -124,7 +133,7 @@ struct LyricsSourcesSheet: View {
                         .font(.subheadline)
                         .foregroundStyle(.primary.opacity(toggleable ? 1 : 0.5))
                         .lineLimit(1)
-                    Text(source.detail)
+                    Text(source == .spicyLyrics ? L10n.spicyLyricsSourceDetail : source.detail)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)

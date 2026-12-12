@@ -275,6 +275,16 @@ func googleVideoURL(_ id: String, length: Int, client: String = "ANDROID_VR") ->
     URL(string: "https://rr1---sn-test.googlevideo.com/videoplayback?id=\(id)&itag=140&mime=audio%2Fmp4&clen=\(length)&c=\(client)")!
 }
 
+let youTubeHost = "rr1---sn-test.googlevideo.com"
+
+func pattern(_ count: Int) -> Data {
+    Data((0..<count).map { UInt8(truncatingIfNeeded: $0 &* 7 &+ 3) })
+}
+
+func ranges(_ stub: URLProtocolStub) -> [String] {
+    stub.requests.filter { $0.url?.host() == youTubeHost }.compactMap { $0.value(forHTTPHeaderField: "Range") }
+}
+
 /// Answers `Range: bytes=a-b` requests for `body` with 206 slices, like googlevideo.
 func rangeResponder(_ body: Data) -> URLProtocolStub.Responder {
     { request in

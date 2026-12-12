@@ -32,7 +32,7 @@ final class GoogleSignInTests: XCTestCase {
             return true
         }
         XCTAssertFalse(accepted)
-        XCTAssertTrue(model.captureFailed)
+        XCTAssertEqual(model.confirmationFailure, .capture)
         XCTAssertFalse(model.confirming)
     }
 
@@ -45,14 +45,14 @@ final class GoogleSignInTests: XCTestCase {
         }
         XCTAssertFalse(accepted)
         XCTAssertEqual(handedOver?.dataSyncId, "ds")
-        XCTAssertTrue(model.captureFailed)
+        XCTAssertEqual(model.confirmationFailure, .validation)
     }
 
     func testAnAcceptedSignInLandsOnLibraryWithTheAccountPagesClosed() async {
         let model = GoogleSignInModel(controller: YouTubeLoginWebController(mode: .signIn, dataStore: .nonPersistent()))
         let accepted = await model.confirm(capture: { .success(self.captured()) }) { _ in true }
         XCTAssertTrue(accepted)
-        XCTAssertFalse(model.captureFailed)
+        XCTAssertNil(model.confirmationFailure)
 
         let router = AppRouter()
         router.select(.home)

@@ -119,15 +119,15 @@ cd bitchord-ios
 open BitChord.xcworkspace
 ```
 
-Open the workspace, not the `.xcodeproj`. It contains the app project and the `BitChordKit` package. Pick the `BitChord` scheme. Xcode resolves the two Swift package dependencies on first open.
+Open `BitChord.xcworkspace` and pick the `BitChord` scheme. Xcode resolves AMSMB2 on first open. Automix uses its native analyzer by default. See [ONNX Runtime setup](docs/ONNX-RUNTIME.md) to enable its optional models.
 
 ### Signing for a device
 
-The project uses automatic signing with no team set, and the maintainer's identifiers. To run on your own device:
+The project includes the upstream signing settings and bundle identifiers. To run on your own device:
 
 1. Select your team under Signing & Capabilities for the `BitChord`, `BitChordWidgetExtension` and `BitChordShareExtension` targets.
 2. Change the bundle identifiers to a prefix you own. The app is `com.music.bitchord`, the widget is `com.music.bitchord.widget` and the Share extension is `com.music.bitchord.share`. The extensions must keep the app's identifier as their prefix.
-3. Change the app group `group.com.music.bitchord` in the three files under `App/Config/*.entitlements` and in `App/Shared/SharedConstants.swift`. The widget and the Share extension read the app's data through this group.
+3. Change the app group `group.com.music.bitchord` in the three files under `App/Config/*.entitlements` and in `App/Shared/SharedConstants.swift`. The widget and the Share extension read the app's data through this group. After a sideload, BitChord can also use a signer-advertised `ALTAppGroups` remapping of that group, provided both the app and extensions are granted access.
 
 Do not commit these changes in a pull request.
 
@@ -144,6 +144,32 @@ xcodebuild -workspace BitChord.xcworkspace -scheme BitChord \
 In Xcode, add them as user-defined build settings on the `BitChord` target, and keep them out of commits. No `.xcconfig` file is attached to the project.
 
 The PaxSenix lyrics key is entered in the app under the lyrics sources, not at build time.
+
+### Optional Spicy Lyrics source
+
+Spicy Lyrics is off by default. Production use requires provider approval for the native app, the necessary content rights, and an approved way for the app to authenticate to its backend. This repository contains the iOS adapter and synthetic fixtures. The app currently sends only the lookup payload, so a production deployment still needs to wire its authentication into the adapter's transport. The backend must restrict the route to your app's authorized users and keep its Spicy Lyrics credentials server-side. [Spicy Lyrics developer terms](https://developers.spicylyrics.org/terms)
+
+For a build with an authorized backend and access in place, set the `BitChord` target's `SPICY_LYRICS_ENDPOINT` build setting to the route's full HTTPS URL. Turn on **Spicy Lyrics** in **Lyrics sources** and drag it to the desired priority.
+
+The app sends a JSON `POST` to that URL. It sends a known `spotifyTrackID` or `isrc` when available. Otherwise it sends `title`, `artist`, `durationMs` and optional `album`. For metadata lookups, the backend must accept only an unambiguous exact recording match, then fetch lyrics for that exact Spotify ID. Return a miss for a different cut or an ambiguous result. [Track search](https://developers.spicylyrics.org/docs/reference/search.tracks) · [Lyrics API](https://developers.spicylyrics.org/docs/reference/get.lyrics)
+
+The app expects this normalized response from the backend. The example uses synthetic data.
+
+```json
+{
+  "spotifyTrackID": "0a123456789ABCDEFGHIJK",
+  "match": { "tier": "exact", "title": "Fixture Song", "artists": ["Fixture Singer"], "durationMs": 202000 },
+  "source": "spicy_lyrics",
+  "uploader": { "name": "Fixture Uploader", "url": "https://spicylyrics.org/uid/123" },
+  "sync": "line",
+  "lines": [{ "lead": { "text": "Fixture line", "startMs": 1000, "endMs": 2000 } }]
+}
+```
+
+- Use HTTP 200 for a match. Include `match` for metadata lookups and `isrc` for ISRC lookups. The app verifies the exact title and artist and a duration difference of at most two seconds for metadata matches.
+- Pass through the answering catalogue as `source`. For a community sync include the uploader and optional `maker`, each with the supplied name and HTTPS attribution link. Preserve provider attribution and response markings when normalizing the response. [Attribution](https://developers.spicylyrics.org/docs/attribution)
+- Use `static` for untimed text, `line` for line timing, and `syllable` for word timing. Convert the upstream seconds to integer milliseconds. A syllable vocal includes `syllables` with `text`, `startMs`, `endMs` and optional `joinsNext` when it continues into the next syllable. A row can include `oppositeAligned: true` and one `background` vocal with the same fields as `lead`. Return a miss if the response needs several independent backing vocals, which the player cannot render faithfully.
+- Return an HTTP error status for a miss or unavailable upstream. The app falls back to the next enabled provider. Spicy Lyrics results stay in the player for the current track, with no disk cache, share card, download tags or backup export.
 
 ### Command line
 

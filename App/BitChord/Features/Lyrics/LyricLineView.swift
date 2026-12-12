@@ -15,7 +15,7 @@ import UIKit
 // fades them; only what moves with the clock (the sweep, the lift, the swell) is redrawn per frame,
 // and only on lines the clock is actually inside.
 
-/// How far the word being sung lifts off the line (WORD_RISE).
+/// How far the sung text lifts off the line (WORD_RISE).
 private let wordRise: CGFloat = 2
 /// Extra room above a row holding a swelling letter, in rises (GROW_HEADROOM).
 private let growHeadroom: CGFloat = 3
@@ -33,10 +33,13 @@ struct LyricVoiceStyle: Equatable {
     var room: CGFloat = 0
     /// Word-synced lines sweep; others light whole.
     var sweeps = true
+    var letterByLetter = true
     /// Words lift and held notes swell (off with Reduce Motion).
     var rises = true
     /// The sweep's edge is feathered (only on the line being sung).
     var feather = false
+    /// The answering voice fades at its own start and end.
+    var fadesBacking = false
     /// At most this many rows, ending in "…" (0: wrap freely). The strip over the scrubber is one.
     var maxLines = 0
     /// Takes only the width the words need rather than all it's offered (Compose's
@@ -50,6 +53,8 @@ final class LyricLineUIView: UIView, LyricClockListener {
     private(set) var style = LyricVoiceStyle(typeface: .synced)
     private var rightToLeftLayout = false
     private var layout: LyricTextLayout?
+    private var previousLayout: LyricTextLayout?
+    private var textLength = 0
     private weak var clock: LyricFrameClock?
 
     private let dimLayer = LyricDrawingLayer()
@@ -58,16 +63,17 @@ final class LyricLineUIView: UIView, LyricClockListener {
     private let particleLayer = LyricDrawingLayer()
 
     /// What the last frame drew, so a line nobody is singing isn't redrawn every frame.
-    private var drawnPhase: Phase?
+    private var drawnFrame: RenderedFrame?
     private var positionMs = 0
     /// The particle pass (0…1) while a translation toggle is resolving, nil otherwise.
     private var particlesStartedAt: CFTimeInterval?
     private static let particleDuration: CFTimeInterval = 0.54
 
-    private enum Phase: Equatable {
-        case before
-        case after
-        case live(Int)
+    private struct RenderedFrame: Equatable {
+        let revealed: Float
+        let liftingAt: Int?
+        let glowingAt: Int?
+        let backingOpacity: Float
     }
 
     override init(frame: CGRect) {
@@ -115,7 +121,11 @@ final class LyricLineUIView: UIView, LyricClockListener {
         self.line = line
         self.style = style
         self.rightToLeftLayout = rightToLeftLayout
-        if relayout { layout = nil }
+        if relayout {
+            layout = nil
+            previousLayout = nil
+            textLength = line.text.utf16.count
+        }
         if self.clock !== clock {
             self.clock?.removeListener(self)
             self.clock = clock
@@ -124,11 +134,8 @@ final class LyricLineUIView: UIView, LyricClockListener {
         positionMs = clock?.positionMs ?? positionMs
         Self.setOpacity(dimLayer, Float(dimAlpha), animated: animated, spring: true)
         Self.setOpacity(glowLayer, Float(glowAlpha), animated: animated, spring: false)
-        if changed {
-            drawnPhase = nil
-            setNeedsLayout()
-            redraw(force: true)
-        }
+        if relayout { setNeedsLayout() }
+        redraw(force: changed)
     }
 
     /// Stops listening to the clock (the row scrolled out of the lazy list).
@@ -141,9 +148,9 @@ final class LyricLineUIView: UIView, LyricClockListener {
     /// added with its endpoints rather than left to the layer's action — an action with no
     /// start or end animates nothing, so the new brightness would land in one frame.
     private static func setOpacity(_ layer: CALayer, _ value: Float, animated: Bool, spring: Bool) {
-        let changed = value != layer.opacity
+        guard value != layer.opacity else { return }
         let fade: CAAnimation?
-        if changed, animated {
+        if animated {
             let from = layer.presentation()?.opacity ?? layer.opacity
             if spring {
                 // Compose's default spring for the text's own brightness (damping ratio 1,
@@ -173,7 +180,11 @@ final class LyricLineUIView: UIView, LyricClockListener {
         CATransaction.setDisableActions(true)
         layer.opacity = value
         CATransaction.commit()
-        if let fade { layer.add(fade, forKey: "fade") }
+        if let fade {
+            layer.add(fade, forKey: "fade")
+        } else {
+            layer.removeAnimation(forKey: "fade")
+        }
     }
 
     /// Starts the translation particles over this line's letters.
@@ -188,8 +199,11 @@ final class LyricLineUIView: UIView, LyricClockListener {
     func textLayout(forWidth width: CGFloat) -> LyricTextLayout {
         let inner = max(width - style.room * 2, 1)
         if let layout, abs(layout.container.size.width - inner) < 0.5 { return layout }
+        if let previousLayout, abs(previousLayout.container.size.width - inner) < 0.5 { return previousLayout }
         let fresh = LyricTextLayout(text: line.text, typeface: style.typeface, width: inner, alignEnd: style.alignEnd,
                                     rightToLeftLayout: rightToLeftLayout, maxLines: style.maxLines)
+        // A one-line strip can be measured at the offered width and drawn at its narrower width.
+        previousLayout = layout
         layout = fresh
         return fresh
     }
@@ -199,13 +213,13 @@ final class LyricLineUIView: UIView, LyricClockListener {
         guard style.hugs else { return CGSize(width: width, height: measured.size.height + style.room * 2) }
         // The inked width, rounded up so laying out again at exactly that width wraps (or cuts)
         // at the same place.
-        let inked = (measured.rows.map(\.right).max() ?? 0) - (measured.rows.map(\.left).min() ?? 0)
-        let hugged = min(ceil(inked) + 1 + style.room * 2, width)
+        let hugged = min(ceil(measured.inkedWidth) + 1 + style.room * 2, width)
         return CGSize(width: hugged, height: measured.size.height + style.room * 2)
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        guard dimLayer.frame != bounds else { return }
         _ = textLayout(forWidth: bounds.width)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -223,31 +237,51 @@ final class LyricLineUIView: UIView, LyricClockListener {
         redraw(force: false)
     }
 
-    private func phase(at position: Int) -> Phase {
-        let lifted = style.rises && (line.isLifted(position) || line.isGrowing(position))
-        if !style.sweeps { return position >= line.timeMs && !lifted ? .after : (lifted ? .live(position) : .before) }
-        if position <= line.timeMs && !lifted { return .before }
-        if position >= line.endMs && !lifted { return .after }
-        return .live(position)
+    private func frame(at position: Int) -> RenderedFrame {
+        let words = line.words
+        let rising = style.rises && line.timingSource == nil
+        let lifting = rising && line.isLifted(position, letterByLetter: style.letterByLetter)
+        let glowing =
+            lifting && glowLayer.opacity > 0
+            && line.growingWords.contains {
+                (style.letterByLetter && $0.startMs <= position && position <= $0.restsAtMs)
+                    || $0.releaseBloom(at: position) > 0.01
+            }
+        let reveal: Float
+        if !style.sweeps || position < line.timeMs {
+            reveal = 0
+        } else if position >= (words.last?.endMs ?? line.endMs) {
+            reveal = Float(textLength)
+        } else {
+            reveal = line.revealedChars(position, letterByLetter: style.letterByLetter)
+        }
+        return RenderedFrame(
+            revealed: reveal,
+            liftingAt: lifting ? position : nil,
+            glowingAt: glowing ? position : nil,
+            backingOpacity: style.fadesBacking ? LyricRowStyle.backingOpacity(line: line, positionMs: position) : 1
+        )
     }
 
     private func redraw(force: Bool) {
-        let phase = phase(at: positionMs)
-        let particlesRunning = particlesStartedAt.map { CACurrentMediaTime() - $0 < Self.particleDuration + 0.05 } ?? false
-        if particlesRunning || particlesStartedAt != nil { particleLayer.setNeedsDisplay() }
-        if !particlesRunning { particlesStartedAt = nil }
-        guard force || phase != drawnPhase else { return }
-        let wasLive: Bool = { if case .live = drawnPhase { return true }; return false }()
-        drawnPhase = phase
+        let frame = frame(at: positionMs)
+        if let started = particlesStartedAt {
+            particleLayer.setNeedsDisplay()
+            if CACurrentMediaTime() - started >= Self.particleDuration { particlesStartedAt = nil }
+        }
+        let previous = drawnFrame
+        guard force || frame != previous else { return }
+        drawnFrame = frame
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        litLayer.setNeedsDisplay()
-        let liftChanges: Bool = { if case .live = phase { return style.rises }; return wasLive && style.rises }()
-        if force || liftChanges {
-            dimLayer.setNeedsDisplay()
+        let liftChanged = previous?.liftingAt != frame.liftingAt
+        if force || liftChanged { dimLayer.setNeedsDisplay() }
+        if force || previous?.revealed != frame.revealed || (liftChanged && frame.revealed > 0) {
+            litLayer.setNeedsDisplay()
         }
         // Forced too: a row handed a new line keeps the last line's bloom until the glow is redrawn.
-        if force || (style.rises && !line.growingWords.isEmpty) { glowLayer.setNeedsDisplay() }
+        if force || previous?.glowingAt != frame.glowingAt { glowLayer.setNeedsDisplay() }
+        if layer.opacity != frame.backingOpacity { layer.opacity = frame.backingOpacity }
         CATransaction.commit()
     }
 
@@ -263,22 +297,10 @@ final class LyricLineUIView: UIView, LyricClockListener {
 
     /// The lit copy, clipped to what has been sung.
     private func drawLit(in context: CGContext) {
-        guard let layout = currentLayout else { return }
-        if !style.sweeps {
-            // Lines with no word timings are one brightness, carried by the dim layer's opacity.
-            return
-        }
+        guard let layout = currentLayout, let frame = drawnFrame, frame.revealed > 0 else { return }
         let position = positionMs
-        let revealed: Float
-        if position >= line.endMs {
-            revealed = Float(layout.length)
-        } else if position <= line.timeMs {
-            return
-        } else {
-            revealed = line.revealedChars(position)
-        }
-        if revealed <= 0 { return }
-        if style.feather, revealed < Float(layout.length) {
+        let revealed = min(frame.revealed, Float(layout.length))
+        if style.feather, style.letterByLetter, revealed < Float(layout.length) {
             context.beginTransparencyLayer(auxiliaryInfo: nil)
             drawText(layout, in: context, position: position, revealed: revealed)
             featherEdge(layout, in: context, revealed: revealed)
@@ -330,40 +352,61 @@ final class LyricLineUIView: UIView, LyricClockListener {
     /// The bloom behind held notes: each swelling letter's own light, masked to its brightness.
     /// Drawn as a shadow cast from a copy far off to the side, so only the halo lands here.
     private func drawGlow(in context: CGContext) {
-        guard style.rises, let layout = currentLayout else { return }
-        let position = positionMs
-        guard line.isGrowing(position) else { return }
+        guard let position = drawnFrame?.glowingAt, let layout = currentLayout else { return }
         // The layout draws into UIKit's current context; a layer's drawer has none until pushed
         // (on a Mac the font dereferences the missing context and the app stops).
         UIGraphicsPushContext(context)
         defer { UIGraphicsPopContext() }
         let em = layout.typeface.size
         let throw_: CGFloat = 10_000
-        for word in line.growingWords where position >= word.startMs && position <= word.restsAtMs {
-            guard let span = line.wordSpans.kGetSafe(word.index) else { continue }
+        let deviceScale = abs(context.userSpaceToDeviceSpaceTransform.a)
+        let spans = line.wordSpans
+        let characters = line.timedCharacters
+        for word in line.growingWords {
+            guard let span = spans.kGetSafe(word.index), span.upperBound <= layout.length else { continue }
             let fall = CGFloat(line.wordFall(word.index, position))
-            for char in span.lowerBound..<min(span.upperBound, layout.length) {
-                let growth = word.sample(char - span.lowerBound, position)
-                guard growth.bloom > 0.01, let rowIndex = layout.row(ofCharacter: char) else { continue }
-                let row = layout.rows[rowIndex]
-                let (from, to) = layout.span(char..<(char + 1), row: rowIndex)
-                guard to > from else { continue }
-                let dx = CGFloat(growth.shift) * em
-                let dy = -CGFloat(growth.rise) * wordRise * fall
-                let center = CGPoint(x: (from + to) / 2 + origin.x, y: (row.top + row.bottom) / 2 + origin.y)
+            let release = word.releaseBloom(at: position)
+            let moveCharacters = style.letterByLetter && layout.canMoveCharactersIndependently(span)
+
+            func drawHalo(_ range: Range<Int>, rowIndex: Int, growth: CharGrowth) {
+                guard growth.bloom > 0.01 else { return }
+                let center = center(of: range, row: rowIndex, layout: layout)
                 context.saveGState()
                 // Shadow offset and blur are in device space, unaffected by the CTM.
-                let device = context.userSpaceToDeviceSpaceTransform
-                let offset = CGSize(width: throw_, height: 0).applying(device)
-                context.setShadow(offset: CGSize(width: offset.width, height: 0), blur: glowRadius * 2 * abs(device.a), color: UIColor.white.withAlphaComponent(CGFloat(growth.bloom)).cgColor)
-                context.translateBy(x: dx - throw_, y: dy)
+                context.setShadow(
+                    offset: CGSize(width: throw_ * deviceScale, height: 0), blur: glowRadius * 2 * deviceScale,
+                    color: UIColor.white.withAlphaComponent(CGFloat(growth.bloom)).cgColor)
+                context.translateBy(x: CGFloat(growth.shift) * em - throw_, y: -CGFloat(growth.rise) * wordRise)
                 context.translateBy(x: center.x, y: center.y)
                 context.scaleBy(x: CGFloat(growth.scale), y: CGFloat(growth.scale))
                 context.translateBy(x: -center.x, y: -center.y)
-                layout.draw(layout.glyphs(for: char..<(char + 1)), at: origin)
+                layout.draw(layout.glyphs(for: range), at: origin)
                 context.restoreGState()
             }
+
+            if moveCharacters && position >= word.startMs && position <= word.restsAtMs {
+                for (index, character) in characters[word.index].enumerated() {
+                    guard let row = layout.row(ofCharacter: character.range.lowerBound) else { continue }
+                    var growth = word.sample(index, position)
+                    growth.bloom = max(growth.bloom, release)
+                    growth.rise *= Float(fall)
+                    drawHalo(character.range, rowIndex: row, growth: growth)
+                }
+            } else if release > 0.01 {
+                for (rowIndex, row) in layout.rows.enumerated() where row.characters.overlaps(span) {
+                    let range = span.clamped(to: row.characters)
+                    drawHalo(
+                        range, rowIndex: rowIndex,
+                        growth: CharGrowth(rise: line.wordLift(word.index, position), bloom: release))
+                }
+            }
         }
+    }
+
+    private func center(of range: Range<Int>, row index: Int, layout: LyricTextLayout) -> CGPoint {
+        let (start, end) = layout.span(range, row: index)
+        let row = layout.rows[index]
+        return CGPoint(x: (start + end) / 2 + origin.x, y: (row.top + row.bottom) / 2 + origin.y)
     }
 
     /// Draws the line, cut at word boundaries so each piece can sit at its own height, optionally
@@ -372,7 +415,9 @@ final class LyricLineUIView: UIView, LyricClockListener {
     private func drawText(_ layout: LyricTextLayout, in context: CGContext, position: Int, revealed: Float?) {
         UIGraphicsPushContext(context)
         defer { UIGraphicsPopContext() }
-        let lifted = style.rises && !line.words.isEmpty && line.isLifted(position)
+        let lifted = drawnFrame?.liftingAt != nil
+        let spans = lifted ? line.wordSpans : []
+        let characters = lifted && style.letterByLetter ? line.timedCharacters : []
         let em = layout.typeface.size
         for (rowIndex, row) in layout.rows.enumerated() {
             if let revealed, revealed <= Float(row.characters.lowerBound) { break }
@@ -388,33 +433,45 @@ final class LyricLineUIView: UIView, LyricClockListener {
                 context.restoreGState()
                 continue
             }
-            var flat: [Range<Int>] = []
             var at = row.characters.lowerBound
-            for index in line.words.indices {
-                guard let span = line.wordSpans.kGetSafe(index) else { continue }
+            for (index, span) in spans.enumerated() {
                 let start = max(span.lowerBound, row.characters.lowerBound)
                 let end = min(span.upperBound, row.characters.upperBound)
                 guard start < end else { continue }
-                let held = line.growingAt(index).flatMap { position >= $0.startMs && position <= $0.restsAtMs ? $0 : nil }
                 let lift = CGFloat(line.wordLift(index, position))
+                let held =
+                    style.letterByLetter
+                    ? line.growingAt(index).flatMap {
+                        position >= $0.startMs && position <= $0.restsAtMs ? $0 : nil
+                    } : nil
                 if held == nil && lift <= 0.01 { continue }
-                if start > at { flat.append(at..<start) }
-                if let held {
+                if start > at { layout.draw(layout.glyphs(for: at..<start), at: origin) }
+                if style.letterByLetter, span.upperBound <= layout.length, layout.canMoveCharactersIndependently(span) {
                     let fall = CGFloat(line.wordFall(index, position))
-                    let first = span.lowerBound
-                    for char in start..<end {
-                        let growth = held.sample(char - first, position)
-                        let (from, to) = layout.span(char..<(char + 1), row: rowIndex)
-                        guard to > from else { continue }
-                        let center = CGPoint(x: (from + to) / 2 + origin.x, y: (row.top + row.bottom) / 2 + origin.y)
+                    var flatStart = start
+                    for (characterIndex, character) in characters[index].enumerated()
+                    where (start..<end).overlaps(character.range) {
+                        let growth = held?.sample(characterIndex, position)
+                        let rise =
+                            growth.map { CGFloat($0.rise) * fall }
+                            ?? CGFloat(character.lift(at: position, wordEndMs: line.words[index].endMs))
+                        if rise <= 0.01, growth == nil || (growth?.scale == 1 && growth?.shift == 0) { continue }
+                        if flatStart < character.range.lowerBound {
+                            layout.draw(layout.glyphs(for: flatStart..<character.range.lowerBound), at: origin)
+                        }
                         context.saveGState()
-                        context.translateBy(x: CGFloat(growth.shift) * em, y: -CGFloat(growth.rise) * wordRise * fall)
-                        context.translateBy(x: center.x, y: center.y)
-                        context.scaleBy(x: CGFloat(growth.scale), y: CGFloat(growth.scale))
-                        context.translateBy(x: -center.x, y: -center.y)
-                        layout.draw(layout.glyphs(for: char..<(char + 1)), at: origin)
+                        context.translateBy(x: CGFloat(growth?.shift ?? 0) * em, y: -rise * wordRise)
+                        if let growth, growth.scale != 1 {
+                            let center = center(of: character.range, row: rowIndex, layout: layout)
+                            context.translateBy(x: center.x, y: center.y)
+                            context.scaleBy(x: CGFloat(growth.scale), y: CGFloat(growth.scale))
+                            context.translateBy(x: -center.x, y: -center.y)
+                        }
+                        layout.draw(layout.glyphs(for: character.range), at: origin)
                         context.restoreGState()
+                        flatStart = character.range.upperBound
                     }
+                    if flatStart < end { layout.draw(layout.glyphs(for: flatStart..<end), at: origin) }
                 } else {
                     context.saveGState()
                     context.translateBy(x: 0, y: -lift * wordRise)
@@ -423,8 +480,9 @@ final class LyricLineUIView: UIView, LyricClockListener {
                 }
                 at = end
             }
-            if at < row.characters.upperBound { flat.append(at..<row.characters.upperBound) }
-            for run in flat { layout.draw(layout.glyphs(for: run), at: origin) }
+            if at < row.characters.upperBound {
+                layout.draw(layout.glyphs(for: at..<row.characters.upperBound), at: origin)
+            }
             context.restoreGState()
         }
     }
@@ -525,8 +583,7 @@ struct LyricVoice: UIViewRepresentable {
     let clock: LyricFrameClock?
     /// Bumped to play the translation particles over this voice.
     var particleTrigger = 0
-    /// Whether the line's own crossfades are disabled. The strip passes its Reduce settings; the
-    /// panel does not, as Android's fades keep running under either.
+    /// Whether the line's own crossfades are disabled.
     var reduceMotion = false
 
     @Environment(\.layoutDirection) private var layoutDirection

@@ -27,6 +27,7 @@ struct SettingsScreen: View {
     @State private var picking: QualityTarget?
     @State private var pickingDownloadQuality = false
     @State private var pickingAutomixPerformance = false
+    @State private var pickingLoudnessMode = false
     @State private var pickingDirectSourceStream = false
     @State private var pickingLanguage = false
     @State private var openingSpotifyCanvas = false
@@ -101,6 +102,7 @@ struct SettingsScreen: View {
         .sheet(item: $picking) { target in qualitySheet(target) }
         .sheet(isPresented: $pickingDownloadQuality) { downloadQualitySheet }
         .sheet(isPresented: $pickingAutomixPerformance) { automixPerformanceSheet }
+        .sheet(isPresented: $pickingLoudnessMode) { loudnessModeSheet }
         .sheet(isPresented: $pickingDirectSourceStream) { directSourceStreamSheet }
         .sheet(isPresented: $pickingLanguage) {
             AppLanguagePicker(selected: AppLanguage.current()) { language in
@@ -212,8 +214,12 @@ struct SettingsScreen: View {
             SettingsToggleRow(symbol: "play.rectangle", title: L10n.preferMusicOnly,
                               subtitle: L10n.preferMusicOnlySubtitle, isOn: $settings.preferMusicOnly)
         case .loudnessNormalization:
-            SettingsToggleRow(symbol: "speaker.wave.2.fill", title: L10n.loudnessNormalization,
-                              subtitle: L10n.loudnessNormalizationSubtitle, isOn: $settings.loudnessNormalization)
+            SettingsRow(
+                symbol: "speaker.wave.2.fill", title: L10n.loudnessNormalization,
+                subtitle: L10n.loudnessNormalizationSubtitle, value: settings.loudnessMode.settingsLabel
+            ) {
+                pickingLoudnessMode = true
+            }
         case .crossfade:
             SettingsSliderRow(symbol: "water.waves", title: L10n.crossfade, subtitle: L10n.crossfadeSubtitle,
                               value: settings.crossfadeSeconds == 0 ? L10n.off : L10n.secondsShort(settings.crossfadeSeconds),
@@ -299,8 +305,13 @@ struct SettingsScreen: View {
         case .lyricsBlur:
             SettingsToggleRow(symbol: "aqi.medium", title: L10n.blurUnfocusedLyrics,
                               subtitle: L10n.blurUnfocusedLyricsSubtitle, isOn: $settings.lyricsBlur)
+        case .letterByLetterLyrics:
+            SettingsToggleRow(
+                symbol: "textformat.abc", title: L10n.letterByLetterLyrics,
+                subtitle: L10n.letterByLetterLyricsSubtitle, isOn: $settings.letterByLetterLyrics)
         case .lyricsSources:
-            let names = LyricsSource.allCases.filter { settings.lyricsSources.contains($0) }.map(\.label)
+            let enabled = settings.lyricsSources.intersection(app.lyrics.availableSources)
+            let names = settings.lyricsSourceOrder.filter(enabled.contains).map(\.label)
             SettingsRow(symbol: "globe", title: L10n.lyricsSources,
                         subtitle: names.isEmpty ? L10n.noLyricsSourcesEnabled : names.joined(separator: ", ")) {
                 router.present(.lyricsSources)
@@ -469,6 +480,17 @@ struct SettingsScreen: View {
             selected: settings.automixPerformanceMode
         ) { settings.automixPerformanceMode = $0 }
     }
+
+    private var loudnessModeSheet: some View {
+        SettingsChoiceSheet(
+            symbol: "speaker.wave.2.fill",
+            title: L10n.loudnessNormalization,
+            subtitle: L10n.loudnessNormalizationModeDetail,
+            options: LoudnessMode.allCases.map { SettingsChoice(value: $0, label: $0.settingsLabel) },
+            selected: settings.loudnessMode
+        ) { settings.loudnessMode = $0 }
+    }
+
 }
 
 /// Which ceiling the open quality sheet is editing.
@@ -481,6 +503,17 @@ enum QualityTarget: String, Identifiable {
 }
 
 // MARK: - Localized labels
+
+extension LoudnessMode {
+    var settingsLabel: String {
+        switch self {
+        case .off: L10n.off
+        case .quiet: L10n.loudnessQuiet
+        case .normal: L10n.loudnessNormal
+        case .loud: L10n.loudnessLoud
+        }
+    }
+}
 
 extension AudioQuality {
     var settingsLabel: String {

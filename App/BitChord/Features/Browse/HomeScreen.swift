@@ -58,6 +58,9 @@ struct HomeScreen: View {
                             .frame(maxWidth: .infinity)
                             .accessibilityIdentifier("home.offlineBackup")
                     case .success(let shelves):
+                        if let message = feed.loadError {
+                            BrowseMessage(message: message, actionTitle: L10n.retry) { reload() }
+                        }
                         shelfList(shelves, width: proxy.size.width)
                     }
                 }
