@@ -5,17 +5,19 @@ import Foundation
 
 /// Party server configs live here — not in `AppSettings`, which holds only audio/playback/
 /// appearance preferences on both platforms. (Ports the `SharedPreferences` half of
-/// `ListenTogether`: server URL, nickname, device id, live membership token, kick ledger.)
+/// `ListenTogether`: server URL, nickname, device id, membership destination, kick ledger.)
 public final class PartyServerStore: @unchecked Sendable {
     private struct Record: Codable {
         var customServer: String = ""
         var nickname: String = ""
         var deviceId: String?
         var partyCode: String?
-        var partyToken: String?
+        var partyServer: String?
+        var partyToken: String? // Legacy input only.
         var kickedUntil: [String: Int64] = [:]
     }
 
+    let vault: PartyMembershipVault
     private let files: JSONFileStore
     private let fileName = "party-server.json"
     private let lock = NSLock()
@@ -26,12 +28,15 @@ public final class PartyServerStore: @unchecked Sendable {
     public init(
         files: JSONFileStore,
         defaultServer: String,
+        credentials: any CredentialStoring = KeychainStore(),
         wallNowMs: @escaping () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1_000) }
     ) {
         self.files = files
+        self.vault = PartyMembershipVault(credentials: credentials)
         self.defaultServer = defaultServer
         self.wallNowMs = wallNowMs
         self.record = (try? files.load(Record.self, from: fileName)) ?? Record()
+        migrateLegacyMembership()
         // Normalize a saved address once, so an upgrade that tightens validation
         // cannot wedge the install on its own stored preference.
         if case .valid(let url) = PartyServerConfig.parseAndNormalizeServerUrl(record.customServer) {
@@ -80,28 +85,71 @@ public final class PartyServerStore: @unchecked Sendable {
         }
     }
 
-    public func saveMembership(code: String, token: String) {
-        lock.withLock {
-            record.partyCode = code
-            record.partyToken = token
+    private func migrateLegacyMembership() {
+        guard let token = record.partyToken else { return }
+        // Old builds could silently fall back to the default on create. With two
+        // possible destinations, expire the slot locally without sending a bearer.
+        if record.partyServer == nil {
+            guard case .valid(let custom) = PartyServerConfig.parseAndNormalizeServerUrl(record.customServer),
+                case .valid(let standard) = PartyServerConfig.parseAndNormalizeServerUrl(defaultServer),
+                custom.isEmpty || standard.isEmpty || custom == standard
+            else {
+                clearMembership()
+                return
+            }
+            record.partyServer = custom.isEmpty ? standard : custom
+        }
+        guard let server = record.partyServer, !server.isEmpty,
+            let code = record.partyCode, PartyCode.isValid(code), !token.isEmpty
+        else {
+            clearMembership()
+            return
+        }
+        do {
+            try vault.save(token, server: server, code: code)
+            record.partyToken = nil
             saveLocked()
+        } catch {
+            // Keep the legacy input and its original destination for retry.
+            return
+        }
+    }
+
+    func saveMembership(server: String, code: String, token: String) {
+        lock.withLock {
+            if let oldServer = record.partyServer, let oldCode = record.partyCode,
+                oldServer != server || oldCode != code
+            {
+                try? vault.remove(server: oldServer, code: oldCode)
+            }
+            record.partyToken = nil
+            record.partyServer = server
+            record.partyCode = code
+            saveLocked()
+            // If Keychain is locked the live slot remains in memory only.
+            try? vault.save(token, server: server, code: code)
         }
     }
 
     public func clearMembership() {
         lock.withLock {
+            if let server = record.partyServer, let code = record.partyCode {
+                try? vault.remove(server: server, code: code)
+            }
+            record.partyServer = nil
             record.partyCode = nil
             record.partyToken = nil
             saveLocked()
         }
     }
 
-    public func savedMembership() -> (code: String, token: String)? {
+    func savedMembership() -> (server: String, code: String, token: String)? {
         lock.withLock {
-            guard let code = record.partyCode, !code.isEmpty,
-                let token = record.partyToken, !token.isEmpty
+            guard record.partyToken == nil, let server = record.partyServer,
+                let code = record.partyCode, PartyCode.isValid(code),
+                let token = try? vault.load(server: server, code: code), !token.isEmpty
             else { return nil }
-            return (code, token)
+            return (server, code, token)
         }
     }
 

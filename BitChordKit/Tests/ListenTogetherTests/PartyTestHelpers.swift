@@ -11,7 +11,9 @@ enum PartyTestFixtures {
         PartyServerStore, TemporaryDirectory
     ) {
         let dir = try TemporaryDirectory(prefix: "PartyTests")
-        let store = PartyServerStore(files: JSONFileStore(directory: dir.url), defaultServer: defaultServer)
+        let store = PartyServerStore(
+            files: JSONFileStore(directory: dir.url), defaultServer: defaultServer,
+            credentials: InMemoryCredentialStore())
         return (store, dir)
     }
 

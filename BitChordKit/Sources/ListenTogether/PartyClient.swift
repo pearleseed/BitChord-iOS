@@ -178,12 +178,8 @@ extension PartyClient {
     /// A party lasts as long as the app is open; closing the app ends it.
     public func start() async {
         if let saved = store.savedMembership() {
-            let server =
-                activeServerBase
-                ?? PartyServerConfig.resolveHttpBase(
-                    storedIdleServer, defaultServer: store.defaultServer)
             store.clearMembership()
-            await releaseSlotOnServer(server: server, code: saved.code, token: saved.token)
+            await releaseSlotOnServer(server: saved.server, code: saved.code, token: saved.token)
         }
         await refreshServerHealth()
     }

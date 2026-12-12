@@ -170,7 +170,7 @@
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             let store = PartyServerStore(
                 files: JSONFileStore(directory: dir),
-                defaultServer: "https://default.example.com")
+                defaultServer: "https://default.example.com", credentials: InMemoryCredentialStore())
             return PartyClient(store: store)
         }
 

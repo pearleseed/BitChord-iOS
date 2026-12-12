@@ -120,7 +120,7 @@ extension PartyClient {
     func commitMembership(serverBase: String, membership: PartyMembership) {
         activeServerBase = serverBase
         token = membership.token
-        store.saveMembership(code: membership.code, token: membership.token)
+        store.saveMembership(server: serverBase, code: membership.code, token: membership.token)
         clock.reset()
         storedState = PartySessionState(
             code: membership.code,
