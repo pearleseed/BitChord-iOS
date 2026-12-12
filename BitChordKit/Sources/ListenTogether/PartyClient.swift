@@ -189,7 +189,7 @@ extension PartyClient {
         var request = URLRequest(url: URL(string: "\(server)/api/parties/\(code)/leave")!)
         request.httpMethod = "POST"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        _ = try? await session.data(for: request)
+        _ = try? await session.data(for: request, delegate: PartyRedirectPolicy())
     }
 
     // MARK: - Server health
@@ -235,7 +235,7 @@ extension PartyClient {
         var request = URLRequest(url: url, timeoutInterval: timeout)
         request.httpMethod = "GET"
         do {
-            let (data, response) = try await session.data(for: request)
+            let (data, response) = try await session.data(for: request, delegate: PartyRedirectPolicy())
             guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
                 return PartyProbeResult(isOnline: false)
             }
@@ -246,5 +246,15 @@ extension PartyClient {
             DebugLog.w(Self.logCategory, "health check failed: \(error.localizedDescription)")
             return PartyProbeResult(isOnline: false)
         }
+    }
+}
+
+/// A redirect could replay a membership request at a different server or base path.
+final class PartyRedirectPolicy: NSObject, URLSessionTaskDelegate {
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest
+    ) async -> URLRequest? {
+        nil
     }
 }

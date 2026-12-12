@@ -18,6 +18,7 @@ final class PartyPseudonymTests: XCTestCase {
         }
         XCTAssertEqual(derive("https://parties.example"), "b2b8f7dd5b94cf2615d5854709a70a30")
         XCTAssertEqual(derive(" HTTPS://PARTIES.example:443/ "), derive("https://parties.example"))
+        XCTAssertNotEqual(derive("https://a.example/a%2Fb"), derive("https://a.example/a/b"))
         XCTAssertNotEqual(derive("https://a.example/X"), derive("https://a.example/x"))
         XCTAssertNotEqual(derive("https://a.example"), derive("https://a.example:444"))
     }

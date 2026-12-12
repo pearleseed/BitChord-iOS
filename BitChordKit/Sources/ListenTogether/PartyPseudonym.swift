@@ -21,7 +21,7 @@ enum PartyPseudonym {
         if let port = url.port, !(scheme == "https" && port == 443 || scheme == "http" && port == 80) {
             authority += ":\(port)"
         }
-        var path = url.path
+        var path = url.percentEncodedPath
         while path.last == "/" { path.removeLast() }
         return authority + path
     }

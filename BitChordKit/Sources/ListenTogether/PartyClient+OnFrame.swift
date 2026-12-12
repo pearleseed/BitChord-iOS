@@ -124,7 +124,7 @@ extension PartyClient {
     func perform<Value: Decodable>(_ request: URLRequest) async throws -> Value {
         // A transport failure keeps its `URLError` so `createParty` can tell an outage from
         // an answer; the `Result` entry points wrap it as `PartyClientError.transport`.
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await session.data(for: request, delegate: PartyRedirectPolicy())
         guard let http = response as? HTTPURLResponse else {
             throw PartyClientError(code: "__transport__", message: "No response from the party server.")
         }

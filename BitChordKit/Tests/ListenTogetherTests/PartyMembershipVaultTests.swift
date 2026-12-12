@@ -50,6 +50,18 @@ final class PartyMembershipVaultTests: XCTestCase {
         XCTAssertEqual(retry.savedMembership()?.server, server)
     }
 
+    func testLockedKeychainDefersDeletionWithoutRestoringTheSlot() throws {
+        let dir = try TemporaryDirectory(prefix: "Party")
+        let files = try seed(dir)
+        let original = PartyServerStore(files: files, defaultServer: server, credentials: keys)
+        XCTAssertNotNil(original.savedMembership())
+        let locked = PartyServerStore(files: files, defaultServer: server, credentials: UnavailableCredentials())
+        locked.clearMembership()
+        let reopened = PartyServerStore(files: files, defaultServer: server, credentials: keys)
+        XCTAssertNil(reopened.savedMembership())
+        XCTAssertTrue(keys.keys.isEmpty)
+    }
+
     func testAmbiguousFallbackIsNeverSubmitted() throws {
         let dir = try TemporaryDirectory(prefix: "Party")
         let files = try seed(dir, custom: other)

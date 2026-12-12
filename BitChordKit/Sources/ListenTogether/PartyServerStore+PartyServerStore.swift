@@ -7,10 +7,16 @@ import Foundation
 /// appearance preferences on both platforms. (Ports the `SharedPreferences` half of
 /// `ListenTogether`: server URL, nickname, device id, membership destination, kick ledger.)
 public final class PartyServerStore: @unchecked Sendable {
+    private struct Slot: Codable, Hashable {
+        let server: String
+        let code: String
+    }
+
     private struct Record: Codable {
         var customServer: String = ""
         var nickname: String = ""
         var deviceId: String?
+        var pendingRemoval: Set<Slot>?
         var partyCode: String?
         var partyServer: String?
         var partyToken: String? // Legacy input only.
@@ -36,6 +42,7 @@ public final class PartyServerStore: @unchecked Sendable {
         self.defaultServer = defaultServer
         self.wallNowMs = wallNowMs
         self.record = (try? files.load(Record.self, from: fileName)) ?? Record()
+        if record.pendingRemoval != nil { saveLocked() }
         migrateLegacyMembership()
         // Normalize a saved address once, so an upgrade that tightens validation
         // cannot wedge the install on its own stored preference.
@@ -115,30 +122,37 @@ public final class PartyServerStore: @unchecked Sendable {
         }
     }
 
+    private func retireSlotLocked() {
+        if let server = record.partyServer, let code = record.partyCode {
+            var pending = record.pendingRemoval ?? []
+            pending.insert(Slot(server: server, code: code))
+            record.pendingRemoval = pending
+        }
+        record.partyServer = nil
+        record.partyCode = nil
+        record.partyToken = nil
+    }
+
     func saveMembership(server: String, code: String, token: String) {
         lock.withLock {
-            if let oldServer = record.partyServer, let oldCode = record.partyCode,
-                oldServer != server || oldCode != code
-            {
-                try? vault.remove(server: oldServer, code: oldCode)
+            retireSlotLocked()
+            let slot = Slot(server: server, code: code)
+            do {
+                try vault.save(token, server: server, code: code)
+                record.pendingRemoval?.remove(slot)
+                record.partyServer = server
+                record.partyCode = code
+            } catch {
+                // A failed read-back may still have left a key. Never restore it.
+                record.pendingRemoval = (record.pendingRemoval ?? []).union([slot])
             }
-            record.partyToken = nil
-            record.partyServer = server
-            record.partyCode = code
             saveLocked()
-            // If Keychain is locked the live slot remains in memory only.
-            try? vault.save(token, server: server, code: code)
         }
     }
 
     public func clearMembership() {
         lock.withLock {
-            if let server = record.partyServer, let code = record.partyCode {
-                try? vault.remove(server: server, code: code)
-            }
-            record.partyServer = nil
-            record.partyCode = nil
-            record.partyToken = nil
+            retireSlotLocked()
             saveLocked()
         }
     }
@@ -185,6 +199,16 @@ public final class PartyServerStore: @unchecked Sendable {
     }
 
     private func saveLocked() {
+        // Keep only non-secret slot coordinates until deletion succeeds.
+        if let pending = record.pendingRemoval {
+            let remaining = pending.filter { slot in
+                do {
+                    try vault.remove(server: slot.server, code: slot.code)
+                    return false
+                } catch { return true }
+            }
+            record.pendingRemoval = remaining.isEmpty ? nil : remaining
+        }
         try? files.save(record, to: fileName)
     }
 }
