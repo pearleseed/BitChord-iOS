@@ -5,6 +5,25 @@ import XCTest
 @testable import Sources
 
 final class AddonPermissionsTests: XCTestCase {
+    @MainActor
+    func testReplacingProviderInvalidatesOutstandingDownloadURLs() async throws {
+        let server = FakeAddonServer()
+        server.route("/manifest.json", .json(#"{"id":"a","name":"A"}"#))
+        server.route("/stream/t", .json(#"{"url":"https://cdn.test/a.flac"}"#))
+        let environment = SourceEnvironment(session: server.stub.makeSession(), dolbyAtmosEnabled: { false })
+        let registry = SourceRegistry(store: nil, environment: environment)
+        var config = try await registry.identify(FakeAddonServer.base)
+        registry.add(config)
+        let resolver = SourceResolver(registry: registry)
+        let answer = try await resolver.resolve(
+            configId: config.id, trackId: "t", target: .init("Song", "Artist"), request: .download(.lossless))
+        let stream = try XCTUnwrap(answer)
+        XCTAssertTrue(resolver.permitsDownload(stream))
+        config.baseUrl = "https://replacement.example"
+        registry.update(config)
+        XCTAssertFalse(resolver.permitsDownload(stream))
+    }
+
     func testManifestFormsAndLegacyDefaults() throws {
         for value in ["false", "0", #""0""#, #""false""#, #""OFF""#, #"" no ""#] {
             let body = #"{"allowDownloads":\#(value)}"#

@@ -189,6 +189,8 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
             durationSeconds: duration
         )
 
+        stream.addonBaseDigest = AddonPolicy.digest(sourceConfig.baseUrl)
+
         // Said out loud rather than left to be sniffed: an addon serving HLS from an extensionless
         // path (the reference addon does, at `/dash/{id}`) is the shape that fails as an unreadable
         // container.

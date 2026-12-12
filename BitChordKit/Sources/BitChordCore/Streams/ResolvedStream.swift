@@ -63,6 +63,8 @@ public struct ResolvedStream: Codable, Hashable, Sendable {
     /// Which configured source instance answered, when a source did. Lets a second look during
     /// playback skip the source already serving the track.
     public var sourceConfigId: String?
+    /// Binds a checkpoint to the provider behind an editable configuration.
+    public var addonBaseDigest: Data?
 
     public init(
         url: URL,

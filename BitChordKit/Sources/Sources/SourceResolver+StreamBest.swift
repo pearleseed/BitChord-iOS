@@ -59,6 +59,7 @@ extension SourceResolver {
     /// hasn't answered by then, is not one to start on or swap to. For a remote playlist it is the
     /// playlist's server that answers. A file this device converted or holds has nothing to prove.
     func firstBytesArrive(_ stream: ResolvedStream) async -> Bool {
+        if let id = stream.sourceConfigId, !permitsPlayback(sourceID: id) { return false }
         guard let scheme = stream.url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return true }
         var request = URLRequest(url: stream.url)
         for (name, value) in stream.headers { request.setValue(value, forHTTPHeaderField: name) }

@@ -21,8 +21,9 @@ final class AddonRoutePolicyTests: XCTestCase {
         XCTAssertFalse(registry.active().contains { $0.configId == config.id })
         XCTAssertEqual(server.stub.requests.count, count)
         let resolver = SourceResolver(registry: registry)
-        let cached = ResolvedStream(
+        var cached = ResolvedStream(
             url: URL(string: "https://cdn.test/song.flac")!, origin: .addon, sourceConfigId: config.id)
+        cached.addonBaseDigest = AddonPolicy.digest(config.baseUrl)
         XCTAssertFalse(resolver.permitsDownload(cached))
         XCTAssertFalse(resolver.permitsPlayback(sourceID: config.id))
         output.value = true

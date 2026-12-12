@@ -118,7 +118,10 @@ extension SourceResolver {
     public func permitsDownload(_ stream: ResolvedStream) -> Bool {
         guard stream.origin == .addon else { return true }
         guard let id = stream.sourceConfigId else { return false }
-        return registry.active(download: true).contains { $0.configId == id && $0.kind == .addon }
+        return registry.active(download: true).contains { source in
+            guard source.configId == id, source.kind == .addon, let config = source.config else { return false }
+            return stream.addonBaseDigest == AddonPolicy.digest(config.baseUrl)
+        }
     }
 
     /// The app-facing entry point.

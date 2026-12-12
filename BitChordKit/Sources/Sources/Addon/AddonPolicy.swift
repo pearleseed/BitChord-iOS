@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// Only normalized switches are persisted. A manifest advertising authentication can still
@@ -9,6 +10,11 @@ public struct AddonPolicy: Codable, Hashable, Sendable {
     public internal(set) var accessDenied = false
 
     init() {}
+
+    // An add-on URL can contain a credential. Never copy it into a checkpoint.
+    static func digest(_ base: String) -> Data {
+        Data(SHA256.hash(data: Data(AddonClient.normalizeBase(base).utf8)))
+    }
 
     init(_ container: KeyedDecodingContainer<AnyCodingKey>) {
         func flag(_ key: String) -> Bool? {

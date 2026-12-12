@@ -6,8 +6,9 @@ import Foundation
 /// What a transfer reports back to the queue while it runs. Everything here is called from the
 /// transfer's own task and must not block.
 struct TransferHooks: Sendable {
-    /// Holds until the Wi-Fi-only policy allows the current connection (returns at once otherwise).
+    /// Revalidate the actual rendition, including replacements after expiry or refusal.
     let checkStream: @Sendable (ResolvedStream) throws -> Void
+    /// Holds until the Wi-Fi-only policy allows the current connection (returns at once otherwise).
     let waitForNetwork: @Sendable () async throws -> Void
     /// Whether requests may use expensive/constrained networks right now (false under Wi-Fi only).
     let allowsMeteredNetwork: @Sendable () async -> Bool
