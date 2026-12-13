@@ -2,6 +2,7 @@ import BitChordCore
 import InnerTube
 import SwiftUI
 import XCTest
+import os
 
 @testable import BitChord
 
@@ -557,6 +558,154 @@ final class SpotifyLibrarySessionTests: XCTestCase {
         XCTAssertEqual(importedStore.playlists.first?.title, "Roadtrip")
         XCTAssertEqual(importedStore.playlists.first?.tracks.map(\.videoId), ["yt-vq"])
     }
+
+    func testConcurrentLoadLibraryAndRefreshCoalesceSingleTokenRefresh() async throws {
+        let settings = makeAccountTestSettings()
+        let refreshCount = OSAllocatedUnfairLock(initialState: 0)
+        let tokenStub = HTTPRecordingStub { request in
+            guard request.path == "/api/token" else { return .status(404) }
+            let form = request.form
+            let attempt = refreshCount.withLock { count -> Int in
+                count += 1
+                return count
+            }
+            if attempt == 1, form["refresh_token"] == "rot-1" {
+                return .json(#"{"access_token":"fresh-tok-1","refresh_token":"rot-2","expires_in":3600}"#)
+            }
+            if attempt == 2, form["refresh_token"] == "rot-2" {
+                return .json(#"{"access_token":"fresh-tok-2","refresh_token":"rot-3","expires_in":3600}"#)
+            }
+            return .json(#"{"error":"invalid_grant"}"#, status: 400)
+        }
+
+        let fake = FakeSpotifyLibraryClient()
+        fake.profile = SpotifyLibraryProfile(id: "u1", displayName: "Maya", imageURL: nil)
+        fake.likedPages[0] = SpotifyLibraryPage(
+            items: [
+                SpotifyLibraryTrackEntry(
+                    track: SpotifyTrack(
+                        position: 0, spotifyTrackId: "sp-1", title: "Instant Crush", artist: "Daft Punk",
+                        album: "Random Access Memories", durationMillis: 337_000
+                    ),
+                    isUnavailableOnSource: false
+                )
+            ],
+            nextOffset: nil,
+            total: 1
+        )
+        fake.playlistPages[0] = SpotifyLibraryPage(
+            items: [
+                SpotifyLibraryPlaylist(
+                    id: "pl-fresh",
+                    title: "Fresh Mix",
+                    ownerName: "Maya",
+                    trackCount: 1,
+                    thumbnailUrl: nil,
+                    isLikedSongs: false,
+                    sourceURL: nil
+                )
+            ],
+            nextOffset: nil,
+            total: 1
+        )
+        fake.requiredAccessToken = "fresh-tok-1"
+
+        let session = SpotifyLibrarySession(
+            settings: settings,
+            activeProfileKey: "acct-a:p-personal",
+            configuration: SpotifyLibraryConfiguration(
+                clientId: "approved-client",
+                redirectURI: "bitchord://spotify-callback"
+            ),
+            client: fake,
+            authorizer: StubSpotifyAuthorizer(result: .failure(SpotifyLibraryError.oauthCancelled)),
+            tokenSession: tokenStub.session,
+            searchCatalogue: { _ in
+                [
+                    Song(
+                        videoId: "yt-1",
+                        title: "Instant Crush",
+                        artist: "Daft Punk",
+                        durationText: "5:37",
+                        albumName: "Random Access Memories"
+                    )
+                ]
+            }
+        )
+
+        // 1) Expired credential on concurrent `loadLibraryIfNeeded()` triggers exactly ONE refresh.
+        XCTAssertTrue(
+            session.connectWithCredential(
+                SpotifyLibraryCredential(
+                    accessToken: "expired-tok",
+                    refreshToken: "rot-1",
+                    expiresAt: Date.distantPast
+                )
+            )
+        )
+        await session.loadLibraryIfNeeded()
+
+        XCTAssertEqual(tokenStub.requests(toPath: "/api/token").count, 1)
+        XCTAssertEqual(session.profile?.displayName, "Maya")
+        XCTAssertEqual(session.likedRows.count, 1)
+        XCTAssertEqual(session.likedRows.first?.playableSong?.videoId, "yt-1")
+        XCTAssertEqual(session.playlists.map(\.id), ["pl-fresh"])
+        XCTAssertNil(session.likedError)
+        XCTAssertNil(session.playlistsError)
+        XCTAssertEqual(fake.recordedTokens, ["fresh-tok-1", "fresh-tok-1", "fresh-tok-1"])
+
+        let storedAfterFirst = try XCTUnwrap(
+            SpotifyLibraryCredential(rawStorageValue: settings.spotifyLibraryToken(for: "acct-a:p-personal"))
+        )
+        XCTAssertEqual(storedAfterFirst.accessToken, "fresh-tok-1")
+        XCTAssertEqual(storedAfterFirst.refreshToken, "rot-2")
+
+        // 2) Concurrent 401 across all 3 `refreshLibrary()` endpoints triggers exactly ONE refresh & retry.
+        fake.recordedTokens.removeAll()
+        fake.requiredAccessToken = "fresh-tok-2"
+        await session.refreshLibrary()
+
+        XCTAssertEqual(tokenStub.requests(toPath: "/api/token").count, 2)
+        XCTAssertEqual(session.profile?.displayName, "Maya")
+        XCTAssertEqual(session.likedRows.count, 1)
+        XCTAssertEqual(session.playlists.map(\.id), ["pl-fresh"])
+        XCTAssertNil(session.likedError)
+        XCTAssertNil(session.playlistsError)
+        XCTAssertTrue(fake.recordedTokens.contains("fresh-tok-2"))
+
+        let storedAfterSecond = try XCTUnwrap(
+            SpotifyLibraryCredential(rawStorageValue: settings.spotifyLibraryToken(for: "acct-a:p-personal"))
+        )
+        XCTAssertEqual(storedAfterSecond.accessToken, "fresh-tok-2")
+        XCTAssertEqual(storedAfterSecond.refreshToken, "rot-3")
+    }
+
+    func testOAuthCallbackGateResumesOnlyOnceAndHandlesPreInstallCancel() async throws {
+        // Simulates `start() == false` and completion/cancellation both trying to resume.
+        let gate = OAuthCallbackGate<URL>()
+        let firstURL = URL(string: "bitchord://spotify-callback?code=one&state=s")!
+        let secondURL = URL(string: "bitchord://spotify-callback?code=two&state=s")!
+
+        let resolved: URL = try await withCheckedThrowingContinuation { continuation in
+            XCTAssertTrue(gate.install(continuation))
+            XCTAssertTrue(gate.resume(with: .success(firstURL)))
+            XCTAssertFalse(gate.resume(with: .success(secondURL)))
+            XCTAssertFalse(gate.resume(with: .failure(SpotifyLibraryError.oauthCancelled)))
+        }
+        XCTAssertEqual(resolved, firstURL)
+
+        // Simulates cancellation firing before `withCheckedThrowingContinuation` installs.
+        let cancelledGate = OAuthCallbackGate<URL>()
+        XCTAssertFalse(cancelledGate.resume(with: .failure(CancellationError())))
+        do {
+            let _: URL = try await withCheckedThrowingContinuation { continuation in
+                XCTAssertFalse(cancelledGate.install(continuation))
+            }
+            XCTFail("Expected CancellationError")
+        } catch is CancellationError {
+            // Expected single-shot pre-install cancellation resume.
+        }
+    }
 }
 
 extension SpotifyLibrarySession {
@@ -616,6 +765,8 @@ private final class FakeSpotifyLibraryClient: SpotifyLibraryProviding, @unchecke
     var holdPlaylistTrackOffset: (String, Int)?
     var playlistTrackOffsetEntered: XCTestExpectation?
     var ignoreCancellationOnHeldReads = false
+    var requiredAccessToken: String?
+    var recordedTokens: [String] = []
     private var heldContinuations: [CheckedContinuation<Void, Never>] = []
 
     func releaseHeldReads() {
@@ -628,8 +779,16 @@ private final class FakeSpotifyLibraryClient: SpotifyLibraryProviding, @unchecke
         }
     }
 
+    private func authorizeToken(_ accessToken: String) throws {
+        recordedTokens.append(accessToken)
+        if let requiredAccessToken, accessToken != requiredAccessToken {
+            throw SpotifyLibraryError.unauthorized
+        }
+    }
+
     func fetchCurrentUser(accessToken: String) async throws -> SpotifyLibraryProfile {
-        profile
+        try authorizeToken(accessToken)
+        return profile
     }
 
     func fetchLikedSongs(
@@ -637,6 +796,7 @@ private final class FakeSpotifyLibraryClient: SpotifyLibraryProviding, @unchecke
         offset: Int,
         limit: Int
     ) async throws -> SpotifyLibraryPage<SpotifyLibraryTrackEntry> {
+        try authorizeToken(accessToken)
         if holdLikedOffset == offset {
             likedOffsetEntered?.fulfill()
             await withCheckedContinuation { heldContinuations.append($0) }
@@ -652,7 +812,8 @@ private final class FakeSpotifyLibraryClient: SpotifyLibraryProviding, @unchecke
         offset: Int,
         limit: Int
     ) async throws -> SpotifyLibraryPage<SpotifyLibraryPlaylist> {
-        playlistPages[offset] ?? SpotifyLibraryPage(items: [], nextOffset: nil, total: 0)
+        try authorizeToken(accessToken)
+        return playlistPages[offset] ?? SpotifyLibraryPage(items: [], nextOffset: nil, total: 0)
     }
 
     func fetchPlaylistTracks(
@@ -661,6 +822,7 @@ private final class FakeSpotifyLibraryClient: SpotifyLibraryProviding, @unchecke
         offset: Int,
         limit: Int
     ) async throws -> SpotifyLibraryPage<SpotifyLibraryTrackEntry> {
+        try authorizeToken(accessToken)
         if let hold = holdPlaylistTrackOffset, hold.0 == playlistId, hold.1 == offset {
             playlistTrackOffsetEntered?.fulfill()
             await withCheckedContinuation { heldContinuations.append($0) }

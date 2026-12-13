@@ -11,6 +11,48 @@ protocol SpotifyOAuthAuthorizing {
     func authorize(configuration: SpotifyLibraryConfiguration) async throws -> SpotifyLibraryCredential
 }
 
+/// Thread-safe one-shot gate preventing `CheckedContinuation` double-resume across
+/// `ASWebAuthenticationSession` callbacks, `start() == false`, and task cancellation.
+final class OAuthCallbackGate<Value: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Value, Error>?
+    private var pendingResult: Result<Value, Error>?
+    private var resumed = false
+
+    func install(_ continuation: CheckedContinuation<Value, Error>) -> Bool {
+        let immediate: Result<Value, Error>? = lock.withLock {
+            if let pendingResult {
+                resumed = true
+                return pendingResult
+            }
+            self.continuation = continuation
+            return nil
+        }
+        if let immediate {
+            continuation.resume(with: immediate)
+            return false
+        }
+        return true
+    }
+
+    @discardableResult
+    func resume(with result: Result<Value, Error>) -> Bool {
+        let target: CheckedContinuation<Value, Error>? = lock.withLock {
+            guard !resumed, pendingResult == nil else { return nil }
+            if let continuation {
+                resumed = true
+                self.continuation = nil
+                return continuation
+            }
+            pendingResult = result
+            return nil
+        }
+        guard let target else { return false }
+        target.resume(with: result)
+        return true
+    }
+}
+
 /// Live `ASWebAuthenticationSession` OAuth PKCE flow for Spotify library access.
 ///
 /// Only invoked when ``SpotifyLibraryConfiguration/isConfigured`` is true with approved provider
@@ -20,6 +62,7 @@ final class SystemSpotifyOAuthAuthorizer: NSObject, SpotifyOAuthAuthorizing,
     ASWebAuthenticationPresentationContextProviding
 {
     private let session: URLSession
+    private var activeSession: (id: UUID, session: ASWebAuthenticationSession)?
 
     init(session: URLSession = BitChordHTTP.session) {
         self.session = session
@@ -38,37 +81,71 @@ final class SystemSpotifyOAuthAuthorizer: NSObject, SpotifyOAuthAuthorizing,
             throw SpotifyLibraryError.oauthNotConfigured
         }
 
-        let callbackURL: URL = try await withCheckedThrowingContinuation { continuation in
-            let webSession = ASWebAuthenticationSession(
-                url: authorizeURL,
-                callbackURLScheme: callbackScheme
-            ) { url, error in
-                if let error {
-                    let nsError = error as NSError
-                    if nsError.domain == ASWebAuthenticationSessionErrorDomain,
-                        nsError.code == ASWebAuthenticationSessionError.canceledLogin.rawValue
-                    {
-                        continuation.resume(throwing: SpotifyLibraryError.oauthCancelled)
-                    } else {
-                        continuation.resume(throwing: SpotifyLibraryError.oauthFailed(error.localizedDescription))
+        try Task.checkCancellation()
+        let attemptID = UUID()
+        let gate = OAuthCallbackGate<URL>()
+
+        let callbackURL: URL = try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                guard gate.install(continuation) else { return }
+                cancelActiveSession()
+
+                let webSession = ASWebAuthenticationSession(
+                    url: authorizeURL,
+                    callbackURLScheme: callbackScheme
+                ) { [weak self] url, error in
+                    Task { @MainActor [weak self] in
+                        self?.clearActiveSession(attemptID: attemptID)
                     }
-                    return
+                    if let error {
+                        let nsError = error as NSError
+                        if nsError.domain == ASWebAuthenticationSessionErrorDomain,
+                            nsError.code == ASWebAuthenticationSessionError.canceledLogin.rawValue
+                        {
+                            gate.resume(with: .failure(SpotifyLibraryError.oauthCancelled))
+                        } else {
+                            gate.resume(with: .failure(SpotifyLibraryError.oauthFailed(error.localizedDescription)))
+                        }
+                        return
+                    }
+                    guard let url else {
+                        gate.resume(with: .failure(SpotifyLibraryError.oauthCancelled))
+                        return
+                    }
+                    gate.resume(with: .success(url))
                 }
-                guard let url else {
-                    continuation.resume(throwing: SpotifyLibraryError.oauthCancelled)
-                    return
+
+                webSession.presentationContextProvider = self
+                webSession.prefersEphemeralWebBrowserSession = true
+                activeSession = (id: attemptID, session: webSession)
+
+                if !webSession.start() {
+                    clearActiveSession(attemptID: attemptID)
+                    gate.resume(with: .failure(SpotifyLibraryError.oauthFailed("Could not start sign-in session")))
                 }
-                continuation.resume(returning: url)
             }
-            webSession.presentationContextProvider = self
-            webSession.prefersEphemeralWebBrowserSession = true
-            if !webSession.start() {
-                continuation.resume(throwing: SpotifyLibraryError.oauthFailed("Could not start sign-in session"))
+        } onCancel: {
+            gate.resume(with: .failure(CancellationError()))
+            Task { @MainActor [weak self] in
+                self?.cancelActiveSession(attemptID: attemptID)
             }
         }
 
         let code = try SpotifyLibraryConfiguration.parseCallbackURL(callbackURL, expectedState: state)
         return try await configuration.exchangeCode(code, codeVerifier: pkce.verifier, session: session)
+    }
+
+    private func clearActiveSession(attemptID: UUID) {
+        if activeSession?.id == attemptID {
+            activeSession = nil
+        }
+    }
+
+    private func cancelActiveSession(attemptID: UUID? = nil) {
+        guard let current = activeSession else { return }
+        if let attemptID, current.id != attemptID { return }
+        activeSession = nil
+        current.session.cancel()
     }
 
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
@@ -180,7 +257,15 @@ final class SpotifyLibrarySession {
     @ObservationIgnored private let tokenSession: URLSession
     @ObservationIgnored private let pageSize: Int
 
+    private struct InFlightRefresh {
+        let id: UUID
+        let generation: Int
+        let refreshToken: String
+        let task: Task<SpotifyLibraryCredential, Error>
+    }
+
     @ObservationIgnored private var credential: SpotifyLibraryCredential?
+    @ObservationIgnored private var inFlightRefresh: InFlightRefresh?
     @ObservationIgnored private var inFlightTasks: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var likedTaskID: UUID?
     @ObservationIgnored private var playlistsTaskID: UUID?
@@ -259,6 +344,7 @@ final class SpotifyLibrarySession {
             refreshToken: newCredential.refreshToken,
             expiresAt: newCredential.expiresAt
         )
+        cancelAllInFlightTasks()
         purgePrivateState()
         activeGeneration += 1
         credential = normalized
@@ -691,7 +777,20 @@ final class SpotifyLibrarySession {
         do {
             return try await operation(current.accessToken)
         } catch SpotifyLibraryError.unauthorized {
-            guard let refreshToken = current.refreshToken, configuration.isConfigured else {
+            try Task.checkCancellation()
+            guard Self.acceptPage(requestGeneration: requestGeneration, activeGeneration: activeGeneration),
+                isConnected,
+                activeProfileKey == requestProfile
+            else {
+                throw CancellationError()
+            }
+            // Another concurrent read may have already rotated the credential while this 401 was in flight.
+            if let latest = credential, latest.accessToken != current.accessToken, !latest.isExpired() {
+                return try await operation(latest.accessToken)
+            }
+            guard let refreshToken = (credential?.refreshToken ?? current.refreshToken),
+                configuration.isConfigured
+            else {
                 throw SpotifyLibraryError.unauthorized
             }
             let refreshed = try await refreshCredentialIfNeeded(
@@ -708,7 +807,6 @@ final class SpotifyLibrarySession {
         requestGeneration: Int,
         requestProfile: String?
     ) async throws -> SpotifyLibraryCredential {
-        let refreshed = try await configuration.refreshCredential(refreshToken, session: tokenSession)
         try Task.checkCancellation()
         guard Self.acceptPage(requestGeneration: requestGeneration, activeGeneration: activeGeneration),
             isConnected,
@@ -716,8 +814,60 @@ final class SpotifyLibrarySession {
         else {
             throw CancellationError()
         }
-        credential = refreshed
-        settings.setSpotifyLibraryToken(refreshed.encodedStorageValue(), for: requestProfile)
+
+        if let existing = inFlightRefresh,
+            existing.generation == requestGeneration,
+            existing.refreshToken == refreshToken
+        {
+            let refreshed = try await existing.task.value
+            try Task.checkCancellation()
+            guard Self.acceptPage(requestGeneration: requestGeneration, activeGeneration: activeGeneration),
+                isConnected,
+                activeProfileKey == requestProfile
+            else {
+                throw CancellationError()
+            }
+            return refreshed
+        }
+
+        inFlightRefresh?.task.cancel()
+        let refreshID = UUID()
+        let configuration = self.configuration
+        let tokenSession = self.tokenSession
+        let task = Task<SpotifyLibraryCredential, Error> { @MainActor [weak self] in
+            defer {
+                if self?.inFlightRefresh?.id == refreshID {
+                    self?.inFlightRefresh = nil
+                }
+            }
+            let refreshed = try await configuration.refreshCredential(refreshToken, session: tokenSession)
+            try Task.checkCancellation()
+            guard let self,
+                Self.acceptPage(requestGeneration: requestGeneration, activeGeneration: self.activeGeneration),
+                self.isConnected,
+                self.activeProfileKey == requestProfile
+            else {
+                throw CancellationError()
+            }
+            self.credential = refreshed
+            self.settings.setSpotifyLibraryToken(refreshed.encodedStorageValue(), for: requestProfile)
+            return refreshed
+        }
+        inFlightRefresh = InFlightRefresh(
+            id: refreshID,
+            generation: requestGeneration,
+            refreshToken: refreshToken,
+            task: task
+        )
+
+        let refreshed = try await task.value
+        try Task.checkCancellation()
+        guard Self.acceptPage(requestGeneration: requestGeneration, activeGeneration: activeGeneration),
+            isConnected,
+            activeProfileKey == requestProfile
+        else {
+            throw CancellationError()
+        }
         return refreshed
     }
 
@@ -786,6 +936,8 @@ final class SpotifyLibrarySession {
     }
 
     private func cancelAllInFlightTasks() {
+        inFlightRefresh?.task.cancel()
+        inFlightRefresh = nil
         for task in inFlightTasks.values {
             task.cancel()
         }
