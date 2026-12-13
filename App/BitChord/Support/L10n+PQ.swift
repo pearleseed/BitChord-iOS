@@ -170,6 +170,18 @@ extension L10n {
     }
     /// Queue
     static var queue: String { tr("queue") }
+    /// History cleared
+    static var queueUndoClearedHistory: String { tr("queue_undo_cleared_history") }
+    /// Queue cleared
+    static var queueUndoClearedQueue: String { tr("queue_undo_cleared_queue") }
+    /// Removed %1$d songs
+    static func queueUndoRemovedCount(_ count: Int) -> String {
+        String(format: tr("queue_undo_removed_count"), locale: LanguageBundle.locale, count)
+    }
+    /// Removed “%1$s”
+    static func queueUndoRemovedSong(_ argument1: String) -> String {
+        String(format: tr("queue_undo_removed_song"), locale: LanguageBundle.locale, argument1)
+    }
     /// Queued
     static var queued: String { tr("queued") }
 }

@@ -129,6 +129,7 @@ extension PlaybackQueueController {
         contextSource: QueueSource? = nil,
         contextSongs: [Song] = []
     ) {
+        invalidateUndo(bumpRevision: true)
         cancelContinuationLoad()
         let timeline = songs.map(\.withEntryId)
         if let continuation, !party.inParty {
@@ -147,7 +148,7 @@ extension PlaybackQueueController {
 
     /// The playing entry was removed; `timeline` no longer has it. What took its place plays on, as
     /// Media3 resolves the "subsequent period".
-    private func replacePlayingEntry(_ timeline: [Song], from lowerBound: Int) {
+    func replacePlayingEntry(_ timeline: [Song], from lowerBound: Int) {
         if timeline.isEmpty {
             cancelContinuationLoad()
             commit([], currentIndex: 0, change: .init(reason: .queueEdit, playback: .pause, force: true))

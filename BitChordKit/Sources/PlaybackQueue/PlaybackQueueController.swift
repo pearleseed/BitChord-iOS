@@ -44,6 +44,12 @@ public final class PlaybackQueueController {
     /// all on any queue edit, an append or a reorder far down the list included.
     public internal(set) var currentSong: Song?
 
+    /// Latest-action undo token for the personal queue, cleared on consumption, replacement, or party takeover.
+    public internal(set) var undoToken: QueueUndoToken?
+
+    /// Monotonically increases whenever the queue is replaced or a party takes over, invalidating prior undo tokens.
+    @ObservationIgnored public internal(set) var queueRevision: UInt64 = 0
+
     /// The Listen Together party this device is in, if any. The app keeps it current.
     public var party: AutoplayPartyContext = .solo {
         didSet { partyDidChange(from: oldValue) }

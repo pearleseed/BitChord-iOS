@@ -124,6 +124,19 @@ struct QueuePanel: View {
                 .onChange(of: player.currentIndex) { scrollToTop(proxy) }
                 .onChange(of: showHistory) { scrollToTop(proxy) }
             }
+            .overlay(alignment: .bottom) {
+                if let undo = player.queueUndo, !locked {
+                    QueueUndoBar(token: undo, onUndo: { undoEdit() }, onDismiss: { dismissUndo() })
+                        .padding(.bottom, 8)
+                        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                        .task(id: undo.id) {
+                            try? await Task.sleep(for: .seconds(6))
+                            guard !Task.isCancelled, player.queueUndo?.id == undo.id else { return }
+                            dismissUndo()
+                        }
+                }
+            }
+            .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.28), value: player.queueUndo?.id)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("nowPlaying.queuePanel")
@@ -164,6 +177,15 @@ struct QueuePanel: View {
     private func clear() {
         Haptics.shared.play(.toggleOff)
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { _ = player.clearQueue() }
+    }
+
+    private func undoEdit() {
+        Haptics.shared.play(.tap)
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { _ = player.undoQueueEdit() }
+    }
+
+    private func dismissUndo() {
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { player.dismissQueueUndo() }
     }
 
     private func move(in rows: [QueueRow], offsets: IndexSet, destination: Int) {
@@ -354,6 +376,68 @@ private struct FadingEdges: View {
             LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 28)
             Color.black
             LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 28)
+        }
+    }
+}
+
+private struct QueueUndoBar: View {
+    let token: QueueUndoToken
+    let onUndo: () -> Void
+    let onDismiss: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(message)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 4)
+            Button(action: onUndo) {
+                Text(L10n.undo)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.black)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(.white, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L10n.undo)
+            .accessibilityIdentifier("queue.undo")
+            Button(action: onDismiss) {
+                Image(systemName: "xmark")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.65))
+                    .frame(width: 28, height: 28)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L10n.close)
+            .accessibilityIdentifier("queue.undoDismiss")
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, 8)
+        .padding(.vertical, 8)
+        .background(.ultraThinMaterial, in: Capsule())
+        .environment(\.colorScheme, .dark)
+        .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.5))
+        .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("queue.undoBar")
+    }
+
+    private var message: String {
+        switch token.action {
+        case .clearUserQueue:
+            return L10n.queueUndoClearedQueue
+        case .clearHistory:
+            return L10n.queueUndoClearedHistory
+        case .remove:
+            if token.entries.count == 1, let song = token.entries.first?.song {
+                return L10n.queueUndoRemovedSong(song.title)
+            }
+            return L10n.queueUndoRemovedCount(token.entries.count)
         }
     }
 }

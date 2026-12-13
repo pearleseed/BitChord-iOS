@@ -53,11 +53,14 @@ extension PlaybackQueueController {
     /// Removes queue row `index`. Removing the playing row moves on to the next one.
     @discardableResult
     public func removeFromQueue(at index: Int) -> QueueEditResult {
-        guard !controlsLocked else { return .refusedByHost }
-        guard state.songs.indices.contains(index) else { return .ignored }
-        onLocalIntent?()
-        removeItems(in: index..<(index + 1))
-        return .done
+        removeFromQueue(at: IndexSet(integer: index))
+    }
+
+    /// Removes the queue rows at `indices` in one undoable edit. Removing the playing row moves on to
+    /// the next surviving entry.
+    @discardableResult
+    public func removeFromQueue(at indices: IndexSet) -> QueueEditResult {
+        removeEntries(at: Array(indices), action: .remove)
     }
 
     /// Drags queue row `from` to where row `to` is. Only within its own section: the user queue,
@@ -75,14 +78,8 @@ extension PlaybackQueueController {
     /// "Clear": drops the tracks the user queued by hand. What's playing, the album and AutoPlay stay.
     @discardableResult
     public func clearUserQueue() -> QueueEditResult {
-        guard !controlsLocked else { return .refusedByHost }
         let indices = QueueCoordinator.userQueueIndicesToClear(timeline: state.songs, currentIndex: state.currentIndex)
-        guard !indices.isEmpty else { return .ignored }
-        onLocalIntent?()
-        var songs = state.songs
-        for index in indices.reversed() { songs.remove(at: index) }
-        commit(songs, currentIndex: state.currentIndex)
-        return .done
+        return removeEntries(at: indices, action: .clearUserQueue)
     }
 
     /// Drops played entries while preserving the current entry and its upcoming queue.
@@ -90,8 +87,87 @@ extension PlaybackQueueController {
     public func clearPlayedHistory() -> QueueEditResult {
         guard !controlsLocked else { return .refusedByHost }
         guard state.currentIndex > 0, state.songs.indices.contains(state.currentIndex) else { return .ignored }
+        return removeEntries(at: Array(0..<state.currentIndex), action: .clearHistory)
+    }
+
+    /// Restores the entries removed by the latest personal-queue remove or clear action without
+    /// restarting the playing track when it is unchanged.
+    @discardableResult
+    public func undoQueueEdit() -> QueueEditResult {
+        undoQueueEdit(using: undoToken)
+    }
+
+    /// Restores `token` when it matches the active latest-action token and current queue revision.
+    @discardableResult
+    public func undoQueueEdit(using token: QueueUndoToken?) -> QueueEditResult {
+        guard !controlsLocked else { return .refusedByHost }
+        guard !party.inParty else {
+            invalidateUndo(bumpRevision: false)
+            return .ignored
+        }
+        guard let token, let active = undoToken, active.id == token.id, token.revision == queueRevision else {
+            return .ignored
+        }
+        undoToken = nil
         onLocalIntent?()
-        removeItems(in: 0..<state.currentIndex)
+        let wasEmpty = state.isEmpty
+        let restored = QueueUndo.restore(current: state.songs, currentIndex: state.currentIndex, token: token)
+        if wasEmpty && !restored.songs.isEmpty {
+            commit(
+                restored.songs, currentIndex: restored.currentIndex,
+                change: .init(reason: .queueEdit, playback: .keep, force: true))
+        } else {
+            commit(restored.songs, currentIndex: restored.currentIndex)
+        }
+        return .done
+    }
+
+    /// Dismisses the pending undo notice without restoring entries.
+    public func dismissUndo() {
+        undoToken = nil
+    }
+
+    func invalidateUndo(bumpRevision: Bool) {
+        undoToken = nil
+        if bumpRevision { queueRevision &+= 1 }
+    }
+
+    private func removeEntries(at sortedIndices: [Int], action: QueueUndo.Action) -> QueueEditResult {
+        guard !controlsLocked else { return .refusedByHost }
+        let valid = sortedIndices.filter { state.songs.indices.contains($0) }
+        guard !valid.isEmpty else { return .ignored }
+
+        let current = state.currentIndex
+        if !party.inParty {
+            let entries = valid.map { QueueUndo.Entry(index: $0, song: state.songs[$0].withEntryId) }
+            undoToken = QueueUndoToken(
+                action: action,
+                entries: entries,
+                previousCurrentIndex: current,
+                previousCurrentEntryId: state.currentSong?.queueEntryId,
+                revision: queueRevision
+            )
+        } else {
+            undoToken = nil
+        }
+
+        onLocalIntent?()
+        var timeline = state.songs
+        var removedPlaying = false
+        var removedBeforeCurrent = 0
+        for index in valid.reversed() {
+            if index == current {
+                removedPlaying = true
+            } else if index < current {
+                removedBeforeCurrent += 1
+            }
+            timeline.remove(at: index)
+        }
+        if removedPlaying {
+            replacePlayingEntry(timeline, from: current - removedBeforeCurrent)
+        } else {
+            commit(timeline, currentIndex: current - removedBeforeCurrent)
+        }
         return .done
     }
 
@@ -282,6 +358,7 @@ extension PlaybackQueueController {
     /// is stashed.
     @discardableResult
     public func stashPersonalQueueForParty(positionMs: Int64? = nil, isPlaying: Bool? = nil) -> Bool {
+        invalidateUndo(bumpRevision: true)
         guard let partyStash else { return false }
         if let positionMs { playheadMs = max(positionMs, 0) }
         if let isPlaying { self.isPlaying = isPlaying }

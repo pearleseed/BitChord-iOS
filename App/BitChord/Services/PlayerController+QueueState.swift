@@ -34,6 +34,7 @@ extension PlayerController {
     var isAutoplayEnabled: Bool { queue.isAutoplayEnabled }
     /// A Listen Together host holds the controls.
     var controlsLocked: Bool { queue.controlsLocked }
+    var queueUndo: QueueUndoToken? { queue.undoToken }
     var sections: QueueSections {
         QueueSections(
             queue: queue.state.songs, currentIndex: queue.state.currentIndex, showHistory: settings.showQueueHistory)
@@ -195,10 +196,18 @@ extension PlayerController {
     func remove(at index: Int) -> QueueEditResult { refusalNotice(queue.removeFromQueue(at: index)) }
 
     @discardableResult
+    func remove(at indices: IndexSet) -> QueueEditResult { refusalNotice(queue.removeFromQueue(at: indices)) }
+
+    @discardableResult
     func clearQueue() -> QueueEditResult { refusalNotice(queue.clearUserQueue()) }
 
     @discardableResult
     func clearPlayedHistory() -> QueueEditResult { refusalNotice(queue.clearPlayedHistory()) }
+
+    @discardableResult
+    func undoQueueEdit() -> QueueEditResult { refusalNotice(queue.undoQueueEdit()) }
+
+    func dismissQueueUndo() { queue.dismissUndo() }
 
     // MARK: - Transport
 

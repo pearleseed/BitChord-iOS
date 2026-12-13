@@ -122,7 +122,10 @@ final class PlayerController {
     /// In a Listen Together party: transitions stay off (every device must change track at the
     /// same moment) and Automix measures nothing.
     var isInParty = false {
-        didSet { updateTransitionSuspension() }
+        didSet {
+            updateTransitionSuspension()
+            if isInParty { queue.dismissUndo() }
+        }
     }
 
     /// Set while the queue follows a move the engine already made, so the queue's report of it

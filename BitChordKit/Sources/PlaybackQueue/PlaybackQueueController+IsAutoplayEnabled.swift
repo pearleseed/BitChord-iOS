@@ -26,6 +26,7 @@ extension PlaybackQueueController {
     /// A shared party keeps playing until exit, when the new listener gets their personal queue.
     public func selectListener(store: JSONFileStore?) {
         flushPersistence()
+        invalidateUndo(bumpRevision: true)
         lastPlayed = store.map(LastPlayedStore.init(store:))
         partyStash = store.map(PartyPersonalQueueStash.init(store:))
         playRequestGeneration += 1

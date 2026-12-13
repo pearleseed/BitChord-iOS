@@ -66,6 +66,8 @@ extension L10n {
     static var turkish: String { tr("turkish") }
     /// Turn off timer
     static var turnOffTimer: String { tr("turn_off_timer") }
+    /// Undo
+    static var undo: String { tr("undo") }
     /// Undo dislike
     static var undoDislike: String { tr("undo_dislike") }
     /// Unknown artist

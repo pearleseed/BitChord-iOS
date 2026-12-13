@@ -173,6 +173,9 @@ extension PlaybackQueueController {
     }
 
     func partyDidChange(from old: AutoplayPartyContext) {
+        if party.inParty || party.controlsLocked || old.code != party.code {
+            invalidateUndo(bumpRevision: true)
+        }
         let before = (old.code, old.partyAutoplayEnabled, AutoplayPolicy.supplierId(party: old))
         let after = (party.code, party.partyAutoplayEnabled, AutoplayPolicy.supplierId(party: party))
         guard before != after else { return }
@@ -201,6 +204,7 @@ extension PlaybackQueueController {
 
     /// Drops everything that could resurrect the former queue before a station replaces it.
     func beginRadioQueue() {
+        invalidateUndo(bumpRevision: true)
         cancelAutoplayLoad()
         cancelContinuationLoad()
         repeatAllStash = []
