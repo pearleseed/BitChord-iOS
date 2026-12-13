@@ -17,21 +17,54 @@ import SwiftUI
 struct QueuePanel: View {
     @Environment(\.prefersReducedMotion) private var reduceMotion
     @Environment(PlayerController.self) private var player
+    @Environment(AppModel.self) private var appModel: AppModel?
     @State private var hasScrolledOnce = false
+    @State private var selection = QueueSelectionState()
 
     var body: some View {
         let sections = player.sections
         let showHistory = player.settings.showQueueHistory
         let locked = player.controlsLocked
+        let allRows = QueueSelection.orderedRows(in: sections)
+        let selectedRows = selection.orderedRows(in: sections)
+        let allOccurrenceIDs = allRows.map(QueueSelection.occurrenceID(for:))
+        let hasBottomOverlay = selection.isSelecting || (player.queueUndo != nil && !locked)
+        let queueSaveRevision = appModel.map { CollectionsStore.shared(for: $0).queueSaveRevision } ?? 0
+
         VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(L10n.queue)
-                    .font(.title2.weight(.bold))
-                    .foregroundStyle(.white)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer()
-                if sections.canClearUserQueue {
-                    ClearQueueButton(locked: locked, font: .headline) { clear() }
+            HStack(spacing: 8) {
+                if selection.isSelecting {
+                    Text("\(selectedRows.count) \(L10n.selected)")
+                        .font(.title2.weight(.bold))
+                        .foregroundStyle(.white)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("queue.selectedCount")
+                    Spacer()
+                    if !allRows.isEmpty, selectedRows.count < allRows.count {
+                        QueueHeaderButton(title: L10n.selectAll, identifier: "queue.selectAll") {
+                            Haptics.shared.play(.select)
+                            selection.selectAll(in: sections)
+                        }
+                    }
+                    QueueHeaderButton(title: L10n.done, identifier: "queue.done") {
+                        Haptics.shared.play(.tap)
+                        selection.done()
+                    }
+                } else {
+                    Text(L10n.queue)
+                        .font(.title2.weight(.bold))
+                        .foregroundStyle(.white)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    if !allRows.isEmpty {
+                        QueueHeaderButton(title: L10n.select, identifier: "queue.select") {
+                            Haptics.shared.play(.select)
+                            selection.enter()
+                        }
+                    }
+                    if sections.canClearUserQueue {
+                        ClearQueueButton(locked: locked, font: .headline) { clear() }
+                    }
                 }
             }
             ScrollViewReader { proxy in
@@ -43,16 +76,18 @@ struct QueuePanel: View {
                     if !sections.history.isEmpty {
                         Section {
                             QueueHeading(title: L10n.previouslyPlayed) {
-                                ClearQueueButton(
-                                    locked: locked, font: .subheadline.weight(.semibold),
-                                    identifier: "queue.clearHistory"
-                                ) {
-                                    Haptics.shared.play(.toggleOff)
-                                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
-                                        _ = player.clearPlayedHistory()
+                                if !selection.isSelecting {
+                                    ClearQueueButton(
+                                        locked: locked, font: .subheadline.weight(.semibold),
+                                        identifier: "queue.clearHistory"
+                                    ) {
+                                        Haptics.shared.play(.toggleOff)
+                                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+                                            _ = player.clearPlayedHistory()
+                                        }
                                     }
+                                    .accessibilityLabel(Text("\(L10n.clear) \(L10n.previouslyPlayed)"))
                                 }
-                                .accessibilityLabel(Text("\(L10n.clear) \(L10n.previouslyPlayed)"))
                             }
                             .padding(.top, 12)
                             .padding(.bottom, 6)
@@ -60,7 +95,9 @@ struct QueuePanel: View {
                             ForEach(sections.history) { row in
                                 QueueRowView(
                                     row: row, isCurrent: false, locked: locked, draggable: false,
-                                    onJump: { jump(row) }, onRemove: { remove(row) }
+                                    selecting: selection.isSelecting, selected: selection.isSelected(row),
+                                    onJump: { jump(row) }, onRemove: { remove(row) },
+                                    onToggleSelect: { toggleSelection(row) }
                                 )
                                 .moveDisabled(true)
                             }
@@ -74,8 +111,10 @@ struct QueuePanel: View {
                                 .queueHeadingRow()
                                 .id(QueueListAnchor.top)
                             QueueRowView(
-                                row: now, isCurrent: true, locked: locked, onJump: { jump(now) },
-                                onRemove: { remove(now) }
+                                row: now, isCurrent: true, locked: locked,
+                                selecting: selection.isSelecting, selected: selection.isSelected(now),
+                                onJump: { jump(now) }, onRemove: { remove(now) },
+                                onToggleSelect: { toggleSelection(now) }
                             )
                             .moveDisabled(true)
                         }
@@ -83,7 +122,9 @@ struct QueuePanel: View {
                     if !sections.user.isEmpty {
                         Section {
                             QueueHeading(title: L10n.nextInQueue) {
-                                ClearQueueButton(locked: locked, font: .subheadline.weight(.semibold)) { clear() }
+                                if !selection.isSelecting {
+                                    ClearQueueButton(locked: locked, font: .subheadline.weight(.semibold)) { clear() }
+                                }
                             }
                             .padding(.top, 16)
                             .padding(.bottom, 6)
@@ -114,6 +155,7 @@ struct QueuePanel: View {
                 // LazyColumn items do.
                 .environment(\.defaultMinListRowHeight, 0)
                 .listSectionSpacing(0)
+                .contentMargins(.bottom, hasBottomOverlay ? 76 : 0, for: .scrollContent)
                 .mask(FadingEdges())
                 .onAppear {
                     if !hasScrolledOnce {
@@ -125,7 +167,21 @@ struct QueuePanel: View {
                 .onChange(of: showHistory) { scrollToTop(proxy) }
             }
             .overlay(alignment: .bottom) {
-                if let undo = player.queueUndo, !locked {
+                if selection.isSelecting {
+                    QueueSelectionBar(
+                        saveEnabled: !selectedRows.isEmpty,
+                        onCancel: {
+                            Haptics.shared.play(.tap)
+                            selection.cancel()
+                        },
+                        onSave: {
+                            Haptics.shared.play(.select)
+                            saveSelectedToPlaylist(selectedRows)
+                        }
+                    )
+                    .padding(.bottom, 8)
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                } else if let undo = player.queueUndo, !locked {
                     QueueUndoBar(token: undo, onUndo: { undoEdit() }, onDismiss: { dismissUndo() })
                         .padding(.bottom, 8)
                         .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
@@ -137,6 +193,13 @@ struct QueuePanel: View {
                 }
             }
             .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.28), value: player.queueUndo?.id)
+            .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.28), value: selection.isSelecting)
+        }
+        .onChange(of: allOccurrenceIDs) { _, _ in
+            selection.reconcile(with: player.sections)
+        }
+        .onChange(of: queueSaveRevision) { _, _ in
+            if selection.isSelecting { selection.done() }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("nowPlaying.queuePanel")
@@ -153,16 +216,31 @@ struct QueuePanel: View {
     @ViewBuilder
     private func rows(_ rows: [QueueRow], section: QueueSection, locked: Bool) -> some View {
         ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-            QueueRowView(row: row, isCurrent: false, locked: locked, onJump: { jump(row) }, onRemove: { remove(row) })
-                .moveDisabled(locked)
-                .prefetchingCovers(after: index, in: rows) { [$0.song.thumbnailUrl] }
+            QueueRowView(
+                row: row, isCurrent: false, locked: locked,
+                selecting: selection.isSelecting, selected: selection.isSelected(row),
+                onJump: { jump(row) }, onRemove: { remove(row) }, onToggleSelect: { toggleSelection(row) }
+            )
+            .moveDisabled(locked || selection.isSelecting)
+            .prefetchingCovers(after: index, in: rows) { [$0.song.thumbnailUrl] }
         }
         .onMove { offsets, destination in
+            guard !selection.isSelecting else { return }
             move(in: rows, offsets: offsets, destination: destination)
         }
     }
 
     // MARK: Actions
+
+    private func toggleSelection(_ row: QueueRow) {
+        Haptics.shared.play(.select)
+        selection.toggle(row)
+    }
+
+    private func saveSelectedToPlaylist(_ selectedRows: [QueueRow]) {
+        guard !selectedRows.isEmpty else { return }
+        appModel?.router.present(.queuePlaylistPicker(selectedRows.map(\.song)))
+    }
 
     private func jump(_ row: QueueRow) {
         Haptics.shared.play(.tap)
@@ -224,12 +302,21 @@ private struct QueueRowView: View {
     let isCurrent: Bool
     let locked: Bool
     var draggable: Bool = true
+    var selecting: Bool = false
+    var selected: Bool = false
     let onJump: () -> Void
     let onRemove: () -> Void
+    var onToggleSelect: () -> Void = {}
 
     var body: some View {
         HStack(spacing: 12) {
-            if !isCurrent && !locked && draggable {
+            if selecting {
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 20, weight: .regular))
+                    .foregroundStyle(selected ? Color.accentColor : .white.opacity(0.45))
+                    .frame(width: 24)
+                    .accessibilityHidden(true)
+            } else if !isCurrent && !locked && draggable {
                 // The handle says the row can be moved; the List's reorder drag starts on a
                 // long press anywhere on the row, the handle included.
                 Image(systemName: "line.3.horizontal")
@@ -259,7 +346,7 @@ private struct QueueRowView: View {
                     .foregroundStyle(.white)
                     .accessibilityLabel(L10n.nowPlaying)
             }
-            if !locked {
+            if !locked && !selecting {
                 Button(action: onRemove) {
                     Image(systemName: "xmark")
                         .font(.footnote.weight(.semibold))
@@ -273,14 +360,29 @@ private struct QueueRowView: View {
         }
         .contentShape(Rectangle())
         // Disabled rather than ignored while the host holds the queue.
-        .onTapGesture { if !locked { onJump() } }
+        .onTapGesture {
+            if selecting {
+                onToggleSelect()
+            } else if !locked {
+                onJump()
+            }
+        }
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
         .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction(named: Text(L10n.removeFromQueue)) { if !locked { onRemove() } }
-        .accessibilityHint(isCurrent || locked ? "" : L10n.dragToReorder)
+        .accessibilityAddTraits(selecting && selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction {
+            if selecting {
+                onToggleSelect()
+            } else if !locked {
+                onJump()
+            }
+        }
+        .accessibilityAction(named: Text(L10n.removeFromQueue)) {
+            if !locked && !selecting { onRemove() }
+        }
+        .accessibilityHint(selecting || isCurrent || locked ? "" : L10n.dragToReorder)
         .accessibilityIdentifier(isCurrent ? "queue.nowPlaying" : "queue.row")
     }
 }
@@ -355,6 +457,76 @@ private struct ClearQueueButton: View {
             .buttonStyle(.plain)
             .disabled(locked)
             .accessibilityIdentifier(identifier)
+    }
+}
+
+private struct QueueHeaderButton: View {
+    let title: String
+    let identifier: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(title, action: action)
+            .font(.headline)
+            .foregroundStyle(.white.opacity(0.85))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .contentShape(Capsule())
+            .buttonStyle(.plain)
+            .accessibilityIdentifier(identifier)
+    }
+}
+
+private struct QueueSelectionBar: View {
+    let saveEnabled: Bool
+    let onCancel: () -> Void
+    let onSave: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button(action: onCancel) {
+                HStack(spacing: 6) {
+                    Image(systemName: "xmark")
+                        .font(.subheadline.weight(.semibold))
+                    Text(L10n.cancel)
+                        .font(.subheadline.weight(.bold))
+                        .lineLimit(1)
+                }
+                .foregroundStyle(.white.opacity(0.9))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(Color.white.opacity(0.12), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("queue.cancelSelection")
+
+            Button(action: onSave) {
+                HStack(spacing: 8) {
+                    Image(systemName: AppSymbol.playlistAdd)
+                        .font(.subheadline.weight(.semibold))
+                    Text(L10n.saveToPlaylist)
+                        .font(.subheadline.weight(.bold))
+                        .lineLimit(1)
+                }
+                .foregroundStyle(
+                    Color(red: 0x12 / 255, green: 0x12 / 255, blue: 0x12 / 255).opacity(saveEnabled ? 1 : 0.45)
+                )
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(Color.white.opacity(saveEnabled ? 1 : 0.35), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(!saveEnabled)
+            .accessibilityIdentifier("queue.saveToPlaylist")
+        }
+        .padding(8)
+        .background(.ultraThinMaterial, in: Capsule())
+        .environment(\.colorScheme, .dark)
+        .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.5))
+        .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("queue.selectionBar")
     }
 }
 

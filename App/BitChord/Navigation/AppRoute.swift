@@ -139,6 +139,7 @@ enum AppSheet: Identifiable, Hashable {
     case historySongActions(Song, UUID)
     case browseActions(BrowseItem)
     case playlistPicker([Song])
+    case queuePlaylistPicker([Song])
     case downloadManager
     case lyricsSources
     case lyricsProvider
@@ -155,6 +156,7 @@ enum AppSheet: Identifiable, Hashable {
         case .songActions(let song): return "song:\(song.id)"
         case .browseActions(let item): return "browse:\(item.browseId)"
         case .playlistPicker(let songs): return "picker:\(songs.map(\.id).joined(separator: ","))"
+        case .queuePlaylistPicker(let songs): return "queuePicker:\(songs.map(\.id).joined(separator: ","))"
         case .downloadManager: return "downloadManager"
         case .lyricsSources: return "lyricsSources"
         case .lyricsProvider: return "lyricsProvider"

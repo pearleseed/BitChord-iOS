@@ -29,10 +29,66 @@ extension CollectionsStore {
         return summary
     }
 
+    /// Adds compatible songs from `songs` in queue order to each ticked online playlist, returning
+    /// cumulative track counts (`added`, `skipped`, `failed`).
+    func addQueueSongs(_ songs: [Song], to playlists: [UserPlaylist]) async -> QueueSelection.DestinationCounts? {
+        guard !playlists.isEmpty else { return nil }
+        guard service.isSignedIn else {
+            let plan = QueueSelection.planOnlineAdd(songs: songs, existingVideoIDs: [])
+            return QueueSelection.DestinationCounts(
+                added: 0,
+                skipped: plan.skippedCount * playlists.count,
+                failed: plan.toAdd.count * playlists.count
+            )
+        }
+        var total = QueueSelection.DestinationCounts()
+        for playlist in playlists {
+            guard !Task.isCancelled else { return total }
+            var known = pages[playlist.browseId]?.songs.value
+            if known == nil {
+                do {
+                    known = try await service.allSongs(playlist.browseId)
+                } catch is CancellationError {
+                    return total
+                } catch {
+                    known = nil
+                }
+            }
+            guard !Task.isCancelled else { return total }
+            let knownIds = Set((known ?? []).map(\.videoId))
+            let plan = QueueSelection.planOnlineAdd(songs: songs, existingVideoIDs: knownIds)
+            if plan.toAdd.isEmpty {
+                total.skipped += plan.skippedCount
+                continue
+            }
+            do {
+                let added = try await service.addToPlaylist(
+                    playlistId: playlist.playlistId, videoIds: plan.toAdd.map(\.videoId))
+                libraryStale = true
+                for song in plan.toAdd {
+                    appendToOpenPlaylist(playlist.browseId, song: song, setVideoId: added[song.videoId])
+                }
+                total.added += plan.toAdd.count
+                total.skipped += plan.skippedCount
+            } catch is CancellationError {
+                return total
+            } catch {
+                total.skipped += plan.skippedCount
+                total.failed += plan.toAdd.count
+            }
+        }
+        return total
+    }
+
     /// Creates a playlist, seeded with the tracks that opened the picker in the same request, so it
     /// can't half-succeed into an empty playlist (MainViewModel's `createPlaylist`).
     func createPlaylist(title: String, privacy: PlaylistPrivacy, songs: [Song]) async {
-        guard service.isSignedIn else { return }
+        _ = await createPlaylistWithResult(title: title, privacy: privacy, songs: songs)
+    }
+
+    @discardableResult
+    func createPlaylistWithResult(title: String, privacy: PlaylistPrivacy, songs: [Song]) async -> UserPlaylist? {
+        guard service.isSignedIn, !Task.isCancelled else { return nil }
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let name = trimmed.isEmpty ? L10n.newPlaylist : trimmed
         let listener = service.listenerKey
@@ -40,7 +96,7 @@ extension CollectionsStore {
             let playlistId = try? await service.createPlaylist(
                 title: name, privacy: privacy, videoIds: songs.map(\.videoId)),
             listener == service.listenerKey
-        else { return }
+        else { return nil }
         let created = UserPlaylist(
             playlistId: playlistId,
             title: name,
@@ -59,6 +115,7 @@ extension CollectionsStore {
             ]
                 + items.filter { $0.browseId != created.browseId }
         }
+        return created
     }
 
     /// Drops `song` from the playlist page it is being read on, taking the row out from under the

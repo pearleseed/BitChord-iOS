@@ -237,6 +237,9 @@ struct SheetDestination: View {
         case .playlistPicker(let songs):
             PlaylistPickerSheet(songs: songs)
                 .presentationDetents([.medium, .large])
+        case .queuePlaylistPicker(let songs):
+            PlaylistPickerSheet(songs: songs, showsLocalPlaylists: true)
+                .presentationDetents([.medium, .large])
         case .downloadManager:
             DownloadManagerSheet()
                 .presentationDetents([.medium, .large])

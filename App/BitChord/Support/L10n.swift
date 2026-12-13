@@ -93,4 +93,36 @@ enum L10n {
             format: tr("playlist_order_moves_count", fallback: count == 1 ? "%1$lld move" : "%1$lld moves"),
             locale: LanguageBundle.locale, count)
     }
+
+    static var select: String { tr("select", fallback: "Select") }
+    static var saveToPlaylist: String { tr("save_to_playlist", fallback: "Save to playlist") }
+    static var onlinePlaylists: String { tr("online_playlists", fallback: "Online playlists") }
+    static var noCompatibleOnlineTracks: String {
+        tr("no_compatible_online_tracks", fallback: "No compatible tracks for YouTube Music")
+    }
+    static var noCompatibleLocalTracks: String {
+        tr("no_compatible_local_tracks", fallback: "No downloaded or local tracks selected")
+    }
+
+    static func playlistSaveCounts(_ added: Int, _ skipped: Int, _ failed: Int) -> String {
+        String(
+            format: tr("playlist_save_counts", fallback: "%1$lld added · %2$lld skipped · %3$lld failed"),
+            locale: LanguageBundle.locale, added, skipped, failed)
+    }
+
+    static func playlistDestinationLocalSummary(_ added: Int, _ skipped: Int, _ failed: Int) -> String {
+        String(
+            format: tr(
+                "playlist_destination_local_summary",
+                fallback: "On device: %1$lld added · %2$lld skipped · %3$lld failed"),
+            locale: LanguageBundle.locale, added, skipped, failed)
+    }
+
+    static func playlistDestinationOnlineSummary(_ added: Int, _ skipped: Int, _ failed: Int) -> String {
+        String(
+            format: tr(
+                "playlist_destination_online_summary",
+                fallback: "YouTube Music: %1$lld added · %2$lld skipped · %3$lld failed"),
+            locale: LanguageBundle.locale, added, skipped, failed)
+    }
 }
