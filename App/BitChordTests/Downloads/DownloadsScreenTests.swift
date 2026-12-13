@@ -402,4 +402,70 @@ final class DownloadsScreenTests: XCTestCase {
         let gridHost = await self.host(view, model: model, colorScheme: .light, settle: 0.6)
         assertDrew(gridHost)
     }
+
+    func testEmptyLocalFavoritesDrillDownOmitsEmptyMoreMenu() async {
+        await enableAccessibilityTree()
+        let service = FakeDownloadsService(library: makeTestDownloadLibrary(self))
+        let (model, _) = makeDownloadsTestModel(self, service: service)
+
+        let emptyFavoritesHost = await host(
+            DrillDownHeader(
+                drill: LocalMusicState.DrillDown(
+                    label: L10n.localFavorites, songs: [], artworkUrl: nil, kind: .favorites,
+                    playlistID: LocalPlaylist.favoritesID),
+                onBack: {},
+                onMore: {},
+                playlistActions: DrillDownHeader.PlaylistActions(
+                    canEdit: false, hasSongs: false,
+                    onPlayNext: {}, onAddToQueue: {}, onRename: {}, onDelete: {}
+                )
+            ),
+            model: model, inNavigation: false, inScene: true, settle: 0.4
+        )
+        let emptyBack = await emptyFavoritesHost.view.control(identifier: "downloads.drillDown.back", label: L10n.back)
+        XCTAssertNotNil(emptyBack)
+        XCTAssertFalse(emptyFavoritesHost.view.renderedIdentifiers.contains("downloads.drillDown.more"))
+        XCTAssertFalse(emptyFavoritesHost.view.renderedLabels.contains(L10n.more))
+        let emptyMore = await emptyFavoritesHost.view.control(
+            identifier: "downloads.drillDown.more", label: L10n.more, timeout: 0.2)
+        XCTAssertNil(emptyMore)
+
+        let filledFavoritesHost = await host(
+            DrillDownHeader(
+                drill: LocalMusicState.DrillDown(
+                    label: L10n.localFavorites, songs: [DownloadsFixtures.song("f1", "Liked")],
+                    artworkUrl: nil, kind: .favorites, playlistID: LocalPlaylist.favoritesID),
+                onBack: {},
+                onMore: {},
+                playlistActions: DrillDownHeader.PlaylistActions(
+                    canEdit: false, hasSongs: true,
+                    onPlayNext: {}, onAddToQueue: {}, onRename: {}, onDelete: {}
+                )
+            ),
+            model: model, inNavigation: false, inScene: true, settle: 0.4
+        )
+        let filledMore = await filledFavoritesHost.view.control(
+            identifier: "downloads.drillDown.more", label: L10n.more)
+        XCTAssertNotNil(
+            filledMore, "filled favorites should show More menu: \(filledFavoritesHost.view.renderedLabels)")
+
+        let emptyNamedHost = await host(
+            DrillDownHeader(
+                drill: LocalMusicState.DrillDown(
+                    label: "Empty Mix", songs: [], artworkUrl: nil, kind: .playlist, playlistID: "mix-empty"),
+                onBack: {},
+                onMore: {},
+                playlistActions: DrillDownHeader.PlaylistActions(
+                    canEdit: true, hasSongs: false,
+                    onPlayNext: {}, onAddToQueue: {}, onRename: {}, onDelete: {}
+                )
+            ),
+            model: model, inNavigation: false, inScene: true, settle: 0.4
+        )
+        let emptyNamedMore = await emptyNamedHost.view.control(
+            identifier: "downloads.drillDown.more", label: L10n.more)
+        XCTAssertNotNil(
+            emptyNamedMore, "empty editable named playlist should show More menu: \(emptyNamedHost.view.renderedLabels)"
+        )
+    }
 }

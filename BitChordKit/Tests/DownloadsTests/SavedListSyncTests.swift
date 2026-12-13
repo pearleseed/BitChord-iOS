@@ -656,6 +656,46 @@ final class SavedListSyncTests: XCTestCase {
         XCTAssertFalse(bgSuccess, "background refresh must run due playlists and report failure")
         coordinator.stop()
     }
+
+    func testEmptyLikedSongsOnSecondProfileCompletesCleanlyWhenFirstProfileHasLikedSongs() async throws {
+        let harness = DownloadHarness(root: try makeTemporaryDirectory())
+        harness.serveYouTube(pattern(500))
+        harness.settings.autoDownloadLikedSongs = true
+
+        // Profile A downloaded VLLM explicitly, populating library.collections["VLLM"] for acct-a:p-a.
+        harness.manager.download(
+            [song("a-liked")],
+            as: DownloadTarget(id: "VLLM", title: "Liked Music", playlist: true, profileKey: "acct-a:p-a"))
+        await harness.manager.waitUntilIdle()
+
+        let remote = StubSavedListRemote()
+        remote.firstPage["VLLM"] = { _ in SavedListPage(songs: [song("a-liked")]) }
+
+        let coordinator = SavedListSyncCoordinator(
+            settings: harness.settings, network: harness.network, manager: harness.manager, remote: remote)
+        coordinator.setProfileKey("acct-a:p-a")
+
+        let profileA = await coordinator.reconcileManual()
+        await harness.manager.waitUntilIdle()
+        XCTAssertTrue(profileA.incompleteLists.isEmpty)
+        XCTAssertEqual(harness.library.collections["VLLM"]?.profileKey, "acct-a:p-a")
+        XCTAssertEqual(harness.library.collections["VLLM"]?.videoIds, ["a-liked"])
+
+        // Switch to Profile B which has 0 liked songs on remote: empty VLLM must complete cleanly.
+        coordinator.setProfileKey("acct-b:p-b")
+        remote.firstPage["VLLM"] = { _ in SavedListPage(songs: []) }
+
+        let profileB = await coordinator.reconcileManual()
+        XCTAssertTrue(
+            profileB.incompleteLists.isEmpty,
+            "second profile with 0 liked songs must treat empty VLLM as complete"
+        )
+        let bgSuccess = await coordinator.reconcileBackground()
+        XCTAssertTrue(bgSuccess)
+        XCTAssertEqual(harness.library.collections["VLLM"]?.videoIds, ["a-liked"])
+        XCTAssertNotNil(harness.library.savedFileURL(for: "a-liked"))
+        coordinator.stop()
+    }
 }
 
 private final class StubSavedListRemote: SavedListRemoteProviding, @unchecked Sendable {

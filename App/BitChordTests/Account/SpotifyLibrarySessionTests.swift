@@ -706,6 +706,163 @@ final class SpotifyLibrarySessionTests: XCTestCase {
             // Expected single-shot pre-install cancellation resume.
         }
     }
+
+    func testConnectInterruptedBySwitchProfileAndDisconnectCancelsOAuthAndUnlocksNewProfile() async throws {
+        let settings = makeAccountTestSettings()
+        let firstEntered = expectation(description: "first OAuth entered")
+        var attempt = 0
+        let authorizer = StubSpotifyAuthorizer { gate in
+            attempt += 1
+            if attempt == 1 {
+                firstEntered.fulfill()
+                // Suspends until cancelAuthorization() resumes the one-shot gate.
+                _ = gate
+            } else {
+                gate.resume(with: .success(SpotifyLibraryCredential(accessToken: "tok-next-\(attempt)")))
+            }
+        }
+        let session = SpotifyLibrarySession(
+            settings: settings,
+            activeProfileKey: "acct-a:p-personal",
+            configuration: SpotifyLibraryConfiguration(
+                clientId: "approved-client", redirectURI: "bitchord://spotify-callback"),
+            client: FakeSpotifyLibraryClient(),
+            authorizer: authorizer,
+            searchCatalogue: { _ in [] }
+        )
+
+        // 1) Profile switch during in-flight OAuth cancels session and immediately allows connect() on new profile.
+        let firstConnect = Task { await session.connect() }
+        await fulfillment(of: [firstEntered], timeout: 3)
+        XCTAssertTrue(session.isAuthorizing)
+
+        session.switchProfile(to: "acct-a:p-brand")
+        XCTAssertEqual(authorizer.cancelCount, 1)
+        XCTAssertEqual(authorizer.cancelledActiveCount, 1)
+        XCTAssertFalse(session.isAuthorizing)
+        XCTAssertFalse(session.isConnected)
+        XCTAssertEqual(session.activeProfileKey, "acct-a:p-brand")
+
+        await session.connect()
+        await firstConnect.value
+        XCTAssertTrue(session.isConnected)
+        XCTAssertFalse(session.isAuthorizing)
+        XCTAssertNil(session.authError)
+        XCTAssertEqual(settings.spotifyLibraryToken(for: "acct-a:p-personal"), "")
+        XCTAssertEqual(settings.spotifyLibraryToken(for: "acct-a:p-brand"), "tok-next-2")
+
+        // 2) Disconnect during a held OAuth attempt cancels it and allows immediate reconnect.
+        let secondEntered = expectation(description: "third OAuth entered")
+        authorizer.handler = { gate in
+            attempt += 1
+            if attempt == 3 {
+                secondEntered.fulfill()
+                _ = gate
+            } else {
+                gate.resume(with: .success(SpotifyLibraryCredential(accessToken: "tok-reconnected")))
+            }
+        }
+        session.disconnect()
+        let interruptedConnect = Task { await session.connect() }
+        await fulfillment(of: [secondEntered], timeout: 3)
+        XCTAssertTrue(session.isAuthorizing)
+
+        session.disconnect()
+        XCTAssertEqual(authorizer.cancelledActiveCount, 2)
+        XCTAssertFalse(session.isAuthorizing)
+        XCTAssertFalse(session.isConnected)
+
+        await session.connect()
+        await interruptedConnect.value
+        XCTAssertTrue(session.isConnected)
+        XCTAssertFalse(session.isAuthorizing)
+        XCTAssertEqual(settings.spotifyLibraryToken(for: "acct-a:p-brand"), "tok-reconnected")
+    }
+
+    func testTappingUncheckedOrDuplicateRowInSpotifyLibraryDoesNotJumpToTrackOne() async throws {
+        await enableAccessibilityTree()
+        let settings = makeAccountTestSettings()
+        let importedStore = ImportedCataloguePlaylistStore(directory: makeTemporaryDirectory(self))
+
+        let fake = FakeSpotifyLibraryClient()
+        fake.likedPages[0] = SpotifyLibraryPage(
+            items: [
+                SpotifyLibraryTrackEntry(
+                    track: SpotifyTrack(position: 0, spotifyTrackId: "sp-0", title: "Alpha", artist: "Artist 0"),
+                    isUnavailableOnSource: false
+                ),
+                SpotifyLibraryTrackEntry(
+                    track: SpotifyTrack(position: 1, spotifyTrackId: "sp-1", title: "Beta", artist: "Artist 1"),
+                    isUnavailableOnSource: false
+                ),
+                SpotifyLibraryTrackEntry(
+                    track: SpotifyTrack(position: 2, spotifyTrackId: "sp-2", title: "Alpha", artist: "Artist 0"),
+                    isUnavailableOnSource: false
+                )
+            ],
+            nextOffset: nil,
+            total: 3
+        )
+
+        let session = SpotifyLibrarySession(
+            settings: settings,
+            activeProfileKey: "acct-a:p-personal",
+            configuration: SpotifyLibraryConfiguration(clientId: "", redirectURI: "bitchord://spotify-callback"),
+            client: fake,
+            authorizer: StubSpotifyAuthorizer(result: .failure(SpotifyLibraryError.oauthNotConfigured)),
+            searchCatalogue: { query in
+                if query.localizedCaseInsensitiveContains("Beta") {
+                    return [Song(videoId: "yt-beta", title: "Beta", artist: "Artist 1")]
+                }
+                return [Song(videoId: "yt-alpha", title: "Alpha", artist: "Artist 0")]
+            }
+        )
+        XCTAssertTrue(session.connectWithToken("tok-play"))
+        await session.loadLikedSongs(reset: true)
+        XCTAssertEqual(session.likedRows.count, 3)
+
+        // Uncheck row 1 ("Beta").
+        session.toggleMatchedRow(id: session.likedRows[1].id, in: SpotifyLibrarySession.likedSongsCollectionID)
+        XCTAssertNil(session.likedRows[1].matched.selectedSong)
+
+        let app = makeTestAppModel(
+            settings: settings,
+            importedCataloguePlaylists: importedStore,
+            spotifyLibrary: session
+        )
+        let screenHost = await host(
+            SpotifyLibraryScreen(initialPlaylistId: SpotifyLibrarySession.likedSongsCollectionID),
+            model: app,
+            inScene: true,
+            settle: 0.5
+        )
+
+        // Tapping unchecked row 1 must NOT fall back to confirmedSongs[0] ("yt-alpha"); it auditions "yt-beta".
+        let uncheckedPlayControl = await screenHost.view.control(
+            identifier: "spotifyLibrary.play.1",
+            label: "2. Beta"
+        )
+        let uncheckedPlay = try XCTUnwrap(
+            uncheckedPlayControl, "missing play control for row 1: \(screenHost.view.renderedLabels)")
+        XCTAssertTrue(uncheckedPlay.accessibilityActivate())
+        await waitUntil("unchecked row plays yt-beta rather than track 1") {
+            app.player.currentSong?.videoId == "yt-beta"
+        }
+        XCTAssertEqual(app.player.queue.state.songs.map(\.videoId), ["yt-beta"])
+
+        // Tapping checked duplicate row 2 starts at confirmed index 1 (not index 0).
+        let duplicatePlayControl = await screenHost.view.control(
+            identifier: "spotifyLibrary.play.2",
+            label: "3. Alpha"
+        )
+        let duplicatePlay = try XCTUnwrap(
+            duplicatePlayControl, "missing play control for row 2: \(screenHost.view.renderedLabels)")
+        XCTAssertTrue(duplicatePlay.accessibilityActivate())
+        await waitUntil("duplicate row plays at index 1") {
+            app.player.queue.state.songs.map(\.videoId) == ["yt-alpha", "yt-alpha"]
+                && app.player.queue.state.currentIndex == 1
+        }
+    }
 }
 
 extension SpotifyLibrarySession {
@@ -741,15 +898,45 @@ private func makeTestAppModel(
 @MainActor
 private final class StubSpotifyAuthorizer: SpotifyOAuthAuthorizing {
     let result: Result<SpotifyLibraryCredential, Error>
+    var handler: (@MainActor (OAuthCallbackGate<SpotifyLibraryCredential>) -> Void)?
     private(set) var callCount = 0
+    private(set) var cancelCount = 0
+    private(set) var cancelledActiveCount = 0
+    private var activeGate: OAuthCallbackGate<SpotifyLibraryCredential>?
 
     init(result: Result<SpotifyLibraryCredential, Error>) {
         self.result = result
     }
 
+    init(handler: @escaping @MainActor (OAuthCallbackGate<SpotifyLibraryCredential>) -> Void) {
+        self.result = .failure(SpotifyLibraryError.oauthCancelled)
+        self.handler = handler
+    }
+
     func authorize(configuration: SpotifyLibraryConfiguration) async throws -> SpotifyLibraryCredential {
         callCount += 1
+        if let handler {
+            let gate = OAuthCallbackGate<SpotifyLibraryCredential>()
+            activeGate = gate
+            return try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { continuation in
+                    guard gate.install(continuation) else { return }
+                    handler(gate)
+                }
+            } onCancel: {
+                gate.resume(with: .failure(CancellationError()))
+            }
+        }
         return try result.get()
+    }
+
+    func cancelAuthorization() {
+        cancelCount += 1
+        let gate = activeGate
+        activeGate = nil
+        if gate?.resume(with: .failure(CancellationError())) == true {
+            cancelledActiveCount += 1
+        }
     }
 }
 

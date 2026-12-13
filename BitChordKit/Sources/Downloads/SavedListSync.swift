@@ -377,9 +377,12 @@ extension SavedListSyncCoordinator {
         var playlistsCompletedCleanly = false
 
         if runLiked {
+            let existingLiked = manager.library.collections[Self.likedMusicBrowseId]
+            let existingOwnedByProfile =
+                existingLiked.map { $0.profileKey == nil || $0.profileKey == profileKey } ?? false
             let hadPriorLiked =
                 !(syncState.profiles[profileKey]?.likedVideoIds.isEmpty ?? true)
-                || (manager.library.collections[Self.likedMusicBrowseId]?.videoIds.isEmpty == false)
+                || (existingOwnedByProfile && existingLiked?.videoIds.isEmpty == false)
             let fetched = await fetchAllPages(
                 browseId: Self.likedMusicBrowseId,
                 disallowEmptyAsComplete: hadPriorLiked,

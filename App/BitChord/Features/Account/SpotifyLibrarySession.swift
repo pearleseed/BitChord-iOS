@@ -9,6 +9,7 @@ import UIKit
 @MainActor
 protocol SpotifyOAuthAuthorizing {
     func authorize(configuration: SpotifyLibraryConfiguration) async throws -> SpotifyLibraryCredential
+    func cancelAuthorization()
 }
 
 /// Thread-safe one-shot gate preventing `CheckedContinuation` double-resume across
@@ -133,6 +134,10 @@ final class SystemSpotifyOAuthAuthorizer: NSObject, SpotifyOAuthAuthorizing,
 
         let code = try SpotifyLibraryConfiguration.parseCallbackURL(callbackURL, expectedState: state)
         return try await configuration.exchangeCode(code, codeVerifier: pkce.verifier, session: session)
+    }
+
+    func cancelAuthorization() {
+        cancelActiveSession()
     }
 
     private func clearActiveSession(attemptID: UUID) {
@@ -267,6 +272,7 @@ final class SpotifyLibrarySession {
     @ObservationIgnored private var credential: SpotifyLibraryCredential?
     @ObservationIgnored private var inFlightRefresh: InFlightRefresh?
     @ObservationIgnored private var inFlightTasks: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var connectAttemptID: UUID?
     @ObservationIgnored private var likedTaskID: UUID?
     @ObservationIgnored private var playlistsTaskID: UUID?
     @ObservationIgnored private var playlistTrackTaskIDs: [String: UUID] = [:]
@@ -307,25 +313,51 @@ final class SpotifyLibrarySession {
 
         let requestGeneration = activeGeneration
         let requestProfile = activeProfileKey
+        let attemptID = UUID()
         isAuthorizing = true
+        connectAttemptID = attemptID
         authError = nil
-        defer { isAuthorizing = false }
 
-        do {
-            let newCredential = try await authorizer.authorize(configuration: configuration)
-            guard !Task.isCancelled,
-                Self.acceptPage(requestGeneration: requestGeneration, activeGeneration: activeGeneration),
-                activeProfileKey == requestProfile
-            else { return }
-            _ = connectWithCredential(newCredential)
-            await loadLibraryIfNeeded()
-        } catch is CancellationError {
-            return
-        } catch {
-            guard Self.acceptPage(requestGeneration: requestGeneration, activeGeneration: activeGeneration),
-                activeProfileKey == requestProfile
-            else { return }
-            authError = error.localizedDescription
+        let task = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer {
+                self.inFlightTasks.removeValue(forKey: attemptID)
+                if self.connectAttemptID == attemptID {
+                    self.connectAttemptID = nil
+                    self.isAuthorizing = false
+                }
+            }
+
+            do {
+                let newCredential = try await self.authorizer.authorize(configuration: self.configuration)
+                try Task.checkCancellation()
+                guard Self.acceptPage(requestGeneration: requestGeneration, activeGeneration: self.activeGeneration),
+                    self.activeProfileKey == requestProfile
+                else { return }
+                if self.connectAttemptID == attemptID {
+                    self.connectAttemptID = nil
+                    self.isAuthorizing = false
+                }
+                _ = self.connectWithCredential(newCredential, preservingTaskID: attemptID)
+                await self.loadLibraryIfNeeded()
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled,
+                    Self.acceptPage(requestGeneration: requestGeneration, activeGeneration: self.activeGeneration),
+                    self.activeProfileKey == requestProfile
+                else { return }
+                self.authError = error.localizedDescription
+            }
+        }
+        inFlightTasks[attemptID] = task
+        await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+            Task { @MainActor [weak self] in
+                self?.cancelConnectAttempt(attemptID)
+            }
         }
     }
 
@@ -337,6 +369,14 @@ final class SpotifyLibrarySession {
 
     @discardableResult
     func connectWithCredential(_ newCredential: SpotifyLibraryCredential) -> Bool {
+        connectWithCredential(newCredential, preservingTaskID: nil)
+    }
+
+    @discardableResult
+    private func connectWithCredential(
+        _ newCredential: SpotifyLibraryCredential,
+        preservingTaskID: UUID?
+    ) -> Bool {
         let trimmed = newCredential.accessToken.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return false }
         let normalized = SpotifyLibraryCredential(
@@ -344,7 +384,7 @@ final class SpotifyLibrarySession {
             refreshToken: newCredential.refreshToken,
             expiresAt: newCredential.expiresAt
         )
-        cancelAllInFlightTasks()
+        cancelAllInFlightTasks(except: preservingTaskID, cancelAuth: preservingTaskID == nil)
         purgePrivateState()
         activeGeneration += 1
         credential = normalized
@@ -722,6 +762,35 @@ final class SpotifyLibrarySession {
         rows(for: collectionID).compactMap(\.playableSong)
     }
 
+    /// Resolves the playback queue and starting index when tapping a matched track row.
+    ///
+    /// Included rows play within `confirmedSongs(for:)` at that exact row's occurrence (preserving
+    /// index when duplicate `videoId`s exist). Unchecked rows audition standalone instead of
+    /// falling back to index `0` of the confirmed queue.
+    func playbackQueue(forRowID rowID: String, in collectionID: String) -> (songs: [Song], startAt: Int)? {
+        let collectionRows = rows(for: collectionID)
+        guard let targetRow = collectionRows.first(where: { $0.id == rowID }),
+            !targetRow.sourceEntry.isUnavailableOnSource
+        else { return nil }
+        guard targetRow.matched.selectedSong != nil else {
+            if case .matched(let song, _) = targetRow.matched.status {
+                return ([song], 0)
+            }
+            return nil
+        }
+        var confirmed: [Song] = []
+        var targetIndex: Int?
+        for candidate in collectionRows {
+            guard let playable = candidate.playableSong else { continue }
+            if candidate.id == rowID {
+                targetIndex = confirmed.count
+            }
+            confirmed.append(playable)
+        }
+        guard let targetIndex else { return nil }
+        return (confirmed, targetIndex)
+    }
+
     func toggleMatchedRow(id rowID: String, in collectionID: String) {
         updateRows(in: collectionID) { rows in
             guard let index = rows.firstIndex(where: { $0.id == rowID }),
@@ -935,13 +1004,33 @@ final class SpotifyLibrarySession {
         }
     }
 
-    private func cancelAllInFlightTasks() {
+    private func cancelConnectAttempt(_ attemptID: UUID) {
+        guard connectAttemptID == attemptID else { return }
+        connectAttemptID = nil
+        isAuthorizing = false
+        authorizer.cancelAuthorization()
+    }
+
+    private func cancelAllInFlightTasks(except excludedTaskID: UUID? = nil, cancelAuth: Bool = true) {
+        if cancelAuth {
+            authorizer.cancelAuthorization()
+            connectAttemptID = nil
+            isAuthorizing = false
+        }
         inFlightRefresh?.task.cancel()
         inFlightRefresh = nil
-        for task in inFlightTasks.values {
-            task.cancel()
+        var preservedTask: Task<Void, Never>?
+        for (id, task) in inFlightTasks {
+            if id == excludedTaskID {
+                preservedTask = task
+            } else {
+                task.cancel()
+            }
         }
         inFlightTasks.removeAll()
+        if let excludedTaskID, let preservedTask {
+            inFlightTasks[excludedTaskID] = preservedTask
+        }
         likedTaskID = nil
         playlistsTaskID = nil
         playlistTrackTaskIDs.removeAll()

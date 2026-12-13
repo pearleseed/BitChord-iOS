@@ -25,6 +25,8 @@ final class FakeCollectionsService: CollectionsService {
     var failWrites = false
     /// Playlists whose add is refused, leaving the rest of the batch alone.
     var addFailures: Set<String> = []
+    /// Playlists whose `allSongs` fetch fails with a transport/network error.
+    var allSongsFailures: Set<String> = []
 
     var libraryPage = LibraryPage(likedSongs: [], librarySongs: [], shelves: [])
     var playlists: [UserPlaylist] = []
@@ -166,7 +168,10 @@ final class FakeCollectionsService: CollectionsService {
 
     func allSongs(_ browseId: String) async throws -> [Song] {
         calls.append("all:\(browseId)")
-        guard let songs = allSongsById[browseId], !songs.isEmpty else { throw Failure() }
+        if allSongsFailures.contains(browseId) { throw Failure() }
+        guard let songs = allSongsById[browseId], !songs.isEmpty else {
+            throw InnerTubeError.missingData("No tracks here")
+        }
         return songs
     }
 

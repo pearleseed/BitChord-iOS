@@ -30,16 +30,19 @@ public enum AddonQualityChoice {
         }
     }
 
-    private static let explicitLosslessWords = [
+    private static let explicitLosslessPhrases = normalizedPhrases([
         "lossless", "flac", "alac", "wav", "aiff", "hifi", "hi-res", "hi_res", "hires",
         "high-res", "high_res", "highres", "24-bit", "24bit", "16-bit", "16bit",
         "96 khz", "96khz", "192 khz", "192khz", "ultra", "master"
-    ]
-    private static let fallbackLosslessWords = ["max", "best"]
-    private static let lowWords = ["low", "128", "96", "64", "min", "saver", "data"]
-    private static let highWords = [
-        "high", "320", "256", "192", "normal", "standard", "medium", "mp3", "aac", "m4a", "opus", "ogg"
-    ]
+    ])
+    private static let fallbackLosslessPhrases = normalizedPhrases(["max", "best"])
+    private static let lowPhrases = normalizedPhrases([
+        "low", "128", "128kbps", "96", "96kbps", "64", "64kbps", "min", "saver", "data"
+    ])
+    private static let highPhrases = normalizedPhrases([
+        "high", "320", "320kbps", "256", "256kbps", "192", "192kbps",
+        "normal", "standard", "medium", "mp3", "aac", "m4a", "opus", "ogg"
+    ])
 
     /// Returns `saved` if still offered (case-insensitively preferring the server's spelling),
     /// otherwise the first offered option, or `nil` when `offered` is empty.
@@ -110,13 +113,22 @@ public enum AddonQualityChoice {
     }
 
     private static func rank(of option: AddonQualityOption) -> TierRank? {
-        let text = "\(option.value) \(option.label ?? "")".lowercased()
-        if explicitLosslessWords.contains(where: text.contains) { return .lossless }
-        let hasLow = lowWords.contains(where: text.contains)
-        let hasHigh = highWords.contains(where: text.contains)
-        if !hasLow, !hasHigh, fallbackLosslessWords.contains(where: text.contains) { return .lossless }
+        let normalized =
+            " " + alphanumericTokens(in: "\(option.value) \(option.label ?? "")").joined(separator: " ") + " "
+        if explicitLosslessPhrases.contains(where: normalized.contains) { return .lossless }
+        let hasLow = lowPhrases.contains(where: normalized.contains)
+        let hasHigh = highPhrases.contains(where: normalized.contains)
+        if !hasLow, !hasHigh, fallbackLosslessPhrases.contains(where: normalized.contains) { return .lossless }
         if hasLow { return .low }
         if hasHigh { return .high }
         return nil
+    }
+
+    private static func alphanumericTokens(in text: String) -> [String] {
+        text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
+    }
+
+    private static func normalizedPhrases(_ phrases: [String]) -> [String] {
+        phrases.map { " " + alphanumericTokens(in: $0).joined(separator: " ") + " " }
     }
 }

@@ -302,4 +302,63 @@ final class QueueUndoTests: XCTestCase {
         XCTAssertEqual(recorder.last?.song?.queueEntryId, "only")
         XCTAssertEqual(recorder.last?.reason, .queueEdit)
     }
+
+    func testUndoInvalidatesOnPlayNextAddToQueueMoveInQueueAndToggleShuffle() throws {
+        let userMutations: [(String, (PlaybackQueueController) -> Void)] = [
+            ("playNext", { c in _ = c.playNext(testSong("next-1")) }),
+            ("addToQueue", { c in _ = c.addToQueue(testSong("queued-1")) }),
+            ("moveInQueue", { c in _ = c.moveInQueue(from: 1, to: 2) }),
+            ("toggleShuffle", { c in c.toggleShuffle() })
+        ]
+
+        for (label, mutate) in userMutations {
+            controller.settings.shuffleEnabled = false
+            controller.setItems(
+                [
+                    testSong("now", entryId: "e0"),
+                    testSong("c1", entryId: "e1"),
+                    testSong("c2", entryId: "e2"),
+                    testSong("drop", entryId: "e3")
+                ],
+                startIndex: 0
+            )
+            XCTAssertEqual(controller.removeFromQueue(at: 3), .done)
+            let token = try XCTUnwrap(controller.undoToken, "\(label): expected undo token")
+
+            mutate(controller)
+
+            XCTAssertNil(controller.undoToken, "\(label) must invalidate undo token")
+            XCTAssertNotEqual(controller.queueRevision, token.revision, "\(label) must bump queueRevision")
+            XCTAssertEqual(controller.undoQueueEdit(), .ignored, "\(label) must reject undo")
+            XCTAssertEqual(controller.undoQueueEdit(using: token), .ignored, "\(label) must reject stale token")
+        }
+    }
+
+    func testUndoSurvivesBackgroundContinuationPageAppends() async throws {
+        let continuation = QueueContinuation.Source(
+            browseId: "VL-undo-cont",
+            nextToken: "p2",
+            loadPage: { token in
+                XCTAssertEqual(token, "p2")
+                try? await Task.sleep(for: .milliseconds(30))
+                return QueueContinuation.Page(songs: [testSong("c3"), testSong("c4")], continuation: nil)
+            }
+        )
+
+        controller.playFrom(
+            [testSong("now"), testSong("u1"), testSong("c2")],
+            index: 0,
+            source: QueueSource(title: "Playlist", type: .browse, id: "VL-undo-cont"),
+            continuation: continuation
+        )
+        XCTAssertEqual(controller.removeFromQueue(at: 1), .done)
+        let token = try XCTUnwrap(controller.undoToken)
+
+        await controller.waitForContinuation()
+
+        XCTAssertEqual(controller.state.ids, ["now", "c2", "c3", "c4"])
+        XCTAssertEqual(controller.undoToken, token, "background continuation load must keep undo bar intact")
+        XCTAssertEqual(controller.undoQueueEdit(), .done)
+        XCTAssertEqual(controller.state.ids, ["now", "u1", "c2", "c3", "c4"])
+    }
 }

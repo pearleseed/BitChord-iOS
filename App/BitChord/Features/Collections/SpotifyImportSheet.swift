@@ -67,6 +67,7 @@ struct SpotifyImportBody: View {
                 footerSaveBar(preview)
             }
         }
+        .onDisappear { importModel.cancel() }
     }
 
     private var header: some View {

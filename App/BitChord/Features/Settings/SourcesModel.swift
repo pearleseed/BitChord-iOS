@@ -186,16 +186,15 @@ final class AddonEditorModel {
     func refresh() async {
         guard !isNew else { return }
         let current = registry.config(original.id) ?? original
-        let userChangedSelection = selectedQuality != initialQuality
         let sameServer = sameBaseURL(url, as: current.baseUrl)
         if sameServer {
-            loadPersistedMetadata(from: current, preserveUserSelection: userChangedSelection)
+            loadPersistedMetadata(from: current, preserveUserSelection: selectedQuality != initialQuality)
         }
         guard current.kind == .addon, current.isComplete, sameServer, !registry.isGated(current) else { return }
         await registry.refreshAddonMetadata(current.id)
         guard !Task.isCancelled, let refreshed = registry.config(original.id), sameBaseURL(url, as: refreshed.baseUrl)
         else { return }
-        loadPersistedMetadata(from: refreshed, preserveUserSelection: userChangedSelection)
+        loadPersistedMetadata(from: refreshed, preserveUserSelection: selectedQuality != initialQuality)
     }
 
     /// Runs the check; returns true when the source was stored.

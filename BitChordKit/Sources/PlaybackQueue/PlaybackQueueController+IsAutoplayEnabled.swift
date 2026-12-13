@@ -342,6 +342,7 @@ extension PlaybackQueueController {
             queued.playbackSourceId = current?.playbackSourceId
             return queued.asQueueEntry(.userQueue)
         }
+        invalidateUndo(bumpRevision: true)
         onLocalIntent?()
         insertItems(entries, at: queueIndex)
         return .added(count: entries.count)

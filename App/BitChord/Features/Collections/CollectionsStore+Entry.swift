@@ -279,9 +279,13 @@ extension CollectionsStore {
     @discardableResult
     func addToPlaylist(_ playlist: UserPlaylist, songs: [Song]) async -> Bool? {
         guard service.isSignedIn, !songs.isEmpty else { return nil }
-        var known = pages[playlist.browseId]?.songs.value
-        if known == nil { known = try? await service.allSongs(playlist.browseId) }
-        let knownIds = Set((known ?? []).map(\.videoId))
+        let known: [Song]
+        do {
+            known = try await allPlaylistSongs(for: playlist.browseId)
+        } catch {
+            return nil
+        }
+        let knownIds = Set(known.map(\.videoId))
         let fresh = songs.filter { !knownIds.contains($0.videoId) }
         if fresh.isEmpty { return true }
         do {

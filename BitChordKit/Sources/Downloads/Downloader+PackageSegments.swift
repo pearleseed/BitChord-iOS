@@ -116,8 +116,11 @@ extension Downloader {
             {
                 let what = dash ? "DASH manifest" : "HLS playlist"
                 let response = try await rawTextResponse(state.stream.url, headers: state.stream.headers, what: what)
-                if Self.refusalCodes.contains(response.statusCode), !state.reresolved {
+                if Self.refusalCodes.contains(response.statusCode) {
                     await hooks.refused(state.stream.url, response.statusCode)
+                    if state.reresolved {
+                        throw OfflinePackageError("\(what) failed (HTTP \(response.statusCode))")
+                    }
                     state.reresolved = true
                     let fresh = try await hooks.reresolve()
                     let freshInfo = try await packageInfo(fresh, dash: dash) { try hooks.checkStream(fresh) }
@@ -128,6 +131,8 @@ extension Downloader {
                     try await applyPackageRefresh(
                         stream: state.stream, info: currentInfo,
                         existingCount: (state.segments ?? initialSegments).count)
+                } else {
+                    throw OfflinePackageError("\(what) failed (HTTP \(response.statusCode))")
                 }
             }
         }

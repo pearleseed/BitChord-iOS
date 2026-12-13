@@ -446,6 +446,44 @@ final class PlaylistManagementTests: XCTestCase {
             screenHost.view.renderedLabels.contains(notices[0])
         }
     }
+
+    func testReorderBannerShowsErrorMessageWhenMoveAndRefetchBothFail() async throws {
+        await enableAccessibilityTree()
+        let service = FakeCollectionsService()
+        service.playlists = [
+            UserPlaylist(playlistId: "PLbothFail", title: "Both Fail", subtitle: "", thumbnailUrl: nil)
+        ]
+        service.owned["VLPLbothFail"] = true
+        service.songPages["VLPLbothFail"] = .init(
+            songs: CollectionsFixtures.playlistSongs, continuation: nil, owned: true)
+
+        let (model, store, _) = makeCollectionsTestModel(self, service: service)
+        let screenHost = await host(
+            AlbumPlaylistScreen(browseId: "VLPLbothFail", seed: nil), model: model, inScene: true, settle: 0.4)
+
+        XCTAssertTrue(store.beginPlaylistReorder("VLPLbothFail"))
+        store.movePlaylistReorderRow("VLPLbothFail", from: IndexSet(integer: 0), to: 3)
+
+        // Make both the move mutation and the fallback authoritative refetch fail.
+        service.failWrites = true
+        service.songPages.removeValue(forKey: "VLPLbothFail")
+
+        let foundSaveButton = await screenHost.view.control(identifier: "detail.reorderSave", label: L10n.save)
+        let saveButton = try XCTUnwrap(foundSaveButton)
+        XCTAssertTrue(saveButton.accessibilityActivate())
+
+        await waitUntil("reorder save surfaces move error despite refetch failure") {
+            let session = store.reorderSession(for: "VLPLbothFail")
+            return session?.isSaving == false && session?.refetchFailed == true
+        }
+
+        let expectedError = FakeCollectionsService.Failure().localizedDescription
+        XCTAssertEqual(store.reorderSession(for: "VLPLbothFail")?.errorMessage, expectedError)
+        await waitUntil("banner shows real move error rather than generic playlistOrderChanged") {
+            screenHost.view.renderedLabels.contains(expectedError)
+        }
+        XCTAssertFalse(screenHost.view.renderedLabels.contains(L10n.playlistOrderChanged))
+    }
 }
 
 @MainActor

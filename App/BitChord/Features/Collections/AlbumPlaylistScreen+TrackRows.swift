@@ -140,7 +140,7 @@ extension AlbumPlaylistScreen {
     ) -> some View {
         let canSave = store.canSavePlaylistReorder(browseId)
         let stale = store.isReorderSessionStale(browseId)
-        let bannerText = stale ? L10n.playlistOrderChanged : session.errorMessage
+        let bannerText = session.errorMessage ?? (stale ? L10n.playlistOrderChanged : nil)
 
         VStack(spacing: 0) {
             HStack(spacing: 12) {

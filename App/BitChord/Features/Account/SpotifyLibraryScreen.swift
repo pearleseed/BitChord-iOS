@@ -134,7 +134,7 @@ struct SpotifyLibraryScreen: View {
                     sourceURL: nil,
                     emptyMessage: L10n.spotifyNoLikedSongs
                 ) { reset in
-                    Task { await session.loadLikedSongs(reset: reset) }
+                    await session.loadLikedSongs(reset: reset)
                 }
             } else if let playlist = selectedPlaylist {
                 playlistDetailHeader(playlist)
@@ -146,7 +146,7 @@ struct SpotifyLibraryScreen: View {
                     sourceURL: playlist.sourceURL,
                     emptyMessage: L10n.noTracksHere
                 ) { reset in
-                    Task { await session.loadPlaylistTracks(playlist, reset: reset) }
+                    await session.loadPlaylistTracks(playlist, reset: reset)
                 }
                 .task(id: playlist.id) {
                     if session.rows(for: playlist.id).isEmpty, !session.isLoading(collectionID: playlist.id) {
@@ -256,7 +256,7 @@ struct SpotifyLibraryScreen: View {
         thumbnailUrl: String?,
         sourceURL: URL?,
         emptyMessage: String,
-        load: @escaping (Bool) -> Void
+        load: @escaping (Bool) async -> Void
     ) -> some View {
         let rows = session.rows(for: collectionID)
         let isLoading = session.isLoading(collectionID: collectionID)
@@ -279,7 +279,7 @@ struct SpotifyLibraryScreen: View {
                     .frame(maxWidth: .infinity, minHeight: 180)
                 } else if let error, rows.isEmpty {
                     MessageState(message: error, actionLabel: L10n.retry) {
-                        load(true)
+                        Task { await load(true) }
                     }
                 } else if rows.isEmpty {
                     MessageState(message: emptyMessage)
@@ -315,7 +315,7 @@ struct SpotifyLibraryScreen: View {
 
                     if nextOffset != nil {
                         Button {
-                            load(false)
+                            Task { await load(false) }
                         } label: {
                             HStack(spacing: 8) {
                                 if isLoading { ProgressView() }
@@ -333,7 +333,7 @@ struct SpotifyLibraryScreen: View {
         }
         .collectionsListBottomInset()
         .refreshable {
-            load(true)
+            await load(true)
         }
     }
 
@@ -429,14 +429,13 @@ struct SpotifyLibraryScreen: View {
                             .padding(.top, 2)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityIdentifier("spotifyLibrary.toggle.\(index)")
 
                     Button {
-                        let playable = session.confirmedSongs(for: collectionID)
-                        let start = playable.firstIndex(where: { $0.videoId == song.videoId }) ?? 0
-                        guard !playable.isEmpty else { return }
+                        guard let queue = session.playbackQueue(forRowID: row.id, in: collectionID) else { return }
                         model.player.play(
-                            playable,
-                            startAt: start,
+                            queue.songs,
+                            startAt: queue.startAt,
                             source: QueueSource(title: title, type: .browse, id: collectionID)
                         )
                     } label: {
@@ -455,6 +454,7 @@ struct SpotifyLibraryScreen: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityIdentifier("spotifyLibrary.play.\(index)")
                 }
                 .padding(.horizontal, CollectionsMetrics.gutter)
                 .padding(.vertical, 10)

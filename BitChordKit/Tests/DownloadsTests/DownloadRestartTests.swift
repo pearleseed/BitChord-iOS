@@ -555,6 +555,151 @@ final class DownloadRestartTests: XCTestCase {
             try XCTUnwrap(tags.durationSeconds), 5, accuracy: 0.25, "must play full 5s v2 package, not spliced v1+v2")
     }
 
+    func testSegmentedPackageFailsOnNon2xxAndRepeatedRefusalManifestRevalidation() async throws {
+        let dir = try makeTemporaryDirectory()
+        let source = try TestAudio.m4a(seconds: 4, at: dir.appending(path: "source.m4a"))
+        let segments = try await TestAudio.fmp4Segments(from: source)
+        XCTAssertGreaterThanOrEqual(segments.media.count, 3)
+
+        func manifest(sig: String) -> String {
+            let timescale = 1000
+            let timeline = segments.durations.map { #"<S d="\#(Int(($0 * Double(timescale)).rounded()))"/>"# }.joined()
+            return """
+                <?xml version='1.0' encoding='UTF-8'?><MPD type="static" mediaPresentationDuration="PT4S"><Period id="0">\
+                <AdaptationSet contentType="audio"><Representation id="AAC" codecs="mp4a.40.2">\
+                <SegmentTemplate timescale="\(timescale)" initialization="init.mp4?sig=\(sig)"\
+                 media="seg-$Number$.m4s?sig=\(sig)" startNumber="1">\
+                <SegmentTimeline>\(timeline)</SegmentTimeline></SegmentTemplate></Representation></AdaptationSet></\
+                Period></MPD>
+                """
+        }
+
+        let manifestV1 = manifest(sig: "v1")
+        let manifestG1 = manifest(sig: "g1")
+        let manifestG2 = manifest(sig: "g2")
+
+        // Subcase 1: Non-2xx manifest response on resume throws OfflinePackageError instead of fetching segments.
+        do {
+            let harness = DownloadHarness(root: dir.appending(path: "non2xx"))
+            let failManifest = LockedFlag()
+            let gate = Gate()
+            harness.resolver.answer { _, _ in
+                ResolvedStream(
+                    url: URL(string: "https://cdn.dash-500.test/manifests/track.mpd")!,
+                    origin: .addon,
+                    mimeType: "application/dash+xml",
+                    format: StreamFormat(codec: "flac")
+                )
+            }
+            harness.stub.register(host: "cdn.dash-500.test") { request in
+                let path = request.url!.path(percentEncoded: false)
+                if path.hasSuffix(".mpd") {
+                    if failManifest.isSet { return .status(500) }
+                    return .text(
+                        manifestV1,
+                        headers: ["Content-Type": "application/dash+xml", "ETag": "\"v1\""]
+                    )
+                }
+                if path.hasSuffix("seg-2.m4s") {
+                    if !failManifest.isSet { gate.wait() }
+                    return .data(segments.media[1])
+                }
+                if path.hasSuffix("init.mp4") { return .data(segments.initialization) }
+                let number = Int(path.split(separator: "-").last!.split(separator: ".").first!)!
+                return .data(segments.media[number - 1])
+            }
+
+            harness.manager.enqueue(song("dash-500", title: "Dash 500"))
+            await waitUntil("seg-2 in flight") {
+                harness.stub.requests.contains { $0.url?.path(percentEncoded: false).hasSuffix("seg-2.m4s") == true }
+            }
+            harness.terminate()
+            let seg2Before = harness.stub.requests.filter {
+                $0.url?.path(percentEncoded: false).hasSuffix("seg-2.m4s") == true
+            }.count
+            _ = failManifest.set()
+            gate.open()
+            harness.launch()
+            await harness.manager.waitUntilIdle()
+
+            XCTAssertNil(harness.library.savedFileURL(for: "dash-500"))
+            XCTAssertEqual(
+                harness.manager.active["dash-500"],
+                .failed(reason: "DASH manifest failed (HTTP 500)")
+            )
+            let seg2After = harness.stub.requests.filter {
+                $0.url?.path(percentEncoded: false).hasSuffix("seg-2.m4s") == true
+            }.count
+            XCTAssertEqual(seg2After, seg2Before, "must not fetch segments after non-2xx manifest revalidation")
+        }
+
+        // Subcase 2: Repeated refusal (state.reresolved == true + manifest 403 on resume) fails cleanly.
+        do {
+            let harness = DownloadHarness(root: dir.appending(path: "repeat403"))
+            let resolveCount = LockedCounter()
+            let refuseManifest = LockedFlag()
+            let gate = Gate()
+            harness.resolver.answer { _, _ in
+                let gen = resolveCount.next()
+                return ResolvedStream(
+                    url: URL(string: "https://cdn.dash-403.test/manifests/track.mpd?gen=\(gen)")!,
+                    origin: .addon,
+                    mimeType: "application/dash+xml",
+                    format: StreamFormat(codec: "flac")
+                )
+            }
+            harness.stub.register(host: "cdn.dash-403.test") { request in
+                let path = request.url!.path(percentEncoded: false)
+                let query = request.url?.query() ?? ""
+                if path.hasSuffix(".mpd") {
+                    if refuseManifest.isSet { return .status(403) }
+                    return .text(
+                        query.contains("gen=1") ? manifestG1 : manifestG2,
+                        headers: ["Content-Type": "application/dash+xml", "ETag": "\"same-v1\""]
+                    )
+                }
+                if query.contains("sig=g1") && path.hasSuffix("seg-2.m4s") {
+                    return .status(403)
+                }
+                if query.contains("sig=g2") && path.hasSuffix("seg-2.m4s") {
+                    if !refuseManifest.isSet { gate.wait() }
+                    return .data(segments.media[1])
+                }
+                if path.hasSuffix("init.mp4") { return .data(segments.initialization) }
+                let number = Int(path.split(separator: "-").last!.split(separator: ".").first!)!
+                return .data(segments.media[number - 1])
+            }
+
+            harness.manager.enqueue(song("dash-repeat403", title: "Dash Repeat 403"))
+            await waitUntil("gen=2 seg-2 in flight") {
+                harness.stub.requests.contains {
+                    $0.url?.path(percentEncoded: false).hasSuffix("seg-2.m4s") == true
+                        && $0.url?.query()?.contains("sig=g2") == true
+                }
+            }
+            harness.terminate()
+            let resolvesBefore = resolveCount.value
+            let seg2Before = harness.stub.requests.filter {
+                $0.url?.path(percentEncoded: false).hasSuffix("seg-2.m4s") == true
+            }.count
+            _ = refuseManifest.set()
+            gate.open()
+            harness.launch()
+            await harness.manager.waitUntilIdle()
+
+            XCTAssertNil(harness.library.savedFileURL(for: "dash-repeat403"))
+            XCTAssertEqual(resolveCount.value, resolvesBefore, "must not re-resolve again after state.reresolved")
+            XCTAssertEqual(
+                harness.manager.active["dash-repeat403"],
+                .failed(reason: "DASH manifest failed (HTTP 403)")
+            )
+            let seg2After = harness.stub.requests.filter {
+                $0.url?.path(percentEncoded: false).hasSuffix("seg-2.m4s") == true
+            }.count
+            XCTAssertEqual(seg2After, seg2Before, "must not fetch segments after repeated 403 manifest refusal")
+        }
+    }
+
     // MARK: - Low disk (ENOSPC / NSFileWriteOutOfSpaceError) & network loss
 
     func testLowDiskAndNetworkLossFailCleanlyWithoutCorruptingExistingFiles() async throws {

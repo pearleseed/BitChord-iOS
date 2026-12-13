@@ -226,4 +226,37 @@ final class AddonQualityChoiceTests: XCTestCase {
         XCTAssertEqual(server.stub.requests.count, requestsBeforeDeniedRefresh)
         XCTAssertEqual(registry.config(config.id)?.qualityOptions.map(\.value), ["lossless", "high"])
     }
+
+    func testWordBoundaryMatchingDoesNotMisclassifySubstringsAsLowQuality() {
+        let highStreaming = AddonQualityOption(value: "stream", label: "High Streaming")
+        let noMetadata = AddonQualityOption(value: "nometa", label: "No Metadata")
+        let lowDataSaver = AddonQualityOption(value: "saver", label: "Data Saver")
+        let hiRes = AddonQualityOption(value: "hires", label: "24-bit / 96 kHz Hi-Res")
+        let max192 = AddonQualityOption(value: "ultra192", label: "192 kHz")
+
+        // "High Streaming" ("min" substring) and "No Metadata" ("data" substring) must NOT classify as .low.
+        XCTAssertNil(AddonQualityChoice.matchTier(AddonClient.tierLow, options: [highStreaming, noMetadata]))
+        XCTAssertEqual(
+            AddonQualityChoice.matchTier(AddonClient.tierHigh, options: [noMetadata, highStreaming]), "stream")
+        XCTAssertEqual(
+            AddonQualityChoice.effectiveQuality(
+                saved: "stream",
+                offered: [highStreaming, lowDataSaver],
+                tierName: AddonClient.tierLow
+            ),
+            "saver"
+        )
+        XCTAssertEqual(
+            AddonQualityChoice.effectiveQuality(
+                saved: "nometa",
+                offered: [noMetadata, lowDataSaver],
+                tierName: AddonClient.tierLow
+            ),
+            "saver"
+        )
+        // Standalone tokens ("min", "data", "saver") still match .low, while compound lossless phrases stay .lossless.
+        XCTAssertEqual(AddonQualityChoice.matchTier(AddonClient.tierLow, options: [lowDataSaver]), "saver")
+        XCTAssertNil(AddonQualityChoice.matchTier(AddonClient.tierHigh, options: [hiRes, max192]))
+        XCTAssertEqual(AddonQualityChoice.matchTier(AddonClient.tierLossless, options: [hiRes]), "hires")
+    }
 }

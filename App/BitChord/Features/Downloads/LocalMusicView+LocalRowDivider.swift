@@ -55,30 +55,35 @@ struct DrillDownHeader: View {
                 .accessibilityIdentifier("downloads.drillDown.back")
                 Spacer()
                 if let playlistActions {
-                    Menu {
-                        if playlistActions.hasSongs {
-                            Button(L10n.playNext, systemImage: AppSymbol.playNext, action: playlistActions.onPlayNext)
-                            Button(
-                                L10n.addToQueue, systemImage: AppSymbol.addToQueue, action: playlistActions.onAddToQueue
-                            )
+                    if playlistActions.hasSongs || playlistActions.canEdit {
+                        Menu {
+                            if playlistActions.hasSongs {
+                                Button(
+                                    L10n.playNext, systemImage: AppSymbol.playNext, action: playlistActions.onPlayNext
+                                )
+                                Button(
+                                    L10n.addToQueue, systemImage: AppSymbol.addToQueue,
+                                    action: playlistActions.onAddToQueue
+                                )
+                            }
+                            if playlistActions.canEdit {
+                                if playlistActions.hasSongs { Divider() }
+                                Button(L10n.rename, systemImage: "pencil", action: playlistActions.onRename)
+                                Button(
+                                    L10n.deletePlaylist, systemImage: "trash", role: .destructive,
+                                    action: playlistActions.onDelete
+                                )
+                            }
+                        } label: {
+                            Image(systemName: AppSymbol.more)
+                                .font(.system(size: 18, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Circle())
                         }
-                        if playlistActions.canEdit {
-                            if playlistActions.hasSongs { Divider() }
-                            Button(L10n.rename, systemImage: "pencil", action: playlistActions.onRename)
-                            Button(
-                                L10n.deletePlaylist, systemImage: "trash", role: .destructive,
-                                action: playlistActions.onDelete
-                            )
-                        }
-                    } label: {
-                        Image(systemName: AppSymbol.more)
-                            .font(.system(size: 18, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 44, height: 44)
-                            .contentShape(Circle())
+                        .accessibilityLabel(L10n.more)
+                        .accessibilityIdentifier("downloads.drillDown.more")
                     }
-                    .accessibilityLabel(L10n.more)
-                    .accessibilityIdentifier("downloads.drillDown.more")
                 } else {
                     Button(action: onMore) {
                         Image(systemName: AppSymbol.more)

@@ -70,6 +70,7 @@ extension PlaybackQueueController {
     public func moveInQueue(from: Int, to destination: Int) -> QueueEditResult {
         guard !controlsLocked else { return .refusedByHost }
         guard state.sections.canMove(from: from, to: destination) else { return .ignored }
+        invalidateUndo(bumpRevision: true)
         onLocalIntent?()
         moveItem(from: from, to: destination)
         return .done
@@ -232,6 +233,7 @@ extension PlaybackQueueController {
     /// still to come go back to the order they were queued in, and tracks queued since trail
     /// behind. The state persists in settings.
     public func toggleShuffle() {
+        invalidateUndo(bumpRevision: true)
         if state.shuffleEnabled { restoreUnshuffledOrder() } else { shuffleUpcoming() }
         settings.shuffleEnabled = state.shuffleEnabled
     }

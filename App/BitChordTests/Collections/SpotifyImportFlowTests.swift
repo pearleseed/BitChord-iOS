@@ -329,4 +329,65 @@ final class SpotifyImportFlowTests: XCTestCase {
         let linkField = await host.view.control(identifier: "spotify.previewButton", label: L10n.spotifyPreviewTracks)
         XCTAssertNotNil(linkField)
     }
+
+    func testSwipeToDismissCancelsInFlightPreview() async throws {
+        await enableAccessibilityTree()
+        let service = FakeCollectionsService()
+        let fetchEntered = expectation(description: "preview fetch entered")
+        service.onFetchSpotifyPlaylist = { _ in
+            fetchEntered.fulfill()
+            try await Task.sleep(for: .seconds(10))
+            throw CancellationError()
+        }
+        let (model, store, _) = makeCollectionsTestModel(self, service: service)
+        let importModel = SpotifyImportModel(store: store)
+        let box = SheetDismissBox()
+
+        _ = await host(
+            SwipeDismissWrapper(box: box, importModel: importModel),
+            model: model,
+            inNavigation: false,
+            inScene: true,
+            settle: 0.5
+        )
+
+        importModel.linkInput = "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M"
+        importModel.startPreview()
+        await fulfillment(of: [fetchEntered], timeout: 3)
+        XCTAssertEqual(importModel.phase, .loading(.fetchingPlaylist))
+
+        // Simulate interactive swipe-to-dismiss without tapping Cancel.
+        box.presented = false
+        await waitUntil("onDisappear cancels in-flight preview") {
+            importModel.phase == .input
+        }
+
+        XCTAssertNil(importModel.preview)
+        XCTAssertTrue(service.importedCataloguePlaylists.isEmpty)
+        XCTAssertTrue(service.createdPlaylists.isEmpty)
+        XCTAssertTrue(service.added.isEmpty)
+    }
+}
+
+@MainActor
+@Observable
+private final class SheetDismissBox {
+    var presented = true
+}
+
+private struct SwipeDismissWrapper: View {
+    var box: SheetDismissBox
+    let importModel: SpotifyImportModel
+
+    var body: some View {
+        Color.clear
+            .sheet(
+                isPresented: Binding(
+                    get: { box.presented },
+                    set: { box.presented = $0 }
+                )
+            ) {
+                SpotifyImportSheet(importModel: importModel)
+            }
+    }
 }

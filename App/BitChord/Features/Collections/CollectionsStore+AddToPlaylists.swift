@@ -44,18 +44,19 @@ extension CollectionsStore {
         var total = QueueSelection.DestinationCounts()
         for playlist in playlists {
             guard !Task.isCancelled else { return total }
-            var known = pages[playlist.browseId]?.songs.value
-            if known == nil {
-                do {
-                    known = try await service.allSongs(playlist.browseId)
-                } catch is CancellationError {
-                    return total
-                } catch {
-                    known = nil
-                }
+            let known: [Song]
+            do {
+                known = try await allPlaylistSongs(for: playlist.browseId)
+            } catch is CancellationError {
+                return total
+            } catch {
+                let fallbackPlan = QueueSelection.planOnlineAdd(songs: songs, existingVideoIDs: [])
+                total.skipped += fallbackPlan.skippedCount
+                total.failed += fallbackPlan.toAdd.count
+                continue
             }
             guard !Task.isCancelled else { return total }
-            let knownIds = Set((known ?? []).map(\.videoId))
+            let knownIds = Set(known.map(\.videoId))
             let plan = QueueSelection.planOnlineAdd(songs: songs, existingVideoIDs: knownIds)
             if plan.toAdd.isEmpty {
                 total.skipped += plan.skippedCount
@@ -78,6 +79,20 @@ extension CollectionsStore {
             }
         }
         return total
+    }
+
+    /// Reuses an open playlist's tracks only once every continuation page has finished loading;
+    /// otherwise fetches the complete listing and treats `InnerTubeError.missingData` (an empty
+    /// playlist) as `[]` while propagating real network/auth errors.
+    func allPlaylistSongs(for browseId: String) async throws -> [Song] {
+        if areAllPlaylistPagesLoaded(browseId), let loaded = pages[browseId]?.songs.value {
+            return loaded
+        }
+        do {
+            return try await service.allSongs(browseId)
+        } catch InnerTubeError.missingData {
+            return []
+        }
     }
 
     /// Creates a playlist, seeded with the tracks that opened the picker in the same request, so it

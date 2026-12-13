@@ -349,4 +349,39 @@ final class SourcesScreenModelTests: XCTestCase {
         XCTAssertFalse(editor.hasQualityChoices)
         XCTAssertTrue(editor.qualityOptions.isEmpty)
     }
+
+    func testAddonEditorRefreshPreservesUserPickerEditMadeWhileInFlight() async {
+        SettingsStubURLProtocol.reply(
+            "inflight.test/manifest.json",
+            json: """
+                {"id":"q","name":"Quality Addon","version":"1.0","resources":["search","stream"],
+                 "settings":[{"key":"quality","options":[
+                   {"value":"lossless","label":"Lossless"},
+                   {"value":"high","label":"High 320"},
+                   {"value":"low","label":"Low 128"}
+                 ]}]}
+                """)
+        let registry = makeSettingsTestRegistry()
+        let editorSetup = AddonEditorModel(registry: registry, config: SourceConfig(kind: .addon))
+        editorSetup.url = "https://inflight.test"
+        _ = await editorSetup.run(save: false)
+        editorSetup.selectedQuality = "lossless"
+        let didSave = await editorSetup.run(save: true)
+        XCTAssertTrue(didSave)
+
+        let saved = registry.configs.first { $0.kind == .addon }!
+        let editor = AddonEditorModel(registry: registry, config: saved)
+        XCTAssertEqual(editor.selectedQuality, "lossless")
+
+        let gate = SettingsStubURLProtocol.hold("inflight.test/manifest.json")
+        let refreshTask = Task { await editor.refresh() }
+        await fulfillment(of: [gate.entered], timeout: 3)
+
+        // User picks "low" while refreshAddonMetadata is awaiting the network response.
+        editor.selectedQuality = "low"
+        gate.release.signal()
+        await refreshTask.value
+
+        XCTAssertEqual(editor.selectedQuality, "low", "in-flight refresh must preserve user picker edit")
+    }
 }

@@ -316,4 +316,56 @@ final class QueueSelectionTests: XCTestCase {
         XCTAssertTrue(labels.contains(L10n.playlistSaveCounts(1, 1, 0)), "missing signed-out counts in \(labels)")
         XCTAssertFalse(labels.contains(L10n.playlistSaveCounts(0, 0, 1)), "unexpected failure in \(labels)")
     }
+
+    func testAddQueueSongsAndAddToPlaylistFetchAllSongsOnPartialPageAndFailOnTransientNetworkError() async throws {
+        let service = FakeCollectionsService()
+        let partial = UserPlaylist(playlistId: "PLpartial", title: "Partial", subtitle: "", thumbnailUrl: nil)
+        let networkFail = UserPlaylist(playlistId: "PLnetfail", title: "Net Fail", subtitle: "", thumbnailUrl: nil)
+        let page1Song = CollectionsFixtures.song("ytPage1", "Page 1")
+        let page2Song = CollectionsFixtures.song("ytPage2", "Page 2")
+        let freshSong = CollectionsFixtures.song("ytFresh", "Fresh")
+        let localSong = Song(
+            videoId: LocalMusicImporter.idPrefix + "local1",
+            title: "Local",
+            artist: "Artist",
+            localUri: "file:///tmp/local1.m4a"
+        )
+
+        let enteredContinuation = expectation(description: "page 2 continuation in flight")
+        service.songPages[partial.browseId] = .init(songs: [page1Song], continuation: "p2", owned: true)
+        service.continuations["p2"] = .init(songs: [page2Song], continuation: nil)
+        service.holdContinuationToken = "p2"
+        service.continuationEntered = enteredContinuation
+        service.allSongsById[partial.browseId] = [page1Song, page2Song]
+        service.allSongsFailures = [networkFail.browseId]
+
+        let (_, store, _) = makeCollectionsTestModel(self, service: service)
+
+        // Open partial playlist so page 1 is loaded while fillIn is paused on page 2.
+        let openTask = Task { await store.openPage(partial.browseId, seed: nil, type: .playlist) }
+        await fulfillment(of: [enteredContinuation], timeout: 3)
+        XCTAssertFalse(store.areAllPlaylistPagesLoaded(partial.browseId))
+
+        let partialCounts = await store.addQueueSongs([page1Song, page2Song, freshSong], to: [partial])
+        XCTAssertEqual(partialCounts, QueueSelection.DestinationCounts(added: 1, skipped: 2, failed: 0))
+        XCTAssertTrue(service.calls.contains("all:\(partial.browseId)"))
+        XCTAssertEqual(service.added.last?.playlistId, "PLpartial")
+        XCTAssertEqual(service.added.last?.videoIds, ["ytFresh"], "page 2 song must be filtered out via allSongs")
+
+        let addPartialDup = await store.addToPlaylist(partial, songs: [page2Song])
+        XCTAssertEqual(addPartialDup, true)
+
+        service.releaseContinuation()
+        await openTask.value
+
+        // Transient allSongs error must fail the playlist rather than blindly posting without duplicate filtering.
+        let addsBeforeFail = service.added.count
+        let failedCounts = await store.addQueueSongs([page1Song, localSong, freshSong], to: [networkFail])
+        XCTAssertEqual(failedCounts, QueueSelection.DestinationCounts(added: 0, skipped: 1, failed: 2))
+        XCTAssertEqual(service.added.count, addsBeforeFail)
+
+        let addFailResult = await store.addToPlaylist(networkFail, songs: [page1Song])
+        XCTAssertNil(addFailResult)
+        XCTAssertEqual(service.added.count, addsBeforeFail)
+    }
 }

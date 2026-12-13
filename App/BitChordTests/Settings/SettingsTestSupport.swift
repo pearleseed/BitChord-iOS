@@ -107,9 +107,24 @@ final class SettingsStubURLProtocol: URLProtocol {
         var contentType = "application/json"
     }
 
+    struct HeldGate: @unchecked Sendable {
+        let entered: XCTestExpectation
+        let release: DispatchSemaphore
+    }
+
     private static let lock = NSLock()
     nonisolated(unsafe) private static var replies: [String: Reply] = [:]
     nonisolated(unsafe) private static var requests: [URLRequest] = []
+    nonisolated(unsafe) private static var heldGates: [String: HeldGate] = [:]
+
+    static func hold(_ hostAndPath: String) -> HeldGate {
+        let gate = HeldGate(
+            entered: XCTestExpectation(description: "request entered \(hostAndPath)"),
+            release: DispatchSemaphore(value: 0)
+        )
+        lock.withLock { heldGates[hostAndPath] = gate }
+        return gate
+    }
 
     static func reply(_ hostAndPath: String, json: String) {
         lock.withLock { replies[hostAndPath] = Reply(body: Data(json.utf8)) }
@@ -124,9 +139,15 @@ final class SettingsStubURLProtocol: URLProtocol {
     }
 
     static func reset() {
-        lock.withLock {
+        let pending = lock.withLock { () -> [HeldGate] in
+            let gates = Array(heldGates.values)
             replies = [:]
             requests = []
+            heldGates = [:]
+            return gates
+        }
+        for gate in pending {
+            gate.release.signal()
         }
     }
 
@@ -136,11 +157,15 @@ final class SettingsStubURLProtocol: URLProtocol {
     override func startLoading() {
         let url = request.url!
         let key = (url.host() ?? "") + url.path(percentEncoded: true)
-        let reply =
-            Self.lock.withLock {
-                Self.requests.append(request)
-                return Self.replies[key]
-            } ?? Reply(status: 404, body: Data())
+        let gate = Self.lock.withLock {
+            Self.requests.append(request)
+            return Self.heldGates.removeValue(forKey: key)
+        }
+        if let gate {
+            gate.entered.fulfill()
+            gate.release.wait()
+        }
+        let reply = Self.lock.withLock { Self.replies[key] } ?? Reply(status: 404, body: Data())
         let response = HTTPURLResponse(
             url: url, statusCode: reply.status, httpVersion: "HTTP/1.1",
             headerFields: ["Content-Type": reply.contentType])!
