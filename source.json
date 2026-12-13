@@ -18,7 +18,8 @@
           "localizedDescription": "Offline Core ML analysis for Automix, queue editing and Spotify playlist imports.",
           "downloadURL": "https://github.com/pearleseed/BitChord-iOS/releases/download/v1.1.0/BitChord-1.1.0-10.ipa",
           "size": 65320921,
-          "minOSVersion": "17.0"
+          "minOSVersion": "17.0",
+          "buildVersion": "10"
         }
       ],
       "appPermissions": {
