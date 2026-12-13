@@ -202,13 +202,14 @@ actor MediaTagger {
                 lyrics: plain, cover: artwork?.data, coverMime: artwork?.mime ?? "image/jpeg", wordLyrics: words)
         }
         guard let tagged else { return false }
+        let temp = file.deletingLastPathComponent().appending(path: ".\(file.lastPathComponent).tagging")
         do {
-            let temp = file.deletingLastPathComponent().appending(path: ".\(file.lastPathComponent).tagging")
             try tagged.write(to: temp)
             _ = try FileManager.default.replaceItemAt(file, withItemAt: temp)
             return true
         } catch {
             DebugLog.w("Downloads", "could not write tags to \(file.lastPathComponent)", error: error)
+            try? FileManager.default.removeItem(at: temp)
             return false
         }
     }

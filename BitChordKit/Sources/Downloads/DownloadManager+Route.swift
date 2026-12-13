@@ -115,6 +115,9 @@ extension DownloadManager {
     private func saveCheckpoint(_ job: DownloadJob, _ checkpoint: TransferCheckpoint) {
         guard !terminated, var entry = running[job.song.videoId], entry.job.id == job.id else { return }
         entry.job.progress?.transfer = checkpoint
+        if let expectedLength = checkpoint.expectedLength {
+            entry.job.progress?.total = expectedLength
+        }
         running[job.song.videoId] = entry
         persistQueue()
     }
@@ -193,7 +196,7 @@ extension DownloadManager {
             jobs = []
         }
         transport.discardResults(keepingPrefixes: Set(jobs.map { $0.key + "@" }))
-        removeStrayPartFiles(keeping: jobs)
+        reclaimOrphans(keeping: jobs)
         guard !jobs.isEmpty else { return }
         // Resumable ones first: they have bytes on disk already.
         let ordered = jobs.filter { $0.progress != nil } + jobs.filter { $0.progress == nil }
@@ -206,16 +209,18 @@ extension DownloadManager {
         startWorkers()
     }
 
-    /// Part files no job will resume are what a crash between an abort and its delete leaves.
-    private func removeStrayPartFiles(keeping jobs: [DownloadJob]) {
-        let directory = library.store.tracksDirectory
-        guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path(percentEncoded: false))
-        else { return }
-        let keep = Set(
-            jobs.compactMap { job in job.progress.map { DownloadStore.partName(for: $0.fileName, token: job.token) } })
-        for name in names where name.hasSuffix(".part") && !keep.contains(name) {
-            try? FileManager.default.removeItem(at: directory.appending(path: name))
+    /// Reclaims unreferenced files in `Tracks/` left behind by crashes or abandoned transfers,
+    /// preserving every file referenced by the library (downloads & imports) and active/queued jobs.
+    private func reclaimOrphans(keeping jobs: [DownloadJob]) {
+        let referenced = Set(library.saved.values).union(library.records.values.map(\.path))
+        var activeParts = Set<String>()
+        for job in jobs {
+            guard let progress = job.progress else { continue }
+            let part = DownloadStore.partName(for: progress.fileName, token: job.token)
+            activeParts.insert(part)
+            activeParts.insert(".\(part).tagging")
         }
+        library.store.reclaimOrphans(keepingRelativePaths: referenced, keepingTrackFileNames: activeParts)
     }
 
     /// Stops every job the way the process dying would: nothing is cleaned up, the persisted queue
@@ -266,16 +271,32 @@ extension DownloadManager {
         if let error = error as? URLError {
             return transportFailure(error, storage: storage)
         }
+        if isStorageError(error) { return storage }
+        if let described = (error as? LocalizedError)?.errorDescription, !described.isBlank { return described }
+        return "Download failed — check your connection"
+    }
+
+    private static func isStorageError(_ error: Error) -> Bool {
         if let error = error as? CocoaError {
             switch error.code {
             case .fileNoSuchFile, .fileReadUnknown, .fileReadNoPermission, .fileReadNoSuchFile,
                 .fileWriteUnknown, .fileWriteNoPermission, .fileWriteOutOfSpace, .fileWriteVolumeReadOnly,
                 .fileWriteFileExists:
-                return storage
+                return true
             default: break
             }
         }
-        if let described = (error as? LocalizedError)?.errorDescription, !described.isBlank { return described }
-        return "Download failed — check your connection"
+        if let error = error as? POSIXError {
+            switch error.code {
+            case .ENOSPC, .EDQUOT, .EROFS, .EACCES, .EPERM, .EIO:
+                return true
+            default: break
+            }
+        }
+        let nsError = error as NSError
+        if let underlying = nsError.userInfo[NSUnderlyingErrorKey] as? Error {
+            return isStorageError(underlying)
+        }
+        return false
     }
 }

@@ -82,7 +82,7 @@ let modules: [(name: String, dependencies: [Target.Dependency])] = [
 /// `TEST_DEPENDENCY_<NAME>` so the test can compile it out on a manifest without it (`canImport`
 /// alone isn't enough: a sibling's module is built either way).
 let extraTestDependencies: [String: [String]] = [
-    "Downloads": ["StreamResolution"],
+    "Downloads": ["StreamResolution", "Lyrics"],
     // The Playback tests name AudioDSP's LoudnessReadout directly (the processor protocol hands one
     // to the engine); declaring it keeps that a contract rather than a transitive accident.
     "Playback": ["AudioDSP"]

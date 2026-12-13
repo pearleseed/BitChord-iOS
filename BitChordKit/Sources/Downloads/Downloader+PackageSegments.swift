@@ -5,36 +5,59 @@ extension Downloader {
 
     // MARK: Offline packages (HLS / DASH)
 
-    /// The segment list for a manifest, init segment first.
-    func packageSegments(
+    struct PackageInfo: Sendable {
+        let segments: [URL]
+        let etag: String?
+        let lastModified: String?
+    }
+
+    private struct TextResponse: Sendable {
+        let text: String
+        let statusCode: Int
+        let etag: String?
+        let lastModified: String?
+    }
+
+    /// The segment list and manifest validators for a stream, init segment first.
+    func packageInfo(
         _ stream: ResolvedStream, dash: Bool, check: () throws -> Void = {}
-    ) async throws -> [URL] {
+    ) async throws -> PackageInfo {
         if dash {
-            let manifest = try await text(stream.url, headers: stream.headers, what: "DASH manifest")
-            let plan = try OfflineDash.parse(manifest)
-            return try ([plan.initialization] + plan.media).map { remote in
+            let response = try await fetchTextResponse(stream.url, headers: stream.headers, what: "DASH manifest")
+            let plan = try OfflineDash.parse(response.text)
+            let segments = try ([plan.initialization] + plan.media).map { remote in
                 guard let url = URL(string: remote, relativeTo: stream.url)?.absoluteURL else {
                     throw OfflinePackageError("Invalid DASH segment")
                 }
                 return url
             }
+            return PackageInfo(segments: segments, etag: response.etag, lastModified: response.lastModified)
         }
         var playlistURL = stream.url
         // One level of indirection at most: a master playlist names media playlists.
         for _ in 0..<2 {
             try check()
-            let playlist = try await text(playlistURL, headers: stream.headers, what: "HLS playlist")
+            let response = try await fetchTextResponse(playlistURL, headers: stream.headers, what: "HLS playlist")
             // Segments cut out of one file by byte range: the saver fetches whole URLs, so it
             // would write the same media many times over. Refused rather than saved wrong.
-            if playlist.range(of: "BYTERANGE", options: .caseInsensitive) != nil {
+            if response.text.range(of: "BYTERANGE", options: .caseInsensitive) != nil {
                 throw OfflinePackageError("Byte-range playlists cannot be saved")
             }
-            switch try OfflineHls.parse(playlist, base: playlistURL) {
-            case .segments(let urls): return urls
-            case .variant(let next): playlistURL = next
+            switch try OfflineHls.parse(response.text, base: playlistURL) {
+            case .segments(let urls):
+                return PackageInfo(segments: urls, etag: response.etag, lastModified: response.lastModified)
+            case .variant(let next):
+                playlistURL = next
             }
         }
         throw OfflinePackageError("HLS playlist has no fragments")
+    }
+
+    /// The segment list for a manifest, init segment first.
+    func packageSegments(
+        _ stream: ResolvedStream, dash: Bool, check: () throws -> Void = {}
+    ) async throws -> [URL] {
+        try await packageInfo(stream, dash: dash, check: check).segments
     }
 
     /// Fetches every segment from `checkpoint.nextSegment` on and appends it to `part`, flattened
@@ -43,23 +66,106 @@ extension Downloader {
         jobKey: String, part: URL, dash: Bool, from checkpoint: TransferCheckpoint, hooks: TransferHooks
     ) async throws {
         var state = checkpoint
-        guard let segments = state.segments, !segments.isEmpty else {
+        guard let initialSegments = state.segments, !initialSegments.isEmpty else {
             throw OfflinePackageError("HLS playlist has no fragments")
         }
         let handle = try FileHandle(forWritingTo: part)
         defer { try? handle.close() }
         try handle.seek(toOffset: UInt64(state.written))
-        let count = Int64(segments.count)
+        var restartedOnMismatch = false
 
-        while state.nextSegment < segments.count {
+        func applyPackageRefresh(
+            stream: ResolvedStream,
+            info: PackageInfo,
+            existingCount: Int
+        ) async throws {
+            let matches =
+                info.segments.count == existingCount
+                && DownloadRestart.validatorsMatch(
+                    expectedETag: state.etag,
+                    expectedLastModified: state.lastModified,
+                    actualETag: info.etag,
+                    actualLastModified: info.lastModified
+                )
+            if matches {
+                state.stream = stream
+                state.segments = info.segments
+                await hooks.checkpoint(state)
+            } else {
+                guard !restartedOnMismatch else {
+                    throw OfflinePackageError("The stream changed mid-download — try again")
+                }
+                restartedOnMismatch = true
+                state.stream = stream
+                state.segments = info.segments
+                try await Self.resetPartFile(
+                    handle, state: &state, hooks: hooks, etag: info.etag, lastModified: info.lastModified)
+            }
+        }
+
+        // Revalidate resumed packages against expired URLs or changed remote manifests before
+        // appending more segments onto partial bytes on disk.
+        if state.nextSegment > 0 || state.written > 0 {
+            if state.stream.isExpired() {
+                let fresh = try await hooks.reresolve()
+                let freshInfo = try await packageInfo(fresh, dash: dash) { try hooks.checkStream(fresh) }
+                try await applyPackageRefresh(
+                    stream: fresh, info: freshInfo, existingCount: (state.segments ?? initialSegments).count)
+            } else if state.etag != nil || state.lastModified != nil,
+                ["http", "https"].contains(state.stream.url.scheme?.lowercased())
+            {
+                let what = dash ? "DASH manifest" : "HLS playlist"
+                let response = try await rawTextResponse(state.stream.url, headers: state.stream.headers, what: what)
+                if Self.refusalCodes.contains(response.statusCode), !state.reresolved {
+                    await hooks.refused(state.stream.url, response.statusCode)
+                    state.reresolved = true
+                    let fresh = try await hooks.reresolve()
+                    let freshInfo = try await packageInfo(fresh, dash: dash) { try hooks.checkStream(fresh) }
+                    try await applyPackageRefresh(
+                        stream: fresh, info: freshInfo, existingCount: (state.segments ?? initialSegments).count)
+                } else if (200..<300).contains(response.statusCode) {
+                    let currentInfo = try await packageInfo(state.stream, dash: dash, from: response)
+                    try await applyPackageRefresh(
+                        stream: state.stream, info: currentInfo,
+                        existingCount: (state.segments ?? initialSegments).count)
+                }
+            }
+        }
+
+        while state.nextSegment < (state.segments ?? []).count {
             try Task.checkCancellation()
             try await hooks.waitForNetwork()
+            if state.stream.isExpired() {
+                let fresh = try await hooks.reresolve()
+                let freshInfo = try await packageInfo(fresh, dash: dash) { try hooks.checkStream(fresh) }
+                try await applyPackageRefresh(
+                    stream: fresh, info: freshInfo, existingCount: (state.segments ?? initialSegments).count)
+                continue
+            }
+            let segments = state.segments ?? []
+            let count = Int64(segments.count)
             let index = state.nextSegment
             var request = URLRequest(url: segments[index])
             for (name, value) in state.stream.headers { request.setValue(value, forHTTPHeaderField: name) }
+            let prefix = state.attempt == 0 ? "" : "a\(state.attempt)-"
+            let key = "\(jobKey)@\(prefix)seg\(index)"
             let result = try await transfer(
-                request, stream: state.stream, key: "\(jobKey)@seg\(index)", hooks: hooks, progress: nil)
+                request, stream: state.stream, key: key, hooks: hooks, progress: nil)
             defer { try? FileManager.default.removeItem(at: result.fileURL) }
+            if Self.refusalCodes.contains(result.statusCode) {
+                await hooks.refused(segments[index], result.statusCode)
+                if state.reresolved {
+                    throw OfflinePackageError(
+                        dash
+                            ? "DASH segment failed (HTTP \(result.statusCode))"
+                            : "HLS fragment failed (HTTP \(result.statusCode))")
+                }
+                state.reresolved = true
+                let fresh = try await hooks.reresolve()
+                let freshInfo = try await packageInfo(fresh, dash: dash) { try hooks.checkStream(fresh) }
+                try await applyPackageRefresh(stream: fresh, info: freshInfo, existingCount: segments.count)
+                continue
+            }
             guard (200..<300).contains(result.statusCode) else {
                 throw OfflinePackageError(
                     dash
@@ -106,7 +212,56 @@ extension Downloader {
     }
 
     func text(_ url: URL, headers: [String: String], what: String) async throws -> String {
-        if let local = localPlaylist?(url) { return local }
+        try await fetchTextResponse(url, headers: headers, what: what).text
+    }
+
+    private func packageInfo(
+        _ stream: ResolvedStream, dash: Bool, from firstResponse: TextResponse
+    ) async throws -> PackageInfo {
+        if dash {
+            let plan = try OfflineDash.parse(firstResponse.text)
+            let segments = try ([plan.initialization] + plan.media).map { remote in
+                guard let url = URL(string: remote, relativeTo: stream.url)?.absoluteURL else {
+                    throw OfflinePackageError("Invalid DASH segment")
+                }
+                return url
+            }
+            return PackageInfo(
+                segments: segments, etag: firstResponse.etag, lastModified: firstResponse.lastModified)
+        }
+        if firstResponse.text.range(of: "BYTERANGE", options: .caseInsensitive) != nil {
+            throw OfflinePackageError("Byte-range playlists cannot be saved")
+        }
+        switch try OfflineHls.parse(firstResponse.text, base: stream.url) {
+        case .segments(let urls):
+            return PackageInfo(segments: urls, etag: firstResponse.etag, lastModified: firstResponse.lastModified)
+        case .variant(let next):
+            let nextResponse = try await fetchTextResponse(next, headers: stream.headers, what: "HLS playlist")
+            if nextResponse.text.range(of: "BYTERANGE", options: .caseInsensitive) != nil {
+                throw OfflinePackageError("Byte-range playlists cannot be saved")
+            }
+            switch try OfflineHls.parse(nextResponse.text, base: next) {
+            case .segments(let urls):
+                return PackageInfo(segments: urls, etag: nextResponse.etag, lastModified: nextResponse.lastModified)
+            case .variant:
+                throw OfflinePackageError("HLS playlist has no fragments")
+            }
+        }
+    }
+
+    private func fetchTextResponse(_ url: URL, headers: [String: String], what: String) async throws -> TextResponse {
+        let response = try await rawTextResponse(url, headers: headers, what: what)
+        guard (200..<300).contains(response.statusCode) else {
+            throw OfflinePackageError("\(what) failed (HTTP \(response.statusCode))")
+        }
+        guard !response.text.isEmpty else { throw OfflinePackageError("Empty \(what)") }
+        return response
+    }
+
+    private func rawTextResponse(_ url: URL, headers: [String: String], what: String) async throws -> TextResponse {
+        if let local = localPlaylist?(url) {
+            return TextResponse(text: local, statusCode: 200, etag: nil, lastModified: nil)
+        }
         // Nothing but http(s) can be fetched: said plainly rather than as URLSession's -1002.
         guard ["http", "https"].contains(url.scheme?.lowercased()) else {
             throw OfflinePackageError("This stream's playlist can't be read on this device — try again")
@@ -114,10 +269,12 @@ extension Downloader {
         var request = URLRequest(url: url)
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         let (data, response) = try await http.data(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(status) else { throw OfflinePackageError("\(what) failed (HTTP \(status))") }
-        guard !data.isEmpty else { throw OfflinePackageError("Empty \(what)") }
-        return String(repairingUTF8: data)
+        let httpResponse = response as? HTTPURLResponse
+        let status = httpResponse?.statusCode ?? 0
+        let etag = DownloadRestart.normalizedValidator(httpResponse?.value(forHTTPHeaderField: "ETag"))
+        let lastModified = DownloadRestart.normalizedValidator(httpResponse?.value(forHTTPHeaderField: "Last-Modified"))
+        return TextResponse(
+            text: String(repairingUTF8: data), statusCode: status, etag: etag, lastModified: lastModified)
     }
 
     // MARK: One request, with the waits it deserves

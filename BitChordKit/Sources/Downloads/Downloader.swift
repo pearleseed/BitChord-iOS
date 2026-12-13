@@ -33,6 +33,48 @@ struct TransferCheckpoint: Codable, Hashable, Sendable {
     /// Packages: the next segment to fetch, and every segment URL (init first).
     var nextSegment: Int = 0
     var segments: [URL]?
+    /// HTTP entity validators persisted across launches so changed entities never inherit old bytes.
+    var etag: String?
+    var lastModified: String?
+    /// Updated total byte count when a restarted download detects a changed entity length.
+    var expectedLength: Int64?
+    /// Incremented on validator reset so restarted transfers never collide with prior staged keys.
+    var attempt: Int = 0
+
+    init(
+        written: Int64,
+        stream: ResolvedStream,
+        reresolved: Bool,
+        nextSegment: Int = 0,
+        segments: [URL]? = nil,
+        etag: String? = nil,
+        lastModified: String? = nil,
+        expectedLength: Int64? = nil,
+        attempt: Int = 0
+    ) {
+        self.written = written
+        self.stream = stream
+        self.reresolved = reresolved
+        self.nextSegment = nextSegment
+        self.segments = segments
+        self.etag = etag
+        self.lastModified = lastModified
+        self.expectedLength = expectedLength
+        self.attempt = attempt
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        written = try container.decode(Int64.self, forKey: .written)
+        stream = try container.decode(ResolvedStream.self, forKey: .stream)
+        reresolved = try container.decode(Bool.self, forKey: .reresolved)
+        nextSegment = try container.decodeIfPresent(Int.self, forKey: .nextSegment) ?? 0
+        segments = try container.decodeIfPresent([URL].self, forKey: .segments)
+        etag = try container.decodeIfPresent(String.self, forKey: .etag)
+        lastModified = try container.decodeIfPresent(String.self, forKey: .lastModified)
+        expectedLength = try container.decodeIfPresent(Int64.self, forKey: .expectedLength)
+        attempt = try container.decodeIfPresent(Int.self, forKey: .attempt) ?? 0
+    }
 }
 
 /// What a probe of a source URL found at the front of the file (Android `isDirectAudioFile`).
@@ -90,16 +132,18 @@ extension Downloader {
 
     /// Fetches `stream` into `part` from `checkpoint.written` onwards, as bounded ranges.
     ///
-    /// - Parameter total: how many bytes the whole track is; see ``contentLength(of:)``.
+    /// - Parameter initialTotal: how many bytes the whole track is; see ``contentLength(of:)``.
     /// - Returns: how many bytes the part file holds when done.
     func fetchRanged(
         jobKey: String,
         part: URL,
-        total: Int64,
+        total initialTotal: Int64,
         from checkpoint: TransferCheckpoint,
         hooks: TransferHooks
     ) async throws -> Int64 {
         var state = checkpoint
+        var total = state.expectedLength ?? initialTotal
+        var restartedOnMismatch = false
         let handle = try FileHandle(forWritingTo: part)
         defer { try? handle.close() }
         try handle.seek(toOffset: UInt64(state.written))
@@ -109,13 +153,16 @@ extension Downloader {
             try await hooks.waitForNetwork()
 
             // A URL that sat out a long Wi-Fi wait, or a relaunch days later, has expired: resolve
-            // again before asking, and hold the new stream to the same length.
+            // again before asking, and validate against the persisted entity before continuing.
             if state.stream.isExpired() {
                 let fresh = try await hooks.reresolve()
-                guard try await contentLength(of: fresh) == total else {
-                    throw DownloadError("The stream changed mid-download — try again")
+                if try await applyStreamRefresh(
+                    fresh, handle: handle, state: &state, total: &total,
+                    restartedOnMismatch: &restartedOnMismatch, hooks: hooks,
+                    failOnLengthMoveWithoutValidators: false)
+                {
+                    continue
                 }
-                state.stream = fresh
             }
 
             let url = state.stream.url
@@ -124,10 +171,13 @@ extension Downloader {
             for (name, value) in state.stream.headers { request.setValue(value, forHTTPHeaderField: name) }
             request.setValue("bytes=\(state.written)-\(state.written + length - 1)", forHTTPHeaderField: "Range")
             let base = state.written
+            let expectedTotal = total
+            let prefix = state.attempt == 0 ? "" : "a\(state.attempt)-"
+            let key = "\(jobKey)@\(prefix)\(state.written)"
             let result = try await transfer(
-                request, stream: state.stream, key: "\(jobKey)@\(state.written)", hooks: hooks
+                request, stream: state.stream, key: key, hooks: hooks
             ) { received, _ in
-                hooks.progress(base + min(received, length), total)
+                hooks.progress(base + min(received, length), expectedTotal)
             }
             defer { try? FileManager.default.removeItem(at: result.fileURL) }
             // The range's own status in the shareable log (what was *requested*; a stopped-short
@@ -147,18 +197,71 @@ extension Downloader {
                 state.reresolved = true
                 TrackLog.w("Downloads", "re-resolving \(jobKey) after HTTP \(result.statusCode) at \(state.written)")
                 let fresh = try await hooks.reresolve()
-                // Resolving again can land on a different format. Resuming one stream into the
-                // middle of another produces a file that is the right length and unplayable, so a
-                // length that has moved is a failure rather than something to work around.
-                guard try await contentLength(of: fresh) == total else {
-                    throw DownloadError("The stream changed mid-download — try again")
+                _ = try await applyStreamRefresh(
+                    fresh, handle: handle, state: &state, total: &total,
+                    restartedOnMismatch: &restartedOnMismatch, hooks: hooks,
+                    failOnLengthMoveWithoutValidators: true)
+                continue
+            }
+            if result.statusCode == 416, state.written > 0 {
+                guard !restartedOnMismatch else { throw Self.httpFailure(416) }
+                restartedOnMismatch = true
+                var probed = StreamProbeInfo(
+                    length: Self.totalLength(fromContentRange: result.header("Content-Range")),
+                    etag: nil,
+                    lastModified: nil
+                )
+                if probed.length == nil {
+                    probed = try await probeStreamInfo(of: state.stream, ignoringDeclaredLength: true)
                 }
-                state.stream = fresh
-                await hooks.checkpoint(state)
+                if let measured = probed.length, measured > 0 {
+                    total = measured
+                }
+                try await Self.resetPartFile(handle, state: &state, hooks: hooks, expectedLength: total)
                 continue
             }
             guard (200..<300).contains(result.statusCode) else {
                 throw Self.httpFailure(result.statusCode)
+            }
+            let responseETag = DownloadRestart.normalizedValidator(result.header("ETag"))
+            let responseLastModified = DownloadRestart.normalizedValidator(result.header("Last-Modified"))
+            let responseTotal: Int64? =
+                if result.statusCode == 206, let header = result.header("Content-Range"),
+                    let range = BitChordHTTP.parseContentRange(header), range.start == base
+                {
+                    range.total
+                } else if result.statusCode == 200 {
+                    result.byteCount
+                } else {
+                    nil
+                }
+            if state.written == 0 {
+                if restartedOnMismatch, let responseTotal, responseTotal > 0, responseTotal != total {
+                    total = responseTotal
+                }
+                state.etag = state.etag ?? responseETag
+                state.lastModified = state.lastModified ?? responseLastModified
+                state.expectedLength = total
+            } else {
+                let matches = DownloadRestart.entityMatches(
+                    expectedETag: state.etag,
+                    expectedLastModified: state.lastModified,
+                    expectedLength: total,
+                    actualETag: responseETag,
+                    actualLastModified: responseLastModified,
+                    actualLength: responseTotal
+                )
+                if !matches {
+                    guard !restartedOnMismatch else {
+                        throw DownloadError("The stream changed mid-download — try again")
+                    }
+                    restartedOnMismatch = true
+                    if let responseTotal, responseTotal > 0 { total = responseTotal }
+                    try await Self.resetPartFile(handle, state: &state, hooks: hooks, expectedLength: total)
+                    continue
+                }
+                state.etag = state.etag ?? responseETag
+                state.lastModified = state.lastModified ?? responseLastModified
             }
             // A server that ignores Range answers 200 with the whole file. From the start that is
             // simply the file; anywhere else it would splice the opening into the middle.
@@ -195,32 +298,133 @@ extension Downloader {
         return range.end - base + 1
     }
 
+    private func applyStreamRefresh(
+        _ fresh: ResolvedStream,
+        handle: FileHandle,
+        state: inout TransferCheckpoint,
+        total: inout Int64,
+        restartedOnMismatch: inout Bool,
+        hooks: TransferHooks,
+        failOnLengthMoveWithoutValidators: Bool
+    ) async throws -> Bool {
+        let probe = try await probeStreamInfo(of: fresh)
+        let hasValidators =
+            state.etag != nil || state.lastModified != nil || probe.etag != nil || probe.lastModified != nil
+        if failOnLengthMoveWithoutValidators, !hasValidators {
+            // Resolving again without validators can land on another format; splicing it onto the
+            // first produces a file of the right length that doesn't play.
+            guard probe.length == total else {
+                throw DownloadError("The stream changed mid-download — try again")
+            }
+            state.stream = fresh
+            await hooks.checkpoint(state)
+            return false
+        }
+        guard let freshLength = probe.length else {
+            throw DownloadError("The stream changed mid-download — try again")
+        }
+        let matches = DownloadRestart.entityMatches(
+            expectedETag: state.etag,
+            expectedLastModified: state.lastModified,
+            expectedLength: total,
+            actualETag: probe.etag,
+            actualLastModified: probe.lastModified,
+            actualLength: freshLength
+        )
+        if !matches {
+            if state.written > 0 {
+                guard !restartedOnMismatch else {
+                    throw DownloadError("The stream changed mid-download — try again")
+                }
+                restartedOnMismatch = true
+                state.stream = fresh
+                total = freshLength
+                try await Self.resetPartFile(
+                    handle, state: &state, hooks: hooks, etag: probe.etag, lastModified: probe.lastModified,
+                    expectedLength: freshLength)
+                return true
+            }
+            total = freshLength
+            state.expectedLength = freshLength
+            state.etag = probe.etag
+            state.lastModified = probe.lastModified
+        }
+        state.stream = fresh
+        await hooks.checkpoint(state)
+        return false
+    }
+
+    struct StreamProbeInfo: Sendable {
+        let length: Int64?
+        let etag: String?
+        let lastModified: String?
+    }
+
+    func probeStreamInfo(of stream: ResolvedStream, ignoringDeclaredLength: Bool = false) async throws
+        -> StreamProbeInfo
+    {
+        if !ignoringDeclaredLength {
+            if let clen = URLComponents(url: stream.url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "clen" })?.value.flatMap({ Int64($0) }), clen > 0
+            {
+                return StreamProbeInfo(length: clen, etag: nil, lastModified: nil)
+            }
+            if let stated = stream.contentLength, stated > 0 {
+                return StreamProbeInfo(length: stated, etag: nil, lastModified: nil)
+            }
+        }
+        var request = URLRequest(url: stream.url)
+        for (name, value) in stream.headers { request.setValue(value, forHTTPHeaderField: name) }
+        request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
+        do {
+            let (_, response) = try await http.data(for: request)
+            let httpResponse = response as? HTTPURLResponse
+            let range = httpResponse?.value(forHTTPHeaderField: "Content-Range")
+            let total = Self.totalLength(fromContentRange: range)
+            let etag = DownloadRestart.normalizedValidator(httpResponse?.value(forHTTPHeaderField: "ETag"))
+            let lastModified = DownloadRestart.normalizedValidator(
+                httpResponse?.value(forHTTPHeaderField: "Last-Modified"))
+            return StreamProbeInfo(length: total, etag: etag, lastModified: lastModified)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            DebugLog.w("Downloads", "could not measure the track", error: error)
+            return StreamProbeInfo(length: nil, etag: nil, lastModified: nil)
+        }
+    }
+
+    static func totalLength(fromContentRange header: String?) -> Int64? {
+        guard let total = header?.split(separator: "/").last.flatMap({ Int64($0) }), total > 0 else { return nil }
+        return total
+    }
+
+    static func resetPartFile(
+        _ handle: FileHandle,
+        state: inout TransferCheckpoint,
+        hooks: TransferHooks,
+        etag: String? = nil,
+        lastModified: String? = nil,
+        expectedLength: Int64? = nil
+    ) async throws {
+        state.written = Int64(DownloadRestart.resumeOffset(written: Int(state.written), validatorMatches: false))
+        state.nextSegment = 0
+        state.attempt += 1
+        state.etag = etag
+        state.lastModified = lastModified
+        if let expectedLength { state.expectedLength = expectedLength }
+        try handle.truncate(atOffset: 0)
+        try handle.seek(toOffset: 0)
+        try handle.synchronize()
+        await hooks.checkpoint(state)
+    }
+
     /// How many bytes the whole track is.
     ///
     /// Every progressive googlevideo URL carries it as `clen`, which costs no request at all; a
     /// resolver may state it too. The `bytes=0-0` probe behind those is for the URLs that don't, and
     /// reads the total out of the `Content-Range` header of a one-byte response.
     func contentLength(of stream: ResolvedStream) async throws -> Int64? {
-        if let clen = URLComponents(url: stream.url, resolvingAgainstBaseURL: false)?
-            .queryItems?.first(where: { $0.name == "clen" })?.value.flatMap({ Int64($0) }), clen > 0
-        {
-            return clen
-        }
-        if let stated = stream.contentLength, stated > 0 { return stated }
-        var request = URLRequest(url: stream.url)
-        for (name, value) in stream.headers { request.setValue(value, forHTTPHeaderField: name) }
-        request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
-        do {
-            let (_, response) = try await http.data(for: request)
-            let range = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Range")
-            guard let total = range?.split(separator: "/").last.flatMap({ Int64($0) }), total > 0 else { return nil }
-            return total
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
-            DebugLog.w("Downloads", "could not measure the track", error: error)
-            return nil
-        }
+        try await probeStreamInfo(of: stream).length
     }
 
     /// The largest single range googlevideo reliably serves for `url`'s client (Android
@@ -250,9 +454,14 @@ extension Downloader {
     /// - Returns: how many bytes were written.
     func fetchDirect(jobKey: String, stream: ResolvedStream, part: URL, hooks: TransferHooks) async throws -> Int64 {
         try await hooks.waitForNetwork()
-        var request = URLRequest(url: stream.url)
-        for (name, value) in stream.headers { request.setValue(value, forHTTPHeaderField: name) }
-        let result = try await transfer(request, stream: stream, key: "\(jobKey)@direct", hooks: hooks) {
+        var activeStream = stream
+        if activeStream.isExpired() {
+            activeStream = try await hooks.reresolve()
+            try hooks.checkStream(activeStream)
+        }
+        var request = URLRequest(url: activeStream.url)
+        for (name, value) in activeStream.headers { request.setValue(value, forHTTPHeaderField: name) }
+        let result = try await transfer(request, stream: activeStream, key: "\(jobKey)@direct", hooks: hooks) {
             received, expected in
             // Only with a stated length to measure against: an unstated one leaves the progress
             // indeterminate rather than dividing by zero.

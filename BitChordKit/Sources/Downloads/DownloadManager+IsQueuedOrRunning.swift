@@ -113,9 +113,12 @@ extension DownloadManager {
                 }
                 total = length
             case .hls, .dash:
-                transfer.segments = try await downloader.packageSegments(stream, dash: route.kind == .dash) {
+                let info = try await downloader.packageInfo(stream, dash: route.kind == .dash) {
                     try Self.checkDownload(stream, resolver: resolver)
                 }
+                transfer.segments = info.segments
+                transfer.etag = info.etag
+                transfer.lastModified = info.lastModified
             case .direct:
                 break
             }
@@ -153,13 +156,17 @@ extension DownloadManager {
         if pendingFile.partSize != transfer.written {
             transfer.written = 0
             transfer.nextSegment = 0
+            transfer.etag = nil
+            transfer.lastModified = nil
+            transfer.expectedLength = nil
+            transfer.attempt += 1
         }
         do {
             let hooks = hooks(for: job, quality: record.quality)
             switch route.kind {
             case .ranged:
                 _ = try await downloader.fetchRanged(
-                    jobKey: job.key, part: pendingFile.partURL, total: record.total ?? 0,
+                    jobKey: job.key, part: pendingFile.partURL, total: transfer.expectedLength ?? record.total ?? 0,
                     from: transfer, hooks: hooks)
             case .direct:
                 _ = try await downloader.fetchDirect(

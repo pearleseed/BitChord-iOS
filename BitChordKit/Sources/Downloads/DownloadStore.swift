@@ -260,6 +260,33 @@ public struct DownloadStore: Sendable {
         return Pending(name: name, partURL: part, targetURL: target)
     }
 
+    /// Removes unreferenced files in `Tracks/`, leaving referenced library files and active/queued
+    /// `.part` files untouched. Never touches `Imported/`, `Artwork/`, or `Staging/`.
+    @discardableResult
+    public func reclaimOrphans(
+        keepingRelativePaths referenced: Set<String>,
+        keepingTrackFileNames activePartNames: Set<String> = []
+    ) -> Int {
+        let fileManager = FileManager.default
+        guard let names = try? fileManager.contentsOfDirectory(atPath: tracksDirectory.path(percentEncoded: false))
+        else { return 0 }
+        let normalizedReferenced = Set(referenced.map(\.precomposedStringWithCanonicalMapping))
+        let normalizedNames = Set(activePartNames.map(\.precomposedStringWithCanonicalMapping))
+        var removed = 0
+        for name in names where name != ".DS_Store" {
+            let canonical = name.precomposedStringWithCanonicalMapping
+            let relative = "\(Self.tracksFolder)/\(canonical)"
+            if normalizedNames.contains(canonical) || normalizedReferenced.contains(relative) {
+                continue
+            }
+            let target = tracksDirectory.appending(path: name, directoryHint: .notDirectory)
+            if (try? fileManager.removeItem(at: target)) != nil {
+                removed += 1
+            }
+        }
+        return removed
+    }
+
     /// A free name in `Imported/` for a picked file: the original name, or `Name (2).ext` when
     /// taken, since two different albums both have a `01 Intro.flac`.
     func importDestination(for originalName: String) throws -> URL {
