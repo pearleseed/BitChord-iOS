@@ -89,6 +89,8 @@
             session.queued(item.song, from: item.from)
         }
         var isWaitingForWiFi: Bool { live?.isWaitingForWiFi ?? false }
+        var isSyncingLists: Bool { false }
+        func refreshSavedLists() async {}
 
         var canUploadToWebDAV: Bool { true }
 

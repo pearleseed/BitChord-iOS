@@ -48,8 +48,12 @@ extension CollectionsStore {
             // can't show is the hold or batch the tap needs said once, above the mini player
             // (MainActivity's `startDownload` toasts), through the store's own notice seam.
             // The queue this tap lands in is read before it: a hold it's in is the tap's story.
+            var scopedTarget = target
+            if scopedTarget != nil, scopedTarget?.profileKey == nil {
+                scopedTarget?.profileKey = model.accounts.listenerKey
+            }
             let holding = model.downloads.isWaitingForWiFi
-            let outcome = model.downloads.download(songs, as: target)
+            let outcome = model.downloads.download(songs, as: scopedTarget)
             if let line = DownloadNotice.make(for: outcome, requested: songs.count, queueHoldingForWiFi: holding) {
                 store.notify(line.message, line.symbol)
             }

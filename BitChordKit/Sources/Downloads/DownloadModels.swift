@@ -37,13 +37,19 @@ public struct DownloadTarget: Codable, Hashable, Sendable {
     public var thumbnailUrl: String?
     /// Playlists and albums are grouped alike but not billed alike.
     public var playlist: Bool
+    /// Active listener profile (`accountId:profileId`) that owns this download, when known.
+    public var profileKey: String?
 
-    public init(id: String, title: String, subtitle: String = "", thumbnailUrl: String? = nil, playlist: Bool = false) {
+    public init(
+        id: String, title: String, subtitle: String = "", thumbnailUrl: String? = nil,
+        playlist: Bool = false, profileKey: String? = nil
+    ) {
         self.id = id
         self.title = title
         self.subtitle = subtitle
         self.thumbnailUrl = thumbnailUrl
         self.playlist = playlist
+        self.profileKey = profileKey
     }
 }
 
@@ -67,6 +73,8 @@ public struct SavedCollection: Codable, Hashable, Sendable, Identifiable {
     public var playlist: Bool
     /// In the order the page listed them, which is the order to play them in.
     public var videoIds: [String]
+    /// Active listener profile (`accountId:profileId`) that owns this collection, when known.
+    public var profileKey: String?
 
     public init(
         id: String,
@@ -75,7 +83,8 @@ public struct SavedCollection: Codable, Hashable, Sendable, Identifiable {
         thumbnailUrl: String? = nil,
         artworkPath: String? = nil,
         playlist: Bool = false,
-        videoIds: [String] = []
+        videoIds: [String] = [],
+        profileKey: String? = nil
     ) {
         self.id = id
         self.title = title
@@ -84,10 +93,11 @@ public struct SavedCollection: Codable, Hashable, Sendable, Identifiable {
         self.artworkPath = artworkPath
         self.playlist = playlist
         self.videoIds = videoIds
+        self.profileKey = profileKey
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, title, subtitle, thumbnailUrl, artworkPath, playlist, videoIds
+        case id, title, subtitle, thumbnailUrl, artworkPath, playlist, videoIds, profileKey
     }
 
     public init(from decoder: Decoder) throws {
@@ -99,6 +109,7 @@ public struct SavedCollection: Codable, Hashable, Sendable, Identifiable {
         artworkPath = try codingContainer.decodeIfPresent(String.self, forKey: .artworkPath)
         playlist = try codingContainer.decodeIfPresent(Bool.self, forKey: .playlist) ?? false
         videoIds = try codingContainer.decodeIfPresent([String].self, forKey: .videoIds) ?? []
+        profileKey = try codingContainer.decodeIfPresent(String.self, forKey: .profileKey)
     }
 }
 

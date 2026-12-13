@@ -113,6 +113,9 @@ public final class DownloadManager {
     /// Told about a googlevideo refusal before the track is resolved again; see
     /// ``DownloadStreamRefusalHandler``.
     @ObservationIgnored public var refusalHandler: DownloadStreamRefusalHandler?
+    /// Told when the listener explicitly requests tracks (single-song or release download), so
+    /// list sync preserves manually saved files.
+    @ObservationIgnored public var onManualDownload: (@MainActor ([String]) -> Void)?
 
     @ObservationIgnored let settings: AppSettings
     @ObservationIgnored let resolver: any StreamResolving
@@ -214,6 +217,14 @@ extension DownloadManager {
     /// Whether the Wi-Fi-only setting lets downloads use the current connection.
     public var downloadsAllowed: Bool { settings.downloadsAllowed(on: networkStatus) }
 
+    /// Video ids currently queued or actively transferring.
+    public var pendingOrRunningVideoIds: Set<String> {
+        var ids = Set(running.keys)
+        ids.formUnion(pending.map(\.song.videoId))
+        for (id, state) in active where state.isInFlight { ids.insert(id) }
+        return ids
+    }
+
     /// The app's queue: a background `URLSession` and the library in Application Support. Create
     /// one at launch, before the app delegate is asked about background session events.
     public static func live(
@@ -242,7 +253,12 @@ extension DownloadManager {
     ///   Carried no further than ``session``, which is the only thing that has to say *why* forty
     ///   tracks are in the queue.
     public func enqueue(_ song: Song, from: String? = nil) {
+        enqueueTrack(song, from: from, recordManual: true)
+    }
+
+    private func enqueueTrack(_ song: Song, from: String?, recordManual: Bool) {
         let id = song.videoId
+        if recordManual { onManualDownload?([id]) }
         guard !isQueuedOrRunning(id) else { return }
         pending.append(DownloadJob(id: UUID(), song: song, from: from, progress: nil))
         active[id] = .queued
@@ -261,6 +277,28 @@ extension DownloadManager {
     /// its cover is cached for offline display.
     @discardableResult
     public func download(_ requested: [Song], as target: DownloadTarget? = nil) -> DownloadRequestOutcome {
+        performDownload(requested, as: target, from: target?.title, recordManual: true)
+    }
+
+    /// Enqueues tracks discovered by automatic/manual list sync without marking them as manually saved.
+    @discardableResult
+    package func enqueueSynced(
+        _ requested: [Song],
+        from: String? = nil,
+        target: DownloadTarget? = nil
+    ) -> DownloadRequestOutcome {
+        performDownload(requested, as: target, from: from ?? target?.title, recordManual: false)
+    }
+
+    private func performDownload(
+        _ requested: [Song],
+        as target: DownloadTarget?,
+        from: String?,
+        recordManual: Bool
+    ) -> DownloadRequestOutcome {
+        if recordManual, !requested.isEmpty {
+            onManualDownload?(requested.map(\.videoId))
+        }
         var outcome = DownloadRequestOutcome()
         var toQueue: [Song] = []
         var seen = Set<String>()
@@ -278,7 +316,7 @@ extension DownloadManager {
             }
             toQueue.append(song)
         }
-        for song in toQueue { enqueue(song, from: target?.title) }
+        for song in toQueue { enqueueTrack(song, from: from, recordManual: false) }
         outcome.queued = toQueue.count
 
         if let target {

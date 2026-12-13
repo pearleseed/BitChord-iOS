@@ -52,6 +52,8 @@ extension AppSettingsTests {
         XCTAssertEqual(settings.audioQualityCellular, .lossless)
         XCTAssertEqual(settings.downloadQuality, .lossless)
         XCTAssertTrue(settings.wifiOnlyDownloads)
+        XCTAssertFalse(settings.autoDownloadLikedSongs)
+        XCTAssertFalse(settings.autoSyncSavedPlaylists)
         XCTAssertEqual(settings.upgradeLengthSlackSeconds, 3)
         XCTAssertEqual(settings.crossfadeSeconds, 0)
         XCTAssertFalse(settings.smartFadeEnabled)

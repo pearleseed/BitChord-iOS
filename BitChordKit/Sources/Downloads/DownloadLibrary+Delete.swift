@@ -97,8 +97,30 @@ extension DownloadLibrary {
             playlist: target.playlist,
             // A release fetched in pages can be downloaded twice from two depths of the same page:
             // merged, with the new order leading since it is the one just seen on screen.
-            videoIds: (ids + (existing?.videoIds ?? [])).filter { merged.insert($0).inserted }
+            videoIds: (ids + (existing?.videoIds ?? [])).filter { merged.insert($0).inserted },
+            profileKey: target.profileKey ?? existing?.profileKey
         )
+        persist()
+    }
+
+    /// Updates a saved collection's track order after a complete remote sync, keeping its cached
+    /// cover and profile ownership intact. Never call with a partial or failed fetch.
+    public func reconcileCollection(
+        id: String,
+        videoIds: [String],
+        title: String? = nil,
+        subtitle: String? = nil,
+        thumbnailUrl: String? = nil,
+        profileKey: String? = nil
+    ) {
+        guard var existing = collections[id] else { return }
+        var seen = Set<String>()
+        existing.videoIds = videoIds.filter { seen.insert($0).inserted }
+        if let title, !title.isEmpty { existing.title = title }
+        if let subtitle, !subtitle.isEmpty { existing.subtitle = subtitle }
+        if let thumbnailUrl, !thumbnailUrl.isEmpty { existing.thumbnailUrl = thumbnailUrl }
+        if let profileKey, existing.profileKey == nil { existing.profileKey = profileKey }
+        collections[id] = existing
         persist()
     }
 

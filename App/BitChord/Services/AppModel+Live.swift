@@ -99,6 +99,34 @@ extension AppModel {
                 apply: { enabled in
                     DiagnosticLog.shared.setEnabled(enabled, header: DiagnosticLog.launchHeader())
                 }))
+        trackers.append(
+            ChangeTracker.track(
+                { [settings] in settings.autoDownloadLikedSongs }, initial: false,
+                apply: { [weak self] enabled in
+                    guard let self else { return }
+                    #if os(iOS)
+                        SavedListRefreshScheduler.scheduleIfNeeded(for: self)
+                    #endif
+                    guard enabled, self.accounts.isSignedIn else { return }
+                    self.savedListSync.setProfileKey(self.accounts.listenerKey)
+                    Task { [weak self] in
+                        _ = await self?.savedListSync.handleOptInChanged(likedSongs: true, savedPlaylists: false)
+                    }
+                }))
+        trackers.append(
+            ChangeTracker.track(
+                { [settings] in settings.autoSyncSavedPlaylists }, initial: false,
+                apply: { [weak self] enabled in
+                    guard let self else { return }
+                    #if os(iOS)
+                        SavedListRefreshScheduler.scheduleIfNeeded(for: self)
+                    #endif
+                    guard enabled, self.accounts.isSignedIn else { return }
+                    self.savedListSync.setProfileKey(self.accounts.listenerKey)
+                    Task { [weak self] in
+                        _ = await self?.savedListSync.handleOptInChanged(likedSongs: false, savedPlaylists: true)
+                    }
+                }))
 
         // Automix measures nothing while it is off or a party is on (every device then moves
         // through the plain transition together), and at the CPU budget the listener chose.
@@ -210,8 +238,17 @@ extension AppModel {
             TrackLog.i(
                 "Activation",
                 "bundle=\(Bundle.main.bundleIdentifier ?? "?") top=\(top) np=\(nowPlayingSet) route=\(outputs)")
+            if accounts.isSignedIn, settings.autoDownloadLikedSongs || settings.autoSyncSavedPlaylists {
+                savedListSync.setProfileKey(accounts.listenerKey)
+                Task { [weak self] in
+                    _ = await self?.savedListSync.reconcileForegroundIfNeeded()
+                }
+            }
         }
         if phase == .background {
+            #if os(iOS)
+                SavedListRefreshScheduler.scheduleIfNeeded(for: self)
+            #endif
             // Held open until the list is on disk: the process may be suspended a moment from now.
             let token = UIApplication.shared.beginBackgroundTask(withName: "offline-backup")
             Task {
@@ -307,6 +344,15 @@ final class AtomicFlag: @unchecked Sendable {
     var value: Bool {
         get { lock.withLock { stored } }
         set { lock.withLock { stored = newValue } }
+    }
+
+    /// Atomically sets `stored` to `next` and returns the previous value.
+    func exchange(_ next: Bool) -> Bool {
+        lock.withLock {
+            let previous = stored
+            stored = next
+            return previous
+        }
     }
 }
 

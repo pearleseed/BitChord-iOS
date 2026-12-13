@@ -67,6 +67,13 @@ final class SettingsSearchTests: XCTestCase {
         XCTAssertTrue(ids(groups).contains(.showCacheFolder))
     }
 
+    func testSavedListSyncSettingsSearch() {
+        let liked = SettingsCatalog.groups(visibility: .init(), search: SettingsSearch("liked"))
+        XCTAssertTrue(ids(liked).contains(.autoDownloadLikedSongs))
+        let playlists = SettingsCatalog.groups(visibility: .init(), search: SettingsSearch("downloaded playlists"))
+        XCTAssertTrue(ids(playlists).contains(.autoSyncSavedPlaylists))
+    }
+
     func testCrossfadeGoesWhileAutomixIsOn() {
         let groups = SettingsCatalog.groups(visibility: SettingsVisibility(automix: true), search: SettingsSearch(""))
         XCTAssertFalse(ids(groups).contains(.crossfade))
@@ -176,8 +183,12 @@ final class SettingsQualityTests: XCTestCase {
         XCTAssertFalse(settings.downloadsAllowed(on: .cellular))
         XCTAssertTrue(settings.downloadsAllowed(on: .wifi))
         let downloads = SettingsCatalog.allGroups(visibility: .init()).first { $0.id == "downloads" }!
-        XCTAssertEqual(downloads.rows.map(\.id), [.downloadQuality, .downloadWifiOnly])
+        XCTAssertEqual(
+            downloads.rows.map(\.id),
+            [.downloadQuality, .downloadWifiOnly, .autoDownloadLikedSongs, .autoSyncSavedPlaylists])
         XCTAssertTrue(downloads.rows[1].isSubRow)
+        XCTAssertFalse(downloads.rows[2].isSubRow)
+        XCTAssertFalse(downloads.rows[3].isSubRow)
     }
 
     func testThePickerSheetRenders() {

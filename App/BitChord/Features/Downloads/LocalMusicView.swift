@@ -23,10 +23,14 @@ struct LocalMusicView: View {
     var emptyMessage: String?
     /// The listing hasn't answered yet (a remote library).
     var isLoading = false
+    /// Saved-list reconciliation is running.
+    var isRefreshing = false
     /// Deletes the rows selected in the Downloads folder.
     var onDelete: (([Song]) -> Void)?
     /// Copies the selected rows to WebDAV; nil (no server) hides the action.
     var onUpload: (([Song]) -> Void)?
+    /// Triggers manual saved-list sync when enabled.
+    var onRefresh: (() -> Void)?
     var isDownloaded: (String) -> Bool = { _ in false }
 
     @State var state: LocalMusicState
@@ -41,8 +45,8 @@ struct LocalMusicView: View {
 
     init(
         title: String, browseId: String, songs: [Song], collections: [DownloadedCollection] = [],
-        isDownloads: Bool, emptyMessage: String? = nil, isLoading: Bool = false,
-        onDelete: (([Song]) -> Void)? = nil, onUpload: (([Song]) -> Void)? = nil,
+        isDownloads: Bool, emptyMessage: String? = nil, isLoading: Bool = false, isRefreshing: Bool = false,
+        onDelete: (([Song]) -> Void)? = nil, onUpload: (([Song]) -> Void)? = nil, onRefresh: (() -> Void)? = nil,
         isDownloaded: @escaping (String) -> Bool = { _ in false }
     ) {
         self.title = title
@@ -51,8 +55,10 @@ struct LocalMusicView: View {
         self.collections = collections
         self.emptyMessage = emptyMessage
         self.isLoading = isLoading
+        self.isRefreshing = isRefreshing
         self.onDelete = onDelete
         self.onUpload = onUpload
+        self.onRefresh = onRefresh
         self.isDownloaded = isDownloaded
         _state = State(initialValue: LocalMusicState(isDownloads: isDownloads))
     }
@@ -214,6 +220,23 @@ extension LocalMusicView {
             .tint(.secondary)
             .accessibilityLabel(L10n.sortMusic)
             .accessibilityIdentifier("downloads.sort")
+            if let onRefresh {
+                Button(action: onRefresh) {
+                    if isRefreshing {
+                        ProgressView().controlSize(.small)
+                            .frame(width: 32, height: 32)
+                    } else {
+                        Image(systemName: "arrow.clockwise")
+                            .foregroundStyle(.secondary)
+                            .frame(width: 32, height: 32)
+                            .contentShape(Rectangle())
+                    }
+                }
+                .buttonStyle(.plain)
+                .disabled(isRefreshing)
+                .accessibilityLabel(L10n.syncSavedLists)
+                .accessibilityIdentifier("downloads.refresh")
+            }
         }
         .padding(.leading, 12)
         .padding(.trailing, 6)

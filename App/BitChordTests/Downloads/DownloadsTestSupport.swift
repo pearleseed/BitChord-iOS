@@ -56,6 +56,9 @@ final class FakeDownloadsService: DownloadsService {
         if let item = session.item(videoId) { session.queued(item.song, from: item.from) }
     }
     var isWaitingForWiFi = false
+    var isSyncingLists = false
+    private(set) var refreshedSavedLists = 0
+    func refreshSavedLists() async { refreshedSavedLists += 1 }
 
     var canUploadToWebDAV: Bool { webDAVConfigured }
 

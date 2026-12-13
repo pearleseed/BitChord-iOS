@@ -76,6 +76,14 @@ extension SettingsScreen {
                 title: L10n.downloadWifiOnly,
                 badge: settings.wifiOnlyDownloads && metered == true ? L10n.blocking : nil,
                 isOn: $settings.wifiOnlyDownloads)
+        case .autoDownloadLikedSongs:
+            SettingsToggleRow(
+                symbol: "heart.circle", title: L10n.autoDownloadLikedSongs,
+                subtitle: L10n.autoDownloadLikedSongsSubtitle, isOn: $settings.autoDownloadLikedSongs)
+        case .autoSyncSavedPlaylists:
+            SettingsToggleRow(
+                symbol: "arrow.triangle.2.circlepath", title: L10n.autoSyncSavedPlaylists,
+                subtitle: L10n.autoSyncSavedPlaylistsSubtitle, isOn: $settings.autoSyncSavedPlaylists)
 
         case .preferMusicOnly:
             SettingsToggleRow(

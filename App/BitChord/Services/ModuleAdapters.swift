@@ -1,4 +1,5 @@
 import BitChordCore
+import Downloads
 import Foundation
 import InnerTube
 import Lyrics
@@ -129,5 +130,33 @@ struct InnerTubeLyricsClient: LyricsInnerTubeClient {
 
     func transcript(videoId: String) async throws -> Data {
         try await client.transcript(videoId: videoId).serialized()
+    }
+}
+
+/// Bridges InnerTube's playlist and Liked Music paging to Downloads' ``SavedListRemoteProviding``.
+struct InnerTubeSavedListRemote: SavedListRemoteProviding {
+    let repository: YTMusicRepository
+
+    func fetchFirstPage(browseId: String) async throws -> SavedListPage {
+        let page = try await repository.browseSongs(browseId: browseId)
+        return SavedListPage(
+            songs: page.songs,
+            continuation: page.continuation,
+            suggested: page.suggested,
+            title: page.header?.title,
+            subtitle: page.header?.subtitle,
+            thumbnailUrl: page.header?.thumbnailUrl,
+            hasHeader: page.header != nil || !page.songs.isEmpty
+        )
+    }
+
+    func fetchContinuation(token: String) async throws -> SavedListPage {
+        let page = try await repository.moreSongs(token: token)
+        return SavedListPage(
+            songs: page.songs,
+            continuation: page.continuation,
+            suggested: page.suggested,
+            hasHeader: true
+        )
     }
 }

@@ -75,6 +75,12 @@ final class AppModel {
     @ObservationIgnored let dspProcessors: [AudioDSPProcessor]
     @ObservationIgnored let palettes: ArtworkPaletteCache
     @ObservationIgnored let launch: AppLaunchOptions
+    @ObservationIgnored let clock: @Sendable () -> Date
+    @ObservationIgnored private let syncRemote: (any SavedListRemoteProviding)?
+    @ObservationIgnored var restoreTask: Task<Void, Never>?
+    @ObservationIgnored var listenerRestored = false
+    @ObservationIgnored private var _downloadLibrary: DownloadLibrary?
+    @ObservationIgnored private var _savedListSync: SavedListSyncCoordinator?
 
     /// Lyrics, with InnerTube's signed-in client behind the two YouTube providers.
     @ObservationIgnored private(set) lazy var lyrics = LyricsRepository(
@@ -112,22 +118,52 @@ final class AppModel {
     /// finished background transfers.
     @ObservationIgnored lazy var downloads: DownloadManager = {
         let resolver = streamResolver
+        let library = downloadLibrary
         let manager = DownloadManager.live(
             settings: settings,
             resolver: sourceResolver,
             network: network,
-            library: downloadLibrary,
+            library: library,
             lyricsProvider: downloadLyrics,
             refusalHandler: { url, status in await resolver.onPlaybackRefused(url: url, statusCode: status) }
         )
         // An add-on's DASH stream arrives as a converted playlist on this device (`bitchord-hls://`).
         manager.localPlaylist = { SourceManifestFiles.standard.playlistText(for: $0) }
+        manager.onManualDownload = { [weak self, library] ids in
+            if let sync = self?._savedListSync {
+                sync.markManualTracks(ids)
+            } else {
+                SavedListSyncCoordinator.recordManualTracks(ids, in: library)
+            }
+        }
         return manager
     }()
 
+    /// Reconciles Liked Music (`VLLM`) and downloaded playlists when enabled.
+    @ObservationIgnored var savedListSync: SavedListSyncCoordinator {
+        if let existing = _savedListSync { return existing }
+        let coordinator = SavedListSyncCoordinator(
+            settings: settings,
+            network: network,
+            manager: downloads,
+            remote: syncRemote ?? InnerTubeSavedListRemote(repository: repository),
+            now: clock
+        )
+        coordinator.setProfileKey(accounts.isSignedIn ? accounts.listenerKey : nil)
+        _savedListSync = coordinator
+        return coordinator
+    }
+
+    var activeSavedListSync: SavedListSyncCoordinator? { _savedListSync }
+
     /// What is saved on this device (downloads and Files imports). Opened on first use: the
     /// first track that needs to know whether it is saved.
-    @ObservationIgnored lazy var downloadLibrary = DownloadLibrary.live()
+    @ObservationIgnored var downloadLibrary: DownloadLibrary {
+        if let existing = _downloadLibrary { return existing }
+        let live = DownloadLibrary.live()
+        _downloadLibrary = live
+        return live
+    }
 
     /// Artist pictures, pages and genres, kept on this device. Loaded at launch (`start()`).
     @ObservationIgnored lazy var replayFacts = ReplayArtistFacts.standard(
@@ -232,7 +268,10 @@ final class AppModel {
         audioCache: AudioStreamCache?,
         launch: AppLaunchOptions,
         authStore: YouTubeAuthStore = YouTubeAuthStore(),
-        playbackDirectory: URL? = nil
+        playbackDirectory: URL? = nil,
+        downloadLibrary: DownloadLibrary? = nil,
+        now: @escaping @Sendable () -> Date = { Date() },
+        syncRemote: (any SavedListRemoteProviding)? = nil
     ) {
         self.settings = settings
         self.likeState = likeState
@@ -242,6 +281,9 @@ final class AppModel {
         self.audioCache = audioCache
         self.launch = launch
         self.playbackDirectory = playbackDirectory
+        self._downloadLibrary = downloadLibrary
+        self.clock = now
+        self.syncRemote = syncRemote
         palettes = .shared
         router = AppRouter()
 
@@ -391,6 +433,14 @@ final class AppModel {
         player.rate = { [weak self] videoId, status in
             guard let self, await self.innerTube.isSignedIn else { return }
             try await self.repository.rate(videoId: videoId, status: status)
+            let shouldSync = await MainActor.run { () -> Bool in
+                guard self.settings.autoDownloadLikedSongs else { return false }
+                self.savedListSync.setProfileKey(self.accounts.listenerKey)
+                return true
+            }
+            if shouldSync {
+                _ = await self.savedListSync.reconcileAfterLike(status: status)
+            }
         }
         player.versionFinder = { [weak self] song in await self?.otherVersion(of: song) }
         engine.transitionPlanner = automix
@@ -407,8 +457,28 @@ final class AppModel {
     }
 
     func restoreListener() async {
-        await accounts.restore()
+        if let active = restoreTask {
+            await active.value
+            return
+        }
+        let task = Task {
+            await accounts.restore()
+        }
+        restoreTask = task
+        await task.value
+        restoreTask = nil
+        listenerRestored = true
         installListener()
+    }
+
+    func ensureListenerRestored() async {
+        if let active = restoreTask {
+            await active.value
+            return
+        }
+        if !listenerRestored {
+            await restoreListener()
+        }
     }
 
     /// nil pauses delivery while credentials are unresolved. Signed-out listening has its own queue.
@@ -423,6 +493,12 @@ final class AppModel {
     }
 
     private func installListener() {
+        let syncProfile = accounts.isSignedIn ? accounts.listenerKey : nil
+        if let sync = _savedListSync {
+            sync.setProfileKey(syncProfile)
+        } else if syncProfile != nil, settings.autoDownloadLikedSongs || settings.autoSyncSavedPlaylists {
+            savedListSync.setProfileKey(syncProfile)
+        }
         let listener = currentListener
         premiumAudioSetting.value = settings.premiumAudioEnabled(for: accounts.listenerKey)
         guard listener != playbackListener else { return }
@@ -434,6 +510,11 @@ final class AppModel {
             return JSONFileStore(directory: playbackDirectory.appending(path: name))
         }
         queue.selectListener(store: store)
+        if isInForeground, syncProfile != nil, settings.autoDownloadLikedSongs || settings.autoSyncSavedPlaylists {
+            Task { [weak self] in
+                _ = await self?.savedListSync.reconcileForegroundIfNeeded()
+            }
+        }
     }
 
     /// Changes the in-app language (nil follows the system) and rebuilds the UI in it.

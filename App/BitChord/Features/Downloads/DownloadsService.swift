@@ -80,6 +80,10 @@ protocol DownloadsService: AnyObject {
     /// Whether the queue is holding for Wi-Fi (Wi-Fi only on, connection metered) — the held row's
     /// "why it isn't moving" label on the manager sheet.
     var isWaitingForWiFi: Bool { get }
+    /// Whether opted-in liked songs or downloaded playlists are currently syncing.
+    var isSyncingLists: Bool { get }
+    /// Reconciles opted-in liked songs and downloaded playlists on demand.
+    func refreshSavedLists() async
 
     /// Whether a WebDAV server is set up, which is what puts "Upload to WebDAV" on the selection bar.
     var canUploadToWebDAV: Bool { get }
@@ -162,6 +166,18 @@ final class LiveDownloadsService: DownloadsService {
     func cancelDownload(_ videoId: String) { model.downloads.cancel(videoId) }
     func retryDownload(_ videoId: String) { model.downloads.retry(videoId) }
     var isWaitingForWiFi: Bool { model.downloads.isWaitingForWiFi }
+    var isSyncingLists: Bool { model.activeSavedListSync?.isSyncing ?? false }
+
+    func refreshSavedLists() async {
+        guard model.accounts.isSignedIn,
+            model.settings.autoDownloadLikedSongs || model.settings.autoSyncSavedPlaylists
+        else { return }
+        model.savedListSync.setProfileKey(model.accounts.listenerKey)
+        let result = await model.savedListSync.reconcileManual()
+        if result.deferredForWiFi {
+            model.player.notice = QueueNotice(message: L10n.wifiOnlyDownloadRefusal, symbol: "wifi.slash")
+        }
+    }
 
     var canUploadToWebDAV: Bool { WebDavConfig.isConfigured(settings.webdavUrl) }
 

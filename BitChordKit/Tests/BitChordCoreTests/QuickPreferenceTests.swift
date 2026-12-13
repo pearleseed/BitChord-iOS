@@ -12,18 +12,26 @@ final class QuickPreferenceTests: XCTestCase {
         settings.showCacheFolder = false
         settings.disableSpotifyCanvas = true
         settings.sleepTimerFadeOut = true
+        settings.autoDownloadLikedSongs = true
+        settings.autoSyncSavedPlaylists = true
         let backup = reopen().exportPrefs()
         XCTAssertEqual(backup["show_cache_folder"], .bool(false))
         XCTAssertEqual(backup["disable_spotify_canvas"], .bool(true))
         XCTAssertEqual(backup["sleep_timer_fade_out"], .bool(true))
+        XCTAssertEqual(backup["auto_download_liked_songs"], .bool(true))
+        XCTAssertEqual(backup["auto_sync_saved_playlists"], .bool(true))
         _ = settings.importPrefs(["prioritize_spotify_canvas": .bool(true)])
         XCTAssertTrue(settings.showCacheFolder)
         XCTAssertFalse(settings.disableSpotifyCanvas)
         XCTAssertFalse(settings.sleepTimerFadeOut)
+        XCTAssertFalse(settings.autoDownloadLikedSongs)
+        XCTAssertFalse(settings.autoSyncSavedPlaylists)
         _ = settings.importPrefs(backup)
         XCTAssertTrue(settings.disableSpotifyCanvas)
         XCTAssertTrue(settings.prioritizeSpotifyCanvas)
         XCTAssertTrue(settings.sleepTimerFadeOut)
         XCTAssertFalse(settings.showCacheFolder)
+        XCTAssertTrue(settings.autoDownloadLikedSongs)
+        XCTAssertTrue(settings.autoSyncSavedPlaylists)
     }
 }

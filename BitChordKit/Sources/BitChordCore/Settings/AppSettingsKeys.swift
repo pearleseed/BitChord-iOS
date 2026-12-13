@@ -13,6 +13,8 @@ extension AppSettings {
         case upgradeLengthSlackSeconds = "upgrade_length_slack_seconds"
         case downloadQuality = "audio_quality_download"
         case wifiOnlyDownloads = "wifi_only_downloads"
+        case autoDownloadLikedSongs = "auto_download_liked_songs"
+        case autoSyncSavedPlaylists = "auto_sync_saved_playlists"
 
         // Playback
         case crossfadeSeconds = "crossfade_seconds"

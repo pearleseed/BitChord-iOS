@@ -12,6 +12,9 @@ extension AppDelegate {
         MainActor.assumeIsolated {
             SharedLinkInbox.shared.start()
             WidgetLanguageMirror.shared.start()
+            #if os(iOS)
+                SavedListRefreshScheduler.registerIfNeeded()
+            #endif
             #if DEBUG
                 SystemGalleryPresenter.shared.startIfRequested()
             #endif

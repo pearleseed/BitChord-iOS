@@ -132,6 +132,8 @@ final class SettingsBackupTests: XCTestCase {
         XCTAssertEqual(appSettings.audioQualityCellular, .low)
         XCTAssertEqual(appSettings.downloadQuality, .standard)
         XCTAssertFalse(appSettings.wifiOnlyDownloads)
+        XCTAssertFalse(appSettings.autoDownloadLikedSongs)
+        XCTAssertFalse(appSettings.autoSyncSavedPlaylists)
         XCTAssertEqual(appSettings.crossfadeSeconds, 6)
         XCTAssertEqual(appSettings.equalizerBalance, 0.25)
         XCTAssertEqual(appSettings.equalizerBands, [6, 4, 1.5, 0, 0, 0, 0])

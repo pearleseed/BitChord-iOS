@@ -126,6 +126,16 @@ public final class AppSettings {
         didSet { write(.wifiOnlyDownloads, wifiOnlyDownloads) }
     }
 
+    /// Automatically download tracks liked on the active profile. Off by default.
+    public var autoDownloadLikedSongs: Bool = false {
+        didSet { write(.autoDownloadLikedSongs, autoDownloadLikedSongs) }
+    }
+
+    /// Keep downloaded playlists current by downloading new tracks added remotely. Off by default.
+    public var autoSyncSavedPlaylists: Bool = false {
+        didSet { write(.autoSyncSavedPlaylists, autoSyncSavedPlaylists) }
+    }
+
     // MARK: Playback
 
     /// Crossfade length in seconds; 0 is off. Clamped to ``crossfadeRange``.
@@ -980,6 +990,8 @@ public final class AppSettings {
         migrateDownloadQuality()
         downloadQuality = readEnum(.downloadQuality, default: .lossless)
         wifiOnlyDownloads = readBool(.wifiOnlyDownloads, default: true)
+        autoDownloadLikedSongs = readBool(.autoDownloadLikedSongs, default: false)
+        autoSyncSavedPlaylists = readBool(.autoSyncSavedPlaylists, default: false)
 
         crossfadeSeconds = readInt(.crossfadeSeconds, default: 0)
         smartFadeEnabled = readBool(.smartFadeEnabled, default: false)

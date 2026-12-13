@@ -21,4 +21,24 @@ enum L10n {
     static func lyricsAttributionMaker(_ name: String) -> String {
         String(format: tr("lyrics_attribution_maker", fallback: "Made by %@"), name)
     }
+
+    static var autoDownloadLikedSongs: String {
+        tr("auto_download_liked_songs", fallback: "Auto-download liked songs")
+    }
+
+    static var autoDownloadLikedSongsSubtitle: String {
+        tr("auto_download_liked_songs_subtitle", fallback: "Keep songs you like downloaded for offline playback")
+    }
+
+    static var autoSyncSavedPlaylists: String {
+        tr("auto_sync_saved_playlists", fallback: "Auto-sync saved playlists")
+    }
+
+    static var autoSyncSavedPlaylistsSubtitle: String {
+        tr("auto_sync_saved_playlists_subtitle", fallback: "Download new songs added to downloaded playlists")
+    }
+
+    static var syncSavedLists: String {
+        tr("sync_saved_lists", fallback: "Sync downloads")
+    }
 }

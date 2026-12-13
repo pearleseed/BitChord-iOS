@@ -19,6 +19,7 @@ struct DownloadsScreen: View {
     }
 
     @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
     @State private var songs: [Song] = []
     @State private var collections: [DownloadedCollection] = []
     @State private var loaded = false
@@ -29,6 +30,7 @@ struct DownloadsScreen: View {
         let context = DownloadsContext.shared(for: model)
         let service = context.service
         let isDownloads = folder == .downloads
+        let canSync = isDownloads && (settings.autoDownloadLikedSongs || settings.autoSyncSavedPlaylists)
         LocalMusicView(
             title: folder.title,
             browseId: folder.browseId,
@@ -37,11 +39,16 @@ struct DownloadsScreen: View {
             isDownloads: isDownloads,
             emptyMessage: folder.emptyMessage,
             isLoading: !loaded,
+            isRefreshing: canSync && service.isSyncingLists,
             onDelete: isDownloads ? { chosen in service.delete(chosen.map(\.videoId)) } : nil,
             onUpload: isDownloads && service.canUploadToWebDAV
                 ? { chosen in Task { await context.upload(chosen) } } : nil,
+            onRefresh: canSync ? { Task { await service.refreshSavedLists() } } : nil,
             isDownloaded: { service.isDownloaded($0) }
         )
+        .refreshable {
+            if isDownloads { await service.refreshSavedLists() }
+        }
         .navigationTitle(folder.title)
         .navigationBarTitleDisplayMode(.inline)
         .task(id: service.libraryVersion) {
