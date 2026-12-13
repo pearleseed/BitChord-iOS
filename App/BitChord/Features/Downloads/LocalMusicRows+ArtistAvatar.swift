@@ -198,3 +198,154 @@ struct LocalAlbumCard: View {
         .accessibilityIdentifier("albumCard")
     }
 }
+
+// MARK: - Offline playlists
+
+struct LocalPlaylistArtwork: View {
+    let isFavorites: Bool
+    let artworkUrl: String?
+    var cornerRadius: CGFloat = 8
+    var glyphSize: CGFloat = 22
+    var pixels = ArtworkSize.row
+
+    var body: some View {
+        ZStack {
+            if isFavorites {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [Color.pink.opacity(0.85), Color.red.opacity(0.75)],
+                            startPoint: .topLeading, endPoint: .bottomTrailing)
+                    )
+                Image(systemName: "heart.fill")
+                    .font(.system(size: glyphSize, weight: .semibold))
+                    .foregroundStyle(.white)
+            } else {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(Color.secondary.opacity(0.18))
+                Image(systemName: "music.note.list")
+                    .font(.system(size: glyphSize))
+                    .foregroundStyle(.secondary)
+                if let artworkUrl {
+                    ArtworkImage(artworkUrl, pixels: pixels, cornerRadius: cornerRadius)
+                }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+struct LocalPlaylistRow: View {
+    let playlist: LocalPlaylist
+    let songs: [Song]
+    let onTap: () -> Void
+    let onPlay: () -> Void
+    let onShuffle: () -> Void
+    let onRename: (() -> Void)?
+    let onDelete: (() -> Void)?
+
+    private var title: String { playlist.isFavorites ? L10n.localFavorites : playlist.title }
+
+    var body: some View {
+        HStack(spacing: 14) {
+            LocalPlaylistArtwork(
+                isFavorites: playlist.isFavorites,
+                artworkUrl: songs.first?.thumbnailUrl
+            )
+            .frame(width: 48, height: 48)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.callout.weight(.semibold))
+                    .lineLimit(1)
+                Text(L10n.songCountPlural(songs.count))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Menu {
+                if !songs.isEmpty {
+                    Button(L10n.play, systemImage: AppSymbol.play, action: onPlay)
+                    Button(L10n.shuffle, systemImage: AppSymbol.shuffle, action: onShuffle)
+                }
+                if !playlist.isFavorites {
+                    if !songs.isEmpty { Divider() }
+                    if let onRename {
+                        Button(L10n.rename, systemImage: "pencil", action: onRename)
+                    }
+                    if let onDelete {
+                        Button(L10n.deletePlaylist, systemImage: "trash", role: .destructive, action: onDelete)
+                    }
+                }
+            } label: {
+                Image(systemName: AppSymbol.more)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 36, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel(L10n.more)
+            .accessibilityIdentifier(
+                playlist.isFavorites ? "localPlaylist.more.favorites" : "localPlaylist.more.\(playlist.id)")
+        }
+        .padding(.horizontal, AppTheme.gutter)
+        .padding(.vertical, 10)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onTap)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(playlist.isFavorites ? "localPlaylistRow.favorites" : "localPlaylistRow")
+    }
+}
+
+struct LocalPlaylistCard: View {
+    let playlist: LocalPlaylist
+    let songs: [Song]
+    let onTap: () -> Void
+    let onPlay: () -> Void
+    let onShuffle: () -> Void
+    let onRename: (() -> Void)?
+    let onDelete: (() -> Void)?
+
+    private var title: String { playlist.isFavorites ? L10n.localFavorites : playlist.title }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            LocalPlaylistArtwork(
+                isFavorites: playlist.isFavorites,
+                artworkUrl: songs.first?.thumbnailUrl,
+                cornerRadius: 12,
+                glyphSize: 36,
+                pixels: ArtworkSize.card
+            )
+            .aspectRatio(1, contentMode: .fit)
+            Text(title)
+                .font(.callout.weight(.semibold))
+                .lineLimit(1)
+                .padding(.top, 8)
+            Text(L10n.songCountPlural(songs.count))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+        .padding(4)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onTap)
+        .contextMenu {
+            if !songs.isEmpty {
+                Button(L10n.play, systemImage: AppSymbol.play, action: onPlay)
+                Button(L10n.shuffle, systemImage: AppSymbol.shuffle, action: onShuffle)
+            }
+            if !playlist.isFavorites {
+                if let onRename {
+                    Button(L10n.rename, systemImage: "pencil", action: onRename)
+                }
+                if let onDelete {
+                    Button(L10n.deletePlaylist, systemImage: "trash", role: .destructive, action: onDelete)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier(playlist.isFavorites ? "localPlaylistCard.favorites" : "localPlaylistCard")
+    }
+}

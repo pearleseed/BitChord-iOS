@@ -9,27 +9,46 @@ extension LocalMusicView {
 
     @ViewBuilder
     func content(_ listing: LocalMusicListing) -> some View {
+        let context = DownloadsContext.shared(for: model)
+        let localPlaylists = context.service.localPlaylists
+        let pool = playlistSongs ?? songs
         Group {
             if isLoading {
                 // Android drew "0 songs" until the listing arrived; placeholder rows say "loading"
                 // without claiming the folder is empty.
                 ScrollView { ListSkeleton(rows: 10).padding(.top, 8) }
                     .scrollDisabled(true)
+            } else if let drill = liveDrillDown(state.drillDown, context: context, pool: pool) {
+                drillDownList(drill, localPlaylists: localPlaylists)
+                    .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
+            } else if state.tab == .playlists && state.showsPlaylists {
+                playlistsTab(context: context, localPlaylists: localPlaylists, pool: pool)
             } else if listing.sorted.isEmpty, let emptyMessage {
                 // The tab row stays put rather than being swapped out, so the page still reads as
                 // itself while it says why it's empty.
                 ScrollView { LocalMessageState(message: emptyMessage) }
-            } else if let drill = state.drillDown {
-                drillDownList(drill)
-                    .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
             } else {
                 switch state.tab {
                 case .songs: songsTab(listing.songs)
                 case .artists: artistsTab(listing.artists)
                 case .albums: albumsTab(listing.albums)
+                case .playlists: playlistsTab(context: context, localPlaylists: localPlaylists, pool: pool)
                 }
             }
         }
+    }
+
+    private func liveDrillDown(
+        _ drill: LocalMusicState.DrillDown?, context: DownloadsContext, pool: [Song]
+    ) -> LocalMusicState.DrillDown? {
+        guard var drill else { return nil }
+        guard let playlistID = drill.playlistID else { return drill }
+        guard let playlist = context.service.localPlaylists.playlist(id: playlistID) else { return nil }
+        let visible = context.service.visibleSongs(for: playlist, among: pool)
+        drill.label = playlist.isFavorites ? L10n.localFavorites : playlist.title
+        drill.songs = visible
+        drill.artworkUrl = visible.first?.thumbnailUrl
+        return drill
     }
 
     private var isGrid: Bool { viewType == .grid }
@@ -146,15 +165,97 @@ extension LocalMusicView {
         .accessibilityIdentifier("downloads.albums")
     }
 
-    private func drillDownList(_ drill: LocalMusicState.DrillDown) -> some View {
-        ScrollView {
+    private func playlistsTab(
+        context: DownloadsContext, localPlaylists: LocalPlaylistStore, pool: [Song]
+    ) -> some View {
+        let filtered = LocalMusicState.filteredPlaylists(localPlaylists.playlists, query: state.query)
+        return ScrollView {
+            VStack(spacing: 0) {
+                HStack(spacing: 12) {
+                    LocalSectionHeader(symbol: "music.note.list", title: L10n.playlistCount(filtered.count))
+                    Button {
+                        Haptics.shared.play(.tap)
+                        creatingPlaylist = true
+                    } label: {
+                        Label(L10n.newPlaylist, systemImage: AppSymbol.plus)
+                            .font(.subheadline.weight(.semibold))
+                            .fixedSize()
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Color.accentColor)
+                    .accessibilityIdentifier("downloads.newPlaylist")
+                }
+                .padding(.horizontal, isGrid ? 0 : AppTheme.gutter)
+                .padding(.vertical, isGrid ? 10 : 14)
+
+                if isGrid {
+                    LazyVGrid(columns: grid(minimum: 140), spacing: 16) {
+                        ForEach(filtered) { playlist in
+                            let visible = context.service.visibleSongs(for: playlist, among: pool)
+                            LocalPlaylistCard(
+                                playlist: playlist,
+                                songs: visible,
+                                onTap: { open(playlist, songs: visible) },
+                                onPlay: { play(visible, at: 0, title: playlistTitle(playlist)) },
+                                onShuffle: { shuffle(visible, title: playlistTitle(playlist)) },
+                                onRename: playlist.isFavorites ? nil : { renamingPlaylist = playlist },
+                                onDelete: playlist.isFavorites ? nil : { deletingPlaylist = playlist }
+                            )
+                        }
+                    }
+                } else {
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(filtered.enumerated()), id: \.element.id) { index, playlist in
+                            let visible = context.service.visibleSongs(for: playlist, among: pool)
+                            LocalPlaylistRow(
+                                playlist: playlist,
+                                songs: visible,
+                                onTap: { open(playlist, songs: visible) },
+                                onPlay: { play(visible, at: 0, title: playlistTitle(playlist)) },
+                                onShuffle: { shuffle(visible, title: playlistTitle(playlist)) },
+                                onRename: playlist.isFavorites ? nil : { renamingPlaylist = playlist },
+                                onDelete: playlist.isFavorites ? nil : { deletingPlaylist = playlist }
+                            )
+                            if index < filtered.count - 1 { LocalRowDivider() }
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, isGrid ? AppTheme.gutter : 0)
+            .padding(.top, isGrid ? 6 : 0)
+            .padding(.bottom, 8)
+        }
+        .scrollDismissesKeyboard(.immediately)
+        .accessibilityIdentifier("downloads.playlists")
+    }
+
+    private func playlistTitle(_ playlist: LocalPlaylist) -> String {
+        playlist.isFavorites ? L10n.localFavorites : playlist.title
+    }
+
+    private func drillDownList(_ drill: LocalMusicState.DrillDown, localPlaylists: LocalPlaylistStore) -> some View {
+        let playlistActions: DrillDownHeader.PlaylistActions? = drill.playlistID.flatMap { playlistID in
+            guard let playlist = localPlaylists.playlist(id: playlistID) else { return nil }
+            return DrillDownHeader.PlaylistActions(
+                canEdit: !playlist.isFavorites,
+                hasSongs: !drill.songs.isEmpty,
+                onPlayNext: { player.playNext(drill.songs) },
+                onAddToQueue: { player.addToQueue(drill.songs) },
+                onRename: { renamingPlaylist = playlist },
+                onDelete: { deletingPlaylist = playlist }
+            )
+        }
+        return ScrollView {
             VStack(spacing: 0) {
                 DrillDownHeader(
                     drill: drill,
                     onBack: { withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { state.leaveDrillDown() } },
-                    onMore: { openMenu(drill.label, drill.songs) })
+                    onMore: { openMenu(drill.label, drill.songs) },
+                    playlistActions: playlistActions)
                 DrillDownActions(onShuffle: { shuffle(drill.songs) }, onPlay: { play(drill.songs, at: 0) })
-                if isGrid {
+                if drill.songs.isEmpty {
+                    LocalMessageState(message: L10n.noTracksHere)
+                } else if isGrid {
                     LazyVGrid(columns: grid(minimum: 140), spacing: 16) {
                         ForEach(IndexedSong.list(drill.songs)) { row in
                             let index = row.index
@@ -201,7 +302,7 @@ extension LocalMusicView {
             onTap: { tap(list, at: index) },
             onHold: { hold(song, fromDrillDown: fromDrillDown) },
             // Downloads redefines the hold as "select", so the ⋯ carries the song menu itself.
-            onMore: { router.present(.songActions(song)) },
+            onMore: { presentSongActions(song, fromDrillDown: fromDrillDown) },
             onSwipe: { _ = player.queueFromSwipe(song) }
         )
     }
@@ -223,7 +324,12 @@ extension LocalMusicView {
 
     // MARK: - Actions (MainActivity's callbacks)
 
-    private var source: QueueSource { QueueSource(title: title, type: .browse, id: browseId) }
+    private var source: QueueSource {
+        if let drill = state.drillDown, drill.playlistID != nil {
+            return QueueSource(title: drill.label, type: .browse, id: browseId)
+        }
+        return QueueSource(title: title, type: .browse, id: browseId)
+    }
 
     func tap(_ list: [Song], at index: Int) {
         guard list.indices.contains(index) else { return }
@@ -234,7 +340,12 @@ extension LocalMusicView {
         let selected = withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) {
             state.hold(song, fromDrillDown: fromDrillDown)
         }
-        if !selected { router.present(.songActions(song)) }
+        if !selected { presentSongActions(song, fromDrillDown: fromDrillDown) }
+    }
+
+    private func presentSongActions(_ song: Song, fromDrillDown: Bool) {
+        DownloadsContext.shared(for: model).activeLocalPlaylistID = fromDrillDown ? state.drillDown?.playlistID : nil
+        router.present(.songActions(song))
     }
 
     func tap(_ album: LocalAlbumGroup) {
@@ -250,14 +361,22 @@ extension LocalMusicView {
         withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { state.open(artist) }
     }
 
-    func play(_ list: [Song], at index: Int) {
-        guard !list.isEmpty else { return }
-        _ = player.play(list, startAt: index, source: source)
+    private func open(_ playlist: LocalPlaylist, songs: [Song]) {
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { state.open(playlist, songs: songs) }
     }
 
-    func shuffle(_ list: [Song]) {
+    func play(_ list: [Song], at index: Int, title customTitle: String? = nil) {
         guard !list.isEmpty else { return }
-        _ = player.shufflePlay(list, source: source)
+        let queueSource =
+            customTitle.map { QueueSource(title: $0, type: .browse, id: browseId) } ?? source
+        _ = player.play(list, startAt: index, source: queueSource)
+    }
+
+    func shuffle(_ list: [Song], title customTitle: String? = nil) {
+        guard !list.isEmpty else { return }
+        let queueSource =
+            customTitle.map { QueueSource(title: $0, type: .browse, id: browseId) } ?? source
+        _ = player.shufflePlay(list, source: queueSource)
     }
 
     /// An artist or album grouping held, or a drill-down's ⋯: the album menu with the rows already in
@@ -283,13 +402,14 @@ extension LocalMusicView {
 /// control is iOS's usual answer, but Android's tabs carry an icon beside each label and an
 /// underline, and are kept.
 struct LocalTabRow: View {
+    var tabs: [LocalMusicState.Tab] = LocalMusicState.Tab.allCases
     let selection: LocalMusicState.Tab
     let onSelect: (LocalMusicState.Tab) -> Void
     @Namespace private var indicator
 
     var body: some View {
         HStack(spacing: 0) {
-            ForEach(LocalMusicState.Tab.allCases) { tab in
+            ForEach(tabs) { tab in
                 let selected = tab == selection
                 Button {
                     onSelect(tab)

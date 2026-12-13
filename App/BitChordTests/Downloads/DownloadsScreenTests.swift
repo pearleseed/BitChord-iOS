@@ -1,5 +1,6 @@
 import BitChordCore
 import Downloads
+import NetworkLibrary
 import SwiftUI
 import XCTest
 
@@ -202,5 +203,203 @@ final class DownloadsScreenTests: XCTestCase {
         XCTAssertEqual(result.imported.count, 1)
         XCTAssertEqual(service.songs(in: .localMusic).map(\.title), ["Picked in Files"])
         XCTAssertTrue(LocalMusicImporter.isImportedID(result.imported[0].videoId))
+    }
+
+    func testLocalMusicStatePlaylistsTabDrillDownAndFiltering() {
+        let networkState = LocalMusicState(isDownloads: false, showsPlaylists: false)
+        XCTAssertEqual(networkState.visibleTabs, [.songs, .artists, .albums])
+        networkState.select(.playlists)
+        XCTAssertEqual(networkState.tab, .songs, "playlists tab stays disabled on remote libraries")
+
+        let state = LocalMusicState(isDownloads: true, showsPlaylists: true)
+        XCTAssertEqual(state.visibleTabs, [.songs, .artists, .albums, .playlists])
+        state.select(.playlists)
+        XCTAssertEqual(state.tab, .playlists)
+
+        let favorites = LocalPlaylist.makeFavorites(trackIDs: ["f1"])
+        let mix = LocalPlaylist(id: "mix-1", title: "Night Drive", trackIDs: ["f1"])
+        XCTAssertEqual(
+            LocalMusicState.filteredPlaylists([favorites, mix], query: "").map(\.id),
+            [LocalPlaylist.favoritesID, "mix-1"]
+        )
+        XCTAssertEqual(
+            LocalMusicState.filteredPlaylists([favorites, mix], query: "drive").map(\.id),
+            ["mix-1"]
+        )
+
+        let song = DownloadsFixtures.song("f1", "Track 1")
+        state.open(favorites, songs: [song])
+        XCTAssertEqual(state.drillDown?.kind, .favorites)
+        XCTAssertEqual(state.drillDown?.playlistID, LocalPlaylist.favoritesID)
+        XCTAssertTrue(state.back())
+        XCTAssertNil(state.drillDown)
+    }
+
+    func testOfflinePlaylistsAndFavoritesSurviveMissingFilesAndDeletingListPreservesAudio() async throws {
+        let library = makeTestDownloadLibrary(self)
+        let dir = makeTemporaryDirectory(self)
+        let src1 = try TestAudio.tone(seconds: 1.0, format: .m4a, in: dir, name: "Track One")
+        let src2 = try TestAudio.tone(seconds: 1.5, format: .m4a, in: dir, name: "Track Two")
+        let imported = await LocalMusicImporter(library: library).importItems(at: [src1, src2])
+        XCTAssertEqual(imported.imported.count, 2)
+        let first = imported.imported[0]
+        let second = imported.imported[1]
+
+        let service = FakeDownloadsService(library: library)
+        let (model, context) = makeDownloadsTestModel(self, service: service)
+        XCTAssertFalse(model.accounts.isSignedIn, "signed out offline baseline")
+
+        // Local Favorites keeps newest favorited track first.
+        XCTAssertTrue(context.toggleLocalFavorite(first))
+        XCTAssertTrue(context.toggleLocalFavorite(second))
+        XCTAssertEqual(service.localPlaylists.favorites.trackIDs, [second.videoId, first.videoId])
+
+        // Named offline playlist supports create, rename, add/remove while signed out.
+        let created = try XCTUnwrap(
+            service.localPlaylists.createPlaylist(title: "Offline Mix", trackIDs: [first.videoId, second.videoId]))
+        XCTAssertTrue(service.localPlaylists.renamePlaylist(id: created.id, to: "Renamed Mix"))
+
+        // Render the Playlists tab in DownloadsScreen.
+        let screen = await host(DownloadsScreen(folder: .localMusic), model: model, settle: 0.6)
+        assertDrew(screen)
+
+        // Delete file 1 on disk to simulate missing media: file 2 stays visible & playable.
+        let file1 = try XCTUnwrap(library.savedFileURL(for: first.videoId))
+        try FileManager.default.removeItem(at: file1)
+        let afterMissing = service.playlistSongs()
+        XCTAssertEqual(afterMissing.map(\.videoId), [second.videoId])
+        let visibleAfterLoss = service.visibleSongs(
+            for: try XCTUnwrap(service.localPlaylists.playlist(id: created.id)), among: afterMissing)
+        XCTAssertEqual(visibleAfterLoss.map(\.videoId), [second.videoId])
+        XCTAssertEqual(model.player.play(visibleAfterLoss, startAt: 0), .done)
+        XCTAssertEqual(model.player.currentSong?.videoId, second.videoId)
+
+        // Restore file 1 via re-import: same fingerprint brings it back at slot 0.
+        let reimported = await service.importFiles(at: [src1])
+        XCTAssertEqual(reimported.imported.map(\.videoId), [first.videoId])
+        let restoredStore = LocalPlaylistStore(directory: library.store.root)
+        let restoredPlaylist = try XCTUnwrap(restoredStore.playlist(id: created.id))
+        XCTAssertEqual(
+            service.visibleSongs(for: restoredPlaylist, among: service.playlistSongs()).map(\.videoId),
+            [first.videoId, second.videoId]
+        )
+
+        // Deleting the named playlist leaves all audio files intact on disk and in DownloadLibrary.
+        XCTAssertTrue(service.localPlaylists.deletePlaylist(id: created.id))
+        XCTAssertEqual(library.songs().count, 2)
+        XCTAssertTrue(
+            FileManager.default.fileExists(atPath: try XCTUnwrap(library.savedFileURL(for: first.videoId)).path))
+        XCTAssertTrue(
+            FileManager.default.fileExists(atPath: try XCTUnwrap(library.savedFileURL(for: second.videoId)).path))
+    }
+
+    func testSongActionsSheetShowsOfflineActionsAndHidesOnlineYouTubeActionsOnLocalTracks() async throws {
+        await enableAccessibilityTree()
+        let library = makeTestDownloadLibrary(self)
+        let songs = try await importTones(1, into: library, test: self)
+        let localSong = try XCTUnwrap(songs.first)
+        let service = FakeDownloadsService(library: library)
+        let playlist = try XCTUnwrap(service.localPlaylists.createPlaylist(title: "Offline Set"))
+
+        let (model, context) = makeDownloadsTestModel(self, service: service)
+        let fakeCollections = FakeCollectionsService()
+        fakeCollections.isSignedIn = true
+        fakeCollections.downloaded = [localSong.videoId]
+        let collectionsStore = CollectionsStore(service: fakeCollections, likeState: model.likeState)
+        CollectionsStore.install(collectionsStore, for: model)
+
+        let sheet = await host(
+            SongActionsSheet(song: localSong), model: model, inNavigation: false, inScene: true, settle: 0.8)
+        let labels = sheet.view.renderedLabels
+        XCTAssertFalse(labels.contains(L10n.like), "YouTube Like stays hidden on local tracks: \(labels)")
+        XCTAssertFalse(labels.contains(L10n.dislike), "YouTube Dislike stays hidden on local tracks: \(labels)")
+        XCTAssertFalse(labels.contains(L10n.addToPlaylist), "YouTube playlist picker stays hidden: \(labels)")
+        XCTAssertFalse(labels.contains(L10n.share), "YouTube Share stays hidden on local tracks: \(labels)")
+
+        let favControl = await sheet.view.control(
+            identifier: "songActions.localFavorite", label: L10n.addToLocalFavorites)
+        let favButton = try XCTUnwrap(favControl, "Local favorite toggle missing: \(labels)")
+        XCTAssertTrue(favButton.accessibilityActivate())
+        XCTAssertTrue(context.isLocalFavorite(localSong))
+
+        let playlistsControl = await sheet.view.control(
+            identifier: "songActions.localPlaylists", label: L10n.addToOfflinePlaylist)
+        let playlistsButton = try XCTUnwrap(playlistsControl, "Offline playlists row missing: \(labels)")
+        XCTAssertTrue(playlistsButton.accessibilityActivate())
+
+        let rowControl = await sheet.view.control(identifier: "localPicker.playlist", label: "Offline Set")
+        let rowButton = try XCTUnwrap(rowControl, "Offline Set row missing: \(sheet.view.renderedLabels)")
+        XCTAssertTrue(rowButton.accessibilityActivate())
+        XCTAssertTrue(context.contains(localSong, inLocalPlaylist: playlist.id))
+
+        // Tapping again removes it from the offline playlist.
+        XCTAssertTrue(rowButton.accessibilityActivate())
+        XCTAssertFalse(context.contains(localSong, inLocalPlaylist: playlist.id))
+
+        // Opened from a playlist drill-down: "Remove from this playlist" is shown and removes membership only.
+        _ = context.toggle(localSong, inLocalPlaylist: playlist.id)
+        context.activeLocalPlaylistID = playlist.id
+        let drillSheet = await host(
+            SongActionsSheet(song: localSong), model: model, inNavigation: false, inScene: true, settle: 0.8)
+        let removeControl = await drillSheet.view.control(
+            identifier: "songActions.removeFromLocalPlaylist", label: L10n.removeFromPlaylist)
+        let removeButton = try XCTUnwrap(
+            removeControl, "Remove from offline playlist missing: \(drillSheet.view.renderedLabels)")
+        XCTAssertTrue(removeButton.accessibilityActivate())
+        XCTAssertFalse(context.contains(localSong, inLocalPlaylist: playlist.id))
+        XCTAssertEqual(library.songs().count, 1, "removing from playlist preserves the audio file")
+
+        // Remote SMB tracks still hide both YouTube actions and on-device offline playlist actions.
+        let smbSong = Song(
+            videoId: SmbConfig.idFor(host: "nas.local", share: "Music", path: "Artist/Track.flac"),
+            title: "SMB Track",
+            artist: "Artist",
+            localUri: "smb://nas.local/Music/Artist/Track.flac"
+        )
+        let smbSheet = await host(
+            SongActionsSheet(song: smbSong), model: model, inNavigation: false, inScene: true, settle: 0.8)
+        let smbIds = smbSheet.view.renderedIdentifiers
+        XCTAssertFalse(smbIds.contains("songActions.localFavorite"))
+        XCTAssertFalse(smbIds.contains("songActions.localPlaylists"))
+        XCTAssertFalse(smbIds.contains("songActions.like"))
+    }
+
+    func testLocalMusicViewPlaylistsTabShowsFavoritesFirstAndRendersListAndGrid() async throws {
+        await enableAccessibilityTree()
+        let library = makeTestDownloadLibrary(self)
+        let songs = try await importTones(2, into: library, test: self)
+        let service = FakeDownloadsService(library: library)
+        _ = service.localPlaylists.toggleFavorite(songs[0].videoId)
+        _ = service.localPlaylists.createPlaylist(title: "Weekend", trackIDs: [songs[1].videoId])
+        let (model, _) = makeDownloadsTestModel(self, service: service)
+
+        let view = LocalMusicView(
+            title: L10n.localMusic,
+            browseId: LocalBrowseID.all,
+            songs: songs,
+            isDownloads: false,
+            showsPlaylists: true
+        )
+        let host = await host(view, model: model, inScene: true, settle: 0.8)
+        let tab = await host.view.control(identifier: "downloads.tab.playlists", label: L10n.playlists)
+        let playlistsTab = try XCTUnwrap(tab, "Playlists tab missing: \(host.view.renderedLabels)")
+        XCTAssertTrue(playlistsTab.accessibilityActivate())
+        try await Task.sleep(for: .milliseconds(300))
+
+        let labels = host.view.renderedLabels
+        let favIndex = labels.firstIndex { $0.contains(L10n.localFavorites) }
+        let namedIndex = labels.firstIndex { $0.contains("Weekend") }
+        XCTAssertNotNil(favIndex, "Local Favorites missing: \(labels)")
+        XCTAssertNotNil(namedIndex, "Named playlist missing: \(labels)")
+        if let favIndex, let namedIndex {
+            XCTAssertLessThan(favIndex, namedIndex, "Local Favorites must appear first")
+        }
+        let newButton = await host.view.control(identifier: "downloads.newPlaylist", label: L10n.newPlaylist)
+        let unwrappedNew = try XCTUnwrap(newButton, "New playlist button missing: \(host.view.renderedLabels)")
+        XCTAssertTrue(unwrappedNew.accessibilityActivate())
+
+        model.settings.localMusicViewType = .grid
+        let gridHost = await self.host(view, model: model, colorScheme: .light, settle: 0.6)
+        assertDrew(gridHost)
     }
 }

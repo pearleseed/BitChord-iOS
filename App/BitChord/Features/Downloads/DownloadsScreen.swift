@@ -21,6 +21,7 @@ struct DownloadsScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
     @State private var songs: [Song] = []
+    @State private var playlistSongs: [Song] = []
     @State private var collections: [DownloadedCollection] = []
     @State private var loaded = false
     @State private var importing = false
@@ -35,8 +36,10 @@ struct DownloadsScreen: View {
             title: folder.title,
             browseId: folder.browseId,
             songs: songs,
+            playlistSongs: playlistSongs,
             collections: collections,
             isDownloads: isDownloads,
+            showsPlaylists: true,
             emptyMessage: folder.emptyMessage,
             isLoading: !loaded,
             isRefreshing: canSync && service.isSyncingLists,
@@ -53,9 +56,11 @@ struct DownloadsScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .task(id: service.libraryVersion) {
             let listed = await service.songs(in: folder)
+            let allLocal = isDownloads ? await service.playlistSongs() : listed
             // A newer change has started its own listing; this one's rows are already stale.
             guard !Task.isCancelled else { return }
             songs = listed
+            playlistSongs = allLocal
             // Only the Downloads folder has releases behind it: Local Music is files this app never
             // asked for, so there is nothing on record about how they were grouped.
             collections = isDownloads ? service.collections(among: listed) : []

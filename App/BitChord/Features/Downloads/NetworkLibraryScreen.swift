@@ -22,6 +22,7 @@ struct NetworkLibraryScreen: View {
             browseId: kind.browseId,
             songs: listing.value ?? [],
             isDownloads: false,
+            showsPlaylists: false,
             emptyMessage: errorMessage,
             isLoading: listing.isLoading,
             isDownloaded: { service.isDownloaded($0) }

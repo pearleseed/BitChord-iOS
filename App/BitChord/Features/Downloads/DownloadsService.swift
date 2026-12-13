@@ -67,6 +67,16 @@ protocol DownloadsService: AnyObject {
     /// The folder's tracks. Checks the files off the main actor and may prune the record, so call it
     /// outside a view body.
     func songs(in folder: LocalFolder) async -> [Song]
+    /// Account-independent offline playlists and Local Favorites.
+    var localPlaylists: LocalPlaylistStore { get }
+    /// All currently present local tracks (downloads and Files imports) for offline playlists.
+    func playlistSongs() async -> [Song]
+    /// Resolves visible `Song` rows for `playlist` among `songs` in saved order.
+    func visibleSongs(for playlist: LocalPlaylist, among songs: [Song]) -> [Song]
+    /// All known local/download IDs for `song` (including file aliases in `DownloadLibrary`).
+    func trackIDs(for song: Song) -> [String]
+    /// Known on-device track IDs in memory (fast count checks without disk stat).
+    var presentTrackIDs: Set<String> { get }
     /// The releases downloaded whole among `songs` (`Downloads.collectionsAmong`).
     func collections(among songs: [Song]) -> [DownloadedCollection]
     /// Whether the record says `videoId` is saved — the row's downloaded badge.
@@ -140,6 +150,7 @@ final class LiveDownloadsService: DownloadsService {
 
     private var library: DownloadLibrary { model.downloadLibrary }
     private var settings: AppSettings { model.settings }
+    var localPlaylists: LocalPlaylistStore { model.localPlaylists }
 
     var session: DownloadSession { model.downloads.session }
 
@@ -153,6 +164,22 @@ final class LiveDownloadsService: DownloadsService {
 
     func songs(in folder: LocalFolder) async -> [Song] {
         await library.listSongs(includeImported: folder == .localMusic)
+    }
+
+    func playlistSongs() async -> [Song] {
+        await library.listSongs(includeImported: true)
+    }
+
+    func visibleSongs(for playlist: LocalPlaylist, among songs: [Song]) -> [Song] {
+        library.visiblePlaylistSongs(savedIDs: playlist.trackIDs, among: songs)
+    }
+
+    func trackIDs(for song: Song) -> [String] {
+        library.trackIDs(for: song)
+    }
+
+    var presentTrackIDs: Set<String> {
+        Set(library.saved.keys)
     }
 
     func collections(among songs: [Song]) -> [DownloadedCollection] { library.collectionsAmong(songs) }
@@ -276,6 +303,9 @@ final class DownloadsContext {
     var applyToAll = false
     /// Bumped when an upload put something on the server, so an open WebDAV page lists again.
     private(set) var webDAVRevision = 0
+    /// Set while presenting `SongActionsSheet` from an open offline playlist drill-down so the
+    /// sheet can offer "Remove from this playlist".
+    @ObservationIgnored var activeLocalPlaylistID: String?
     @ObservationIgnored private var pendingAnswer: CheckedContinuation<WebDavUploads.Resolution, Never>?
     /// The batch the next upload waits behind.
     @ObservationIgnored private var lastUpload: Task<Void, Never>?
@@ -360,5 +390,42 @@ final class DownloadsContext {
         let answer = pendingAnswer
         pendingAnswer = nil
         answer?.resume(returning: resolution)
+    }
+
+    // MARK: - Offline playlists
+
+    func isLocalFavorite(_ song: Song) -> Bool {
+        service.trackIDs(for: song).contains { service.localPlaylists.isFavorite($0) }
+    }
+
+    @discardableResult
+    func toggleLocalFavorite(_ song: Song) -> Bool {
+        let ids = service.trackIDs(for: song)
+        if ids.contains(where: { service.localPlaylists.isFavorite($0) }) {
+            for id in ids { _ = service.localPlaylists.removeTrack(id, from: LocalPlaylist.favoritesID) }
+            return false
+        }
+        service.localPlaylists.setFavorite(true, trackID: song.videoId)
+        return true
+    }
+
+    func contains(_ song: Song, inLocalPlaylist playlistID: String) -> Bool {
+        service.trackIDs(for: song).contains { service.localPlaylists.contains($0, in: playlistID) }
+    }
+
+    @discardableResult
+    func toggle(_ song: Song, inLocalPlaylist playlistID: String) -> Bool {
+        let ids = service.trackIDs(for: song)
+        if ids.contains(where: { service.localPlaylists.contains($0, in: playlistID) }) {
+            for id in ids { _ = service.localPlaylists.removeTrack(id, from: playlistID) }
+            return false
+        }
+        return service.localPlaylists.addTrack(song.videoId, to: playlistID)
+    }
+
+    func remove(_ song: Song, fromLocalPlaylist playlistID: String) {
+        for id in service.trackIDs(for: song) {
+            _ = service.localPlaylists.removeTrack(id, from: playlistID)
+        }
     }
 }

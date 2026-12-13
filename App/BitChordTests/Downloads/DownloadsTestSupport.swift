@@ -15,6 +15,7 @@ import XCTest
 @MainActor
 final class FakeDownloadsService: DownloadsService {
     let library: DownloadLibrary
+    let localPlaylists: LocalPlaylistStore
     let session = DownloadSession()
     var remote: [NetworkLibraryKind: LoadState<[Song]>] = [:]
     var webDAVConfigured = true
@@ -28,6 +29,7 @@ final class FakeDownloadsService: DownloadsService {
 
     init(library: DownloadLibrary) {
         self.library = library
+        self.localPlaylists = LocalPlaylistStore(directory: library.store.root)
     }
 
     var libraryVersion: Int {
@@ -40,6 +42,22 @@ final class FakeDownloadsService: DownloadsService {
     func songs(in folder: LocalFolder) -> [Song] {
         folderReads.append(folder)
         return library.songs(includeImported: true)
+    }
+
+    func playlistSongs() -> [Song] {
+        library.songs(includeImported: true)
+    }
+
+    func visibleSongs(for playlist: LocalPlaylist, among songs: [Song]) -> [Song] {
+        library.visiblePlaylistSongs(savedIDs: playlist.trackIDs, among: songs)
+    }
+
+    func trackIDs(for song: Song) -> [String] {
+        library.trackIDs(for: song)
+    }
+
+    var presentTrackIDs: Set<String> {
+        Set(library.saved.keys)
     }
     func collections(among songs: [Song]) -> [DownloadedCollection] { library.collectionsAmong(songs) }
     func isDownloaded(_ videoId: String) -> Bool { library.isDownloaded(videoId) }

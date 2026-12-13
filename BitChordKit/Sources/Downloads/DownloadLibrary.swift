@@ -267,6 +267,50 @@ extension DownloadLibrary {
         }
     }
 
+    /// Resolves the currently present tracks in `songs` matching `savedIDs` in saved order,
+    /// honoring alias `videoId`s that point at the same file on disk.
+    public func visiblePlaylistSongs(savedIDs: [String], among songs: [Song]) -> [Song] {
+        guard !savedIDs.isEmpty, !songs.isEmpty else { return [] }
+        var byID: [String: Song] = [:]
+        var byPath: [String: Song] = [:]
+        for song in songs {
+            if byID[song.videoId] == nil { byID[song.videoId] = song }
+            if let uri = song.localUri, let url = URL(string: uri), let path = store.relativePath(of: url),
+                byPath[path] == nil
+            {
+                byPath[path] = song
+            }
+        }
+        var resolvedBySavedID: [String: Song] = [:]
+        for id in savedIDs {
+            if let match = byID[id] ?? saved[id].flatMap({ byPath[$0] }) {
+                resolvedBySavedID[id] = match
+            }
+        }
+        let visible = LocalPlaylistIndex.visibleIDs(saved: savedIDs, present: Array(resolvedBySavedID.keys))
+        var seen = Set<String>()
+        return visible.compactMap { id in
+            guard let song = resolvedBySavedID[id] else { return nil }
+            let dedupeKey = song.localUri ?? song.videoId
+            return seen.insert(dedupeKey).inserted ? song : nil
+        }
+    }
+
+    /// All recorded IDs for `song` (its own `videoId` plus any alias IDs sharing its saved file).
+    public func trackIDs(for song: Song) -> [String] {
+        var ids = [song.videoId]
+        let path =
+            saved[song.videoId]
+            ?? records[song.videoId]?.path
+            ?? song.localUri.flatMap(URL.init(string:)).flatMap { store.relativePath(of: $0) }
+        if let path {
+            for (alias, savedPath) in saved where savedPath == path && alias != song.videoId {
+                ids.append(alias)
+            }
+        }
+        return ids
+    }
+
     /// `artwork` is the saved cover's file when it is there.
     func song(
         for record: SavedTrackRecord, url: URL, dates: (added: Int64?, modified: Int64?), artwork: URL?

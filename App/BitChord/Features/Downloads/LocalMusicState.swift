@@ -23,9 +23,9 @@ enum DownloadsText {
 @MainActor
 @Observable
 final class LocalMusicState {
-    /// LOCAL_TAB_SONGS / _ARTISTS / _ALBUMS.
+    /// LOCAL_TAB_SONGS / _ARTISTS / _ALBUMS / Playlists.
     enum Tab: Int, CaseIterable, Identifiable {
-        case songs, artists, albums
+        case songs, artists, albums, playlists
         var id: Int { rawValue }
 
         var title: String {
@@ -33,33 +33,48 @@ final class LocalMusicState {
             case .songs: return L10n.songs
             case .artists: return L10n.artists
             case .albums: return L10n.albums
+            case .playlists: return L10n.playlists
             }
         }
 
-        /// Rounded.MusicNote / Person / Album.
+        /// Rounded.MusicNote / Person / Album / Playlist.
         var symbol: String {
             switch self {
             case .songs: return "music.note"
             case .artists: return "person.fill"
             case .albums: return "square.stack.fill"
+            case .playlists: return "music.note.list"
             }
         }
     }
 
-    /// The inline song list for one artist or album, slid in over the tab content.
+    /// The inline song list for one artist, album, or offline playlist, slid in over the tab content.
     struct DrillDown: Equatable {
+        enum Kind: Equatable {
+            case artist
+            case album
+            case playlist
+            case favorites
+        }
+
         var label: String
         var songs: [Song]
         /// The release's own cover. Only a downloaded album or playlist has one worth showing — a
         /// tag-derived grouping's "artwork" is just whichever of its rows happened to be first.
         var artworkUrl: String?
+        var kind: Kind = .album
+        var playlistID: String?
+
+        var isFavorites: Bool { kind == .favorites }
     }
 
     /// Whether this is the Downloads folder, where holding a row selects it.
     let isDownloads: Bool
+    /// Whether the Playlists tab is offered (on device folders, not remote SMB/WebDAV shares).
+    let showsPlaylists: Bool
 
     var tab: Tab = .songs
-    /// Narrows whichever tab is showing — songs by title/artist/album, artists and albums by name.
+    /// Narrows whichever tab is showing — songs by title/artist/album, artists, albums and playlists by name.
     var query = ""
     private(set) var selectedIds: Set<String> = []
     /// Kept separately from the tracks selected: different albums can share tracks, so inferring an
@@ -67,8 +82,13 @@ final class LocalMusicState {
     private(set) var selectedAlbumKeys: Set<String> = []
     private(set) var drillDown: DrillDown?
 
-    init(isDownloads: Bool) {
+    var visibleTabs: [Tab] {
+        showsPlaylists ? Tab.allCases : [.songs, .artists, .albums]
+    }
+
+    init(isDownloads: Bool, showsPlaylists: Bool = true) {
         self.isDownloads = isDownloads
+        self.showsPlaylists = showsPlaylists
     }
 
     /// The selection bar replaces the search field while anything is selected.
@@ -77,6 +97,7 @@ final class LocalMusicState {
 
     /// A tab tap: switches, and always leaves a drill-down.
     func select(_ tab: Tab) {
+        guard visibleTabs.contains(tab) else { return }
         self.tab = tab
         leaveDrillDown()
     }
@@ -155,7 +176,9 @@ final class LocalMusicState {
         if isSelecting {
             toggle(album)
         } else {
-            drillDown = DrillDown(label: album.title, songs: album.songs, artworkUrl: album.thumbnailUrl)
+            drillDown = DrillDown(
+                label: album.title, songs: album.songs, artworkUrl: album.thumbnailUrl,
+                kind: album.playlist ? .playlist : .album)
         }
     }
 
@@ -171,7 +194,28 @@ final class LocalMusicState {
     /// An artist tapped: drills in. Artists have no cover of their own, so the header shows the
     /// person glyph.
     func open(_ artist: LocalArtistGroup) {
-        drillDown = DrillDown(label: artist.name, songs: artist.songs, artworkUrl: nil)
+        drillDown = DrillDown(label: artist.name, songs: artist.songs, artworkUrl: nil, kind: .artist)
+    }
+
+    /// An offline playlist tapped: drills in, keeping Local Favorites' identity and ordering.
+    func open(_ playlist: LocalPlaylist, songs: [Song]) {
+        drillDown = DrillDown(
+            label: playlist.isFavorites ? L10n.localFavorites : playlist.title,
+            songs: songs,
+            artworkUrl: songs.first?.thumbnailUrl,
+            kind: playlist.isFavorites ? .favorites : .playlist,
+            playlistID: playlist.id
+        )
+    }
+
+    /// Playlists filtered by `query`, always keeping Local Favorites first when it matches.
+    static func filteredPlaylists(_ playlists: [LocalPlaylist], query: String) -> [LocalPlaylist] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return playlists }
+        return playlists.filter { playlist in
+            let title = playlist.isFavorites ? L10n.localFavorites : playlist.title
+            return title.localizedCaseInsensitiveContains(trimmed)
+        }
     }
 
     // MARK: - Selection bar

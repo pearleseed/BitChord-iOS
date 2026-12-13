@@ -18,6 +18,8 @@ struct LocalMusicView: View {
     let title: String
     let browseId: String
     let songs: [Song]
+    /// All present on-device tracks for resolving offline playlists (defaults to ``songs``).
+    var playlistSongs: [Song]?
     var collections: [DownloadedCollection] = []
     /// Shown instead of the tabs' content when there are no songs at all.
     var emptyMessage: String?
@@ -34,6 +36,9 @@ struct LocalMusicView: View {
     var isDownloaded: (String) -> Bool = { _ in false }
 
     @State var state: LocalMusicState
+    @State var creatingPlaylist = false
+    @State var renamingPlaylist: LocalPlaylist?
+    @State var deletingPlaylist: LocalPlaylist?
     /// The three tabs, kept until the songs, the sort or the filter change: a selection toggled or
     /// the playing row moving on re-runs the body, and must not sort and group the folder again.
     @State private var listings = ViewMemo<LocalMusicListing.Input, LocalMusicListing>()
@@ -44,14 +49,17 @@ struct LocalMusicView: View {
     @Environment(\.dismiss) private var dismiss
 
     init(
-        title: String, browseId: String, songs: [Song], collections: [DownloadedCollection] = [],
-        isDownloads: Bool, emptyMessage: String? = nil, isLoading: Bool = false, isRefreshing: Bool = false,
+        title: String, browseId: String, songs: [Song], playlistSongs: [Song]? = nil,
+        collections: [DownloadedCollection] = [],
+        isDownloads: Bool, showsPlaylists: Bool = true, emptyMessage: String? = nil, isLoading: Bool = false,
+        isRefreshing: Bool = false,
         onDelete: (([Song]) -> Void)? = nil, onUpload: (([Song]) -> Void)? = nil, onRefresh: (() -> Void)? = nil,
         isDownloaded: @escaping (String) -> Bool = { _ in false }
     ) {
         self.title = title
         self.browseId = browseId
         self.songs = songs
+        self.playlistSongs = playlistSongs
         self.collections = collections
         self.emptyMessage = emptyMessage
         self.isLoading = isLoading
@@ -60,7 +68,7 @@ struct LocalMusicView: View {
         self.onUpload = onUpload
         self.onRefresh = onRefresh
         self.isDownloaded = isDownloaded
-        _state = State(initialValue: LocalMusicState(isDownloads: isDownloads))
+        _state = State(initialValue: LocalMusicState(isDownloads: isDownloads, showsPlaylists: showsPlaylists))
     }
 
     #if DEBUG
@@ -120,7 +128,7 @@ extension LocalMusicView {
             .padding(.horizontal, AppTheme.gutter)
             .padding(.top, 6)
             .padding(.bottom, 4)
-            LocalTabRow(selection: state.tab) { tab in
+            LocalTabRow(tabs: state.visibleTabs, selection: state.tab) { tab in
                 if tab != state.tab { Haptics.shared.play(.select) }
                 withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { state.select(tab) }
             }
@@ -130,6 +138,53 @@ extension LocalMusicView {
         }
         .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: state.isSelecting)
         .background(Color(.systemBackground))
+        .sheet(isPresented: $creatingPlaylist) {
+            OfflinePlaylistNameSheet(
+                title: L10n.newPlaylist,
+                subtitle: L10n.savedOnThisDevice,
+                initialName: "",
+                actionLabel: L10n.createPlaylist,
+                fieldIdentifier: "localPlaylist.nameField",
+                buttonIdentifier: "localPlaylist.create"
+            ) { name in
+                _ = DownloadsContext.shared(for: model).service.localPlaylists.createPlaylist(title: name)
+            }
+            .presentationDetents([.medium])
+            .presentationDragIndicator(.visible)
+        }
+        .sheet(item: $renamingPlaylist) { playlist in
+            OfflinePlaylistNameSheet(
+                title: L10n.renamePlaylist,
+                subtitle: nil,
+                initialName: playlist.title,
+                actionLabel: L10n.saveName,
+                fieldIdentifier: "localPlaylist.renameField",
+                buttonIdentifier: "localPlaylist.saveName"
+            ) { name in
+                _ = DownloadsContext.shared(for: model).service.localPlaylists.renamePlaylist(id: playlist.id, to: name)
+            }
+            .presentationDetents([.medium])
+            .presentationDragIndicator(.visible)
+        }
+        .confirmationDialog(
+            L10n.deletePlaylist,
+            isPresented: Binding(
+                get: { deletingPlaylist != nil },
+                set: { if !$0 { deletingPlaylist = nil } }
+            ),
+            presenting: deletingPlaylist
+        ) { playlist in
+            Button(L10n.deletePlaylist, role: .destructive) {
+                let store = DownloadsContext.shared(for: model).service.localPlaylists
+                if store.deletePlaylist(id: playlist.id), state.drillDown?.playlistID == playlist.id {
+                    state.leaveDrillDown()
+                }
+                deletingPlaylist = nil
+            }
+            Button(L10n.cancel, role: .cancel) { deletingPlaylist = nil }
+        } message: { playlist in
+            Text(playlist.title)
+        }
         #if DEBUG
             .task(id: songs.count) { applyDebugTargets(listing) }
         #endif
@@ -304,5 +359,82 @@ extension LocalMusicView {
         .padding(.horizontal, 4)
         .frame(minHeight: 44)
         .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+    }
+}
+
+private struct OfflinePlaylistNameSheet: View {
+    let title: String
+    let subtitle: String?
+    let initialName: String
+    let actionLabel: String
+    let fieldIdentifier: String
+    let buttonIdentifier: String
+    let onSubmit: (String) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var name: String
+    @FocusState private var focused: Bool
+
+    init(
+        title: String,
+        subtitle: String?,
+        initialName: String,
+        actionLabel: String,
+        fieldIdentifier: String,
+        buttonIdentifier: String,
+        onSubmit: @escaping (String) -> Void
+    ) {
+        self.title = title
+        self.subtitle = subtitle
+        self.initialName = initialName
+        self.actionLabel = actionLabel
+        self.fieldIdentifier = fieldIdentifier
+        self.buttonIdentifier = buttonIdentifier
+        self.onSubmit = onSubmit
+        _name = State(initialValue: initialName)
+    }
+
+    private var trimmed: String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var canSubmit: Bool {
+        guard !trimmed.isEmpty else { return false }
+        let baseline = initialName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return baseline.isEmpty || trimmed != baseline
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            SheetPanelHeader(title: title, subtitle: subtitle)
+            SheetDivider()
+            PillNameField(
+                placeholder: L10n.playlistName, text: $name, focused: $focused, showsClear: initialName.isEmpty,
+                onSubmit: submit
+            )
+            .accessibilityIdentifier(fieldIdentifier)
+            Button(action: submit) {
+                Text(actionLabel)
+                    .font(CollectionsType.title)
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .buttonBorderShape(.capsule)
+            .disabled(!canSubmit)
+            .padding(.horizontal, 22)
+            .accessibilityIdentifier(buttonIdentifier)
+            Spacer(minLength: 24)
+        }
+        .padding(.top, 12)
+        .onAppear { focused = true }
+        .inAppLayoutDirection()
+    }
+
+    private func submit() {
+        guard canSubmit else { return }
+        focused = false
+        onSubmit(trimmed)
+        dismiss()
     }
 }

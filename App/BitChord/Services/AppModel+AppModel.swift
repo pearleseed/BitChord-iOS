@@ -80,6 +80,7 @@ final class AppModel {
     @ObservationIgnored var restoreTask: Task<Void, Never>?
     @ObservationIgnored var listenerRestored = false
     @ObservationIgnored private var _downloadLibrary: DownloadLibrary?
+    @ObservationIgnored private var _localPlaylists: LocalPlaylistStore?
     @ObservationIgnored private var _savedListSync: SavedListSyncCoordinator?
 
     /// Lyrics, with InnerTube's signed-in client behind the two YouTube providers.
@@ -163,6 +164,22 @@ final class AppModel {
         let live = DownloadLibrary.live()
         _downloadLibrary = live
         return live
+    }
+
+    /// Account-independent offline playlists and Local Favorites, stored alongside
+    /// ``downloadLibrary``.
+    @ObservationIgnored var localPlaylists: LocalPlaylistStore {
+        if let existing = _localPlaylists { return existing }
+        let store: LocalPlaylistStore
+        if let library = _downloadLibrary {
+            store = LocalPlaylistStore(directory: library.store.root, now: clock)
+        } else if launch.integratesWithSystem && !launch.isUITest {
+            store = LocalPlaylistStore.live()
+        } else {
+            store = LocalPlaylistStore(store: nil, now: clock)
+        }
+        _localPlaylists = store
+        return store
     }
 
     /// Artist pictures, pages and genres, kept on this device. Loaded at launch (`start()`).
@@ -270,6 +287,7 @@ final class AppModel {
         authStore: YouTubeAuthStore = YouTubeAuthStore(),
         playbackDirectory: URL? = nil,
         downloadLibrary: DownloadLibrary? = nil,
+        localPlaylists: LocalPlaylistStore? = nil,
         now: @escaping @Sendable () -> Date = { Date() },
         syncRemote: (any SavedListRemoteProviding)? = nil
     ) {
@@ -282,6 +300,7 @@ final class AppModel {
         self.launch = launch
         self.playbackDirectory = playbackDirectory
         self._downloadLibrary = downloadLibrary
+        self._localPlaylists = localPlaylists
         self.clock = now
         self.syncRemote = syncRemote
         palettes = .shared

@@ -41,4 +41,34 @@ enum L10n {
     static var syncSavedLists: String {
         tr("sync_saved_lists", fallback: "Sync downloads")
     }
+
+    static var localFavorites: String {
+        tr("local_favorites", fallback: "Local Favorites")
+    }
+
+    static var addToLocalFavorites: String {
+        tr("add_to_local_favorites", fallback: "Add to Local Favorites")
+    }
+
+    static var removeFromLocalFavorites: String {
+        tr("remove_from_local_favorites", fallback: "Remove from Local Favorites")
+    }
+
+    static var offlinePlaylists: String {
+        tr("offline_playlists", fallback: "Offline playlists")
+    }
+
+    static var addToOfflinePlaylist: String {
+        tr("add_to_offline_playlist", fallback: "Add to offline playlist")
+    }
+
+    static var savedOnThisDevice: String {
+        tr("saved_on_this_device", fallback: "Saved on this device")
+    }
+
+    static func playlistCount(_ count: Int) -> String {
+        String(
+            format: tr("playlist_count", fallback: count == 1 ? "%1$lld playlist" : "%1$lld playlists"),
+            locale: LanguageBundle.locale, count)
+    }
 }

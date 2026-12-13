@@ -14,12 +14,31 @@ struct LocalRowDivider: View {
     }
 }
 
-/// DrillDownHeader: back, the release's ⋯, a large cover (or the person glyph for an artist), the
-/// name and the track count.
+/// DrillDownHeader: back, the release's ⋯ (or offline playlist menu), a large cover (or glyph),
+/// the name and the track count.
 struct DrillDownHeader: View {
+    struct PlaylistActions {
+        let canEdit: Bool
+        let hasSongs: Bool
+        let onPlayNext: () -> Void
+        let onAddToQueue: () -> Void
+        let onRename: () -> Void
+        let onDelete: () -> Void
+    }
+
     let drill: LocalMusicState.DrillDown
     let onBack: () -> Void
     let onMore: () -> Void
+    var playlistActions: PlaylistActions?
+
+    private var placeholderSymbol: String {
+        switch drill.kind {
+        case .artist: return "person.fill"
+        case .album: return "square.stack.fill"
+        case .playlist: return "music.note.list"
+        case .favorites: return "heart.fill"
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -35,26 +54,65 @@ struct DrillDownHeader: View {
                 .accessibilityLabel(L10n.back)
                 .accessibilityIdentifier("downloads.drillDown.back")
                 Spacer()
-                Button(action: onMore) {
-                    Image(systemName: AppSymbol.more)
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Circle())
+                if let playlistActions {
+                    Menu {
+                        if playlistActions.hasSongs {
+                            Button(L10n.playNext, systemImage: AppSymbol.playNext, action: playlistActions.onPlayNext)
+                            Button(
+                                L10n.addToQueue, systemImage: AppSymbol.addToQueue, action: playlistActions.onAddToQueue
+                            )
+                        }
+                        if playlistActions.canEdit {
+                            if playlistActions.hasSongs { Divider() }
+                            Button(L10n.rename, systemImage: "pencil", action: playlistActions.onRename)
+                            Button(
+                                L10n.deletePlaylist, systemImage: "trash", role: .destructive,
+                                action: playlistActions.onDelete
+                            )
+                        }
+                    } label: {
+                        Image(systemName: AppSymbol.more)
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Circle())
+                    }
+                    .accessibilityLabel(L10n.more)
+                    .accessibilityIdentifier("downloads.drillDown.more")
+                } else {
+                    Button(action: onMore) {
+                        Image(systemName: AppSymbol.more)
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.more)
+                    .accessibilityIdentifier("downloads.drillDown.more")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L10n.more)
-                .accessibilityIdentifier("downloads.drillDown.more")
             }
             .padding(.leading, 6)
             .padding(.trailing, AppTheme.gutter)
             ZStack {
-                RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.secondary.opacity(0.18))
-                Image(systemName: drill.artworkUrl == nil ? "person.fill" : "square.stack.fill")
-                    .font(.system(size: 56))
-                    .foregroundStyle(.secondary)
-                if let artwork = drill.artworkUrl {
-                    ArtworkImage(artwork, pixels: ArtworkSize.card, cornerRadius: 16)
+                if drill.kind == .favorites {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [Color.pink.opacity(0.85), Color.red.opacity(0.75)],
+                                startPoint: .topLeading, endPoint: .bottomTrailing)
+                        )
+                    Image(systemName: "heart.fill")
+                        .font(.system(size: 56))
+                        .foregroundStyle(.white)
+                } else {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.secondary.opacity(0.18))
+                    Image(systemName: placeholderSymbol)
+                        .font(.system(size: 56))
+                        .foregroundStyle(.secondary)
+                    if let artwork = drill.artworkUrl {
+                        ArtworkImage(artwork, pixels: ArtworkSize.card, cornerRadius: 16)
+                    }
                 }
             }
             .frame(width: 188, height: 188)
@@ -78,10 +136,10 @@ struct DrillDownHeader: View {
         .padding(.bottom, 12)
     }
 
-    /// "Artist · 12 tracks" for an artist (no cover), "12 tracks" for a release.
+    /// "Artist · 12 tracks" for an artist, "12 tracks" for an album or playlist.
     var subtitle: String {
         let count = L10n.trackCountPlural(drill.songs.count)
-        return drill.artworkUrl == nil ? L10n.artist + " · " + count : count
+        return drill.kind == .artist ? L10n.artist + " · " + count : count
     }
 }
 

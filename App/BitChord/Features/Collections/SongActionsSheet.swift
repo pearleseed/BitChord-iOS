@@ -24,6 +24,8 @@ struct SongActionsSheet: View {
     @Environment(PlayerController.self) var player
     @Environment(\.dismiss) private var dismiss
     @State private var pickingSleepTimer = false
+    @State private var pickingLocalPlaylists = false
+    @State private var localPlaylistID: String?
     @State private var links: Song?
     @State private var resolvingLinks = false
 
@@ -32,6 +34,7 @@ struct SongActionsSheet: View {
 extension SongActionsSheet {
 
     var store: CollectionsStore { CollectionsStore.shared(for: model) }
+    private var downloads: DownloadsContext { DownloadsContext.shared(for: model) }
 
     /// "Opened from the player": the player is up and this is its track. Only that copy of the menu
     /// carries the player's rows (sleep timer, lyrics offset, versions, the log).
@@ -42,6 +45,12 @@ extension SongActionsSheet {
     /// A local file or a finished download has no YouTube identity to rate, save, fetch again or
     /// share a link for.
     var isOffline: Bool { song.localUri != nil }
+
+    /// An on-device file or downloaded track eligible for Local Favorites and offline playlists.
+    private var isLocalTrack: Bool {
+        let isFileURL = song.localUri.flatMap(URL.init(string:))?.isFileURL == true
+        return isFileURL || downloads.service.isDownloaded(song.videoId)
+    }
 
     private var albumId: String? { nonEmpty(song.albumId) ?? nonEmpty(links?.albumId) }
     private var artistId: String? { nonEmpty(song.artistId) ?? nonEmpty(links?.artistId) }
@@ -54,6 +63,12 @@ extension SongActionsSheet {
                     if pickingSleepTimer {
                         SleepTimerPicker(accent: palette.accentColor, divider: palette.dividerColor) {
                             pickingSleepTimer = false
+                        }
+                    } else if pickingLocalPlaylists {
+                        LocalPlaylistPickerPanel(
+                            song: song, accent: palette.accentColor, divider: palette.dividerColor
+                        ) {
+                            pickingLocalPlaylists = false
                         }
                     } else {
                         rows(palette: palette)
@@ -69,10 +84,14 @@ extension SongActionsSheet {
         }
         .task(id: song.videoId) {
             // The rating the menu shows is refreshed from YouTube as it opens.
-            await store.loadSongMenu(song.videoId)
+            if !isOffline { await store.loadSongMenu(song.videoId) }
         }
         .task(id: song.videoId) { await resolveLinksIfNeeded() }
+        .onAppear {
+            if localPlaylistID == nil { localPlaylistID = downloads.activeLocalPlaylistID }
+        }
         .onDisappear {
+            downloads.activeLocalPlaylistID = nil
             // A failure is worth stating once, not again next week.
             if case .failed = store.service.downloadState(song.videoId) {
                 store.service.dismissDownloadFailure(song.videoId)
@@ -138,6 +157,43 @@ extension SongActionsSheet {
                 ) {
                     close()
                     Task { await store.removeFromPlaylist(editable.browseId, song: song) }
+                }
+            }
+            SheetDivider(color: palette.dividerColor, vertical: 6)
+        }
+
+        if isLocalTrack {
+            let favorite = downloads.isLocalFavorite(song)
+            SheetActionRow(
+                symbol: favorite ? AppSymbol.heartFilled : AppSymbol.heart,
+                label: favorite ? L10n.removeFromLocalFavorites : L10n.addToLocalFavorites,
+                tint: favorite ? palette.accentColor : nil,
+                accent: palette.accentColor,
+                identifier: "songActions.localFavorite"
+            ) {
+                Haptics.shared.play(favorite ? .toggleOff : .toggleOn)
+                _ = downloads.toggleLocalFavorite(song)
+            }
+            SheetActionRow(
+                symbol: AppSymbol.playlistAdd,
+                label: L10n.addToOfflinePlaylist,
+                accent: palette.accentColor,
+                identifier: "songActions.localPlaylists"
+            ) {
+                pickingLocalPlaylists = true
+            }
+            if let playlistID = localPlaylistID,
+                playlistID != LocalPlaylist.favoritesID,
+                downloads.contains(song, inLocalPlaylist: playlistID)
+            {
+                SheetActionRow(
+                    symbol: "text.badge.minus",
+                    label: L10n.removeFromPlaylist,
+                    accent: palette.accentColor,
+                    identifier: "songActions.removeFromLocalPlaylist"
+                ) {
+                    close()
+                    downloads.remove(song, fromLocalPlaylist: playlistID)
                 }
             }
             SheetDivider(color: palette.dividerColor, vertical: 6)
@@ -326,5 +382,116 @@ extension SongActionsSheet {
     private func nonEmpty(_ value: String?) -> String? {
         guard let value, !value.isEmpty else { return nil }
         return value
+    }
+}
+
+private struct LocalPlaylistPickerPanel: View {
+    let song: Song
+    let accent: Color
+    let divider: Color
+    let onBack: () -> Void
+
+    @Environment(AppModel.self) private var model
+    @State private var creating = false
+    @State private var newName = ""
+    @FocusState private var focused: Bool
+
+    private var downloads: DownloadsContext { DownloadsContext.shared(for: model) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if creating {
+                VStack(spacing: 0) {
+                    SheetPanelHeader(title: L10n.newPlaylist, subtitle: L10n.savedOnThisDevice) {
+                        creating = false
+                    }
+                    SheetDivider(color: divider)
+                    PillNameField(
+                        placeholder: L10n.playlistName, text: $newName, focused: $focused, onSubmit: createPlaylist)
+                    Button(action: createPlaylist) {
+                        Text(L10n.createPlaylist)
+                            .font(CollectionsType.title)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .buttonBorderShape(.capsule)
+                    .tint(accent)
+                    .disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .padding(.horizontal, 22)
+                    .accessibilityIdentifier("localPicker.create")
+                    Spacer(minLength: 24)
+                }
+                .onAppear { focused = true }
+            } else {
+                SheetPanelHeader(title: L10n.offlinePlaylists, subtitle: L10n.savedOnThisDevice, onBack: onBack)
+                SheetDivider(color: divider)
+                SheetActionRow(
+                    symbol: AppSymbol.plus, label: L10n.newPlaylist, accent: accent,
+                    identifier: "localPicker.newPlaylist"
+                ) {
+                    creating = true
+                    focused = true
+                }
+                let named = downloads.service.localPlaylists.namedPlaylists
+                if named.isEmpty {
+                    Text(L10n.noPlaylistsYet)
+                        .font(CollectionsType.bodySmall)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 22)
+                        .padding(.vertical, 18)
+                } else {
+                    SheetDivider(color: divider, vertical: 6)
+                    let present = downloads.service.presentTrackIDs
+                    ForEach(named) { playlist in
+                        let selected = downloads.contains(song, inLocalPlaylist: playlist.id)
+                        let visibleCount =
+                            present.isEmpty
+                            ? playlist.trackIDs.count
+                            : LocalPlaylistIndex.visibleIDs(saved: playlist.trackIDs, present: Array(present)).count
+                        Button {
+                            Haptics.shared.play(.select)
+                            _ = downloads.toggle(song, inLocalPlaylist: playlist.id)
+                        } label: {
+                            HStack(spacing: 16) {
+                                LocalPlaylistArtwork(isFavorites: false, artworkUrl: nil)
+                                    .frame(width: 44, height: 44)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(playlist.title)
+                                        .font(CollectionsType.body)
+                                        .lineLimit(1)
+                                    Text(L10n.songCountPlural(visibleCount))
+                                        .font(CollectionsType.bodySmall)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                                    .font(.system(size: 22, weight: .regular))
+                                    .foregroundStyle(selected ? accent : .secondary)
+                            }
+                            .padding(.horizontal, 22)
+                            .padding(.vertical, 8)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(SheetRowButtonStyle())
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                        .accessibilityIdentifier("localPicker.playlist")
+                    }
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("sheet.localPlaylistPicker")
+    }
+
+    private func createPlaylist() {
+        let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        focused = false
+        _ = downloads.service.localPlaylists.createPlaylist(title: trimmed, trackIDs: [song.videoId])
+        newName = ""
+        creating = false
     }
 }

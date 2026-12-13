@@ -40,6 +40,7 @@
 
         private let live: DownloadsService?
         let session = DownloadSession()
+        let localPlaylists = LocalPlaylistStore(store: nil)
         private var saved: [Song]
         private var revision = 0
 
@@ -56,6 +57,16 @@
         var libraryVersion: Int { revision }
 
         func songs(in folder: LocalFolder) -> [Song] { saved }
+
+        func playlistSongs() -> [Song] { saved }
+
+        func visibleSongs(for playlist: LocalPlaylist, among songs: [Song]) -> [Song] {
+            localPlaylists.visibleSongs(for: playlist.id, among: songs)
+        }
+
+        func trackIDs(for song: Song) -> [String] { [song.videoId] }
+
+        var presentTrackIDs: Set<String> { Set(saved.map(\.videoId)) }
 
         func collections(among songs: [Song]) -> [DownloadedCollection] {
             let ram = songs.filter { $0.albumName == "Random Access Memories" }
