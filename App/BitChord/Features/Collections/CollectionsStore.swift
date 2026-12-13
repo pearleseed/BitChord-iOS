@@ -3,6 +3,7 @@ import Downloads
 import Foundation
 import InnerTube
 import Observation
+import PlaybackQueue
 import Replay
 
 // Ports the parts of ui/MainViewModel.kt the Collections screens stand on: the library feed and its
@@ -72,9 +73,19 @@ final class CollectionsStore {
 
     // MARK: - Pages
 
+    struct PageContinuationState {
+        var generation: Int
+        var nextToken: String?
+        var seenTokens: Set<String> = []
+        var inFlight: (token: String, task: Task<YTMusicRepository.SongPage, Error>)?
+        var resolvedPages: [String: YTMusicRepository.SongPage] = [:]
+        var isExhausted = false
+    }
+
     /// The album, artist and playlist pages that are open, by browse id.
     var pages: [String: DetailPage] = [:]
     @ObservationIgnored var pageGeneration: [String: Int] = [:]
+    @ObservationIgnored var pageContinuations: [String: PageContinuationState] = [:]
 
     // MARK: - Likes
 

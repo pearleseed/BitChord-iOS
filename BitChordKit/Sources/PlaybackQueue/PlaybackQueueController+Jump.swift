@@ -19,6 +19,11 @@ extension PlaybackQueueController {
         else {
             return .ignored
         }
+        if index > state.currentIndex, state.songs.indices.contains(index),
+            state.songs[index].queueTier == .autoplay
+        {
+            cancelContinuationLoad()
+        }
         onLocalIntent?()
         commit(plan.timeline, currentIndex: plan.startIndex, change: .init(reason: .jump, playback: .play, force: true))
         return .done
@@ -34,6 +39,11 @@ extension PlaybackQueueController {
                 timeline: state.songs, currentIndex: state.currentIndex, targetIndex: index)
         else {
             return .ignored
+        }
+        if index > state.currentIndex, state.songs.indices.contains(index),
+            state.songs[index].queueTier == .autoplay
+        {
+            cancelContinuationLoad()
         }
         onLocalIntent?()
         commit(plan.timeline, currentIndex: plan.startIndex, change: .init(reason: .jump, playback: .keep, force: true))
@@ -173,8 +183,10 @@ extension PlaybackQueueController {
         if mode == .all {
             stashAutoplayTracks()
         } else if previous == .all {
+            repeatCycleTailIds.removeAll()
             restoreAutoplayTracks()
         }
+        loadContinuationIfNeeded(allowRetry: false)
         // Leaving repeat-all can leave the playing track at the end of the queue.
         loadAutoplayForCurrentTrack()
     }
@@ -221,6 +233,7 @@ extension PlaybackQueueController {
             let sleepAfterThisTrack = sleepTimer?.consumeAfterTrack() ?? false
             queueEnded = !sleepAfterThisTrack
             sleepTimer?.cancel()
+            loadContinuationIfNeeded(allowRetry: true)
             refreshAutoplayIfQueueEmpty()
             return .ended
         }

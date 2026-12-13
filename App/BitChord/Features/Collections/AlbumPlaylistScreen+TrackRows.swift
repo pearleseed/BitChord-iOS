@@ -34,7 +34,7 @@ extension AlbumPlaylistScreen {
                     downloadedTint: downloadedTint,
                     activeTint: palette.accentColor
                 ) {
-                    player.play(queue, startAt: position, source: source(page))
+                    player.play(queue, startAt: position, source: source(page), continuation: continuation(for: page))
                 } onMore: {
                     openSongMenu(song, page: page)
                 }
@@ -94,6 +94,11 @@ extension AlbumPlaylistScreen {
 
     func source(_ page: DetailPage) -> QueueSource {
         QueueSource(title: page.title, type: .browse, id: browseId)
+    }
+
+    func continuation(for page: DetailPage) -> QueueContinuation.Source? {
+        guard query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return store.playbackContinuation(for: page.browseId)
     }
 
     func closeSearch() {

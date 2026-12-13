@@ -258,6 +258,7 @@ extension YTMusicRepository {
         if browseId.hasPrefix("MPREb"), let playlistId = InnerTubeParser.parseAlbumPlaylistId(response) {
             response = try await client.browse("VL\(playlistId.removingPrefix("VL"))")
         }
+        var seen = Set<String>()
         var page = 1
         while true {
             // Same shelf-scoping as page(of:): a playlist (Liked Music and the library songs feed
@@ -267,7 +268,9 @@ extension YTMusicRepository {
                 let previous = byId.updateValue(song, forKey: song.videoId)
                 if previous == nil { order.append(song.videoId) }
             }
-            guard let token = shelf?.continuation ?? InnerTubeParser.continuationToken(response), page < Self.maxPages
+            guard let token = shelf?.continuation ?? InnerTubeParser.continuationToken(response),
+                seen.insert(token).inserted,
+                page < Self.maxPages
             else { break }
             page += 1
             guard let next = try? await client.browseContinuation(token) else { break }
@@ -285,6 +288,7 @@ extension YTMusicRepository {
         var order: [String] = []
         var byKey: [String: ShelfItem] = [:]
         var response = try await client.browse(browseId, params: params)
+        var seen = Set<String>()
         var page = 1
         while true {
             let parsed = InnerTubeParser.parseLibraryItemPage(response)
@@ -295,7 +299,7 @@ extension YTMusicRepository {
                     order.append(key)
                 }
             }
-            guard let token = parsed.continuation, page < Self.maxPages else { break }
+            guard let token = parsed.continuation, seen.insert(token).inserted, page < Self.maxPages else { break }
             page += 1
             guard let next = try? await client.browseContinuation(token) else { break }
             try Task.checkCancellation()

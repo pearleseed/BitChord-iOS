@@ -120,10 +120,25 @@ extension PlaybackQueueController {
     }
 
     func install(
-        _ songs: [Song], startIndex: Int, positionMs: Int64, reason: QueueItemChange.Reason,
-        playback: QueueItemChange.Playback
+        _ songs: [Song],
+        startIndex: Int,
+        positionMs: Int64,
+        reason: QueueItemChange.Reason,
+        playback: QueueItemChange.Playback,
+        continuation: QueueContinuation.Source? = nil,
+        contextSource: QueueSource? = nil,
+        contextSongs: [Song] = []
     ) {
+        cancelContinuationLoad()
         let timeline = songs.map(\.withEntryId)
+        if let continuation, !party.inParty {
+            installContinuation(
+                continuation,
+                contextSource: contextSource,
+                initialContextSongs: contextSongs,
+                timeline: timeline
+            )
+        }
         let start = timeline.isEmpty ? 0 : min(max(startIndex, 0), timeline.count - 1)
         commit(
             timeline, currentIndex: start,
@@ -134,6 +149,7 @@ extension PlaybackQueueController {
     /// Media3 resolves the "subsequent period".
     private func replacePlayingEntry(_ timeline: [Song], from lowerBound: Int) {
         if timeline.isEmpty {
+            cancelContinuationLoad()
             commit([], currentIndex: 0, change: .init(reason: .queueEdit, playback: .pause, force: true))
         } else if lowerBound < timeline.count {
             commit(timeline, currentIndex: lowerBound, change: .init(reason: .queueEdit, playback: .keep, force: true))
@@ -179,6 +195,7 @@ extension PlaybackQueueController {
         // suggestions on every transition, so a freshly played suggestion is replaced by a new one
         // appended after those still waiting, instead of everything arriving at once at the end.
         cancelAutoplayLoad()
+        loadContinuationIfNeeded(allowRetry: true)
         loadAutoplayForCurrentTrack()
         timelineDidChange()
         savePlaybackState()
@@ -186,6 +203,9 @@ extension PlaybackQueueController {
 
     /// What the service did on every transition: bounded history, then consumed user-queue entries.
     private func applyTransitionBookkeeping(_ next: inout PlaybackQueueState) {
+        if let currentEntryId = next.currentSong?.queueEntryId {
+            repeatCycleTailIds.remove(currentEntryId)
+        }
         // A real, bounded history rather than old rows merely hidden: see QueueHistory.maxEntries.
         let expired = QueueHistory.trimCount(currentIndex: next.currentIndex)
         if expired > 0 {
@@ -195,7 +215,11 @@ extension PlaybackQueueController {
                 // Repeat-all still means the whole queue: history that has fallen out of the window
                 // rotates to the end instead of being deleted, so it becomes upcoming again in the
                 // same order and the loop can go on indefinitely.
-                next.songs.append(contentsOf: head.map(\.withEntryId))
+                let rotated = head.map(\.withEntryId)
+                next.songs.append(contentsOf: rotated)
+                for song in rotated {
+                    if let entryId = song.queueEntryId { repeatCycleTailIds.insert(entryId) }
+                }
             }
             next.currentIndex -= expired
         }
@@ -209,6 +233,8 @@ extension PlaybackQueueController {
     /// Every timeline change: the restart snapshot, and AutoPlay's empty-tail check.
     private func timelineDidChange() {
         saveQueueSnapshot()
+        let noUnrotatedContextAhead = !state.upcoming.contains { $0.queueTier == .context && !isRotatedCycleEntry($0) }
+        loadContinuationIfNeeded(allowRetry: noUnrotatedContextAhead)
         // Queue edits can remove AutoPlay's whole tail while leaving its old seed memoized; detect
         // that state at its source and make the current track eligible for a fresh load.
         refreshAutoplayIfQueueEmpty()

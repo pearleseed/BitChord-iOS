@@ -338,6 +338,10 @@ final class AppModel {
             radioSource: InnerTubeRadioSource(repository: repository),
             sleepTimer: SleepTimer()
         )
+        queue.continuationLoader = { [repository] token in
+            let page = try await repository.moreSongs(token: token)
+            return QueueContinuation.Page(songs: page.songs, continuation: page.continuation)
+        }
         let resolver = streamResolver
         let sources = PlaybackSourceFactory(
             resolver: sourceResolver,

@@ -109,12 +109,17 @@ extension PlayerController {
     /// Plays `songs` (an album, playlist, artist's songs, history…) from `startAt`, with the rest of
     /// the list around it as context. `source` names where it was started, for "Playing from".
     @discardableResult
-    func play(_ songs: [Song], startAt index: Int = 0, source: QueueSource? = nil) -> QueueEditResult {
+    func play(
+        _ songs: [Song],
+        startAt index: Int = 0,
+        source: QueueSource? = nil,
+        continuation: QueueContinuation.Source? = nil
+    ) -> QueueEditResult {
         let result: QueueEditResult
         if let source {
-            result = queue.playFrom(songs, index: index, source: source)
+            result = queue.playFrom(songs, index: index, source: source, continuation: continuation)
         } else {
-            result = queue.play(songs, index: index)
+            result = queue.play(songs, index: index, continuation: continuation)
         }
         announce(result)
         return result
@@ -131,10 +136,14 @@ extension PlayerController {
 
     /// The Shuffle button on an album or playlist page: the list plays shuffled, from a random track.
     @discardableResult
-    func shufflePlay(_ songs: [Song], source: QueueSource? = nil) -> QueueEditResult {
+    func shufflePlay(
+        _ songs: [Song],
+        source: QueueSource? = nil,
+        continuation: QueueContinuation.Source? = nil
+    ) -> QueueEditResult {
         guard !songs.isEmpty else { return .ignored }
         queue.enableShuffleForNextQueue()
-        return play(songs, startAt: Int.random(in: songs.indices), source: source)
+        return play(songs, startAt: Int.random(in: songs.indices), source: source, continuation: continuation)
     }
 
     /// "Start radio": replaces the queue with YouTube Music's radio for `song`.

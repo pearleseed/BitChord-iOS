@@ -3,6 +3,7 @@ import Downloads
 import Foundation
 import InnerTube
 import Observation
+import PlaybackQueue
 import Replay
 
 extension CollectionsStore {
@@ -141,6 +142,7 @@ extension CollectionsStore {
         editPlaylistShelf { items in items.filter { $0.browseId != playlist.browseId } }
         // Its page may be the one open; a deleted playlist has nothing left to show.
         pages[playlist.browseId] = nil
+        pageContinuations[playlist.browseId] = nil
         closePages(playlist.browseId)
         libraryStale = true
     }
@@ -159,6 +161,7 @@ extension CollectionsStore {
         let type = BrowseType.of(browseId: browseId, fallback: seed?.type ?? fallback)
         let generation = (pageGeneration[browseId] ?? 0) + 1
         pageGeneration[browseId] = generation
+        pageContinuations[browseId] = nil
         let title = seed?.title ?? pages[browseId]?.title ?? ""
         let subtitle = seed?.subtitle ?? pages[browseId]?.subtitle ?? ""
         let thumbnail = seed?.thumbnailUrl ?? pages[browseId]?.thumbnailUrl
@@ -219,31 +222,179 @@ extension CollectionsStore {
             }
         }
         guard pageGeneration[browseId] == generation else { return }
+        let normalizedMore = more.flatMap { token -> String? in
+            let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
+        }
+        if type != .artist, case .success = loaded.songs {
+            pageContinuations[browseId] = PageContinuationState(
+                generation: generation,
+                nextToken: normalizedMore,
+                isExhausted: normalizedMore == nil
+            )
+        }
         pages[browseId] = loaded
-        if let more { await fillIn(browseId, token: more, generation: generation) }
+        if let normalizedMore { await fillIn(browseId, token: normalizedMore, generation: generation) }
+    }
+
+    /// Hands the active continuation token and coalesced page loader to ``PlaybackQueueController``
+    /// when starting playback from a partially paged release.
+    func playbackContinuation(for browseId: String) -> QueueContinuation.Source? {
+        guard let state = pageContinuations[browseId],
+            state.generation == pageGeneration[browseId],
+            !state.isExhausted,
+            let nextToken = state.nextToken
+        else { return nil }
+        let generation = state.generation
+        return QueueContinuation.Source(
+            browseId: browseId,
+            nextToken: nextToken,
+            seenTokens: state.seenTokens,
+            loadPage: { [weak self] token in
+                guard let self else { throw CancellationError() }
+                return try await self.loadContinuationPage(browseId: browseId, token: token, generation: generation)
+            }
+        )
     }
 
     /// Follows a page's continuations, appending each to what is already on screen; stops when the
-    /// page is reopened or a page adds nothing new (a feed looping back on itself).
+    /// page is reopened, a token fails, or a page adds nothing new (a feed looping back on itself).
     private func fillIn(_ browseId: String, token: String, generation: Int) async {
         var next: String? = token
         while let current = next {
-            guard let fetched = try? await service.moreSongs(current) else { return }
-            guard pageGeneration[browseId] == generation, let page = pages[browseId], let existing = page.songs.value
+            guard !Task.isCancelled, pageGeneration[browseId] == generation else { return }
+            guard
+                (try? await fetchContinuationPage(browseId: browseId, token: current, generation: generation)) != nil
             else { return }
-            var known = Set(existing.map(\.videoId))
-            let added = fetched.songs.filter { known.insert($0.videoId).inserted }.withArtwork(page.thumbnailUrl)
-            var knownSuggested = Set(page.suggestedSongs.map(\.videoId))
-            let addedSuggested = fetched.suggested
-                .filter { !known.contains($0.videoId) && knownSuggested.insert($0.videoId).inserted }
-                .withArtwork(page.thumbnailUrl)
-            if added.isEmpty && addedSuggested.isEmpty { return }
-            updatePage(browseId) { page in
-                page.songs = .success(existing + added)
-                page.suggestedSongs += addedSuggested
-            }
-            next = fetched.continuation
+            guard !Task.isCancelled, pageGeneration[browseId] == generation,
+                let state = pageContinuations[browseId],
+                state.generation == generation,
+                !state.isExhausted
+            else { return }
+            next = state.nextToken
         }
+    }
+
+    private func loadContinuationPage(
+        browseId: String, token: String, generation: Int
+    ) async throws -> QueueContinuation.Page {
+        let fetched = try await fetchContinuationPage(browseId: browseId, token: token, generation: generation)
+        let thumbnailUrl = pageGeneration[browseId] == generation ? pages[browseId]?.thumbnailUrl : nil
+        let isExhausted =
+            pageContinuations[browseId]?.generation == generation && pageContinuations[browseId]?.isExhausted == true
+        return QueueContinuation.Page(
+            songs: fetched.songs.withArtwork(thumbnailUrl),
+            continuation: isExhausted ? nil : fetched.continuation
+        )
+    }
+
+    private func fetchContinuationPage(
+        browseId: String, token: String, generation: Int
+    ) async throws -> YTMusicRepository.SongPage {
+        guard pageGeneration[browseId] == generation, var state = pageContinuations[browseId],
+            state.generation == generation
+        else {
+            return try await service.moreSongs(token)
+        }
+        if let cached = state.resolvedPages[token] {
+            return cached
+        }
+        if let running = state.inFlight, running.token == token {
+            return try await awaitContinuationTask(
+                running.task, token: token, browseId: browseId, generation: generation)
+        }
+        if state.seenTokens.contains(token) {
+            state.nextToken = nil
+            state.isExhausted = true
+            pageContinuations[browseId] = state
+            return YTMusicRepository.SongPage(songs: [], continuation: nil)
+        }
+
+        let service = self.service
+        let task = Task { @MainActor in
+            try await service.moreSongs(token)
+        }
+        state.inFlight = (token, task)
+        pageContinuations[browseId] = state
+        return try await awaitContinuationTask(task, token: token, browseId: browseId, generation: generation)
+    }
+
+    private func awaitContinuationTask(
+        _ task: Task<YTMusicRepository.SongPage, Error>,
+        token: String,
+        browseId: String,
+        generation: Int
+    ) async throws -> YTMusicRepository.SongPage {
+        let fetched: YTMusicRepository.SongPage
+        do {
+            fetched = try await task.value
+        } catch {
+            if pageContinuations[browseId]?.generation == generation,
+                pageContinuations[browseId]?.inFlight?.token == token
+            {
+                pageContinuations[browseId]?.inFlight = nil
+            }
+            throw error
+        }
+
+        if pageContinuations[browseId]?.generation == generation {
+            if pageContinuations[browseId]?.inFlight?.token == token {
+                pageContinuations[browseId]?.inFlight = nil
+            }
+            applyContinuationPage(fetched, token: token, browseId: browseId, generation: generation)
+        }
+        return fetched
+    }
+
+    private func applyContinuationPage(
+        _ fetched: YTMusicRepository.SongPage, token: String, browseId: String, generation: Int
+    ) {
+        guard pageGeneration[browseId] == generation,
+            var state = pageContinuations[browseId],
+            state.generation == generation
+        else { return }
+        guard state.seenTokens.insert(token).inserted else {
+            state.nextToken = nil
+            state.isExhausted = true
+            pageContinuations[browseId] = state
+            return
+        }
+        state.resolvedPages[token] = fetched
+
+        guard let page = pages[browseId], let existing = page.songs.value else {
+            state.nextToken = nil
+            state.isExhausted = true
+            pageContinuations[browseId] = state
+            return
+        }
+        var known = Set(existing.map(\.videoId))
+        let added = fetched.songs.filter { known.insert($0.videoId).inserted }.withArtwork(page.thumbnailUrl)
+        var knownSuggested = Set(page.suggestedSongs.map(\.videoId))
+        let addedSuggested = fetched.suggested
+            .filter { !known.contains($0.videoId) && knownSuggested.insert($0.videoId).inserted }
+            .withArtwork(page.thumbnailUrl)
+        if added.isEmpty && addedSuggested.isEmpty {
+            state.nextToken = nil
+            state.isExhausted = true
+            pageContinuations[browseId] = state
+            return
+        }
+        updatePage(browseId) { page in
+            page.songs = .success(existing + added)
+            page.suggestedSongs += addedSuggested
+        }
+        let next = fetched.continuation.flatMap { raw -> String? in
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
+        }
+        if let next, !state.seenTokens.contains(next) {
+            state.nextToken = next
+            state.isExhausted = false
+        } else {
+            state.nextToken = nil
+            state.isExhausted = true
+        }
+        pageContinuations[browseId] = state
     }
 
     /// Saves the release to the library or takes it out — optimistic, rolled back if YouTube

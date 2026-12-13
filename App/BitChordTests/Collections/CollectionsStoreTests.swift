@@ -67,6 +67,102 @@ final class AlbumPlaylistPageTests: XCTestCase {
         XCTAssertFalse(service.calls.contains("more:t3"))
     }
 
+    /// Playing a partially paged playlist while `fillIn` is delayed hands off the continuation cleanly
+    /// to `PlaybackQueueController` (through `PlayerController`), coalesces the in-flight page load,
+    /// lets Play Next consume first, and avoids duplicating tracks on either screen or queue.
+    func testPlayingAPartiallyPagedPlaylistCoalescesContinuationAndRespectsPlayNext() async throws {
+        await enableAccessibilityTree()
+        let service = FakeCollectionsService()
+        service.songPages["VLPLdelayed"] = .init(
+            songs: [
+                CollectionsFixtures.song("p1", "Page 1 A"),
+                CollectionsFixtures.song("p2", "Page 1 B")
+            ],
+            continuation: "t1"
+        )
+        service.continuations["t1"] = .init(
+            songs: [
+                CollectionsFixtures.song("p2", "Page 1 B"),
+                CollectionsFixtures.song("p3", "Page 2 A"),
+                CollectionsFixtures.song("p4", "Page 2 B")
+            ],
+            continuation: nil
+        )
+        service.holdContinuationToken = "t1"
+        let entered = expectation(description: "continuation t1 started")
+        service.continuationEntered = entered
+
+        let (model, store, _) = makeCollectionsTestModel(self, service: service)
+        let harness = PlayerHarness(test: self)
+        let host = await host(
+            AlbumPlaylistScreen(browseId: "VLPLdelayed", seed: nil), model: model,
+            player: harness.player, inScene: true, settle: 0.2)
+        await fulfillment(of: [entered], timeout: 5)
+
+        // Page 1 is rendered while page 2 ("t1") is still in flight via fillIn.
+        XCTAssertEqual(store.page("VLPLdelayed")?.songs.value?.map(\.videoId), ["p1", "p2"])
+
+        let foundPlay = await host.view.control(identifier: "detail.play", label: L10n.play)
+        let playButton = try XCTUnwrap(foundPlay, "Play button missing: \(host.view.renderedLabels)")
+        XCTAssertTrue(playButton.accessibilityActivate())
+        XCTAssertEqual(harness.player.songs.map(\.videoId), ["p1", "p2"])
+
+        // Insert Play Next while page 2 is still held.
+        let manual = CollectionsFixtures.song("m1", "Manual Next")
+        XCTAssertEqual(harness.player.playNext([manual]), .added(count: 1))
+        XCTAssertEqual(harness.player.songs.map(\.videoId), ["p1", "m1", "p2"])
+
+        // Release page 2: coalesced single network call updates both page and queue without duplicates.
+        service.releaseContinuation()
+        await waitUntil("page 2 appended to player queue") {
+            harness.player.songs.map(\.videoId) == ["p1", "m1", "p2", "p3", "p4"]
+        }
+        XCTAssertEqual(service.calls.filter { $0 == "more:t1" }.count, 1)
+        XCTAssertEqual(store.page("VLPLdelayed")?.songs.value?.map(\.videoId), ["p1", "p2", "p3", "p4"])
+        XCTAssertEqual(
+            harness.player.songs.map(\.queueTier),
+            [.context, .userQueue, .context, .context, .context]
+        )
+    }
+
+    /// If eager UI fillIn failed on page 2, starting playback still receives the pending token and
+    /// retries without duplicating page 1.
+    func testPlayingAfterAFailedFillInRetriesContinuationWithoutDuplicates() async throws {
+        await enableAccessibilityTree()
+        let service = FakeCollectionsService()
+        service.songPages["VLPLretry"] = .init(
+            songs: [
+                CollectionsFixtures.song("p1", "Page 1 A"),
+                CollectionsFixtures.song("p2", "Page 1 B")
+            ],
+            continuation: "t1"
+        )
+        service.continuationFailures["t1"] = 1
+        service.continuations["t1"] = .init(
+            songs: [CollectionsFixtures.song("p2", "Page 1 B"), CollectionsFixtures.song("p3", "Page 2 A")],
+            continuation: nil
+        )
+
+        let (model, store, _) = makeCollectionsTestModel(self, service: service)
+        let harness = PlayerHarness(test: self)
+        let host = await host(
+            AlbumPlaylistScreen(browseId: "VLPLretry", seed: nil), model: model,
+            player: harness.player, inScene: true, settle: 0.4)
+
+        XCTAssertEqual(service.calls.filter { $0 == "more:t1" }.count, 1)
+        XCTAssertEqual(store.page("VLPLretry")?.songs.value?.map(\.videoId), ["p1", "p2"])
+
+        let foundPlay = await host.view.control(identifier: "detail.play", label: L10n.play)
+        let playButton = try XCTUnwrap(foundPlay, "Play button missing: \(host.view.renderedLabels)")
+        XCTAssertTrue(playButton.accessibilityActivate())
+
+        await waitUntil("retried page 2 appended to queue and screen") {
+            harness.player.songs.map(\.videoId) == ["p1", "p2", "p3"]
+                && store.page("VLPLretry")?.songs.value?.map(\.videoId) == ["p1", "p2", "p3"]
+        }
+        XCTAssertEqual(service.calls.filter { $0 == "more:t1" }.count, 2)
+    }
+
     /// Saving to the library is optimistic and rolled back when YouTube refuses.
     func testSavingToTheLibraryIsOptimisticAndRolledBackOnRefusal() async {
         let (store, service) = makeCollectionsStore()

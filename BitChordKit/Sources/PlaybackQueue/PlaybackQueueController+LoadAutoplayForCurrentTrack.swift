@@ -11,6 +11,16 @@ extension PlaybackQueueController {
     func loadAutoplayForCurrentTrack() {
         guard autoplayLoader != nil, autoplayWanted() else { return }
         guard let current = state.currentSong else { return }
+        if let continuation {
+            let hasManual = state.upcoming.contains { $0.queueTier == .userQueue }
+            guard
+                QueueContinuation.mayStartRadio(
+                    hasManual: hasManual,
+                    pendingPage: continuation.pendingPage,
+                    exhausted: continuation.isExhausted
+                )
+            else { return }
+        }
         if settings.dontRepeatSuggestions { sessionSongHistory.append(current) }
         let queued = state.upcoming.filter(\.fromAutoplay).count
         let needed = AutoplayLoader.maxQueuedAutoplay - queued
@@ -166,6 +176,9 @@ extension PlaybackQueueController {
         let before = (old.code, old.partyAutoplayEnabled, AutoplayPolicy.supplierId(party: old))
         let after = (party.code, party.partyAutoplayEnabled, AutoplayPolicy.supplierId(party: party))
         guard before != after else { return }
+        if !old.inParty, party.inParty {
+            cancelContinuationLoad()
+        }
         if old.inParty, !party.inParty {
             if listenerChangedInParty {
                 listenerChangedInParty = false
@@ -189,6 +202,7 @@ extension PlaybackQueueController {
     /// Drops everything that could resurrect the former queue before a station replaces it.
     func beginRadioQueue() {
         cancelAutoplayLoad()
+        cancelContinuationLoad()
         repeatAllStash = []
         repeatAllStashSeed = nil
         sessionSongHistory = []
@@ -237,6 +251,154 @@ extension PlaybackQueueController {
         )
     }
 
+    // MARK: - Playlist continuations
+
+    /// Retries a failed playlist continuation load if one is still pending.
+    public func retryContinuation() {
+        loadContinuationIfNeeded(allowRetry: true)
+    }
+
+    func installContinuation(
+        _ source: QueueContinuation.Source,
+        contextSource: QueueSource?,
+        initialContextSongs: [Song],
+        timeline: [Song]
+    ) {
+        let browseId = QueueContinuation.normalized(source.browseId) ?? QueueContinuation.normalized(contextSource?.id)
+        continuation = QueueContinuation(
+            generation: continuationGeneration,
+            browseId: browseId,
+            nextToken: source.nextToken,
+            seenTokens: source.seenTokens,
+            isLoading: false,
+            isExhausted: false
+        )
+        let seedSongs = initialContextSongs.isEmpty ? timeline.filter { $0.queueTier == .context } : initialContextSongs
+        continuationContextEntries = QueueContinuation.SeenContextEntries()
+        continuationContextEntries.seed(seedSongs)
+        continuationSource = contextSource
+        continuationPageLoader = source.loadPage
+    }
+
+    func loadContinuationIfNeeded(allowRetry: Bool = false) {
+        guard !party.inParty, !state.isEmpty else { return }
+        guard var current = continuation else { return }
+        guard let loader = continuationPageLoader ?? continuationLoader else { return }
+
+        let upcomingContextCount = state.upcoming.filter {
+            $0.queueTier == .context && !isRotatedCycleEntry($0)
+        }.count
+        guard upcomingContextCount < QueueWindowPlan.refillThreshold else { return }
+        guard let token = current.beginLoad(allowRetry: allowRetry) else {
+            continuation = current
+            if current.isExhausted { loadAutoplayForCurrentTrack() }
+            return
+        }
+        continuation = current
+
+        let expectedGeneration = current.generation
+        let expectedBrowseId = current.browseId
+        continuationTask = Task { [weak self] in
+            await self?.runContinuationLoad(
+                token: token,
+                generation: expectedGeneration,
+                browseId: expectedBrowseId,
+                loader: loader
+            )
+        }
+    }
+
+    private func runContinuationLoad(
+        token: String,
+        generation: Int,
+        browseId: String?,
+        loader: @escaping @Sendable (String) async throws -> QueueContinuation.Page
+    ) async {
+        let page: QueueContinuation.Page
+        do {
+            page = try await loader(token)
+        } catch is CancellationError {
+            if continuation?.generation == generation, continuation?.browseId == browseId {
+                continuation?.isLoading = false
+            }
+            return
+        } catch {
+            TrackLog.w("PlaybackQueue", "playlist continuation failed", error: error, about: browseId ?? "")
+            guard var current = continuation,
+                current.applyFailure(expectedGeneration: generation, expectedBrowseId: browseId)
+            else { return }
+            continuation = current
+            return
+        }
+
+        guard !Task.isCancelled else { return }
+        guard var current = continuation,
+            current.applySuccess(
+                token: token,
+                nextContinuation: page.continuation,
+                expectedGeneration: generation,
+                expectedBrowseId: browseId
+            )
+        else {
+            return
+        }
+        continuation = current
+
+        let source = continuationSource ?? QueueSource(title: queueLabel, type: .browse, id: browseId)
+        var newEntries: [Song] = []
+        newEntries.reserveCapacity(page.songs.count)
+        for song in page.songs where continuationContextEntries.accept(song) {
+            newEntries.append(song.freshEntry.stamped(with: source).asQueueEntry(.context))
+        }
+
+        if !newEntries.isEmpty {
+            insertContinuationEntries(newEntries)
+        }
+
+        if current.isExhausted {
+            loadAutoplayForCurrentTrack()
+        } else {
+            loadContinuationIfNeeded(allowRetry: false)
+        }
+    }
+
+    private func insertContinuationEntries(_ entries: [Song]) {
+        guard !entries.isEmpty else { return }
+        let ordered: [Song]
+        if state.shuffleEnabled {
+            shuffleOriginal.append(contentsOf: entries.map(\.shuffleIdentity))
+            ordered = QueueShuffle.shuffledOrder(upcoming: entries, shuffler: shuffler).map { entries[$0] }
+        } else {
+            ordered = entries
+        }
+        insertItems(ordered, at: continuationInsertionIndex())
+    }
+
+    private func continuationInsertionIndex() -> Int {
+        let start = min(max(state.currentIndex + 1, 0), state.songs.count)
+        for index in start..<state.songs.count {
+            let song = state.songs[index]
+            if song.queueTier == .autoplay || isRotatedCycleEntry(song) { return index }
+        }
+        return state.songs.count
+    }
+
+    func isRotatedCycleEntry(_ song: Song) -> Bool {
+        guard let entryId = song.queueEntryId else { return false }
+        return repeatCycleTailIds.contains(entryId)
+    }
+
+    func cancelContinuationLoad() {
+        continuationTask?.cancel()
+        continuationTask = nil
+        continuationGeneration += 1
+        continuation = nil
+        continuationContextEntries = QueueContinuation.SeenContextEntries()
+        continuationSource = nil
+        continuationPageLoader = nil
+        repeatCycleTailIds.removeAll()
+    }
+
     // MARK: - Test seams
 
     /// Waits for the in-flight AutoPlay load, if any.
@@ -244,6 +406,14 @@ extension PlaybackQueueController {
         while let task = autoplayTask {
             await task.value
             if autoplayTask == task { break }
+        }
+    }
+
+    /// Waits for the in-flight playlist continuation load, if any.
+    func waitForContinuation() async {
+        while let task = continuationTask {
+            await task.value
+            if continuationTask == task { break }
         }
     }
 }

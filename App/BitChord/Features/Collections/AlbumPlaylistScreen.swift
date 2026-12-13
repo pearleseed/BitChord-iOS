@@ -258,10 +258,10 @@ extension AlbumPlaylistScreen {
                 symbol: AppSymbol.shuffle, label: L10n.shuffle, size: size, haptic: .resume,
                 identifier: "detail.shuffle"
             ) {
-                player.shufflePlay(songs, source: source(page))
+                player.shufflePlay(songs, source: source(page), continuation: continuation(for: page))
             }
             PlayPill(iconOnly: true, size: size) {
-                player.play(songs, startAt: 0, source: source(page))
+                player.play(songs, startAt: 0, source: source(page), continuation: continuation(for: page))
             }
             CircleIconButton(
                 symbol: searching ? AppSymbol.close : AppSymbol.search,

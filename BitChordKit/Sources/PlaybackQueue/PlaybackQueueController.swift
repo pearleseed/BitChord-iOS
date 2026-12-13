@@ -96,6 +96,17 @@ public final class PlaybackQueueController {
     @ObservationIgnored var autoplayLoading = false
     /// The track AutoPlay last loaded for, so the several callbacks one edit causes load once.
     @ObservationIgnored var autoplaySeed: String?
+    /// Optional fallback loader for playlist/album continuations when a source doesn't supply one.
+    @ObservationIgnored public var continuationLoader: (@Sendable (String) async throws -> QueueContinuation.Page)?
+    @ObservationIgnored var continuation: QueueContinuation?
+    @ObservationIgnored var continuationContextEntries = QueueContinuation.SeenContextEntries()
+    @ObservationIgnored var continuationGeneration = 0
+    @ObservationIgnored var continuationTask: Task<Void, Never>?
+    @ObservationIgnored var continuationSource: QueueSource?
+    @ObservationIgnored var continuationPageLoader: (@Sendable (String) async throws -> QueueContinuation.Page)?
+    /// Entry ids rotated from history to the tail under repeat-all so new continuation pages insert
+    /// ahead of the wrapped loop rather than behind already-played cycle tracks.
+    @ObservationIgnored var repeatCycleTailIds: Set<String> = []
     /// What AutoPlay had queued when repeat-all was switched on, and the track it followed.
     ///
     /// Repeat-all loops the queue as it stands, so AutoPlay's endless supply of new tracks comes out

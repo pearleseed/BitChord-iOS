@@ -34,6 +34,7 @@ extension PlaybackQueueController {
         repeatAllStashSeed = nil
         shuffleOriginal = []
         cancelAutoplayLoad()
+        cancelContinuationLoad()
         if party.inParty {
             listenerChangedInParty = true
             return
@@ -81,7 +82,12 @@ extension PlaybackQueueController {
     /// right after the tapped track. In a party: only the tapped track, followed by the party's own
     /// manual queue; the list around it is not pushed on everyone else.
     @discardableResult
-    public func playFrom(_ songs: [Song], index: Int, source: QueueSource) -> QueueEditResult {
+    public func playFrom(
+        _ songs: [Song],
+        index: Int,
+        source: QueueSource,
+        continuation: QueueContinuation.Source? = nil
+    ) -> QueueEditResult {
         playRequestGeneration += 1
         guard !controlsLocked else { return .refusedByHost }
         let fresh = songs.map(\.freshEntry)
@@ -101,15 +107,27 @@ extension PlaybackQueueController {
             selectedIndex: index,
             contextSource: source
         )
-        return playSongs(result.timeline, startIndex: result.startIndex)
+        return playSongs(
+            result.timeline,
+            startIndex: result.startIndex,
+            continuation: continuation,
+            contextSource: source,
+            contextSongs: fresh
+        )
     }
 
-    /// ``playFrom(_:index:source:)`` for entry points whose rows already carry their origin: the
-    /// tapped row's source, else its album, else ``queueLabel``.
+    /// ``playFrom(_:index:source:continuation:)`` for entry points whose rows already carry their
+    /// origin: the tapped row's source, else its album, else ``queueLabel``.
     @discardableResult
-    public func play(_ songs: [Song], index: Int) -> QueueEditResult {
+    public func play(
+        _ songs: [Song],
+        index: Int,
+        continuation: QueueContinuation.Source? = nil
+    ) -> QueueEditResult {
         let tapped = songs.indices.contains(index) ? songs[index] : nil
-        return playFrom(songs, index: index, source: .inferred(from: tapped, queueLabel: queueLabel))
+        return playFrom(
+            songs, index: index, source: .inferred(from: tapped, queueLabel: queueLabel),
+            continuation: continuation)
     }
 
     /// Plays a song picked on its own — a home card, a search hit, a shared link — as a one-off:
@@ -134,6 +152,17 @@ extension PlaybackQueueController {
     /// the track at `startIndex` still leads, so it ends up at the top.
     @discardableResult
     public func playSongs(_ songs: [Song], startIndex: Int) -> QueueEditResult {
+        playSongs(songs, startIndex: startIndex, continuation: nil, contextSource: nil, contextSongs: [])
+    }
+
+    @discardableResult
+    func playSongs(
+        _ songs: [Song],
+        startIndex: Int,
+        continuation: QueueContinuation.Source?,
+        contextSource: QueueSource?,
+        contextSongs: [Song]
+    ) -> QueueEditResult {
         guard !songs.isEmpty else { return .ignored }
         guard !controlsLocked else { return .refusedByHost }
         // A queue started directly (not through playFrom) still outranks a station still loading.
@@ -149,7 +178,16 @@ extension PlaybackQueueController {
         }
         onLocalIntent?()
         let start = QueueShuffle.queueStartIndex(requestedIndex: startIndex, itemCount: queue.count, shuffled: shuffled)
-        install(queue, startIndex: start, positionMs: 0, reason: .newQueue, playback: .play)
+        install(
+            queue,
+            startIndex: start,
+            positionMs: 0,
+            reason: .newQueue,
+            playback: .play,
+            continuation: continuation,
+            contextSource: contextSource,
+            contextSongs: contextSongs
+        )
         return .done
     }
 

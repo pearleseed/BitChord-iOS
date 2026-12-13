@@ -126,10 +126,30 @@ final class FakeCollectionsService: CollectionsService {
         return page
     }
 
+    var holdContinuationToken: String?
+    var continuationEntered: XCTestExpectation?
+    var continuationFailures: [String: Int] = [:]
+    private var continuationWaits: [CheckedContinuation<Void, Never>] = []
+
     func moreSongs(_ token: String) async throws -> YTMusicRepository.SongPage {
         calls.append("more:\(token)")
+        if holdContinuationToken == token {
+            continuationEntered?.fulfill()
+            await withCheckedContinuation { continuationWaits.append($0) }
+        }
+        if let remaining = continuationFailures[token], remaining > 0 {
+            continuationFailures[token] = remaining == .max ? .max : remaining - 1
+            throw Failure()
+        }
         guard let page = continuations[token] else { throw Failure() }
         return page
+    }
+
+    func releaseContinuation() {
+        holdContinuationToken = nil
+        let waits = continuationWaits
+        continuationWaits = []
+        for waiter in waits { waiter.resume() }
     }
 
     func artistPage(_ browseId: String) async throws -> ArtistPage {
