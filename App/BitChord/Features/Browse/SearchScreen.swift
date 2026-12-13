@@ -26,6 +26,18 @@ struct SearchScreen: View {
     @FocusState private var fieldFocused: Bool
 
     var body: some View {
+        #if DEBUG
+            if model.launch.isUITest && ProcessInfo.processInfo.arguments.contains("-playbackStartup") {
+                PlaybackStartupProbe()
+            } else {
+                searchBody
+            }
+        #else
+            searchBody
+        #endif
+    }
+
+    private var searchBody: some View {
         VStack(spacing: 0) {
             VStack(spacing: 0) {
                 SearchField(text: queryBinding, focus: $fieldFocused) { search.submit() }
