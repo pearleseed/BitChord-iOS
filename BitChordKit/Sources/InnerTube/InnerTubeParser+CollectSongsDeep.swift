@@ -10,8 +10,25 @@ extension InnerTubeParser {
     /// and history pages. One row per video id, in the order each id was first seen, holding the
     /// last row read for it (Android's LinkedHashMap).
     static func collectSongsDeep(_ root: InnerTubeJSON) -> [Song] {
+        collectSongsDeep(root, keyBy: \.videoId)
+    }
+
+    /// Playlist continuations delivered via `onResponseReceivedActions` preserve distinct playlist
+    /// occurrences (`setVideoId`) even when the same `videoId` appears multiple times.
+    static func collectPlaylistContinuationSongs(_ root: InnerTubeJSON) -> [Song] {
+        collectSongsDeep(root, keyBy: playlistEntryIdentity)
+    }
+
+    static func playlistEntryIdentity(_ song: Song) -> String {
+        if let setVideoId = song.setVideoId?.trimmingCharacters(in: .whitespacesAndNewlines), !setVideoId.isEmpty {
+            return "set:\(setVideoId)"
+        }
+        return "vid:\(song.videoId)"
+    }
+
+    private static func collectSongsDeep(_ root: InnerTubeJSON, keyBy: (Song) -> String) -> [Song] {
         var order: [String] = []
-        var byId: [String: Song] = [:]
+        var byKey: [String: Song] = [:]
         // A release's own rows are credited by its header, not one by one.
         let credit = pageCredit(root)
         func walk(_ node: InnerTubeJSON) {
@@ -20,8 +37,9 @@ extension InnerTubeParser {
                 if let renderer = object["musicResponsiveListItemRenderer"],
                     let song = parseResponsiveListItem(renderer, fallback: credit)
                 {
-                    let previous = byId.updateValue(song, forKey: song.videoId)
-                    if previous == nil { order.append(song.videoId) }
+                    let key = keyBy(song)
+                    let previous = byKey.updateValue(song, forKey: key)
+                    if previous == nil { order.append(key) }
                 }
                 for value in object.values { walk(value) }
             case .array(let array):
@@ -31,7 +49,7 @@ extension InnerTubeParser {
             }
         }
         walk(root)
-        return order.compactMap { byId[$0] }
+        return order.compactMap { byKey[$0] }
     }
 
     /// A playlist page's own tracks, the ones YouTube suggests adding, and the token for the rest.
@@ -72,7 +90,7 @@ extension InnerTubeParser {
             playlistScope.map { playlist in
                 collectRenderers(playlist, "musicResponsiveListItemRenderer")
                     .compactMap { parseResponsiveListItem($0, fallback: credit) }
-                    .distinct(by: \.videoId)
+                    .distinct(by: playlistEntryIdentity)
             } ?? []
         let known = Set(songs.map(\.videoId))
         let suggested =

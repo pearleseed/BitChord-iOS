@@ -42,7 +42,8 @@ final class AccountWriteTests: XCTestCase {
                         playlistId: "p", entries: [PlaylistEntryRef(setVideoId: "s", videoId: "v")])
                 }
             ),
-            ("rename", { try await guest.renamePlaylist(playlistId: "p", title: "t") })
+            ("rename", { try await guest.renamePlaylist(playlistId: "p", title: "t") }),
+            ("move", { try await guest.movePlaylistItem(playlistId: "p", setVideoId: "s", beforeSetVideoId: nil) })
         ]
         for (name, write) in writes {
             do {
@@ -211,6 +212,24 @@ final class AccountWriteTests: XCTestCase {
         let action = try XCTUnwrap(try body("browse/edit_playlist").a("actions")?.first)
         XCTAssertEqual(action.s("action"), "ACTION_SET_PLAYLIST_NAME")
         XCTAssertEqual(action.s("playlistName"), "Night drive")
+    }
+
+    func testMovingPlaylistItemBeforeSuccessorAndToEnd() async throws {
+        stub.on("browse/edit_playlist", #"{"status":"STATUS_SUCCEEDED"}"#)
+        try await client.movePlaylistItem(playlistId: "VLPLroad123", setVideoId: "s1", beforeSetVideoId: "s3")
+        var sent = try body("browse/edit_playlist")
+        XCTAssertEqual(sent.s("playlistId"), "PLroad123")
+        var action = try XCTUnwrap(sent.a("actions")?.first)
+        XCTAssertEqual(action.s("action"), "ACTION_MOVE_VIDEO_BEFORE")
+        XCTAssertEqual(action.s("setVideoId"), "s1")
+        XCTAssertEqual(action.s("movedSetVideoIdSuccessor"), "s3")
+
+        try await client.movePlaylistItem(playlistId: "PLroad123", setVideoId: "s1", beforeSetVideoId: nil)
+        sent = try body("browse/edit_playlist")
+        action = try XCTUnwrap(sent.a("actions")?.first)
+        XCTAssertEqual(action.s("action"), "ACTION_MOVE_VIDEO_BEFORE")
+        XCTAssertEqual(action.s("setVideoId"), "s1")
+        XCTAssertNil(action["movedSetVideoIdSuccessor"])
     }
 
     func testAnEditThatAnswers200WithAFailedStatusIsRefused() async throws {

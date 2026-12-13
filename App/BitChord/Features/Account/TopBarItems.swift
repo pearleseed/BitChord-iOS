@@ -63,10 +63,16 @@ extension View {
 private struct AppTopBarItems: ViewModifier {
     let placement: TopBarPlacement
     @Environment(AppRouter.self) private var router
+    @Environment(AppModel.self) private var model: AppModel?
+
+    private var hidesForPlaylistReorder: Bool {
+        guard case .playlist(let browseId, _) = placement.route, let model else { return false }
+        return CollectionsStore.shared(for: model).isReordering(browseId)
+    }
 
     func body(content: Content) -> some View {
         content.toolbar {
-            if placement.showsItems {
+            if placement.showsItems && !hidesForPlaylistReorder {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if placement.showsHistory {
                         Button {

@@ -44,10 +44,14 @@ extension LibrarySort {
 struct SongSortButton: View {
     let browseId: String
 
+    @Environment(AppModel.self) private var model: AppModel?
     @Environment(AppSettings.self) private var settings
     @State private var open = false
 
     var body: some View {
+        let store = model.map { CollectionsStore.shared(for: $0) }
+        let showEditOrder = store?.isOwnedPlaylist(browseId) == true
+        let editOrderEnabled = store?.canBeginPlaylistReorder(browseId) == true
         Button {
             Haptics.shared.play(.tap)
             open = true
@@ -57,23 +61,37 @@ struct SongSortButton: View {
         .accessibilityLabel(L10n.sortSongs)
         .accessibilityIdentifier("detail.sort")
         .popover(isPresented: $open, arrowEdge: .top) {
-            SongSortPanel(selected: settings.detailSongSort(for: browseId)) { option in
-                settings.setDetailSongSort(option, for: browseId)
-                open = false
-            } onFlipDate: {
-                settings.setDetailSongSort(settings.detailSongSort(for: browseId).flippedDateDirection, for: browseId)
-            }
+            SongSortPanel(
+                selected: settings.detailSongSort(for: browseId),
+                showEditOrder: showEditOrder,
+                editOrderEnabled: editOrderEnabled,
+                onSelect: { option in
+                    settings.setDetailSongSort(option, for: browseId)
+                    open = false
+                },
+                onFlipDate: {
+                    settings.setDetailSongSort(
+                        settings.detailSongSort(for: browseId).flippedDateDirection, for: browseId)
+                },
+                onEditOrder: {
+                    open = false
+                    store?.beginPlaylistReorder(browseId)
+                }
+            )
             .presentationCompactAdaptation(.popover)
         }
     }
 }
 
 /// The panel: "Date added" first as one row whose arrow shows and flips the direction, then the
-/// other orders with a tick on the chosen one.
+/// other orders with a tick on the chosen one. Owned remote playlists also offer "Edit order".
 struct SongSortPanel: View {
     let selected: SongSort
+    var showEditOrder = false
+    var editOrderEnabled = false
     let onSelect: (SongSort) -> Void
     let onFlipDate: () -> Void
+    var onEditOrder: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -102,6 +120,22 @@ struct SongSortPanel: View {
                     }
                 }
                 .accessibilityAddTraits(option == selected ? .isSelected : [])
+            }
+            if showEditOrder, let onEditOrder {
+                Divider()
+                    .padding(.vertical, 4)
+                Button {
+                    Haptics.shared.play(.tap)
+                    onEditOrder()
+                } label: {
+                    row(L10n.editOrder) {
+                        Image(systemName: "line.3.horizontal")
+                            .foregroundStyle(editOrderEnabled ? Color.accentColor : Color.secondary)
+                    }
+                    .foregroundStyle(editOrderEnabled ? .primary : .secondary)
+                }
+                .disabled(!editOrderEnabled)
+                .accessibilityIdentifier("detail.editOrder")
             }
         }
         .buttonStyle(.plain)

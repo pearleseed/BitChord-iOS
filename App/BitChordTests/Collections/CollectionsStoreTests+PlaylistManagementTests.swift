@@ -185,6 +185,267 @@ final class PlaylistManagementTests: XCTestCase {
             PlaylistPickerSheet(songs: []), model: model, colorScheme: .light, inNavigation: false)
         XCTAssertGreaterThan(form.view.bounds.height, 0)
     }
+
+    // MARK: - Reorder playlist order (T25)
+
+    func testOnlyOwnedFullyLoadedPlaylistsWithSetVideoIdsCanReorder() async throws {
+        await enableAccessibilityTree()
+        let service = FakeCollectionsService()
+        let mine = UserPlaylist(playlistId: "PLmine", title: "Mine", subtitle: "", thumbnailUrl: nil)
+        let theirs = UserPlaylist(playlistId: "PLtheirs", title: "Theirs", subtitle: "", thumbnailUrl: nil)
+        service.playlists = [mine, theirs]
+        service.owned["VLPLmine"] = true
+        service.owned["VLPLtheirs"] = false
+
+        // Unowned playlist cannot reorder (and Sort/More menus omit Edit order).
+        service.songPages["VLPLtheirs"] = .init(
+            songs: CollectionsFixtures.playlistSongs, continuation: nil, owned: false)
+        let (model, store, _) = makeCollectionsTestModel(self, service: service)
+        await store.loadPlaylists()
+        await store.openPage("VLPLtheirs", seed: nil, type: .playlist)
+        XCTAssertFalse(store.canBeginPlaylistReorder("VLPLtheirs"))
+        XCTAssertFalse(store.beginPlaylistReorder("VLPLtheirs"))
+
+        let unownedSortHost = await host(
+            SongSortPanel(
+                selected: .default,
+                showEditOrder: store.isOwnedPlaylist("VLPLtheirs"),
+                editOrderEnabled: store.canBeginPlaylistReorder("VLPLtheirs"),
+                onSelect: { _ in },
+                onFlipDate: {},
+                onEditOrder: { store.beginPlaylistReorder("VLPLtheirs") }
+            ),
+            model: model, inNavigation: false, inScene: true, settle: 0.4)
+        XCTAssertTrue(
+            unownedSortHost.view.accessibleControls(identifier: "detail.editOrder", label: L10n.editOrder).isEmpty)
+
+        // Album cannot reorder even if songs carry setVideoIds.
+        service.songPages[CollectionsFixtures.albumId] = CollectionsFixtures.albumPage
+        await store.openPage(CollectionsFixtures.albumId, seed: nil, type: .album)
+        XCTAssertFalse(store.canBeginPlaylistReorder(CollectionsFixtures.albumId))
+
+        // Owned playlist with missing setVideoId cannot reorder.
+        service.songPages["VLPLnoset"] = .init(
+            songs: [CollectionsFixtures.song("x1", "One", setVideoId: "s1"), CollectionsFixtures.song("x2", "Two")],
+            continuation: nil, owned: true)
+        await store.openPage("VLPLnoset", seed: nil, type: .playlist)
+        XCTAssertFalse(store.canBeginPlaylistReorder("VLPLnoset"))
+
+        // Owned playlist with failed continuation cannot reorder until all pages load.
+        service.songPages["VLPLpartial"] = .init(
+            songs: [
+                CollectionsFixtures.song("p1", "One", setVideoId: "s1"),
+                CollectionsFixtures.song("p2", "Two", setVideoId: "s2")
+            ],
+            continuation: "t1", owned: true)
+        service.continuationFailures["t1"] = 1
+        await store.openPage("VLPLpartial", seed: nil, type: .playlist)
+        XCTAssertFalse(store.areAllPlaylistPagesLoaded("VLPLpartial"))
+        XCTAssertFalse(store.canBeginPlaylistReorder("VLPLpartial"))
+
+        // Fully loaded owned playlist offers Edit order in SortMenus and BrowseActionsSheet.
+        service.songPages["VLPLmine"] = .init(songs: CollectionsFixtures.playlistSongs, continuation: nil, owned: true)
+        await store.openPage("VLPLmine", seed: nil, type: .playlist)
+        XCTAssertTrue(store.canBeginPlaylistReorder("VLPLmine"))
+
+        let ownedSortHost = await host(
+            SongSortPanel(
+                selected: .default,
+                showEditOrder: store.isOwnedPlaylist("VLPLmine"),
+                editOrderEnabled: store.canBeginPlaylistReorder("VLPLmine"),
+                onSelect: { _ in },
+                onFlipDate: {},
+                onEditOrder: { store.beginPlaylistReorder("VLPLmine") }
+            ),
+            model: model, inNavigation: false, inScene: true, settle: 0.4)
+        let editOrderControl = await ownedSortHost.view.control(identifier: "detail.editOrder", label: L10n.editOrder)
+        XCTAssertNotNil(editOrderControl)
+
+        // BrowseActionsSheet opened from the owned playlist page also exposes Edit order and enters reorder mode.
+        store.pageMenuContext = ("VLPLmine", CollectionsFixtures.playlistSongs)
+        let ownedSheetHost = await host(
+            BrowseActionsSheet(
+                item: BrowseItem(
+                    browseId: "VLPLmine", title: "Mine", subtitle: "", thumbnailUrl: nil, type: .playlist)
+            ),
+            model: model, inNavigation: false, inScene: true, settle: 0.4)
+        let sheetEditControl = await ownedSheetHost.view.control(
+            identifier: "browseActions.editOrder", label: L10n.editOrder)
+        let sheetEditButton = try XCTUnwrap(sheetEditControl)
+        XCTAssertTrue(sheetEditButton.accessibilityActivate())
+        XCTAssertTrue(store.isReordering("VLPLmine"))
+        store.cancelPlaylistReorder("VLPLmine")
+    }
+
+    func testMultiPagePlaylistWithDuplicatesReordersSeparatelyFromDisplaySortAndConfirmsOnRefetch() async throws {
+        await enableAccessibilityTree()
+        let service = FakeCollectionsService()
+        service.playlists = [UserPlaylist(playlistId: "PLdup", title: "Dupes", subtitle: "", thumbnailUrl: nil)]
+        service.owned["VLPLdup"] = true
+        service.songPages["VLPLdup"] = .init(
+            songs: [
+                CollectionsFixtures.song("dup", "Zebra", setVideoId: "s1"),
+                CollectionsFixtures.song("v2", "apple", setVideoId: "s2")
+            ],
+            continuation: "p2",
+            owned: true
+        )
+        service.continuations["p2"] = .init(
+            songs: [
+                CollectionsFixtures.song("dup", "Zebra", setVideoId: "s3"),
+                CollectionsFixtures.song("v3", "Mango", setVideoId: "s4")
+            ],
+            continuation: nil
+        )
+
+        let (model, store, _) = makeCollectionsTestModel(self, service: service)
+        model.settings.setDetailSongSort(.titleAsc, for: "VLPLdup")
+        let screenHost = await host(
+            AlbumPlaylistScreen(browseId: "VLPLdup", seed: nil), model: model, inScene: true, settle: 0.5)
+
+        // All 4 rows including duplicate videoId ("dup") with distinct setVideoIds loaded.
+        XCTAssertEqual(store.page("VLPLdup")?.songs.value?.compactMap(\.setVideoId), ["s1", "s2", "s3", "s4"])
+        XCTAssertTrue(store.canBeginPlaylistReorder("VLPLdup"))
+
+        // Reorder mode edits canonical server order regardless of display SongSort (.titleAsc).
+        XCTAssertTrue(store.beginPlaylistReorder("VLPLdup"))
+        XCTAssertEqual(
+            store.reorderSession(for: "VLPLdup")?.draftSongs.compactMap(\.setVideoId),
+            ["s1", "s2", "s3", "s4"])
+        XCTAssertEqual(model.settings.detailSongSort(for: "VLPLdup"), .titleAsc)
+
+        // Save starts disabled when unchanged.
+        let foundSaveDisabled = await screenHost.view.control(identifier: "detail.reorderSave", label: L10n.save)
+        let saveDisabled = try XCTUnwrap(foundSaveDisabled)
+        XCTAssertTrue(saveDisabled.accessibilityTraits.contains(.notEnabled))
+
+        // Move first duplicate ("s1") to the end -> desired: ["s2", "s3", "s4", "s1"] (1 move to end).
+        store.movePlaylistReorderRow("VLPLdup", from: IndexSet(integer: 0), to: 4)
+        try? await Task.sleep(for: .seconds(0.15))
+        let foundSaveEnabled = await screenHost.view.control(identifier: "detail.reorderSave", label: L10n.save)
+        let saveEnabled = try XCTUnwrap(foundSaveEnabled)
+        XCTAssertFalse(saveEnabled.accessibilityTraits.contains(.notEnabled))
+        XCTAssertTrue(saveEnabled.accessibilityActivate())
+
+        await waitUntil("reorder save finishes") {
+            !store.isReordering("VLPLdup")
+                && store.page("VLPLdup")?.songs.value?.compactMap(\.setVideoId) == ["s2", "s3", "s4", "s1"]
+        }
+        XCTAssertEqual(service.moved.count, 1)
+        XCTAssertEqual(service.moved.first?.setVideoId, "s1")
+        XCTAssertNil(service.moved.first?.beforeSetVideoId)
+        XCTAssertEqual(model.settings.detailSongSort(for: "VLPLdup"), .titleAsc, "display sort stays separate")
+
+        // Refetch multi-page list from server and confirm canonical order + duplicates survived.
+        await store.openPage("VLPLdup", seed: nil, type: .playlist)
+        XCTAssertEqual(store.page("VLPLdup")?.songs.value?.compactMap(\.setVideoId), ["s2", "s3", "s4", "s1"])
+        XCTAssertEqual(store.page("VLPLdup")?.songs.value?.filter { $0.videoId == "dup" }.count, 2)
+    }
+
+    func testSaveIsDisabledWhenOwnerOrRevisionChangesDuringEditing() async throws {
+        await enableAccessibilityTree()
+        let service = FakeCollectionsService()
+        service.playlists = [UserPlaylist(playlistId: "PLmine", title: "Mine", subtitle: "", thumbnailUrl: nil)]
+        service.owned["VLPLmine"] = true
+        service.songPages["VLPLmine"] = .init(
+            songs: CollectionsFixtures.playlistSongs, continuation: nil, owned: true)
+
+        let (model, store, _) = makeCollectionsTestModel(self, service: service)
+        let screenHost = await host(
+            AlbumPlaylistScreen(browseId: "VLPLmine", seed: nil), model: model, inScene: true, settle: 0.4)
+
+        XCTAssertTrue(store.beginPlaylistReorder("VLPLmine"))
+        store.movePlaylistReorderRow("VLPLmine", from: IndexSet(integer: 0), to: 3)
+        XCTAssertTrue(store.canSavePlaylistReorder("VLPLmine"))
+
+        // Owner changes mid-edit (e.g. account/profile switch).
+        service.listenerKey = "listener-2"
+        await store.loadPlaylistsIfNeeded()
+        XCTAssertFalse(store.canSavePlaylistReorder("VLPLmine"))
+        XCTAssertTrue(store.isReorderSessionStale("VLPLmine"))
+        let foundStaleSave = await screenHost.view.control(identifier: "detail.reorderSave", label: L10n.save)
+        let staleSave = try XCTUnwrap(foundStaleSave)
+        XCTAssertTrue(staleSave.accessibilityTraits.contains(.notEnabled))
+        let didSaveAfterSwitch = await store.savePlaylistReorder("VLPLmine")
+        XCTAssertFalse(didSaveAfterSwitch)
+        XCTAssertTrue(service.moved.isEmpty)
+
+        // Restore listener and start fresh edit; then mutate playlist revision mid-edit.
+        service.listenerKey = "listener-1"
+        await store.openPage("VLPLmine", seed: nil, type: .playlist)
+        XCTAssertTrue(store.beginPlaylistReorder("VLPLmine"))
+        store.movePlaylistReorderRow("VLPLmine", from: IndexSet(integer: 0), to: 3)
+        XCTAssertTrue(store.canSavePlaylistReorder("VLPLmine"))
+
+        await store.removeFromPlaylist("VLPLmine", song: CollectionsFixtures.playlistSongs[1])
+        XCTAssertFalse(store.canSavePlaylistReorder("VLPLmine"))
+        XCTAssertTrue(store.isReorderSessionStale("VLPLmine"))
+        let didSaveAfterRevision = await store.savePlaylistReorder("VLPLmine")
+        XCTAssertFalse(didSaveAfterRevision)
+        XCTAssertTrue(service.moved.isEmpty)
+    }
+
+    func testPartialFailureMidSequenceRefetchesAuthoritativeServerOrderAndSurfacesError() async throws {
+        await enableAccessibilityTree()
+        let service = FakeCollectionsService()
+        service.playlists = [
+            UserPlaylist(playlistId: "PLpartialFail", title: "Partial", subtitle: "", thumbnailUrl: nil)
+        ]
+        service.owned["VLPLpartialFail"] = true
+        service.songPages["VLPLpartialFail"] = .init(
+            songs: [
+                CollectionsFixtures.song("dup", "Dup A", setVideoId: "s1"),
+                CollectionsFixtures.song("v2", "Two", setVideoId: "s2")
+            ],
+            continuation: "page2",
+            owned: true
+        )
+        service.continuations["page2"] = .init(
+            songs: [
+                CollectionsFixtures.song("dup", "Dup B", setVideoId: "s3"),
+                CollectionsFixtures.song("v3", "Three", setVideoId: "s4")
+            ],
+            continuation: nil
+        )
+        service.failMoveAtAttempt = 2
+
+        let (model, store, _) = makeCollectionsTestModel(self, service: service)
+        var notices: [String] = []
+        store.notify = { message, _ in notices.append(message) }
+
+        let screenHost = await host(
+            AlbumPlaylistScreen(browseId: "VLPLpartialFail", seed: nil), model: model, inScene: true, settle: 0.4)
+
+        XCTAssertTrue(store.beginPlaylistReorder("VLPLpartialFail"))
+        // Reverse order: ["s4", "s3", "s2", "s1"] takes 3 moves; move 1 succeeds and move 2 fails.
+        store.movePlaylistReorderRow("VLPLpartialFail", from: IndexSet(integer: 3), to: 0)
+        store.movePlaylistReorderRow("VLPLpartialFail", from: IndexSet(integer: 3), to: 1)
+        store.movePlaylistReorderRow("VLPLpartialFail", from: IndexSet(integer: 3), to: 2)
+        let desired = ["s4", "s3", "s2", "s1"]
+        let planned = PlaylistMoves.plan(original: ["s1", "s2", "s3", "s4"], desired: desired)
+        XCTAssertEqual(planned.count, 3)
+
+        let foundSaveButton = await screenHost.view.control(identifier: "detail.reorderSave", label: L10n.save)
+        let saveButton = try XCTUnwrap(foundSaveButton)
+        XCTAssertTrue(saveButton.accessibilityActivate())
+
+        await waitUntil("partial save refetches authoritative server order and surfaces error") {
+            !notices.isEmpty && store.reorderSession(for: "VLPLpartialFail")?.isSaving == false
+        }
+
+        // Only move 1 was committed on server; move 2 failed; refetch read back post-move-1 state.
+        XCTAssertEqual(service.moved.count, 1)
+        let expectedPostMoveOne = ["s2", "s3", "s4", "s1"] // first back-to-front move puts "s1" at end
+        XCTAssertEqual(store.page("VLPLpartialFail")?.songs.value?.compactMap(\.setVideoId), expectedPostMoveOne)
+        XCTAssertEqual(
+            store.reorderSession(for: "VLPLpartialFail")?.draftSongs.compactMap(\.setVideoId),
+            expectedPostMoveOne)
+        XCTAssertFalse(store.canSavePlaylistReorder("VLPLpartialFail"))
+        XCTAssertNotNil(store.reorderSession(for: "VLPLpartialFail")?.errorMessage)
+        await waitUntil("error banner renders") {
+            screenHost.view.renderedLabels.contains(notices[0])
+        }
+    }
 }
 
 @MainActor

@@ -38,6 +38,7 @@ protocol CollectionsService: AnyObject {
     func createPlaylist(title: String, privacy: PlaylistPrivacy, videoIds: [String]) async throws -> String
     func addToPlaylist(playlistId: String, videoIds: [String]) async throws -> [String: String]
     func removeFromPlaylist(playlistId: String, entries: [PlaylistEntryRef]) async throws
+    func movePlaylistItem(playlistId: String, setVideoId: String, beforeSetVideoId: String?) async throws
     func renamePlaylist(playlistId: String, title: String) async throws
     func deletePlaylist(playlistId: String) async throws
     func songMenu(videoId: String) async throws -> SongMenu
@@ -145,6 +146,10 @@ final class LiveCollectionsService: CollectionsService {
     }
     func removeFromPlaylist(playlistId: String, entries: [PlaylistEntryRef]) async throws {
         try await repository.removeFromPlaylist(playlistId: playlistId, entries: entries)
+    }
+    func movePlaylistItem(playlistId: String, setVideoId: String, beforeSetVideoId: String?) async throws {
+        try await repository.movePlaylistItem(
+            playlistId: playlistId, setVideoId: setVideoId, beforeSetVideoId: beforeSetVideoId)
     }
     func renamePlaylist(playlistId: String, title: String) async throws {
         try await repository.renamePlaylist(playlistId: playlistId, title: title)

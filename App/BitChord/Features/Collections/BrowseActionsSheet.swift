@@ -132,6 +132,19 @@ struct BrowseActionsSheet: View {
                 close()
             }
         }
+        if !fromCard, store.isOwnedPlaylist(item.browseId) {
+            let ready = store.canBeginPlaylistReorder(item.browseId)
+            SheetActionRow(
+                symbol: "line.3.horizontal",
+                label: L10n.editOrder,
+                value: ready ? nil : store.reorderUnavailableReason(item.browseId),
+                enabled: ready,
+                identifier: "browseActions.editOrder"
+            ) {
+                close()
+                store.beginPlaylistReorder(item.browseId)
+            }
+        }
         if playlist != nil {
             SheetActionRow(symbol: "pencil", label: L10n.rename, identifier: "browseActions.rename") { renaming = true }
             if confirmingDelete {

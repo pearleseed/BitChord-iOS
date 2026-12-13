@@ -52,11 +52,21 @@ extension AlbumPlaylistScreen {
     @ViewBuilder
     var body: some View {
         let page = page
+        let reorderSession = store.reorderSession(for: browseId)
+        let isReordering = reorderSession != nil
         ArtworkPaletteReader(artwork: page.thumbnailUrl) { palette in
             GeometryReader { proxy in
-                content(
-                    page: page, palette: palette, size: proxy.size, topInset: proxy.safeAreaInsets.top,
-                    bottomInset: proxy.safeAreaInsets.bottom)
+                if let reorderSession {
+                    reorderContent(
+                        session: reorderSession,
+                        page: page,
+                        palette: palette,
+                        bottomInset: proxy.safeAreaInsets.bottom)
+                } else {
+                    content(
+                        page: page, palette: palette, size: proxy.size, topInset: proxy.safeAreaInsets.top,
+                        bottomInset: proxy.safeAreaInsets.bottom)
+                }
             }
             // Named outside the scroll view: named on it, the space scrolls with the content and the
             // header's reading never moves.
@@ -65,6 +75,11 @@ extension AlbumPlaylistScreen {
             .environment(\.colorScheme, palette.background.luminance < 0.5 ? .dark : .light)
         }
         .modifier(DetailBar(state: bar, title: page.title))
+        .navigationBarBackButtonHidden(isReordering)
+        .toolbar(isReordering ? .hidden : .visible, for: .navigationBar)
+        .onChange(of: isReordering) { _, active in
+            if active { closeSearch() }
+        }
         .navigationBarTitleDisplayMode(.inline)
         .task {
             guard !opened else { return }

@@ -71,4 +71,26 @@ enum L10n {
             format: tr("playlist_count", fallback: count == 1 ? "%1$lld playlist" : "%1$lld playlists"),
             locale: LanguageBundle.locale, count)
     }
+
+    static var editOrder: String { tr("edit_order", fallback: "Edit order") }
+    static var saving: String { tr("saving", fallback: "Saving…") }
+    static var playlistOrderSaved: String { tr("playlist_order_saved", fallback: "Playlist order saved") }
+    static var playlistOrderSaveFailed: String {
+        tr("playlist_order_save_failed", fallback: "Couldn’t save playlist order")
+    }
+    static var playlistOrderChanged: String {
+        tr(
+            "playlist_order_changed",
+            fallback: "This playlist changed while editing. Cancel and reopen to save changes.")
+    }
+    static var playlistOrderLoadingAll: String { tr("playlist_order_loading_all", fallback: "Loading…") }
+    static var playlistOrderNoChanges: String {
+        tr("playlist_order_no_changes", fallback: "Drag songs to reorder")
+    }
+
+    static func playlistOrderMovesCount(_ count: Int) -> String {
+        String(
+            format: tr("playlist_order_moves_count", fallback: count == 1 ? "%1$lld move" : "%1$lld moves"),
+            locale: LanguageBundle.locale, count)
+    }
 }

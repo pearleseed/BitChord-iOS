@@ -125,6 +125,7 @@ extension InnerTubeClient {
         if let status = response.s("status"), status != "STATUS_SUCCEEDED" {
             throw InnerTubeError.refused("YouTube Music refused the edit (\(status))")
         }
+        try Self.throwIfRefused(response, what: "the edit")
         return response
     }
 
@@ -167,6 +168,19 @@ extension InnerTubeClient {
     public func renamePlaylist(playlistId: String, title: String) async throws {
         _ = try await editPlaylist(
             playlistId, actions: [["action": "ACTION_SET_PLAYLIST_NAME", "playlistName": .string(title)]])
+    }
+
+    /// Moves one playlist entry (`setVideoId`) immediately before `beforeSetVideoId`, or to the end
+    /// when `beforeSetVideoId` is nil.
+    public func movePlaylistItem(playlistId: String, setVideoId: String, beforeSetVideoId: String?) async throws {
+        var action = InnerTubeJSONObject([
+            "action": "ACTION_MOVE_VIDEO_BEFORE",
+            "setVideoId": .string(setVideoId)
+        ])
+        if let beforeSetVideoId {
+            action["movedSetVideoIdSuccessor"] = .string(beforeSetVideoId)
+        }
+        _ = try await editPlaylist(playlistId, actions: [.object(action)])
     }
 
     private static func throwIfRefused(_ response: InnerTubeJSON, what: String) throws {

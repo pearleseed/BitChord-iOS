@@ -46,10 +46,13 @@ final class FakeCollectionsService: CollectionsService {
     private(set) var createdPlaylists: [(title: String, privacy: PlaylistPrivacy, videoIds: [String])] = []
     private(set) var added: [(playlistId: String, videoIds: [String])] = []
     private(set) var removed: [(playlistId: String, entries: [PlaylistEntryRef])] = []
+    private(set) var moved: [(playlistId: String, setVideoId: String, beforeSetVideoId: String?)] = []
     private(set) var renamed: [(playlistId: String, title: String)] = []
     private(set) var deleted: [String] = []
     private(set) var libraryTokens: [String] = []
     private var created = 0
+    var failMoveAtAttempt: Int?
+    private var moveAttempt = 0
 
     private func write(_ name: String) throws {
         calls.append(name)
@@ -202,6 +205,53 @@ final class FakeCollectionsService: CollectionsService {
     func removeFromPlaylist(playlistId: String, entries: [PlaylistEntryRef]) async throws {
         try write("remove:\(playlistId)")
         removed.append((playlistId, entries))
+    }
+
+    func movePlaylistItem(playlistId: String, setVideoId: String, beforeSetVideoId: String?) async throws {
+        calls.append("move:\(playlistId):\(setVideoId)->\(beforeSetVideoId ?? "end")")
+        moveAttempt += 1
+        if failWrites || moveAttempt == failMoveAtAttempt { throw Failure() }
+        moved.append((playlistId, setVideoId, beforeSetVideoId))
+        applyServerMove(playlistId: playlistId, setVideoId: setVideoId, beforeSetVideoId: beforeSetVideoId)
+    }
+
+    private func applyServerMove(playlistId: String, setVideoId: String, beforeSetVideoId: String?) {
+        let browseId = playlistId.hasPrefix("VL") ? playlistId : "VL\(playlistId)"
+        guard let firstPage = songPages[browseId] else { return }
+
+        var pageTokens: [String?] = [nil]
+        var pageCounts: [Int] = [firstPage.songs.count]
+        var combined = firstPage.songs
+        var nextToken = firstPage.continuation
+        var seenTokens = Set<String>()
+        while let token = nextToken, seenTokens.insert(token).inserted, let page = continuations[token] {
+            pageTokens.append(token)
+            pageCounts.append(page.songs.count)
+            combined.append(contentsOf: page.songs)
+            nextToken = page.continuation
+        }
+
+        guard let sourceIndex = combined.firstIndex(where: { $0.setVideoId == setVideoId }) else { return }
+        let moving = combined.remove(at: sourceIndex)
+        if let beforeSetVideoId,
+            let targetIndex = combined.firstIndex(where: { $0.setVideoId == beforeSetVideoId })
+        {
+            combined.insert(moving, at: targetIndex)
+        } else {
+            combined.append(moving)
+        }
+
+        var cursor = 0
+        for (pageIndex, count) in pageCounts.enumerated() {
+            let end = min(cursor + count, combined.count)
+            let slice = Array(combined[cursor..<end])
+            cursor = end
+            if let token = pageTokens[pageIndex] {
+                continuations[token]?.songs = slice
+            } else {
+                songPages[browseId]?.songs = slice
+            }
+        }
     }
 
     func renamePlaylist(playlistId: String, title: String) async throws {

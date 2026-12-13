@@ -19,6 +19,24 @@ struct PlaylistAddSummary: Equatable {
     var failed = 0
 }
 
+/// Snapshot of playlist ownership and canonical server state captured when reorder editing begins.
+struct PlaylistRevisionToken: Equatable, Sendable {
+    var listenerKey: String?
+    var generation: Int
+    var revision: Int
+    var setVideoIds: [String]
+}
+
+/// Draft state for owner-only canonical playlist reordering on a single open playlist page.
+struct PlaylistReorderSession: Equatable {
+    let browseId: String
+    let snapshot: PlaylistRevisionToken
+    var draftSongs: [Song]
+    var isSaving = false
+    var errorMessage: String?
+    var refetchFailed = false
+}
+
 @MainActor
 @Observable
 final class CollectionsStore {
@@ -84,6 +102,8 @@ final class CollectionsStore {
 
     /// The album, artist and playlist pages that are open, by browse id.
     var pages: [String: DetailPage] = [:]
+    var pageRevisions: [String: Int] = [:]
+    var playlistReorders: [String: PlaylistReorderSession] = [:]
     @ObservationIgnored var pageGeneration: [String: Int] = [:]
     @ObservationIgnored var pageContinuations: [String: PageContinuationState] = [:]
 

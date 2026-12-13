@@ -215,6 +215,73 @@ extension YTMusicRepository {
         }
     }
 
+    /// Moves one playlist entry (`setVideoId`) before `beforeSetVideoId`, or to the end when nil.
+    public func movePlaylistItem(playlistId: String, setVideoId: String, beforeSetVideoId: String?) async throws {
+        try await call("playlist:move") {
+            try await self.client.movePlaylistItem(
+                playlistId: playlistId, setVideoId: setVideoId, beforeSetVideoId: beforeSetVideoId)
+        }
+    }
+
+    /// Reorders an owned playlist by applying the minimal LIS move plan sequentially.
+    ///
+    /// On a non-cancellation failure mid-sequence (partial server save) or refusal, automatically
+    /// refetches the authoritative playlist order across all pages and surfaces ``PlaylistReorderError``.
+    public func reorderPlaylist(
+        playlistId: String,
+        originalSetVideoIds: [String],
+        desiredSetVideoIds: [String]
+    ) async throws {
+        let moves = PlaylistMoves.plan(original: originalSetVideoIds, desired: desiredSetVideoIds)
+        guard !moves.isEmpty else { return }
+        for (completedCount, move) in moves.enumerated() {
+            do {
+                try await movePlaylistItem(
+                    playlistId: playlistId,
+                    setVideoId: move.setVideoId,
+                    beforeSetVideoId: move.movedSetVideoIdSuccessor)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                let browseId = playlistId.hasPrefix("VL") ? playlistId : "VL\(playlistId)"
+                let refreshed = try? await playlistEntries(browseId: browseId)
+                throw PlaylistReorderError(
+                    completedMoves: completedCount,
+                    totalMoves: moves.count,
+                    underlyingDescription: error.localizedDescription,
+                    refreshedSongs: refreshed
+                )
+            }
+        }
+    }
+
+    /// Reads every page of a playlist (including duplicate `videoId` rows that carry distinct
+    /// `setVideoId`s) without swallowing continuation failures.
+    public func playlistEntries(browseId: String) async throws -> [Song] {
+        var order: [String] = []
+        var byKey: [String: Song] = [:]
+        func append(_ songs: [Song]) {
+            for song in songs {
+                let key = InnerTubeParser.playlistEntryIdentity(song)
+                if byKey.updateValue(song, forKey: key) == nil {
+                    order.append(key)
+                }
+            }
+        }
+
+        let first = try await browseSongs(browseId: browseId)
+        append(first.songs)
+        var seenTokens = Set<String>()
+        var nextToken = first.continuation?.trimmingCharacters(in: .whitespacesAndNewlines)
+        while let token = nextToken, !token.isEmpty, seenTokens.insert(token).inserted {
+            try Task.checkCancellation()
+            let page = try await moreSongs(token: token)
+            append(page.songs)
+            nextToken = page.continuation?.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return order.compactMap { byKey[$0] }
+    }
+
     static func page(of response: InnerTubeJSON) -> SongPage {
         let library = InnerTubeParser.parseLibraryState(response)
         let header = InnerTubeParser.parseBrowseHeader(response)
@@ -226,10 +293,14 @@ extension YTMusicRepository {
                 songs: shelf.songs, continuation: shelf.continuation, suggested: shelf.suggested, library: library,
                 header: header)
         }
+        let songs =
+            response.a("onResponseReceivedActions") != nil
+            ? InnerTubeParser.collectPlaylistContinuationSongs(response)
+            : InnerTubeParser.collectSongsDeep(response).distinct(by: \.videoId)
         return SongPage(
             // One response can name the same track twice — an album page with a "you might also
             // like" shelf, say.
-            songs: InnerTubeParser.collectSongsDeep(response).distinct(by: \.videoId),
+            songs: songs,
             continuation: InnerTubeParser.continuationToken(response),
             library: library,
             header: header,
@@ -253,7 +324,8 @@ extension YTMusicRepository {
     /// keeps whatever was already collected.
     func songsPaged(_ browseId: String) async throws -> [Song] {
         var order: [String] = []
-        var byId: [String: Song] = [:]
+        var byKey: [String: Song] = [:]
+        let isPlaylist = browseId.hasPrefix("VL")
         var response = try await client.browse(browseId)
         if browseId.hasPrefix("MPREb"), let playlistId = InnerTubeParser.parseAlbumPlaylistId(response) {
             response = try await client.browse("VL\(playlistId.removingPrefix("VL"))")
@@ -264,9 +336,15 @@ extension YTMusicRepository {
             // Same shelf-scoping as page(of:): a playlist (Liked Music and the library songs feed
             // included) is read from its own shelf so a trailing suggestions shelf never joins in.
             let shelf = InnerTubeParser.parsePlaylistShelf(response)
-            for song in shelf?.songs ?? InnerTubeParser.collectSongsDeep(response) {
-                let previous = byId.updateValue(song, forKey: song.videoId)
-                if previous == nil { order.append(song.videoId) }
+            let pageSongs =
+                shelf?.songs
+                ?? (isPlaylist
+                    ? InnerTubeParser.collectPlaylistContinuationSongs(response)
+                    : InnerTubeParser.collectSongsDeep(response))
+            for song in pageSongs {
+                let key = isPlaylist ? InnerTubeParser.playlistEntryIdentity(song) : song.videoId
+                let previous = byKey.updateValue(song, forKey: key)
+                if previous == nil { order.append(key) }
             }
             guard let token = shelf?.continuation ?? InnerTubeParser.continuationToken(response),
                 seen.insert(token).inserted,
@@ -277,7 +355,7 @@ extension YTMusicRepository {
             try Task.checkCancellation()
             response = next
         }
-        return order.compactMap { byId[$0] }
+        return order.compactMap { byKey[$0] }
     }
 
     /// Every saved library card behind a feed browse id, following continuations. Library shelves
@@ -307,4 +385,26 @@ extension YTMusicRepository {
         }
         return order.compactMap { byKey[$0] }
     }
+}
+
+/// Error surfaced when a sequential playlist reorder fails mid-way or is refused by YouTube Music.
+public struct PlaylistReorderError: LocalizedError, Hashable, Sendable {
+    public var completedMoves: Int
+    public var totalMoves: Int
+    public var underlyingDescription: String
+    public var refreshedSongs: [Song]?
+
+    public init(
+        completedMoves: Int,
+        totalMoves: Int,
+        underlyingDescription: String,
+        refreshedSongs: [Song]?
+    ) {
+        self.completedMoves = completedMoves
+        self.totalMoves = totalMoves
+        self.underlyingDescription = underlyingDescription
+        self.refreshedSongs = refreshedSongs
+    }
+
+    public var errorDescription: String? { underlyingDescription }
 }

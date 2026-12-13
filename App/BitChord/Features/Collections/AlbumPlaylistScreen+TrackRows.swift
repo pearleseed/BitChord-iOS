@@ -128,6 +128,154 @@ extension AlbumPlaylistScreen {
                     browseId: browseId, title: page.title, subtitle: page.subtitle,
                     thumbnailUrl: page.thumbnailUrl, type: page.type)))
     }
+
+    // MARK: - Reorder mode
+
+    @ViewBuilder
+    func reorderContent(
+        session: PlaylistReorderSession,
+        page: DetailPage,
+        palette: ArtworkPalette,
+        bottomInset: CGFloat
+    ) -> some View {
+        let canSave = store.canSavePlaylistReorder(browseId)
+        let stale = store.isReorderSessionStale(browseId)
+        let bannerText = stale ? L10n.playlistOrderChanged : session.errorMessage
+
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Button(L10n.cancel) {
+                    Haptics.shared.play(.tap)
+                    store.cancelPlaylistReorder(browseId)
+                }
+                .font(CollectionsType.titleSmall)
+                .foregroundStyle(
+                    session.isSaving ? palette.onBackgroundVariantColor.opacity(0.45) : palette.onBackgroundColor
+                )
+                .disabled(session.isSaving)
+                .accessibilityIdentifier("detail.reorderCancel")
+
+                Spacer(minLength: 8)
+
+                VStack(spacing: 1) {
+                    Text(L10n.editOrder)
+                        .font(CollectionsType.title)
+                        .foregroundStyle(palette.onBackgroundColor)
+                        .lineLimit(1)
+                    Text(session.isSaving ? L10n.saving : reorderSubtitle(session: session))
+                        .font(CollectionsType.labelSmall)
+                        .foregroundStyle(palette.onBackgroundVariantColor)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 8)
+
+                Button {
+                    Haptics.shared.play(.select)
+                    Task { await store.savePlaylistReorder(browseId) }
+                } label: {
+                    if session.isSaving {
+                        ProgressView()
+                            .tint(palette.accentColor)
+                    } else {
+                        Text(L10n.save)
+                            .font(CollectionsType.titleSmall)
+                            .foregroundStyle(
+                                canSave ? palette.accentColor : palette.onBackgroundVariantColor.opacity(0.45)
+                            )
+                    }
+                }
+                .disabled(!canSave)
+                .accessibilityLabel(L10n.save)
+                .accessibilityIdentifier("detail.reorderSave")
+            }
+            .padding(.horizontal, CollectionsMetrics.gutter)
+            .padding(.vertical, 12)
+
+            if let bannerText {
+                HStack(spacing: 8) {
+                    Image(systemName: AppSymbol.error)
+                        .foregroundStyle(.red)
+                        .accessibilityHidden(true)
+                    Text(bannerText)
+                        .font(CollectionsType.bodySmall)
+                        .foregroundStyle(palette.onBackgroundColor)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .padding(.horizontal, CollectionsMetrics.gutter)
+                .padding(.bottom, 8)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(bannerText)
+                .accessibilityIdentifier("detail.reorderError")
+            }
+
+            List {
+                ForEach(session.draftSongs, id: \.playlistReorderRowID) { song in
+                    reorderRow(song: song, fallbackArtwork: page.thumbnailUrl, palette: palette)
+                        .moveDisabled(session.isSaving)
+                        .listRowBackground(Color.clear)
+                        .listRowSeparatorTint(palette.dividerColor)
+                        .listRowInsets(
+                            EdgeInsets(
+                                top: 6, leading: CollectionsMetrics.gutter, bottom: 6,
+                                trailing: CollectionsMetrics.gutter))
+                }
+                .onMove { offsets, destination in
+                    Haptics.shared.play(.select)
+                    store.movePlaylistReorderRow(browseId, from: offsets, to: destination)
+                }
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .contentMargins(
+                .bottom, detailBottomInset(bottomInset: bottomInset, isPlaying: player.currentSong != nil),
+                for: .scrollContent
+            )
+            .environment(\.editMode, .constant(.active))
+            .accessibilityIdentifier("detail.reorderList")
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("detail.reorderView")
+    }
+
+    private func reorderSubtitle(session: PlaylistReorderSession) -> String {
+        let desired = session.draftSongs.compactMap { $0.setVideoId?.trimmingCharacters(in: .whitespacesAndNewlines) }
+        guard desired.count == session.snapshot.setVideoIds.count else { return L10n.playlistOrderNoChanges }
+        let count = PlaylistMoves.moveCount(original: session.snapshot.setVideoIds, desired: desired)
+        return count > 0 ? L10n.playlistOrderMovesCount(count) : L10n.playlistOrderNoChanges
+    }
+
+    private func reorderRow(song: Song, fallbackArtwork: String?, palette: ArtworkPalette) -> some View {
+        HStack(spacing: 12) {
+            ArtworkImage(
+                song: song.withFallbackArtwork(fallbackArtwork), pixels: ArtworkSize.row,
+                cornerRadius: AppTheme.artCorner
+            )
+            .artworkFrame(48, cornerRadius: AppTheme.artCorner)
+            VStack(alignment: .leading, spacing: 2) {
+                ExplicitSongTitle(song: song, font: CollectionsType.title, color: palette.onBackgroundColor)
+                Text(song.artist)
+                    .font(CollectionsType.bodySmall)
+                    .foregroundStyle(palette.onBackgroundVariantColor)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let duration = song.durationText, !duration.isEmpty {
+                Text(duration)
+                    .font(CollectionsType.label.weight(.medium).monospacedDigit())
+                    .foregroundStyle(palette.onBackgroundVariantColor)
+            }
+        }
+        .padding(.vertical, 2)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(DetailText.songRowLabel(song))
+        .accessibilityHint(L10n.dragToReorder)
+        .accessibilityIdentifier("detail.reorderRow")
+    }
 }
 
 /// Whether an album or playlist page has scrolled its header under the bar.
@@ -205,5 +353,10 @@ extension Song {
         var copy = self
         copy.thumbnailUrl = fallback
         return copy
+    }
+
+    /// Stable canonical identifier for reorder mode so duplicate `videoId` entries stay distinct.
+    fileprivate var playlistReorderRowID: String {
+        setVideoId ?? videoId
     }
 }
