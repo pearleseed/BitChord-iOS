@@ -59,15 +59,32 @@ extension StreamResolver {
     ///
     /// Results are held briefly: resolving is the slow part of starting a track, and the player
     /// asks again for every re-open.
-    public func resolve(_ videoId: String) async throws -> ResolvedYouTubeStream {
+    public func resolve(_ videoId: String, privateUploadOwner: String? = nil) async throws -> ResolvedYouTubeStream {
         guard YouTubeVideoId.isValid(videoId) else { throw StreamResolutionError.invalidVideoId(videoId) }
+        let session = await auth?.streamAuthSession()
+        let ceiling = configuration.playbackCeilingKbps()
+        if cachedSession != session || cachedCeiling != ceiling {
+            clearPlaybackCache()
+            if cachedSession != session { await extractor.clearPremiumRefusals() }
+            cachedSession = session
+            cachedCeiling = ceiling
+        }
+        // Uploads never share a public cache key, a verdict or an outstanding catalogue walk.
+        if let owner = privateUploadOwner {
+            guard !owner.isEmpty, session?.uploadOwner == owner, session?.sapisid != nil else {
+                throw StreamResolutionError.permanentlyUnplayable(reason: "Switch to the profile that owns this upload")
+            }
+            let stream = try await resolveUncached(videoId, session: session, ceiling: ceiling, privateUpload: true)
+            guard await auth?.streamAuthSession() == session else { throw CancellationError() }
+            return stream
+        }
         if let cached = freshRemembered(videoId) { return cached }
 
         // A verdict, not a failure: asking again cannot change the answer, so every caller after
         // the first is told so without a request being sent.
         if let reason = unplayableReason(videoId) { throw StreamResolutionError.permanentlyUnplayable(reason: reason) }
 
-        return try await coalescedResolve(videoId)
+        return try await coalescedResolve(videoId, session: session, ceiling: ceiling)
     }
 
     /// How many bytes the whole track is, or nil if neither the URL nor the format says. Read
@@ -114,9 +131,17 @@ extension StreamResolver {
     /// anonymous get a fresh hearing. The visitor id goes too, as Android's did with the cookie:
     /// it belonged to the session that just left.
     public func onSessionChanged() async {
+        clearPlaybackCache()
+        cachedSession = nil
         await extractor.onSessionChanged()
         await visitorData.invalidate()
+    }
+
+    private func clearPlaybackCache() {
+        recent.removeAll()
         unplayable.removeAll()
+        for walk in inFlight.values { walk.fulfil(.failure(CancellationError())) }
+        inFlight.removeAll()
     }
 
     /// Pays the cold costs before a track needs them: the visitor id, the player script and its
@@ -194,7 +219,9 @@ extension StreamResolver {
 
     // MARK: - Walk
 
-    private func coalescedResolve(_ videoId: String) async throws -> ResolvedYouTubeStream {
+    private func coalescedResolve(_ videoId: String, session: StreamAuthSession?, ceiling: Int) async throws
+        -> ResolvedYouTubeStream
+    {
         if let running = inFlight[videoId] { return try await running.value() }
         let walk = SharedWalk<ResolvedYouTubeStream>()
         inFlight[videoId] = walk
@@ -204,7 +231,9 @@ extension StreamResolver {
         Task {
             let result: Result<ResolvedYouTubeStream, Error>
             do {
-                let stream = try await self.resolveUncached(videoId)
+                let stream = try await self.resolveUncached(
+                    videoId, session: session, ceiling: ceiling, privateUpload: false)
+                guard self.inFlight[videoId] === walk else { throw CancellationError() }
                 // Remembered by the walk itself, before it stops being in flight, so no caller
                 // can slip between the two and start a second walk — and a result nobody is
                 // waiting for any more (read-ahead the queue moved past) still warms the cache.
@@ -223,9 +252,11 @@ extension StreamResolver {
         if inFlight[videoId] === walk { inFlight[videoId] = nil }
     }
 
-    private func resolveUncached(_ videoId: String) async throws -> ResolvedYouTubeStream {
+    private func resolveUncached(_ videoId: String, session: StreamAuthSession?, ceiling: Int, privateUpload: Bool)
+        async throws -> ResolvedYouTubeStream
+    {
         let started = now()
-        let selection = StreamSelection.playback(maxKbps: configuration.playbackCeilingKbps())
+        var selection = StreamSelection.playback(maxKbps: ceiling, premium: session?.premiumAudioEnabled == true)
         var skip: Set<String> = []
         // A stream was offered at some point in this walk; a later "permanent" answer from
         // another client then describes that client, not the track.
@@ -233,11 +264,19 @@ extension StreamResolver {
         // The embedded player's URL, refused at first: waited out only if no other client can play
         // the track (see `waitOut`).
         var warmingUp: ExtractedStream?
-        for _ in 0..<max(1, configuration.catalog.count) {
-            switch await extractor.extract(videoId: videoId, selection: selection, skip: skip) {
+        // One extra pass for a rejected Premium rendition, including a one-client catalog.
+        for _ in 0...configuration.catalog.count {
+            switch await extractor.extract(
+                videoId: videoId, selection: selection, skip: skip,
+                session: session, privateUpload: privateUpload)
+            {
             case .found(let found):
                 sawStream = true
                 let verdict = await probe.probe(found.url, headers: found.headers)
+                if verdict != .reachable, found.isPremium, selection.requestsPremium {
+                    selection = .playback(maxKbps: ceiling)
+                    continue
+                }
                 // The embedded player's URLs answer 403 for the first few seconds after they are
                 // minted, then serve the whole file (measured 2026-09-26: 403 at +2 s and +4 s, 206
                 // from +6 s). Rather than sleep through that on the play path, the walk asks the
@@ -291,9 +330,11 @@ extension StreamResolver {
                     return stream
                 }
                 if let permanent, !sawStream {
-                    let signedIn = await auth?.streamAuthSession() != nil
+                    let signedIn = session != nil
                     let reason = permanent.message(signedIn: signedIn)
-                    rememberUnplayable(videoId, reason: reason)
+                    if !privateUpload, cachedSession == session, cachedCeiling == ceiling {
+                        rememberUnplayable(videoId, reason: reason)
+                    }
                     streamLog.warning(
                         """
                         \(videoId, privacy: .public) is not playable: \(reason, privacy: .public); not asking\

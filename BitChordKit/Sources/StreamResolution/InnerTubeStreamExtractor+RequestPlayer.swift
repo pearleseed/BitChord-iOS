@@ -45,6 +45,7 @@ extension InnerTubeStreamExtractor {
             throw StreamResolutionError.noPlayableStream(detail: "\(profile.clientName) player HTTP \(status)")
         }
         var decoded = try PlayerResponse.decode(data)
+        decoded.authenticated = sessionAuth?.sapisid != nil
         if let poToken { decoded.attachedPoToken = poToken }
         return decoded
     }

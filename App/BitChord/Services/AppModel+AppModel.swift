@@ -199,6 +199,7 @@ final class AppModel {
     /// Read off the main actor by the analyzer: whether it may measure, and how hard.
     @ObservationIgnored let automixStopped: AtomicFlag
     @ObservationIgnored let automixBudget: LockedValue<AutomixAnalysisBudget>
+    @ObservationIgnored let premiumAudioSetting: AtomicFlag
 
     /// Play-history pings, so plays show in the account's YouTube Music history.
     @ObservationIgnored lazy var historyTracker: PlaybackHistoryTracker = {
@@ -254,6 +255,8 @@ final class AppModel {
                 await YouTubeBrowserCookies.clearGoogleCookies(in: WKWebsiteDataStore.default().httpCookieStore)
             }
         )
+        let premiumAudioSetting = AtomicFlag(settings.premiumAudioEnabled(for: accounts.listenerKey))
+        self.premiumAudioSetting = premiumAudioSetting
 
         let ceiling = PlaybackQualityCeiling(settings: settings, network: network)
         qualityCeiling = ceiling
@@ -261,7 +264,7 @@ final class AppModel {
             session: BitChordHTTP.session,
             configuration: Self.streamConfiguration(ceiling: ceiling),
             poTokens: WebViewPoTokenProvider(),
-            auth: InnerTubeStreamAuth(client: innerTube)
+            auth: InnerTubeStreamAuth(client: innerTube, settings: settings)
         )
         youTubeStreams = YouTubeStreamResolving(resolver: streamResolver)
         sourceRegistry = SourceRegistry(
@@ -304,6 +307,7 @@ final class AppModel {
             onRefused: { url, status in Task { await resolver.onPlaybackRefused(url: url, statusCode: status) } }
         )
         sources.isOffline = { [network] in !network.status.isOnline }
+        sources.premiumEnabled = { [premiumAudioSetting] in premiumAudioSetting.value }
         // An add-on's lossless and Atmos arrive as playlists: laid out as one file each, so the
         // cache fetches them once and keeps them.
         sources.segmented = SegmentedSources(session: BitChordHTTP.session) {
@@ -396,7 +400,10 @@ final class AppModel {
         let alignment = versionAlignment
         player.versionAligner = { source, target in await alignment.offset(from: source, to: target) }
         alignment.publishStatus(to: player)
-        accounts.onIdentityChange = { [weak self] _ in self?.installListener() }
+        accounts.onIdentityChange = { [weak self] _ in
+            self?.installListener()
+            Task { [weak self] in await self?.streamResolver.onSessionChanged() }
+        }
     }
 
     func restoreListener() async {
@@ -417,6 +424,7 @@ final class AppModel {
 
     private func installListener() {
         let listener = currentListener
+        premiumAudioSetting.value = settings.premiumAudioEnabled(for: accounts.listenerKey)
         guard listener != playbackListener else { return }
         likeState.clear()
         playbackListener = listener

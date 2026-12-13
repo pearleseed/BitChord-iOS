@@ -186,7 +186,8 @@ extension PlaybackSourceFactory {
     nonisolated static func cachedCopy(
         among known: [AudioCacheRendition], videoId: String, pinned: Bool,
         wantsLossless: Bool, atmosAllowed: Bool, offline: Bool,
-        asksSourcesFirst: Bool = false
+        asksSourcesFirst: Bool = false,
+        wantsPremium: Bool = false
     ) -> AudioCacheKey? {
         let complete = known.filter {
             $0.isComplete && playsOffDisk($0.key, pinned: pinned, atmosAllowed: atmosAllowed)
@@ -200,9 +201,19 @@ extension PlaybackSourceFactory {
                 .substitute(videoId: videoId, atmosAllowed: atmosAllowed)
             ]
         }
+        if wantsPremium {
+            preferred.append(.youtube(videoId: videoId, rendition: "premium"))
+        }
         preferred.append(.youtube(videoId: videoId))
         if let key = preferred.first(where: whole.contains) {
-            if asksSourcesFirst, !pinned, !offline, key == .youtube(videoId: videoId) { return nil }
+            if !offline {
+                if wantsPremium, key == .youtube(videoId: videoId) { return nil }
+                if asksSourcesFirst, !pinned,
+                    key == .youtube(videoId: videoId) || key == .youtube(videoId: videoId, rendition: "premium")
+                {
+                    return nil
+                }
+            }
             return key
         }
         guard offline else { return nil }

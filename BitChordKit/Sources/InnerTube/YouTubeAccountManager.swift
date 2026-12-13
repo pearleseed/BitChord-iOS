@@ -120,7 +120,7 @@ extension YouTubeAccountManager {
         isSignedIn = store.isSignedIn
         selectedChannelKey = profile?.profileId
         selectedChannelName = profile?.name
-        await client.activate(cookie: restored?.cookie, profile: profile)
+        await client.activate(cookie: restored?.cookie, profile: profile, listener: listenerKey)
         if restored != nil {
             let client = self.client
             Task.detached { await client.ensureSessionScope() }
@@ -207,7 +207,7 @@ extension YouTubeAccountManager {
 
         identityGeneration += 1
         let installed = identityGeneration
-        await client.adoptWebSession(verifiedSession)
+        await client.adoptWebSession(verifiedSession, listener: listenerKey)
         guard identityGeneration == installed else { return false }
         onIdentityChange?(
             .signedIn(
@@ -260,7 +260,7 @@ extension YouTubeAccountManager {
         selectedChannelKey = profile.profileId
         selectedChannelName = profile.name
         account = nil
-        await client.activate(cookie: updated.cookie, profile: profile)
+        await client.activate(cookie: updated.cookie, profile: profile, listener: listenerKey)
         onIdentityChange?(.profileSelected(YouTubeProfileRef(accountId: accountId, profileId: profile.profileId)))
     }
 

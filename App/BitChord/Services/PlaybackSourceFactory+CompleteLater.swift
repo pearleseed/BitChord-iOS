@@ -186,6 +186,15 @@ extension PlaybackSourceFactory {
     ///    (range-chunked with the stream's headers, written to disk as it plays), except HLS, which
     ///    AVFoundation fetches itself (a converted DASH manifest through SourcePlaylistLoader).
     func source(for song: Song) -> PlayableItem.Source {
+        if song.privateUploadOwner != nil {
+            // No shared download, substitute, read-ahead URL or disk bytes can establish ownership.
+            let original = youTube ?? resolver
+            let request = self.request
+            return .resolvedAsset {
+                let stream = try await original.resolveStream(for: song, request: request())
+                return (PlaybackSourceFactory.plainAsset(for: stream), stream)
+            }
+        }
         if let local = Self.localFileURL(of: song) {
             return .file(local)
         }

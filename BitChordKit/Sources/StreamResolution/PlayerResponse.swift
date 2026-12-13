@@ -13,6 +13,8 @@ struct PlayerResponse: Decodable {
     /// The PoToken the request that produced this response carried, so the stream URLs built
     /// from it get the matching `pot`. Not part of the wire format.
     var attachedPoToken: StreamPoToken?
+    /// Local provenance. An anonymous response cannot establish Premium eligibility.
+    var authenticated = false
 
     private enum CodingKeys: String, CodingKey {
         case responseContext, playabilityStatus, streamingData, playerConfig, videoDetails, playbackTracking
@@ -267,21 +269,31 @@ func underCeiling<T>(_ candidates: [(kbps: Int, value: T)], maxKbps: Int) -> T? 
 enum StreamSelection: Equatable, Sendable {
     /// Playback: AAC-in-MP4 only, because AVPlayer cannot demux WebM (PORTING.md §4). This is
     /// the main iOS deviation — Android plays YouTube's Opus ladder.
-    case playback(maxKbps: Int)
+    case playback(maxKbps: Int, premium: Bool = false)
     /// Download: the container the destination requires, under the download ceiling.
     case download(maxKbps: Int, requireM4a: Bool)
 
     var maxKbps: Int {
         switch self {
-        case .playback(let kbps), .download(let kbps, _): return kbps
+        case .playback(let kbps, _), .download(let kbps, _): return kbps
         }
+    }
+
+    var requestsPremium: Bool {
+        if case .playback(_, let premium) = self { return premium }
+        return false
     }
 
     func accepts(_ format: PlayerResponse.Format) -> Bool {
         guard format.isAudio, !format.isAlternateRendition else { return false }
         switch self {
-        case .playback: return format.isMP4Audio
-        case .download(_, let requireM4a): return requireM4a ? format.isMP4Audio : format.isWebMOpus
+        case .playback:
+            if format.isPremium {
+                return requestsPremium && format.isPlayablePremiumAAC && format.kbps > 0 && format.kbps <= maxKbps
+            }
+            return format.isMP4Audio
+        case .download(_, let requireM4a):
+            return !format.isPremium && (requireM4a ? format.isMP4Audio : format.isWebMOpus)
         }
     }
 

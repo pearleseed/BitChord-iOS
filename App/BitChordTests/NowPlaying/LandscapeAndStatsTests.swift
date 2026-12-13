@@ -62,6 +62,20 @@ final class LandscapeLayoutTests: XCTestCase {
 /// PORTING.md 2.3 "Stats for nerds" — done: turning on the toggle shows real stream stats.
 @MainActor
 final class StatsForNerdsTests: XCTestCase {
+    func testYouTubeStatsUseTheSelectedBitrateUntilTheEngineMeasuresIt() {
+        for selected in [257, 128] {
+            let stream = ResolvedStream(
+                url: URL(string: "https://example.com/audio")!, origin: .youtube,
+                format: StreamFormat(codec: "aac", kbps: selected))
+            var stats = PlaybackStats(itemID: "item", codec: "aac")
+            let initial = PlayerNerdStatsText.snapshot(stats: stats, stream: stream, itemID: "item")
+            XCTAssertEqual(PlayerNerdStatsText.line(initial), "AAC · \(selected) kbps")
+            stats.estimatedBitrateKbps = 126
+            let measured = PlayerNerdStatsText.snapshot(stats: stats, stream: stream, itemID: "item")
+            XCTAssertEqual(measured?.bitrateKbps, 126)
+        }
+    }
+
     func testAHiResFlacReadsAsHiResLosslessWithItsFigures() throws {
         let stats = PlaybackStats(itemID: "item", codec: "flac", sampleRateHz: 96_000, channels: 2, bitDepth: 24)
         let snapshot = try XCTUnwrap(PlayerNerdStatsText.snapshot(stats: stats, stream: nil, itemID: "item"))

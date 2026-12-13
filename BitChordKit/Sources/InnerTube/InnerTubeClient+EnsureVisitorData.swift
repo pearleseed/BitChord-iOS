@@ -243,7 +243,8 @@ extension InnerTubeClient {
         if identityGeneration == generation, visitorData == nil {
             visitorData = response.o("responseContext").s("visitorData")
         }
-        return response
+        guard identityGeneration == generation else { throw CancellationError() }
+        return uploads.tagging(response)
     }
 
     /// Like ``postMusic(_:query:body:)`` but deliberately without the session, so YouTube Music does

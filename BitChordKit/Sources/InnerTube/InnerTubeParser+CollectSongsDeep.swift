@@ -147,12 +147,7 @@ extension InnerTubeParser {
     /// One track row. `fallback` is what the page it came from is billed to — see pageCredit — and
     /// is used only where the row itself says nothing.
     static func parseResponsiveListItem(_ renderer: InnerTubeJSON?, fallback: Credits = Credits()) -> Song? {
-        guard let renderer,
-            let videoId = renderer.o("playlistItemData").s("videoId")
-                ?? renderer.o("overlay").o("musicItemThumbnailOverlayRenderer").o("content")
-                .o("musicPlayButtonRenderer").o("playNavigationEndpoint").o("watchEndpoint").s("videoId")
-        else { return nil }
-
+        guard let renderer, let videoId = trackID(renderer), !videoId.isBlankText else { return nil }
         let columns = renderer.a("flexColumns") ?? []
         let title = columns.first.o("musicResponsiveListItemFlexColumnRenderer").o("text").runs()
         if title.isBlankText { return nil }
@@ -211,6 +206,7 @@ extension InnerTubeParser {
             // music-video upload gives itself away with widescreen art where a catalogue track has
             // square album cover art.
             isVideo: rowType == "video" || thumbnails.isNotSquare(),
+            privateUploadOwner: renderer.objectValue?.privateUploadOwner ?? (isPrivateUpload(renderer) ? "" : nil),
             // Only playlist rows carry one; on an album or a search hit this is simply absent, which
             // is what makes "remove from playlist" offer itself exactly where it means something.
             setVideoId: renderer.o("playlistItemData").s("playlistSetVideoId"),
@@ -251,6 +247,7 @@ extension InnerTubeParser {
             albumId: credits.albumId,
             albumName: credits.albumName,
             isVideo: rowType == "video" || thumbnails.isNotSquare(),
+            privateUploadOwner: renderer.objectValue?.privateUploadOwner ?? (isPrivateUpload(renderer) ? "" : nil),
             isExplicit: hasExplicitBadge(renderer["subtitleBadges"])
         )
     }

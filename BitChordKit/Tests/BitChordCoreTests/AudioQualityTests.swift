@@ -11,6 +11,32 @@ final class AudioQualityTests: XCTestCase {
         AppSettings(defaults: makeEphemeralDefaults(), credentials: InMemoryCredentialStore())
     }
 
+    func testPremiumAudioPersistsOnlyForTheChosenListener() {
+        let settings = makeSettings()
+        XCTAssertFalse(settings.premiumAudioEnabled(for: "one:personal"))
+        settings.setPremiumAudio(true, for: "one:personal")
+        settings.reload()
+        XCTAssertTrue(settings.premiumAudioEnabled(for: "one:personal"))
+        XCTAssertFalse(settings.premiumAudioEnabled(for: "one:brand"))
+        XCTAssertFalse(settings.premiumAudioEnabled(for: "two:personal"))
+        XCTAssertFalse(settings.premiumAudioEnabled(for: nil))
+        settings.setPremiumAudio(false, for: "one:personal")
+        XCTAssertFalse(settings.premiumAudioEnabled(for: "one:personal"))
+    }
+
+    func testPremiumAudioStaysOutOfBackupsAndSurvivesOldRestore() {
+        let settings = makeSettings()
+        settings.setPremiumAudio(true, for: "one:personal")
+        let exported = settings.exportPrefs()
+        XCTAssertNil(exported["youtube_premium_audio_profiles"])
+
+        let target = makeSettings()
+        target.setPremiumAudio(true, for: "two:brand")
+        _ = target.importPrefs(exported)
+        XCTAssertTrue(target.premiumAudioEnabled(for: "two:brand"))
+        XCTAssertFalse(target.premiumAudioEnabled(for: "one:personal"))
+    }
+
     // MARK: Effective quality per network
 
     func testTheCellularCeilingAppliesOnlyOnAMeteredConnection() {

@@ -62,6 +62,8 @@ public struct Song: Codable, Hashable, Sendable, Identifiable {
     public var albumName: String?
     /// A music-video upload rather than the catalogue track.
     public var isVideo: Bool
+    /// Opaque listener fingerprint for a personal upload. Empty means the owner is unknown.
+    public var privateUploadOwner: String?
     /// True for a video upload and for its manually selected catalogue match. The latter stays
     /// video-origin so playback policies such as Automix don't mistake a converted video for a
     /// normal music track. Defaults to ``isVideo``.
@@ -113,6 +115,7 @@ public struct Song: Codable, Hashable, Sendable, Identifiable {
         albumId: String? = nil,
         albumName: String? = nil,
         isVideo: Bool = false,
+        privateUploadOwner: String? = nil,
         isVideoOrigin: Bool? = nil,
         setVideoId: String? = nil,
         queueTier: QueueTier = .context,
@@ -137,6 +140,7 @@ public struct Song: Codable, Hashable, Sendable, Identifiable {
         self.artistId = artistId
         self.albumId = albumId
         self.albumName = albumName
+        self.privateUploadOwner = privateUploadOwner
         self.isVideo = isVideo
         self.isVideoOrigin = isVideoOrigin ?? isVideo
         self.setVideoId = setVideoId
@@ -200,7 +204,7 @@ public struct Song: Codable, Hashable, Sendable, Identifiable {
 
     private enum CodingKeys: String, CodingKey {
         case videoId, title, artist, thumbnailUrl, durationText, artistId, albumId, albumName
-        case isVideo, isVideoOrigin, setVideoId, queueTier, queueEntryId, radioName, localUri
+        case privateUploadOwner, isVideo, isVideoOrigin, setVideoId, queueTier, queueEntryId, radioName, localUri
         case downloadFormat, localPath, localDateAddedSeconds, localDateModifiedSeconds
         case sourceQuality, isExplicit, playbackSource, playbackSourceType, playbackSourceId
         /// Written by builds that predate ``queueTier``; read only.
@@ -217,6 +221,7 @@ public struct Song: Codable, Hashable, Sendable, Identifiable {
         artistId = try codingContainer.decodeIfPresent(String.self, forKey: .artistId)
         albumId = try codingContainer.decodeIfPresent(String.self, forKey: .albumId)
         albumName = try codingContainer.decodeIfPresent(String.self, forKey: .albumName)
+        privateUploadOwner = try codingContainer.decodeIfPresent(String.self, forKey: .privateUploadOwner)
         isVideo = try codingContainer.decodeIfPresent(Bool.self, forKey: .isVideo) ?? false
         isVideoOrigin = try codingContainer.decodeIfPresent(Bool.self, forKey: .isVideoOrigin) ?? isVideo
         setVideoId = try codingContainer.decodeIfPresent(String.self, forKey: .setVideoId)
@@ -253,6 +258,7 @@ public struct Song: Codable, Hashable, Sendable, Identifiable {
         try codingContainer.encodeIfPresent(artistId, forKey: .artistId)
         try codingContainer.encodeIfPresent(albumId, forKey: .albumId)
         try codingContainer.encodeIfPresent(albumName, forKey: .albumName)
+        try codingContainer.encodeIfPresent(privateUploadOwner, forKey: .privateUploadOwner)
         try codingContainer.encode(isVideo, forKey: .isVideo)
         try codingContainer.encode(isVideoOrigin, forKey: .isVideoOrigin)
         try codingContainer.encodeIfPresent(setVideoId, forKey: .setVideoId)

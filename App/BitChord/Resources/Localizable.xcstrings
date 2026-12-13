@@ -907,6 +907,208 @@
         }
       }
     },
+    "youtube_premium_audio" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "YouTube Premium-Audio"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "YouTube Premium audio"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio de YouTube Premium"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio YouTube Premium"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שמע של YouTube Premium"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "YouTube Premium ऑडियो"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio YouTube Premium"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio di YouTube Premium"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "YouTube Premium の音質"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dźwięk YouTube Premium"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Áudio do YouTube Premium"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Аудио YouTube Premium"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "เสียง YouTube Premium"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "YouTube Premium sesi"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Âm thanh YouTube Premium"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "YouTube Premium 音频"
+          }
+        }
+      }
+    },
+    "youtube_premium_audio_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für dieses Profil höhere AAC-Qualität nutzen, wenn Abo und Datenlimit es erlauben."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use higher-quality AAC for this profile when your membership and network limit allow it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa AAC de mayor calidad en este perfil si tu suscripción y el límite de red lo permiten."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utiliser un son AAC de meilleure qualité pour ce profil si votre abonnement et la limite réseau le permettent."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שימוש ב-AAC באיכות גבוהה יותר בפרופיל הזה כשהמינוי ומגבלת הרשת מאפשרים זאת."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "सदस्यता और नेटवर्क सीमा की अनुमति मिलने पर इस प्रोफ़ाइल के लिए बेहतर क्वालिटी वाला AAC इस्तेमाल करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gunakan AAC berkualitas lebih tinggi untuk profil ini jika diizinkan oleh langganan dan batas jaringan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa AAC di qualità superiore per questo profilo se il tuo abbonamento e il limite di rete lo consentono."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メンバーシップと通信速度の上限が許す場合、このプロフィールで高音質の AAC を使用します。"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Używaj formatu AAC o wyższej jakości w tym profilu, jeśli pozwalają na to subskrypcja i limit sieci."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use AAC de qualidade superior neste perfil quando a assinatura e o limite da rede permitirem."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Использовать AAC повышенного качества для этого профиля, если позволяют подписка и ограничение сети."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ใช้ AAC คุณภาพสูงขึ้นสำหรับโปรไฟล์นี้เมื่อการเป็นสมาชิกและขีดจำกัดเครือข่ายอนุญาต"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Üyeliğiniz ve ağ sınırınız izin verdiğinde bu profil için daha yüksek kaliteli AAC kullanın."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dùng AAC chất lượng cao hơn cho hồ sơ này khi gói thành viên và giới hạn mạng cho phép."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在会员资格和网络限制允许时，为此个人资料使用更高音质的 AAC。"
+          }
+        }
+      }
+    },
     "account_profiles_help" : {
       "extractionState" : "manual",
       "localizations" : {

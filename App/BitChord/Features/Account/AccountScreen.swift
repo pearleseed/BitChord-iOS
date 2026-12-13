@@ -48,6 +48,16 @@ struct AccountScreen: View {
                         subtitle: identity.channelName ?? L10n.defaultYoutubeProfile,
                         action: switchChannel)
                 }
+                if let listener = model.accounts.listenerKey {
+                    SettingsGroup {
+                        SettingsToggleRow(
+                            symbol: "waveform", title: L10n.youtubePremiumAudio,
+                            subtitle: L10n.youtubePremiumAudioSubtitle,
+                            isOn: Binding(
+                                get: { settings.premiumAudioEnabled(for: listener) },
+                                set: { settings.setPremiumAudio($0, for: listener) }))
+                    }
+                }
                 SettingsGroup {
                     SettingsCenteredActionRow(label: L10n.signOut) {
                         Task { await model.accounts.signOut() }

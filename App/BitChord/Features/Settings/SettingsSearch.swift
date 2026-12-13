@@ -167,7 +167,9 @@ enum SettingsCatalog {
                 rows: [
                     // The row opens the scrobbling screen, so the services it signs into are worth
                     // typing even though none is named on the row.
-                    row(.account, L10n.accountIntegrations, "scrobbling", "last.fm", "listenbrainz"),
+                    row(
+                        .account, L10n.accountIntegrations, "scrobbling", "last.fm", "listenbrainz",
+                        L10n.youtubePremiumAudio, "premium"),
                     row(.listenTogether, L10n.listenTogether, "jam", "party", "sync", "friends")
                 ]),
             SettingsGroupSpec(

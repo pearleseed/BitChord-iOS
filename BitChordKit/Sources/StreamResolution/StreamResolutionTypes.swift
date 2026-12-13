@@ -148,6 +148,8 @@ public enum StreamResolutionError: Error, Hashable, LocalizedError {
 /// Maps from Android's `Innertube.cookie` plus its `SessionScope`/`ChannelSelection`.
 public struct StreamAuthSession: Sendable, Hashable {
     /// The whole `Cookie` header for youtube.com / music.youtube.com.
+    public var premiumAudioEnabled: Bool
+    public var uploadOwner: String?
     public var cookie: String
     /// Which account in the cookie jar (`X-Goog-AuthUser`). `"0"` when unknown.
     public var authUser: String
@@ -163,8 +165,11 @@ public struct StreamAuthSession: Sendable, Hashable {
 
     public init(
         cookie: String, authUser: String = "0", pageId: String? = nil, dataSyncId: String? = nil,
-        visitorData: String? = nil, webRemixClientVersion: String? = nil
+        visitorData: String? = nil, webRemixClientVersion: String? = nil, premiumAudioEnabled: Bool = false,
+        uploadOwner: String? = nil
     ) {
+        self.premiumAudioEnabled = premiumAudioEnabled
+        self.uploadOwner = uploadOwner
         self.cookie = cookie
         self.authUser = authUser
         self.pageId = pageId

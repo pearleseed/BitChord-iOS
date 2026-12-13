@@ -86,6 +86,11 @@ extension AppModel {
         trackers.append(
             ChangeTracker.track(
                 { [settings] in settings.dolbyAtmos }, apply: { enabled in Self.atmosSetting.value = enabled }))
+        premiumAudioSetting.value = settings.premiumAudioEnabled(for: accounts.listenerKey)
+        trackers.append(
+            ChangeTracker.track(
+                { [settings, accounts] in settings.premiumAudioEnabled(for: accounts.listenerKey) },
+                apply: { [premiumAudioSetting] enabled in premiumAudioSetting.value = enabled }))
         if let audioCache { _ = audioCache.followLimit(of: settings) }
         // The settings switch: off deletes the log file, on starts a fresh one.
         trackers.append(
@@ -283,6 +288,7 @@ extension AppModel {
     /// The music video for a song, or the song for a music video (InnerTube's resolveAudio /
     /// resolveVideo with Sources' track matcher).
     func otherVersion(of song: Song) async -> Song? {
+        guard song.privateUploadOwner == nil else { return nil }
         if song.isVideo {
             let audio = await repository.resolveAudio(for: song, using: TrackMatcherVersions())
             return audio.videoId == song.videoId ? nil : audio

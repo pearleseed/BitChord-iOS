@@ -9,6 +9,8 @@ extension L10n {
     /// Account & integrations
     static var accountIntegrations: String { tr("account_integrations") }
     /// A Google account can have Personal and Brand profiles. Each has its own library, likes and history.
+    static var youtubePremiumAudio: String { tr("youtube_premium_audio") }
+    static var youtubePremiumAudioSubtitle: String { tr("youtube_premium_audio_subtitle") }
     static var accountProfilesHelp: String { tr("account_profiles_help") }
     /// Account & scrobbling
     static var accountScrobbling: String { tr("account_scrobbling") }

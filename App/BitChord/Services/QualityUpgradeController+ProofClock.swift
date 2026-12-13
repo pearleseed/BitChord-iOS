@@ -31,7 +31,7 @@ extension QualityUpgradeController {
     func streamResolved(_ stream: ResolvedStream, for song: Song) {
         // A copy the row was forced onto (an upgrade landing) is not the row resolving afresh.
         guard player?.sources.forcedStream(for: song) == nil else { return }
-        guard stream.belowRequest, !song.isVideo, !isPinned(song.videoId) else {
+        guard stream.belowRequest, song.privateUploadOwner == nil, !song.isVideo, !isPinned(song.videoId) else {
             // A fresh copy that already meets the request settles whatever an earlier visit left
             // open (``setAside(_:)`` keeps it), so no stale second look cuts into a track that
             // needs none.
@@ -210,14 +210,15 @@ extension QualityUpgradeController {
         // A row played whole off the disk resolved nothing to measure it by: it is adopted as the
         // automatic look adopts it, its floor measured off the decoder and the entry (Android's press
         // runs `lookForBetterCopy`, and so `adoptCachedTrack`). With no floor only lossless passed.
-        if playing == nil, !song.isVideo, player?.sources.playingFromCache(for: song.videoId) == true,
+        if playing == nil, song.privateUploadOwner == nil, !song.isVideo,
+            player?.sources.playingFromCache(for: song.videoId) == true,
             upgrade.couldStillUpgrade(song.videoId, uri: playbackURI(for: song))
         {
             start(for: song, playing: nil, generation: generation(for: song), adoptCached: true, afresh: true)
             return .searching
         }
         let target = QualityUpgrade.Target(song: song)
-        guard !song.isVideo,
+        guard song.privateUploadOwner == nil, !song.isVideo,
             upgrade.settledForLess(
                 song.videoId, target: target, playing: playing?.format, servedBy: playing?.sourceConfigId)
         else {

@@ -49,6 +49,8 @@ final class PlaybackSourceFactory {
     /// Tracks the listener reverted to YouTube's own upload ("Revert to original"): no substitute
     /// is raced for them until "Upgrade quality" lifts the pin.
     var isPinnedToOriginal: @Sendable (String) -> Bool = { OriginalVersion.shared.isPinned($0) }
+    /// Whether the active listener opted into YouTube Premium audio.
+    var premiumEnabled: @Sendable () -> Bool = { false }
     /// Tracks a substitute or an upgrade broke mid-play (``fallBackToYouTube(_:)``): they resolve
     /// through `youTube` alone until the refusal lapses.
     var streamChoice = StreamChoice.shared

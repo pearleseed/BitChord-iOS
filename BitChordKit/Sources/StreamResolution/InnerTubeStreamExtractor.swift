@@ -17,6 +17,8 @@ struct ExtractedStream: Sendable, Equatable {
     var headers: [String: String]
     var expiresAt: Date?
 
+    var isPremium: Bool { itag == 141 }
+
     var resolved: ResolvedYouTubeStream {
         ResolvedYouTubeStream(
             videoId: videoId, url: url, itag: itag, kbps: kbps, mimeType: mimeType, loudnessDb: loudnessDb,
@@ -55,6 +57,8 @@ actor InnerTubeStreamExtractor {
     private var minted: [URL: ExtractedStream] = [:]
     /// Clients refused a track mid-playback, by videoId, and until when.
     private var excluded: [String: [String: Date]] = [:]
+    /// Tracks whose Premium rendition was refused mid-playback, and until when.
+    private var premiumRefused: [String: Date] = [:]
     /// Clients whose URLs keep failing the probe across tracks, and until when. See `noteProbe`.
     private var benchedUntil: [String: Date] = [:]
     private var consecutiveProbeFailures: [String: Int] = [:]
@@ -92,7 +96,24 @@ extension InnerTubeStreamExtractor {
     /// The first client in the catalog, not excluded or skipped, whose answer holds a usable
     /// format for `selection`.
     func extract(videoId: String, selection: StreamSelection, skip: Set<String>) async -> ExtractionOutcome {
-        let authSession = await auth?.streamAuthSession()
+        await extract(
+            videoId: videoId, selection: selection, skip: skip,
+            session: auth?.streamAuthSession(), privateUpload: false)
+    }
+
+    func extract(
+        videoId: String, selection: StreamSelection, skip: Set<String>,
+        session authSession: StreamAuthSession?, privateUpload: Bool
+    ) async -> ExtractionOutcome {
+        guard !privateUpload || authSession?.sapisid != nil else {
+            return .exhausted(permanent: nil, offered: false, detail: "private upload requires sign-in")
+        }
+        let allowPremium = selection.requestsPremium && !isPremiumRefused(for: videoId)
+        let preferPremium = PremiumAudioPolicy.shouldRequest(
+            optedIn: allowPremium && authSession?.premiumAudioEnabled == true,
+            signedIn: authSession?.sapisid != nil, canDecode: true, ceilingKbps: selection.maxKbps)
+        let candidates = StreamClientProfile.playbackCatalog(
+            catalog, privateUpload: privateUpload, preferAuthenticated: preferPremium)
         let ruledOut = excludedClients(for: videoId).union(skip)
         var permanent: [PermanentReason] = []
         var answers = 0
@@ -101,10 +122,10 @@ extension InnerTubeStreamExtractor {
         var timeouts = 0
         var details: [String] = []
 
-        var queue = catalog.filter { !ruledOut.contains($0.id) && !isBenched($0.id) }
+        var queue = candidates.filter { !ruledOut.contains($0.id) && !isBenched($0.id) }
         if queue.isEmpty {
             // Everything benched: better to ask a benched client than nobody.
-            queue = catalog.filter { !ruledOut.contains($0.id) }
+            queue = candidates.filter { !ruledOut.contains($0.id) }
         }
         var index = 0
         while index < queue.count {
@@ -154,6 +175,9 @@ extension InnerTubeStreamExtractor {
                 permanent.append(reason)
             case .playable:
                 let formats = response.audioFormats
+                let selection =
+                    selection.requestsPremium && !(preferPremium && response.authenticated)
+                    ? StreamSelection.playback(maxKbps: selection.maxKbps) : selection
                 if selection.offersContainer(formats) { offered = true }
                 guard let format = selection.pick(from: formats) else {
                     details.append("\(profile.id): no usable format")
@@ -208,12 +232,41 @@ extension InnerTubeStreamExtractor {
     /// - Returns: the videoId it was minted for, or nil when this extractor did not mint it.
     func onRefused(_ url: URL) async -> String? {
         guard let refused = minted.removeValue(forKey: url) else { return nil }
+        if refused.isPremium {
+            refusePremium(videoId: refused.videoId)
+            return refused.videoId
+        }
         exclude(videoId: refused.videoId, profileId: refused.profileId)
         // A refused deciphered URL is the signal the cipher config may be stale; it has its own cooldown.
         if let profile = catalog.first(where: { $0.id == refused.profileId }), profile.usesPlayerScript {
             await cipher?.refreshAfterStreamRejection()
         }
         return refused.videoId
+    }
+
+    private func refusePremium(videoId: String) {
+        streamLog.warning("Premium audio refused for \(videoId, privacy: .public); falling back to standard")
+        if premiumRefused.count >= Self.maxRemembered, premiumRefused[videoId] == nil {
+            let current = now()
+            premiumRefused = premiumRefused.filter { $0.value > current }
+            if premiumRefused.count >= Self.maxRemembered,
+                let oldest = premiumRefused.min(by: { $0.value < $1.value })?.key
+            {
+                premiumRefused[oldest] = nil
+            }
+        }
+        premiumRefused[videoId] = now().addingTimeInterval(Self.excludeDuration)
+    }
+
+    private func isPremiumRefused(for videoId: String) -> Bool {
+        guard let until = premiumRefused[videoId] else { return false }
+        if now() < until { return true }
+        premiumRefused[videoId] = nil
+        return false
+    }
+
+    func clearPremiumRefusals() {
+        premiumRefused.removeAll()
     }
 
     func exclude(videoId: String, profileId: String) {
@@ -237,6 +290,7 @@ extension InnerTubeStreamExtractor {
     /// A new cookie or visitor means a new hearing for every client.
     func onSessionChanged() {
         excluded.removeAll()
+        premiumRefused.removeAll()
         minted.removeAll()
         benchedUntil.removeAll()
         consecutiveProbeFailures.removeAll()

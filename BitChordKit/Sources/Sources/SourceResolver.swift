@@ -143,6 +143,7 @@ extension SourceResolver {
     ///   out releases it ``ResolvedStream/belowRequest``.
     /// - A download (`request.purpose == .download`) asks ``forDownload(_:request:)`` first.
     public func resolveStream(for song: Song, request: StreamRequest) async throws -> ResolvedStream {
+        if song.privateUploadOwner != nil { return try await youTube(song, request: request) }
         let target = TrackMatcher.targetOf(song)
         if let key = SourceRegistry.parseTrackKey(song.videoId) {
             if let stream = try await resolve(

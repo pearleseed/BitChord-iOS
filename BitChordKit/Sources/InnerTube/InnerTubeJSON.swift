@@ -77,6 +77,7 @@ public indirect enum InnerTubeJSON: Hashable, Sendable {
 public struct InnerTubeJSONObject: Hashable, Sendable {
     public private(set) var keys: [String] = []
     public internal(set) var values: [InnerTubeJSON] = []
+    var privateUploadOwner: String?
     private var index: [String: Int] = [:]
 
     public init() {}

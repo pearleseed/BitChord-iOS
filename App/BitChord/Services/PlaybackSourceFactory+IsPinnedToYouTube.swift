@@ -56,6 +56,7 @@ extension PlaybackSourceFactory {
         let segmented = self.segmented
         let soundingWait = self.soundingWait
         let unmetered = isUnmetered()
+        let wantsPremium = premiumEnabled() && (request.maxKbps ?? Int.max) >= 256
         // Queue only: an add-on's stream for a track ahead is the point, so the race waits for the
         // ranked sources as Always does at play time; the track then starts on what it found.
         let waiting = {
@@ -84,6 +85,7 @@ extension PlaybackSourceFactory {
         // The first row read-ahead fetches bytes for (rows that play from elsewhere are left out).
         var isNext = true
         return songs.prefix(AudioStreamCache.queueDepth).compactMap { song in
+            guard song.privateUploadOwner == nil else { return nil }
             guard SourceRegistry.parseTrackKey(song.videoId) == nil,
                 Self.localFileURL(of: song) == nil,
                 networkSource(song) == nil,
@@ -179,7 +181,7 @@ extension PlaybackSourceFactory {
                     return AudioCachePrefetchItem(key: copyKey, source: copy, warmUp: warmUp)
                 }
             }
-            guard needsSource else {
+            guard needsSource, !wantsPremium else {
                 return AudioCachePrefetchItem(key: key, source: nil, warmUp: warmUp)
             }
             // YouTube's next track: its first bytes wait for the playing track's start too, not just

@@ -203,6 +203,15 @@ public struct StreamClientProfile: Sendable, Hashable, Identifiable {
         embedsPage: true
     )
 
+    /// Keep the catalog order within each group, including during fallback.
+    static func playbackCatalog(
+        _ catalog: [Self], privateUpload: Bool, preferAuthenticated: Bool
+    ) -> [Self] {
+        if privateUpload { return catalog.filter(\.sendsAuth) }
+        if preferAuthenticated { return catalog.filter(\.sendsAuth) + catalog.filter { !$0.sendsAuth } }
+        return catalog
+    }
+
     /// The default walk: direct-URL clients first, then the cipher tier.
     public static let defaultCatalog: [StreamClientProfile] = [
         .visionOS, .webEmbedded, .androidVR, .webRemix, .tvSimply, .mweb

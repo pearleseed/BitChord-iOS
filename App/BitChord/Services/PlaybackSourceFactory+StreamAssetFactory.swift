@@ -30,9 +30,11 @@ extension PlaybackSourceFactory {
         let canSubstitute = self.canSubstitute
         let quickCopy = self.quickCopy
         let soundingWait = self.soundingWait
+        let premiumEnabled = self.premiumEnabled
         return { [weak self] in
             let wanted = request()
             let atmos = atmosAllowed()
+            let wantsPremium = premiumEnabled() && (wanted.maxKbps ?? Int.max) >= 256
             let started = ContinuousClock.now
             // A track already whole on disk plays without resolving anything (airplane mode), from
             // the rendition this request would have picked. One question to the store, not three:
@@ -53,7 +55,7 @@ extension PlaybackSourceFactory {
                     cachedKey = PlaybackSourceFactory.cachedCopy(
                         among: known, videoId: song.videoId, pinned: pinned,
                         wantsLossless: wanted.wantsLossless, atmosAllowed: atmos, offline: isOffline(),
-                        asksSourcesFirst: asksFirst)
+                        asksSourcesFirst: asksFirst, wantsPremium: wantsPremium)
                     if cachedKey == nil, asksFirst,
                         known.contains(where: { $0.isComplete && $0.key == .youtube(videoId: song.videoId) })
                     {
@@ -304,7 +306,8 @@ extension PlaybackSourceFactory {
             let refresh: HTTPAudioSource.Resolver?
             switch stream.origin {
             case .youtube:
-                key = .youtube(videoId: song.videoId)
+                let premiumRendition = (stream.format.kbps ?? 0) >= 256 ? "premium" : nil
+                key = .youtube(videoId: song.videoId, rendition: premiumRendition)
                 if let youTube {
                     refresh = { try await youTube.resolveStream(for: song, request: wanted) }
                 } else {

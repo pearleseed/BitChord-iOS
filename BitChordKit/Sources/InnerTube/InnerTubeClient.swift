@@ -59,7 +59,8 @@ public actor InnerTubeClient {
 
     var scope: InnerTubeSessionScope?
     var refreshedClientVersion: String?
-    var identityGeneration = 0
+    var uploads = PrivateUploadIndex()
+    var identityGeneration = 0 { didSet { uploads = PrivateUploadIndex() } }
 
     /// The channel to act as, when the listener has said which. Once chosen it outranks the shell
     /// completely, including when what it chose is the account's own channel and the shell is the
@@ -185,7 +186,8 @@ extension InnerTubeClient {
     /// page reported, and that identity as the chosen channel. One actor call so no request can slip
     /// in between the cookie changing and the scope being adopted and start a shell fetch that would
     /// overwrite the listener's choice.
-    public func adoptWebSession(_ captured: CapturedSession) {
+    public func adoptWebSession(_ captured: CapturedSession, listener: String? = nil) {
+        defer { uploads = PrivateUploadIndex(account: listener) }
         setCookie(captured.cookie)
         adoptSessionScope(
             pageId: captured.pageId,
@@ -201,7 +203,9 @@ extension InnerTubeClient {
     /// Installs a stored account profile: its cookie, then its channel. In that order, never the
     /// other: setting the cookie clears any chosen channel, so restoring the choice first would
     /// restore it into the value about to be wiped.
-    public func activate(cookie: String?, profile: YouTubeProfile?) {
+    public func activate(cookie: String?, profile: YouTubeProfile?, listener: String? = nil) {
+        if uploads.account != listener { identityGeneration += 1 }
+        defer { uploads = PrivateUploadIndex(account: listener) }
         setCookie(cookie)
         selectChannel(pageId: profile?.pageId, dataSyncId: profile?.dataSyncId, authUser: profile?.authUser)
     }

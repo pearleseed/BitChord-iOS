@@ -15,6 +15,7 @@ extension QualityUpgradeController {
         for song: Song, playing: StreamFormat?, generation: Int, adoptCached: Bool = false, afresh: Bool = false
     ) {
         if let jobVideoId { cancelJob(for: jobVideoId) }
+        guard song.privateUploadOwner == nil else { return }
         let id = UUID()
         jobID = id
         jobVideoId = song.videoId

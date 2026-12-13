@@ -13,9 +13,10 @@ import StreamResolution
 /// profile switch applies to the next stream (InnerTube report, "Wiring the app has to write").
 struct InnerTubeStreamAuth: StreamAuthProvider {
     let client: InnerTubeClient
+    var settings: AppSettings?
 
     func streamAuthSession() async -> StreamAuthSession? {
-        let identity = await client.requestIdentity()
+        let (identity, listener, owner) = await client.playbackIdentity()
         guard let cookie = identity.cookie else { return nil }
         return StreamAuthSession(
             cookie: cookie,
@@ -25,7 +26,8 @@ struct InnerTubeStreamAuth: StreamAuthProvider {
             // Only a visitor id minted for this session: an anonymous one would sign requests as
             // somebody else.
             visitorData: identity.visitorDataIsSessionBound ? identity.visitorData : nil,
-            webRemixClientVersion: identity.liveClientVersion
+            webRemixClientVersion: identity.liveClientVersion,
+            premiumAudioEnabled: await settings?.premiumAudioEnabled(for: listener) ?? false, uploadOwner: owner
         )
     }
 }
@@ -39,6 +41,9 @@ struct YouTubeStreamResolving: StreamResolving {
     func resolveStream(for song: Song, request: StreamRequest) async throws -> ResolvedStream {
         switch request.purpose {
         case .download:
+            guard song.privateUploadOwner == nil else {
+                throw StreamResolutionError.downloadUnavailable(message: "Private uploads are streaming only")
+            }
             // AVPlayer can't play WebM, so a download is always AAC in MP4 (StreamResolution
             // report); the ceiling is the download quality's.
             let stream = try await resolver.resolveForDownload(
@@ -47,7 +52,7 @@ struct YouTubeStreamResolving: StreamResolving {
         case .playback:
             // The playback ceiling is read by the resolver itself through its configuration
             // (`playbackCeilingKbps`), which follows the same per-network setting.
-            return Self.resolved(try await resolver.resolve(song.videoId))
+            return Self.resolved(try await resolver.resolve(song.videoId, privateUploadOwner: song.privateUploadOwner))
         }
     }
 

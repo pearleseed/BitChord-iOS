@@ -129,7 +129,7 @@ extension PlayerController {
     private var musicOnlyKey: String { "\(currentSong?.videoId ?? "")|\(settings.preferMusicOnly)" }
 
     private func otherVersion(of song: Song) async -> Song? {
-        guard let versionFinder else { return nil }
+        guard song.privateUploadOwner == nil, let versionFinder else { return nil }
         if let running = versionLookups[song.videoId] { return await running.value }
         let task = Task { await versionFinder(song) }
         versionLookups[song.videoId] = task

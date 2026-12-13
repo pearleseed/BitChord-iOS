@@ -66,6 +66,28 @@ public final class AppSettings {
 
     // MARK: Audio quality
 
+    /// Account and channel keys are local to this device. They stay out of settings backups.
+    private static let premiumProfilesKey = "youtube_premium_audio_profiles"
+    private var premiumProfiles = Set<String>() {
+        didSet {
+            if !isLoading { defaults.set(premiumProfiles.sorted(), forKey: Self.premiumProfilesKey) }
+        }
+    }
+
+    public func premiumAudioEnabled(for listenerKey: String?) -> Bool {
+        guard let listenerKey, !listenerKey.isEmpty else { return false }
+        return premiumProfiles.contains(listenerKey)
+    }
+
+    public func setPremiumAudio(_ enabled: Bool, for listenerKey: String) {
+        guard !listenerKey.isEmpty else { return }
+        if enabled {
+            premiumProfiles.insert(listenerKey)
+        } else {
+            premiumProfiles.remove(listenerKey)
+        }
+    }
+
     /// Streaming ceiling on an unmetered connection. The point of the split is that Wi-Fi can stay
     /// on Lossless while mobile data is capped; both default to Lossless because the mobile plan is
     /// the user's to budget, not ours to assume.
@@ -950,6 +972,7 @@ public final class AppSettings {
         isLoading = true
         defer { isLoading = false }
 
+        premiumProfiles = Set(defaults.stringArray(forKey: Self.premiumProfilesKey) ?? [])
         migrateSingleQuality()
         audioQualityWifi = readEnum(.audioQualityWifi, default: .lossless)
         audioQualityCellular = readEnum(.audioQualityCellular, default: .lossless)

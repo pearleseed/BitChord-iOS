@@ -24,9 +24,12 @@ enum PlayerNerdStatsText {
         stats: PlaybackStats?, stream: ResolvedStream?, itemID: String?, sourceOnDisk: String? = nil
     ) -> NerdStats.Snapshot? {
         guard let stats, stats.itemID == itemID else { return nil }
+        // YouTube resolves one fixed AAC rendition. Its selected rate is available
+        // even before the engine reports a rate, including after a Premium fallback.
+        let selectedKbps = stream?.origin == .youtube ? stream?.format.kbps : nil
         return NerdStats.Snapshot(
             mimeType: mimeType(forCodec: stats.codec),
-            bitrateKbps: stats.bitrateKbps,
+            bitrateKbps: stats.bitrateKbps ?? selectedKbps,
             sampleRateHz: stats.sampleRateHz,
             channels: stats.channels,
             bitDepth: stats.bitDepth,

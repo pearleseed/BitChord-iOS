@@ -26,6 +26,8 @@ public actor StreamResolver {
 
     /// Stream URLs already resolved, by videoId — and, since only probed URLs are stored,
     /// already known good rather than merely recent.
+    var cachedSession: StreamAuthSession?
+    var cachedCeiling: Int?
     var recent: [String: Remembered] = [:]
     /// Tracks that failed for a reason retrying cannot fix, and since when. This is what turns a
     /// track stuck in BUFFERING while every retry layer re-walks the catalog back into a failure

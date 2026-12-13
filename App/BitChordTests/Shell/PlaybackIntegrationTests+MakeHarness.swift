@@ -265,3 +265,81 @@ extension ReadAheadWiringTests {
         XCTAssertEqual(resolver.requests.count, 1, "from the one lookup")
     }
 }
+
+extension ReadAheadWiringTests {
+    func testUploadBypassesSharedBytesAndPublicCopies() async throws {
+        let cache = try makeTestCache(in: makeTemporaryDirectory(self))
+        let song = Song(videoId: "private0001", title: "Same title", artist: "Artist", privateUploadOwner: "A")
+        let filled = await cache.cacheCompletely(
+            .youtube(videoId: song.videoId),
+            source: InMemoryAudioSource(data: Data(repeating: 7, count: 200_000), mimeType: "audio/mp4"))
+        XCTAssertTrue(filled)
+        let addons = FakeStreamResolver()
+        addons.serve(song.videoId, from: URL(string: "https://addon.test/public.flac")!)
+        let youtube = FakeStreamResolver()
+        let factory = PlaybackSourceFactory(
+            resolver: addons, youTube: youtube, cache: cache, facts: StreamFactsBook(),
+            request: { .playback(.lossless) }, atmosAllowed: { true })
+        XCTAssertTrue(factory.prefetchItems(for: [song]).isEmpty)
+        XCTAssertNil(OfflineBackup.trackID(of: song))
+        guard case .resolvedAsset(let open) = factory.item(for: song).source else {
+            return XCTFail("Uploads require authenticated resolution")
+        }
+        do {
+            _ = try await open()
+            XCTFail("An inaccessible upload must stay unavailable")
+        } catch {
+            XCTAssertEqual(youtube.requestedIds, [song.videoId])
+            XCTAssertTrue(addons.requestedIds.isEmpty)
+        }
+    }
+
+    func testPremiumRequestDoesNotReuseStandardBytes() async throws {
+        let cache = try makeTestCache(in: makeTemporaryDirectory(self))
+        let song = Song(videoId: "premium0001", title: "Song", artist: "Artist")
+        let filled = await cache.cacheCompletely(
+            .youtube(videoId: song.videoId),
+            source: InMemoryAudioSource(data: Data(repeating: 7, count: 200_000), mimeType: "audio/mp4"))
+        XCTAssertTrue(filled)
+        let youtube = FakeStreamResolver()
+        youtube.serve(
+            song.videoId, from: URL(string: "https://rr.test/audio.m4a")!,
+            format: StreamFormat(codec: "aac", kbps: 257), origin: .youtube)
+        let factory = PlaybackSourceFactory(
+            resolver: youtube, youTube: youtube, cache: cache, facts: StreamFactsBook(),
+            request: { .playback(.lossless) }, atmosAllowed: { true })
+        factory.premiumEnabled = { true }
+        guard case .resolvedAsset(let open) = factory.item(for: song).source else {
+            return XCTFail("Expected stream")
+        }
+        let (_, stream) = try await open()
+        XCTAssertEqual(stream?.format.kbps, 257)
+        XCTAssertFalse(factory.playingFromCache(for: song.videoId))
+    }
+
+    func testCachedCopyRespectsPremiumRenditionAndOfflineFallback() {
+        let standard = AudioCacheRendition(key: .youtube(videoId: "v1"), contentLength: 100, cachedPrefix: 100)
+        let premium = AudioCacheRendition(
+            key: .youtube(videoId: "v1", rendition: "premium"), contentLength: 200, cachedPrefix: 200)
+
+        XCTAssertNil(
+            PlaybackSourceFactory.cachedCopy(
+                among: [standard], videoId: "v1", pinned: false, wantsLossless: false, atmosAllowed: false,
+                offline: false, wantsPremium: true))
+        XCTAssertEqual(
+            PlaybackSourceFactory.cachedCopy(
+                among: [standard, premium], videoId: "v1", pinned: false, wantsLossless: false, atmosAllowed: false,
+                offline: false, wantsPremium: true),
+            premium.key)
+        XCTAssertEqual(
+            PlaybackSourceFactory.cachedCopy(
+                among: [standard, premium], videoId: "v1", pinned: false, wantsLossless: false, atmosAllowed: false,
+                offline: false, wantsPremium: false),
+            standard.key)
+        XCTAssertEqual(
+            PlaybackSourceFactory.cachedCopy(
+                among: [standard], videoId: "v1", pinned: false, wantsLossless: false, atmosAllowed: false,
+                offline: true, wantsPremium: true),
+            standard.key)
+    }
+}
