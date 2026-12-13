@@ -56,7 +56,19 @@ public final class ModuleSource: MusicSource, @unchecked Sendable {
     public func search(
         _ query: String, limit: Int, waitForAll: Bool, tier: StreamRequest.Tier?
     ) async throws -> [Song] {
-        if query.nonBlank == nil { return [] }
+        try await searchOutcome(query, limit: limit, waitForAll: waitForAll).songs
+    }
+
+    public func searchDirect(
+        _ query: String, limit: Int, tier: StreamRequest.Tier?
+    ) async throws -> SourceSearchResponse {
+        try await searchOutcome(query, limit: limit, waitForAll: false)
+    }
+
+    private func searchOutcome(
+        _ query: String, limit: Int, waitForAll: Bool
+    ) async throws -> SourceSearchResponse {
+        if query.nonBlank == nil { return SourceSearchResponse(songs: [], completed: true) }
         let indexUrl = sourceConfig.baseUrl
         let indexBase = indexUrl.beforeLast("/")
         let modules: [SpineModule]
@@ -64,15 +76,15 @@ public final class ModuleSource: MusicSource, @unchecked Sendable {
         case .success(let found): modules = found
         case .failure(let error):
             SourcesLog.w("\(displayName): index fetch failed — \(error.localizedDescription)")
-            return []
+            return SourceSearchResponse(songs: [], completed: false)
         }
-        if modules.isEmpty { return [] }
+        if modules.isEmpty { return SourceSearchResponse(songs: [], completed: true) }
 
         let collector = FanOut(count: modules.count)
         let tasks = modules.enumerated().map { index, module in
             Task { [self] in
-                let songs = await searchOne(module, query: query, limit: limit, indexBase: indexBase)
-                await collector.record(songs, at: index)
+                let outcome = await searchOne(module, query: query, limit: limit, indexBase: indexBase)
+                await collector.record(outcome.songs, failed: outcome.failed, at: index)
             }
         }
         let budget = Self.searchBudget
@@ -87,21 +99,25 @@ public final class ModuleSource: MusicSource, @unchecked Sendable {
         }
         for task in tasks { task.cancel() }
         try Task.checkCancellation()
-        return Array(Self.interleave(await collector.answers).prefix(max(limit, 0)))
+        let songs = Array(Self.interleave(await collector.answers).prefix(max(limit, 0)))
+        let completed = await collector.allCompleted
+        return SourceSearchResponse(songs: songs, completed: completed)
     }
 
-    /// One module's answers, or nothing if it couldn't give any.
-    private func searchOne(_ module: SpineModule, query: String, limit: Int, indexBase: String) async -> [Song] {
+    /// One module's answers, and whether loading or searching it failed.
+    private func searchOne(
+        _ module: SpineModule, query: String, limit: Int, indexBase: String
+    ) async -> (songs: [Song], failed: Bool) {
         let loaded: ModuleManager.LoadedModule
         switch await manager.loadModule(module, indexBase: indexBase) {
         case .success(let found): loaded = found
         case .failure(let error):
             SourcesLog.w("\(displayName): load failed for \(module.id) — \(error.localizedDescription)")
-            return []
+            return ([], true)
         }
         switch await manager.searchTracks(loaded, query: query, limit: limit) {
         case .success(let response):
-            return response.tracks.map { track in
+            let songs = response.tracks.map { track in
                 Song(
                     videoId: SourceRegistry.trackKey(
                         configId: configId, trackId: "\(module.id)\(Self.moduleSeparator)\(track.id)"),
@@ -113,9 +129,10 @@ public final class ModuleSource: MusicSource, @unchecked Sendable {
                     sourceQuality: Self.rowTier(track)
                 )
             }
+            return (songs, false)
         case .failure(let error):
             SourcesLog.w("\(displayName): search failed for \(module.id) — \(error.localizedDescription)")
-            return []
+            return ([], true)
         }
     }
 
@@ -304,6 +321,7 @@ public final class ModuleSource: MusicSource, @unchecked Sendable {
 private actor FanOut {
     private var slots: [[Song]?]
     private var remaining: Int
+    private var hadFailure = false
     private var firstUseful = false
     private var waiter: CheckedContinuation<Void, Never>?
     private var phase = 0
@@ -314,9 +332,11 @@ private actor FanOut {
     }
 
     var answers: [[Song]] { slots.compactMap { $0 } }
+    var allCompleted: Bool { !abandoned && remaining == 0 && !hadFailure }
 
-    func record(_ songs: [Song], at index: Int) {
+    func record(_ songs: [Song], failed: Bool, at index: Int) {
         slots[index] = songs
+        if failed { hadFailure = true }
         remaining -= 1
         if !songs.isEmpty { firstUseful = true }
         wake()

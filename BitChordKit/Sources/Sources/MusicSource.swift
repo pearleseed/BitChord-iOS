@@ -113,6 +113,18 @@ public enum SourceHealth: Hashable, Sendable {
 /// build and safe to hold: nothing is opened until something is asked for. Every method may throw;
 /// ``SourceResolver`` and the Sources screen treat a throw as "this one didn't work", never as a
 /// crash.
+/// Result of a direct search against a single ``MusicSource``, preserving whether the lookup
+/// completed cleanly so callers do not cache transient offline or server failures as empty.
+public struct SourceSearchResponse: Equatable, Sendable {
+    public var songs: [Song]
+    public var completed: Bool
+
+    public init(songs: [Song], completed: Bool = true) {
+        self.songs = songs
+        self.completed = completed
+    }
+}
+
 public protocol MusicSource: AnyObject, Sendable {
     /// The configured instance this was built from — unique across the registry.
     var configId: String { get }
@@ -138,6 +150,10 @@ public protocol MusicSource: AnyObject, Sendable {
     ///     has is exactly what should be shown.
     func search(_ query: String, limit: Int, waitForAll: Bool, tier: StreamRequest.Tier?) async throws -> [Song]
 
+    /// Tracks matching `query` plus whether the source lookup itself completed without an internal
+    /// error or timeout, so callers like direct search can avoid caching failed lookups as empty.
+    func searchDirect(_ query: String, limit: Int, tier: StreamRequest.Tier?) async throws -> SourceSearchResponse
+
     /// An openable stream for one of this source's own track ids, or nil when this source turns
     /// out not to have it after all — a miss, not an error.
     func stream(trackId: String, tier: StreamRequest.Tier) async throws -> ResolvedStream?
@@ -156,6 +172,12 @@ extension MusicSource {
 
     public func search(_ query: String, limit: Int = 25) async throws -> [Song] {
         try await search(query, limit: limit, waitForAll: false, tier: nil)
+    }
+
+    public func searchDirect(
+        _ query: String, limit: Int, tier: StreamRequest.Tier?
+    ) async throws -> SourceSearchResponse {
+        SourceSearchResponse(songs: try await search(query, limit: limit, waitForAll: false, tier: tier))
     }
 }
 

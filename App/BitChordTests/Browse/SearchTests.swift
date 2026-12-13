@@ -677,6 +677,95 @@ extension SearchTests {
         }
         await host(SearchScreen(search: search), app: app, timeout: 1)
     }
+
+    func testFastFailingRealAddonSearchIsNotCachedAsEmptyAndRetriesOnRecovery() async throws {
+        let host = "addon-recover-\(UUID().uuidString.lowercased()).test"
+        let searchCalls = LockedCount()
+        let failMode = LockedValue<String?>("503")
+        AddonSearchStubURLProtocol.register(host: host) { request in
+            let path = request.url?.path(percentEncoded: true) ?? ""
+            if path == "/manifest.json" {
+                return (200, #"{"id":"nas-real","name":"Real NAS","resources":["search","stream"]}"#)
+            }
+            guard path == "/search" else { return (404, "{}") }
+            searchCalls.increment()
+            switch failMode.value {
+            case "503":
+                return (503, "{}")
+            case "offline":
+                throw URLError(.notConnectedToInternet)
+            default:
+                let query =
+                    URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?
+                    .queryItems?.first { $0.name == "q" }?.value ?? ""
+                return (
+                    200,
+                    #"{"tracks":[{"id":"ok-\#(query)","title":"Recovered \#(query)","artist":"Artist","duration":180}]}"#
+                )
+            }
+        }
+        defer { AddonSearchStubURLProtocol.unregister(host: host) }
+
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [AddonSearchStubURLProtocol.self]
+        let registry = SourceRegistry(
+            store: nil,
+            environment: SourceEnvironment(
+                verifiedLosslessOutput: { true },
+                session: URLSession(configuration: config),
+                dolbyAtmosEnabled: { false }))
+        registry.add(SourceConfig(id: "nas-real", kind: .addon, label: "Real NAS", baseUrl: "https://\(host)"))
+
+        let catalog = ScriptedCatalog()
+        catalog.searchAnswer = { query, _ in .init(rows: [track("yt-\(query)")], continuation: nil) }
+
+        let search = SearchModel(
+            catalog: catalog,
+            sourceRegistry: registry,
+            sourceTimeout: .seconds(4),
+            suggestDelay: .milliseconds(5),
+            typeaheadDelay: .milliseconds(10))
+
+        // 1. Fast HTTP 503 leaves only YouTube visible and does NOT cache an empty result for "recover".
+        search.onQueryChange("recover")
+        search.onFilterChange(.songs)
+        await waitUntil("http 503 lands youtube only") {
+            searchCalls.value == 1 && !search.isSearchingSources
+                && search.results?.value?.compactMap(\.song?.videoId) == ["yt-recover"]
+        }
+        XCTAssertEqual(search.sections(for: try XCTUnwrap(search.results?.value)).map(\.title), [nil])
+
+        // 2. Server recovers; toggling filters out and back to .songs retries and displays the addon track.
+        failMode.value = nil
+        search.onFilterChange(.albums)
+        await waitUntil("albums settled") { search.results?.value?.compactMap(\.song?.videoId) == ["yt-recover"] }
+        search.onFilterChange(.songs)
+        await waitUntil("recovered track appears after filter toggle") {
+            let rows = search.results?.value ?? []
+            return rows.compactMap(\.song?.videoId).contains("src:nas-real::ok-recover")
+        }
+        XCTAssertEqual(searchCalls.value, 2)
+        XCTAssertEqual(
+            search.sections(for: try XCTUnwrap(search.results?.value)).map(\.title),
+            ["Real NAS", SourceKind.youtube.label])
+
+        // 3. Offline URLError is likewise not cached and retries on re-submit after recovery.
+        failMode.value = "offline"
+        search.onQueryChange("offline")
+        search.submit()
+        await waitUntil("offline lands youtube only") {
+            searchCalls.value == 3 && !search.isSearchingSources
+                && search.results?.value?.compactMap(\.song?.videoId) == ["yt-offline"]
+        }
+
+        failMode.value = nil
+        search.submit()
+        await waitUntil("recovered track appears after re-submit") {
+            let rows = search.results?.value ?? []
+            return rows.compactMap(\.song?.videoId).contains("src:nas-real::ok-offline")
+        }
+        XCTAssertEqual(searchCalls.value, 4)
+    }
 }
 
 @MainActor
@@ -695,6 +784,18 @@ private final class LockedCount: @unchecked Sendable {
 
     var value: Int { lock.withLock { stored } }
     func increment() { lock.withLock { stored += 1 } }
+}
+
+private final class LockedValue<Value: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: Value
+
+    init(_ initial: Value) { stored = initial }
+
+    var value: Value {
+        get { lock.withLock { stored } }
+        set { lock.withLock { stored = newValue } }
+    }
 }
 
 private final class TestSearchSource: MusicSource, @unchecked Sendable {
@@ -748,4 +849,41 @@ private final class TestSearchSource: MusicSource, @unchecked Sendable {
             mimeType: "audio/wav",
             format: StreamFormat(codec: "flac", sampleRateHz: 44_100, bitDepth: 16))
     }
+}
+
+private final class AddonSearchStubURLProtocol: URLProtocol {
+    typealias Responder = @Sendable (URLRequest) throws -> (status: Int, json: String)
+
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var responders: [String: Responder] = [:]
+
+    static func register(host: String, _ responder: @escaping Responder) {
+        lock.withLock { responders[host] = responder }
+    }
+
+    static func unregister(host: String) {
+        lock.withLock { _ = responders.removeValue(forKey: host) }
+    }
+
+    override static func canInit(with request: URLRequest) -> Bool { true }
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let url = request.url!
+        let host = url.host() ?? ""
+        let responder = Self.lock.withLock { Self.responders[host] }
+        do {
+            let reply = try responder?(request) ?? (status: 404, json: "{}")
+            let response = HTTPURLResponse(
+                url: url, statusCode: reply.status, httpVersion: "HTTP/1.1",
+                headerFields: ["Content-Type": "application/json"])!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data(reply.json.utf8))
+            client?.urlProtocolDidFinishLoading(self)
+        } catch {
+            client?.urlProtocol(self, didFailWithError: error)
+        }
+    }
+
+    override func stopLoading() {}
 }

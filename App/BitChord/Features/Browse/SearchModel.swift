@@ -26,6 +26,7 @@ final class SearchModel {
     /// rows stand in for it until the real answer lands.
     private(set) var resultsAreFinal = false
     private(set) var loadingMore = false
+    var isSearchingSources: Bool { sourceSearch.isSearching }
     /// The typed text first, then YouTube's completions; non-empty only while the field is mid-edit.
     private(set) var suggestions: [String] = []
     /// Live media rows under the completions while typing.

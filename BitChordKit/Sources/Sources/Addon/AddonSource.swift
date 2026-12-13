@@ -93,7 +93,20 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
     public func search(
         _ query: String, limit: Int, waitForAll: Bool, tier: StreamRequest.Tier?
     ) async throws -> [Song] {
-        if client.restriction != nil || query.nonBlank == nil { return [] }
+        try await searchOutcome(query, limit: limit, tier: tier).songs
+    }
+
+    public func searchDirect(
+        _ query: String, limit: Int, tier: StreamRequest.Tier?
+    ) async throws -> SourceSearchResponse {
+        try await searchOutcome(query, limit: limit, tier: tier)
+    }
+
+    private func searchOutcome(
+        _ query: String, limit: Int, tier: StreamRequest.Tier?
+    ) async throws -> SourceSearchResponse {
+        if query.nonBlank == nil { return SourceSearchResponse(songs: [], completed: true) }
+        if client.restriction != nil { return SourceSearchResponse(songs: [], completed: false) }
         let tierName = tier.map(ModuleSource.tierName) ?? AddonClient.tierLossless
         let tracks: [AddonTrack]
         switch await client.search(query, tier: tierName) {
@@ -102,12 +115,12 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
         case .failure(let failure):
             if failure is CancellationError { throw failure }
             SourcesLog.w("\(displayName): search failed — \(failure.localizedDescription)")
-            return []
+            return SourceSearchResponse(songs: [], completed: false)
         }
-        guard client.restriction == nil else { return [] }
+        guard client.restriction == nil else { return SourceSearchResponse(songs: [], completed: false) }
         let kept = tracks.filter { $0.id.nonBlank != nil && $0.title.nonBlank != nil }.prefix(max(limit, 0))
         remember(Array(kept))
-        return kept.map { track in
+        let songs = kept.map { track in
             Song(
                 videoId: SourceRegistry.trackKey(configId: configId, trackId: track.id),
                 title: track.title,
@@ -121,6 +134,7 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
                     ? SourceQuality.immersive : ModuleSource.sourceQuality("\(track.audioQuality) \(track.format)")
             )
         }
+        return SourceSearchResponse(songs: songs, completed: true)
     }
 
     // MARK: Stream

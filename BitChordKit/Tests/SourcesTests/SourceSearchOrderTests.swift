@@ -166,6 +166,72 @@ final class SourceSearchOrderTests: XCTestCase {
         XCTAssertEqual(session.orderedSections.map(\.id), [jioId])
         XCTAssertFalse(session.orderedSections.flatMap(\.songs).contains { $0.title == "Late Addon" })
     }
+
+    @MainActor
+    func testFastFailingRealProvidersMarkSessionIncompleteAndExcludeEmptySections() async throws {
+        let server = FakeAddonServer()
+        server.route("/manifest.json", .json(#"{"id":"a","name":"NAS","resources":["search"]}"#))
+        let environment = SourceEnvironment(session: server.stub.makeSession(), dolbyAtmosEnabled: { false })
+        let addonConfig = SourceConfig(id: "nas", kind: .addon, label: "NAS", baseUrl: FakeAddonServer.base)
+        let addon = AddonSource(config: addonConfig, environment: environment)
+
+        func runSession(_ sources: [MusicSource], query: String) async throws -> SourceSearchSession {
+            let session = SourceSearchSession(timeout: .seconds(4))
+            session.start(query: query, sources: sources, tier: .lossless) {}
+            let deadline = ContinuousClock.now + .seconds(2)
+            while session.isSearching && ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            XCTAssertFalse(session.isSearching)
+            return session
+        }
+
+        // Fast HTTP 503 from AddonSource must mark incomplete rather than empty-completed.
+        server.route("/search", .status(503))
+        let http503Session = try await runSession([addon], query: "fail-503")
+        XCTAssertTrue(http503Session.hadIncomplete)
+        XCTAssertTrue(http503Session.orderedSections.isEmpty)
+
+        // Offline URLError from AddonSource must also mark incomplete.
+        server.route("/search") { _ in throw URLError(.notConnectedToInternet) }
+        let offlineSession = try await runSession([addon], query: "fail-offline")
+        XCTAssertTrue(offlineSession.hadIncomplete)
+        XCTAssertTrue(offlineSession.orderedSections.isEmpty)
+
+        // A valid HTTP 200 empty track list is complete so healthy empty answers remain cacheable.
+        server.route("/search") { _ in .json(#"{"tracks":[]}"#) }
+        let healthyEmptySession = try await runSession([addon], query: "healthy-empty")
+        XCTAssertFalse(healthyEmptySession.hadIncomplete)
+        XCTAssertTrue(healthyEmptySession.orderedSections.isEmpty)
+
+        // JioSaavnSource failing with HTTP 503 must mark incomplete.
+        let jioStub = URLProtocolStub()
+        jioStub.register(host: "www.jiosaavn.com", path: "/api.php", response: .status(503))
+        let jio = JioSaavnSource(
+            config: SourceConfig(id: "jio", kind: .jioSaavn, label: "JioSaavn", baseUrl: ""),
+            service: JioSaavnService(session: jioStub.makeSession()))
+        let jioSession = try await runSession([jio], query: "fail-jio")
+        XCTAssertTrue(jioSession.hadIncomplete)
+        XCTAssertTrue(jioSession.orderedSections.isEmpty)
+
+        // ModuleSource failing index fetch or module load with HTTP 503 must mark incomplete.
+        let moduleStub = URLProtocolStub()
+        moduleStub.register(matching: { _ in true }, { _ in .status(503) })
+        let moduleSource = ModuleSource(
+            config: SourceConfig(
+                id: "mod", kind: .module, label: "Modules", baseUrl: "https://modules.example.com/index.json"),
+            environment: SourceEnvironment(session: moduleStub.makeSession(), dolbyAtmosEnabled: { false }))
+        let moduleIndexFail = try await runSession([moduleSource], query: "fail-mod-index")
+        XCTAssertTrue(moduleIndexFail.hadIncomplete)
+        XCTAssertTrue(moduleIndexFail.orderedSections.isEmpty)
+
+        moduleStub.register(
+            url: URL(string: "https://modules.example.com/index.json")!,
+            response: .json(#"[{"id":"m1","name":"One","src":"m1.js","version":"1.0"}]"#))
+        let moduleLoadFail = try await runSession([moduleSource], query: "fail-mod-load")
+        XCTAssertTrue(moduleLoadFail.hadIncomplete)
+        XCTAssertTrue(moduleLoadFail.orderedSections.isEmpty)
+    }
 }
 
 private final class ScriptedSearchSource: MusicSource, @unchecked Sendable {

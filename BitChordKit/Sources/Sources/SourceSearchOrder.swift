@@ -40,7 +40,7 @@ public enum SourceSearchOrder {
         guard !trimmed.isEmpty, limit > 0 else { return ([], true) }
 
         enum Outcome: Sendable {
-            case songs([Song])
+            case response(SourceSearchResponse)
             case failed
             case timedOut
             case cancelled
@@ -49,8 +49,8 @@ public enum SourceSearchOrder {
         let gate = ResumeOnce<Outcome>()
         let work = Task {
             do {
-                let found = try await source.search(trimmed, limit: limit, waitForAll: false, tier: tier)
-                gate.resume(with: .songs(found))
+                let response = try await source.searchDirect(trimmed, limit: limit, tier: tier)
+                gate.resume(with: .response(response))
             } catch is CancellationError {
                 gate.resume(with: .cancelled)
             } catch {
@@ -76,11 +76,11 @@ public enum SourceSearchOrder {
         timer.cancel()
 
         switch outcome {
-        case .songs(let found):
+        case .response(let response):
             var seen = Set<String>()
             var kept: [Song] = []
-            kept.reserveCapacity(min(found.count, limit))
-            for var song in found {
+            kept.reserveCapacity(min(response.songs.count, limit))
+            for var song in response.songs {
                 if source.kind != .youtube, SourceRegistry.parseTrackKey(song.videoId) == nil {
                     song.videoId = SourceRegistry.trackKey(configId: source.configId, trackId: song.videoId)
                 }
@@ -89,7 +89,7 @@ public enum SourceSearchOrder {
                     if kept.count >= limit { break }
                 }
             }
-            return (kept, true)
+            return (kept, response.completed)
         case .failed:
             return ([], false)
         case .timedOut:

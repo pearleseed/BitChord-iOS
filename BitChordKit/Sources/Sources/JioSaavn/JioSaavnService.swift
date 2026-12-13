@@ -89,17 +89,22 @@ public struct JioSaavnService: Sendable {
         self.baseURL = baseURL
     }
 
-    /// Up to ten songs for `query`; empty on any failure (logged), as on Android.
-    public func searchSongs(_ query: String) async -> [JioSaavnSong] {
+    /// Up to ten songs for `query`; preserves internal errors for callers that need failure vs empty.
+    public func searchSongsResult(_ query: String) async -> Result<[JioSaavnSong], Error> {
         do {
             let data = try await get([
                 ("__call", "search.getResults"), ("q", query), ("p", "1"), ("n", "10")
             ])
-            return Self.parseSearch(data)
+            return .success(Self.parseSearch(data))
         } catch {
             if !(error is CancellationError) { SourcesLog.w("Saavn search error: \(error.localizedDescription)") }
-            return []
+            return .failure(error)
         }
+    }
+
+    /// Up to ten songs for `query`; empty on any failure (logged), as on Android.
+    public func searchSongs(_ query: String) async -> [JioSaavnSong] {
+        (try? await searchSongsResult(query).get()) ?? []
     }
 
     /// The best stream this track really has, or nil.

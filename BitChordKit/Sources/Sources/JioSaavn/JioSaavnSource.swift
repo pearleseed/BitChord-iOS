@@ -27,8 +27,26 @@ public final class JioSaavnSource: MusicSource, @unchecked Sendable {
     public func search(
         _ query: String, limit: Int, waitForAll: Bool, tier: StreamRequest.Tier?
     ) async throws -> [Song] {
+        try await searchOutcome(query, limit: limit).songs
+    }
+
+    public func searchDirect(
+        _ query: String, limit: Int, tier: StreamRequest.Tier?
+    ) async throws -> SourceSearchResponse {
+        try await searchOutcome(query, limit: limit)
+    }
+
+    private func searchOutcome(_ query: String, limit: Int) async throws -> SourceSearchResponse {
         SourcesLog.d("▶ JioSaavn searchSongs() query=\"\(query)\" limit=\(limit)")
-        let results = JioSaavnService.prioritizeExplicit(await service.searchSongs(query))
+        let rawResults: [JioSaavnSong]
+        switch await service.searchSongsResult(query) {
+        case .success(let found):
+            rawResults = found
+        case .failure(let error):
+            if error is CancellationError { throw error }
+            return SourceSearchResponse(songs: [], completed: false)
+        }
+        let results = JioSaavnService.prioritizeExplicit(rawResults)
         try Task.checkCancellation()
         if !results.isEmpty {
             let preview = results.prefix(5).map { row in
@@ -37,7 +55,7 @@ public final class JioSaavnSource: MusicSource, @unchecked Sendable {
             }.joined(separator: "; ")
             SourcesLog.d("  ✓ JioSaavn returned \(results.count) tracks: \(preview)")
         }
-        return results.prefix(max(limit, 0)).map { raw in
+        let songs = results.prefix(max(limit, 0)).map { raw in
             let artists = raw.primaryArtists.map(\.name).joined(separator: ", ")
             return Song(
                 videoId: SourceRegistry.trackKey(configId: configId, trackId: raw.id),
@@ -53,6 +71,7 @@ public final class JioSaavnSource: MusicSource, @unchecked Sendable {
                 isExplicit: raw.isExplicit
             )
         }
+        return SourceSearchResponse(songs: songs, completed: true)
     }
 
     public func stream(trackId: String, tier: StreamRequest.Tier) async throws -> ResolvedStream? {
