@@ -1,4 +1,5 @@
 import BitChordCore
+import InnerTube
 import Integrations
 import Observation
 import XCTest
@@ -164,12 +165,16 @@ final class ScrobblingWiringTests: XCTestCase {
         let settings = makeTestSettings()
         settings.listenBrainzEnabled = true
         settings.listenBrainzToken = "lb-token"
-        let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let store = JSONFileStore(directory: directory)
+        let auth = YouTubeAuthStore(credentials: InMemoryCredentialStore())
+        auth.replaceSessions(makeAccountTestSessions())
+        let app = makeAccountTestApp(settings: settings, authStore: auth)
+        XCTAssertNil(app.confirmedListener)
+        await app.restoreListener()
+        XCTAssertEqual(app.confirmedListener, "acct-a:p-personal")
+        let store = temporaryScrobbleStore()
         let observer = ScrobblingObserver(
             settings: settings, session: http.session, store: store,
-            listener: { connection.listener }, online: { connection.online })
+            listener: { app.confirmedListener }, online: { connection.online })
         let song = Song(videoId: "s", title: "Offline", artist: "Artist")
         observer.playback(
             didStart: song, durationMs: 90_000, isPlaying: true, previous: nil,
@@ -178,11 +183,25 @@ final class ScrobblingWiringTests: XCTestCase {
             didStart: song, durationMs: 90_000, isPlaying: false, previous: song,
             previousListened: true, previousPositionMs: 90_000)
         await waitUntil("offline listen saved") { store.exists("pending.json") }
-        connection.listener = "b"
-        connection.online = true
-        await observer.flush()
+
+        let (collections, service) = makeCollectionsStore()
+        service.listenerKey = app.confirmedListener
+        service.historySongs = [song]
+        await collections.loadHistory()
+        let row = try XCTUnwrap(collections.history.value?.first)
+        service.beforeHistoryResponse = {
+            await app.accounts.selectProfile(accountId: "acct-a", profileId: "p-brand")
+            service.listenerKey = app.confirmedListener
+            service.historySongs = [Song(videoId: "b", title: "Brand", artist: "Artist")]
+            await collections.loadHistory()
+            connection.online = true
+            await observer.flush()
+        }
+        await collections.removeFromHistory(row.id)
+        XCTAssertEqual(app.confirmedListener, "acct-a:p-brand")
+        XCTAssertEqual(collections.history.value?.map(\.song.videoId), ["b"])
         XCTAssertTrue(http.requests.isEmpty)
-        connection.listener = "a"
+        await app.accounts.selectProfile(accountId: "acct-a", profileId: "p-personal")
         await waitUntil("the original listener can drain on return") { http.requests.count == 1 }
         await observer.flush()
         XCTAssertEqual(http.requests.count, 1)
@@ -198,7 +217,6 @@ final class ScrobblingWiringTests: XCTestCase {
 
 @Observable
 private final class ScrobbleConnection {
-    var listener = "a"
     var online = false
 }
 
