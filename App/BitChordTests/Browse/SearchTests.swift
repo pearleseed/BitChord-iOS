@@ -1,6 +1,8 @@
 import BitChordCore
 import InnerTube
+import PlaybackPolicy
 import PlaybackQueue
+import Sources
 import SwiftUI
 import XCTest
 
@@ -341,5 +343,409 @@ extension SearchTests {
         XCTAssertNil(app.router.pendingSearch, "and is consumed")
         await host(
             SearchScreen().environment(\.dynamicTypeSize, .accessibility2), app: app, colorScheme: .light, timeout: 0.5)
+    }
+
+    // MARK: - Direct source search
+
+    func testOnlySubmittedSongsQueriesFanOutToEligibleSourcesNeverTypeaheadOrOtherFilters() async throws {
+        let catalog = ScriptedCatalog()
+        catalog.suggestionsAnswer = { input in ["\(input) one"] }
+        catalog.typeaheadAnswer = { _ in .init(rows: [track("typeahead-1")], continuation: nil) }
+        catalog.searchAnswer = { _, filter in
+            .init(rows: [track("yt-\(filter.rawValue)")], continuation: nil)
+        }
+
+        let addonCalls = LockedCount()
+        let jioCalls = LockedCount()
+        let registry = makeTestSourceRegistry { config in
+            switch config.kind {
+            case .addon:
+                return TestSearchSource(config) { _, _ in
+                    addonCalls.increment()
+                    return [Song(videoId: "a1", title: "Addon Hit", artist: "Artist")]
+                }
+            case .jioSaavn:
+                return TestSearchSource(config) { _, _ in
+                    jioCalls.increment()
+                    return [Song(videoId: "j1", title: "Jio Hit", artist: "Artist")]
+                }
+            default:
+                return TestSearchSource(config, songs: [])
+            }
+        }
+        registry.add(SourceConfig(id: "nas", kind: .addon, label: "NAS FLAC", baseUrl: "https://nas.test"))
+        let jioId = try XCTUnwrap(registry.configs.first { $0.kind == .jioSaavn }?.id)
+        registry.setEnabled(jioId, true)
+
+        let search = SearchModel(
+            catalog: catalog,
+            sourceRegistry: registry,
+            sourceTimeout: .seconds(4),
+            suggestDelay: .milliseconds(5),
+            typeaheadDelay: .milliseconds(10))
+
+        // Typing (suggestions + typeahead) never fans out to sources.
+        search.onQueryChange("daft")
+        await waitUntil("typeahead") { search.showsTypeahead }
+        XCTAssertEqual(addonCalls.value, 0)
+        XCTAssertEqual(jioCalls.value, 0)
+
+        // Submitting under All never fans out.
+        search.submit()
+        await waitUntil("all results") { search.results?.value != nil }
+        XCTAssertEqual(addonCalls.value, 0)
+        XCTAssertEqual(jioCalls.value, 0)
+
+        // Switching to Albums never fans out.
+        search.onFilterChange(.albums)
+        await waitUntil("album results") { search.results?.value != nil && search.filter == .albums }
+        XCTAssertEqual(addonCalls.value, 0)
+        XCTAssertEqual(jioCalls.value, 0)
+
+        // Switching to Songs fans out to eligible sources in configured rank with provenance headers.
+        search.onFilterChange(.songs)
+        await waitUntil("source sections") {
+            let rows = search.results?.value ?? []
+            return search.sections(for: rows).count == 3
+        }
+        XCTAssertEqual(addonCalls.value, 1)
+        XCTAssertEqual(jioCalls.value, 1)
+
+        let rows = try XCTUnwrap(search.results?.value)
+        let sections = search.sections(for: rows)
+        XCTAssertEqual(sections.map(\.title), ["NAS FLAC", SourceKind.jioSaavn.label, SourceKind.youtube.label])
+        XCTAssertEqual(sections[0].rows.compactMap(\.song?.videoId), ["src:nas::a1"])
+        XCTAssertEqual(sections[1].rows.compactMap(\.song?.videoId), ["src:\(jioId)::j1"])
+        XCTAssertEqual(sections[2].rows.compactMap(\.song?.videoId), ["yt-SONGS"])
+    }
+
+    func testSlowAddonTimeoutAndFailureKeepYouTubeResultsUsableAndPaginatedIndependently() async throws {
+        let catalog = ScriptedCatalog()
+        catalog.searchAnswer = { _, _ in
+            .init(rows: (0..<20).map { track("yt-\($0)") }, continuation: "page-2")
+        }
+        catalog.continuationAnswer = { _ in
+            .init(rows: [track("yt-0"), track("yt-20")], continuation: nil)
+        }
+
+        let fastSongs = (1...18).map { Song(videoId: "f\($0)", title: "Fast \($0)", artist: "Artist") }
+        let registry = makeTestSourceRegistry { config in
+            switch config.id {
+            case "fast":
+                return TestSearchSource(config, songs: fastSongs)
+            case "slow":
+                return TestSearchSource(
+                    config, delay: .seconds(5), songs: [Song(videoId: "s1", title: "Slow", artist: "A")])
+            case "broken":
+                return TestSearchSource(config, error: URLError(.timedOut))
+            default:
+                return TestSearchSource(config, songs: [])
+            }
+        }
+        registry.add(SourceConfig(id: "fast", kind: .addon, label: "Fast NAS", baseUrl: "https://fast.test"))
+        registry.add(SourceConfig(id: "slow", kind: .addon, label: "Slow Addon", baseUrl: "https://slow.test"))
+        registry.add(SourceConfig(id: "broken", kind: .addon, label: "Broken Addon", baseUrl: "https://broken.test"))
+
+        let started = ContinuousClock.now
+        let search = SearchModel(
+            catalog: catalog,
+            sourceRegistry: registry,
+            sourceTimeout: .milliseconds(80),
+            suggestDelay: .milliseconds(5),
+            typeaheadDelay: .milliseconds(10))
+
+        search.onQueryChange("daft")
+        search.onFilterChange(.songs)
+
+        // YouTube + Fast NAS land right away without waiting for Slow Addon.
+        await waitUntil("fast and youtube land") {
+            let rows = search.results?.value ?? []
+            let sections = search.sections(for: rows)
+            return sections.count == 2 && sections.last?.rows.count == 20
+        }
+        XCTAssertLessThan(ContinuousClock.now - started, .seconds(1))
+
+        // Wait past the 80ms provider deadline so slow settles out cleanly.
+        try await Task.sleep(for: .milliseconds(140))
+        let beforePageRows = try XCTUnwrap(search.results?.value)
+        let beforePageSections = search.sections(for: beforePageRows)
+        XCTAssertEqual(beforePageSections.map(\.title), ["Fast NAS", SourceKind.youtube.label])
+        XCTAssertEqual(beforePageSections[0].rows.count, 12, "each source is capped at 12 results")
+        XCTAssertEqual(beforePageSections[1].rows.count, 20)
+        XCTAssertTrue(search.canLoadMore)
+
+        await search.loadMore()
+
+        let afterPageRows = try XCTUnwrap(search.results?.value)
+        let afterPageSections = search.sections(for: afterPageRows)
+        XCTAssertEqual(afterPageSections.map(\.title), ["Fast NAS", SourceKind.youtube.label])
+        XCTAssertEqual(afterPageSections[0].rows.count, 12, "paginating YouTube does not duplicate or touch Fast NAS")
+        XCTAssertEqual(afterPageSections[1].rows.count, 21, "YouTube dedupes yt-0 and appends yt-20")
+        XCTAssertEqual(afterPageSections[1].rows.last?.song?.videoId, "yt-20")
+    }
+
+    func testDistinctSourcesWithSameTrackIdStayDistinctAndPreserveSourceSelectionIntoPlayback() async throws {
+        let catalog = ScriptedCatalog()
+        catalog.searchAnswer = { _, _ in .init(rows: [track("yt-1")], continuation: nil) }
+
+        let dir = makeTemporaryDirectory(self)
+        let audioA = try TestAudio.tone(seconds: 10, format: .wav, in: dir, name: "nasA")
+        let audioB = try TestAudio.tone(seconds: 10, format: .wav, in: dir, name: "nasB")
+        let sourceA = TestSearchSource(
+            SourceConfig(id: "nas-a", kind: .addon, label: "NAS A", baseUrl: "https://a.test"),
+            songs: [
+                Song(
+                    videoId: "42", title: "Shared Track", artist: "Artist", durationText: "0:10",
+                    sourceQuality: .lossless)
+            ],
+            streamURL: audioA)
+        let sourceB = TestSearchSource(
+            SourceConfig(id: "nas-b", kind: .addon, label: "NAS B", baseUrl: "https://b.test"),
+            songs: [
+                Song(
+                    videoId: "42", title: "Shared Track", artist: "Artist", durationText: "0:10",
+                    sourceQuality: .lossless)
+            ],
+            streamURL: audioB)
+        let sourcesByID = ["nas-a": sourceA, "nas-b": sourceB]
+
+        let registry = makeTestSourceRegistry { config in
+            sourcesByID[config.id] ?? TestSearchSource(config, songs: [])
+        }
+        registry.add(sourceA.config!)
+        registry.add(sourceB.config!)
+
+        let search = SearchModel(
+            catalog: catalog,
+            sourceRegistry: registry,
+            sourceTimeout: .seconds(4),
+            suggestDelay: .milliseconds(5),
+            typeaheadDelay: .milliseconds(10))
+        search.onQueryChange("shared")
+        search.onFilterChange(.songs)
+        await waitUntil("all three sources") {
+            let rows = search.results?.value ?? []
+            return search.sections(for: rows).count == 3
+        }
+
+        let rows = try XCTUnwrap(search.results?.value)
+        XCTAssertEqual(Set(rows.map(SearchModel.identity)).count, 3, "src:<configId>::<trackId> keeps sources distinct")
+        let sections = search.sections(for: rows)
+        let selectedSong = try XCTUnwrap(sections[1].rows.first?.song)
+        XCTAssertEqual(selectedSong.videoId, "src:nas-b::42")
+
+        let resolver = SourceResolver(registry: registry)
+        let harness = PlayerHarness(test: self, streams: resolver)
+        let navigator = BrowseNavigator(
+            player: harness.player,
+            router: AppRouter(),
+            history: SearchHistory(defaults: UserDefaults(suiteName: "bitchord.test.history.\(UUID().uuidString)")!))
+
+        navigator.playSearchHit(selectedSong)
+
+        await waitUntil("source B streams", timeout: 10) { harness.player.currentStream != nil }
+        XCTAssertEqual(harness.player.currentSong?.videoId, "src:nas-b::42")
+        XCTAssertEqual(harness.player.currentStream?.sourceConfigId, "nas-b")
+        XCTAssertEqual(sourceB.streamedIds, ["42"])
+        XCTAssertEqual(sourceA.streamedIds, [])
+    }
+
+    func testMidSearchQueryNetworkAndQualityChangesDiscardStaleRowsAndExcludeIneligibleSources() async throws {
+        let catalog = ScriptedCatalog()
+        catalog.searchAnswer = { query, _ in .init(rows: [track("yt-\(query)")], continuation: nil) }
+
+        let settings = makeTestSettings()
+        settings.audioQualityWifi = .lossless
+        settings.audioQualityCellular = .high
+        let network = FakeNetworkStatusProvider(.wifi)
+        let ceiling = PlaybackQualityCeiling(settings: settings, network: network)
+
+        let staleGate = AsyncGate()
+        let registry = makeTestSourceRegistry { config in
+            switch config.kind {
+            case .addon:
+                return TestSearchSource(config) { query, _ in
+                    if query == "first" || query == "midflight" {
+                        await staleGate.wait()
+                    }
+                    return [Song(videoId: "a-\(query)", title: "Addon \(query)", artist: "Artist")]
+                }
+            case .jioSaavn:
+                return TestSearchSource(config) { query, _ in
+                    [Song(videoId: "j-\(query)", title: "Jio \(query)", artist: "Artist")]
+                }
+            default:
+                return TestSearchSource(config, songs: [])
+            }
+        }
+        registry.add(SourceConfig(id: "nas", kind: .addon, label: "NAS", baseUrl: "https://nas.test"))
+        let jioId = try XCTUnwrap(registry.configs.first { $0.kind == .jioSaavn }?.id)
+        registry.setEnabled(jioId, true)
+
+        let search = SearchModel(
+            catalog: catalog,
+            sourceRegistry: registry,
+            qualityCeiling: ceiling,
+            sourceTimeout: .seconds(4),
+            suggestDelay: .milliseconds(5),
+            typeaheadDelay: .milliseconds(10))
+
+        // 1. New query cancels/discards stale rows from an earlier slow provider.
+        search.onQueryChange("first")
+        search.onFilterChange(.songs)
+        try await Task.sleep(for: .milliseconds(20))
+
+        search.searchFor("second")
+        await waitUntil("second settles") {
+            let rows = search.results?.value ?? []
+            return search.sections(for: rows).count == 3
+                && rows.compactMap(\.song?.videoId).contains("src:nas::a-second")
+        }
+        await staleGate.open()
+        try await Task.sleep(for: .milliseconds(50))
+        let afterStale = try XCTUnwrap(search.results?.value).compactMap(\.song?.videoId)
+        XCTAssertFalse(afterStale.contains("src:nas::a-first"))
+
+        // 2. Network change mid-search (Wi-Fi Lossless -> Cellular High) excludes addon and discards late rows.
+        let gate2 = AsyncGate()
+        let midSearchRegistry = makeTestSourceRegistry { config in
+            switch config.kind {
+            case .addon:
+                return TestSearchSource(config) { query, _ in
+                    await gate2.wait()
+                    return [Song(videoId: "late-\(query)", title: "Late Addon", artist: "Artist")]
+                }
+            case .jioSaavn:
+                return TestSearchSource(config) { query, _ in
+                    [Song(videoId: "j-\(query)", title: "Jio \(query)", artist: "Artist")]
+                }
+            default:
+                return TestSearchSource(config, songs: [])
+            }
+        }
+        midSearchRegistry.add(SourceConfig(id: "nas", kind: .addon, label: "NAS", baseUrl: "https://nas.test"))
+        let midJioId = try XCTUnwrap(midSearchRegistry.configs.first { $0.kind == .jioSaavn }?.id)
+        midSearchRegistry.setEnabled(midJioId, true)
+
+        let search2 = SearchModel(
+            catalog: catalog,
+            sourceRegistry: midSearchRegistry,
+            qualityCeiling: ceiling,
+            sourceTimeout: .seconds(4),
+            suggestDelay: .milliseconds(5),
+            typeaheadDelay: .milliseconds(10))
+
+        search2.onQueryChange("midflight")
+        search2.onFilterChange(.songs)
+        try await Task.sleep(for: .milliseconds(20))
+
+        network.send(.cellular)
+        await waitUntil("cellular high drops addon") {
+            let rows = search2.results?.value ?? []
+            let titles = search2.sections(for: rows).compactMap(\.title)
+            return titles == [SourceKind.jioSaavn.label, SourceKind.youtube.label]
+        }
+        await gate2.open()
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertFalse((search2.results?.value ?? []).compactMap(\.song?.videoId).contains("src:nas::late-midflight"))
+
+        // 3. Changing cellular quality to Medium excludes JioSaavn too, leaving YouTube only.
+        settings.audioQualityCellular = .medium
+        await waitUntil("medium leaves youtube only") {
+            let rows = search2.results?.value ?? []
+            let sections = search2.sections(for: rows)
+            return sections.count == 1 && sections.first?.title == nil
+                && rows.compactMap(\.song?.videoId) == ["yt-midflight"]
+        }
+    }
+
+    func testSearchScreenRendersSourceSectionsCleanly() async {
+        let app = makeBrowseTestApp()
+        let addon = TestSearchSource(
+            SourceConfig(id: "nas", kind: .addon, label: "NAS FLAC", baseUrl: "https://nas.test"),
+            songs: [Song(videoId: "a1", title: "Digital Love", artist: "Daft Punk", durationText: "4:58")])
+        let registry = makeTestSourceRegistry { config in
+            config.id == "nas" ? addon : TestSearchSource(config, songs: [])
+        }
+        registry.add(addon.config!)
+        let search = SearchModel(catalog: app.repository, sourceRegistry: registry, qualityCeiling: app.qualityCeiling)
+        search.onQueryChange("daft punk")
+        search.onFilterChange(.songs)
+        await waitUntil("screen sections") {
+            let rows = search.results?.value ?? []
+            return search.sections(for: rows).count == 2
+        }
+        await host(SearchScreen(search: search), app: app, timeout: 1)
+    }
+}
+
+@MainActor
+private func makeTestSourceRegistry(
+    factory: @escaping @Sendable (SourceConfig) -> MusicSource
+) -> SourceRegistry {
+    SourceRegistry(
+        store: nil,
+        environment: SourceEnvironment(session: URLSession(configuration: .ephemeral), dolbyAtmosEnabled: { false }),
+        factory: { config, _ in factory(config) })
+}
+
+private final class LockedCount: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored = 0
+
+    var value: Int { lock.withLock { stored } }
+    func increment() { lock.withLock { stored += 1 } }
+}
+
+private final class TestSearchSource: MusicSource, @unchecked Sendable {
+    let config: SourceConfig?
+    var configId: String { sourceConfig.id }
+    var kind: SourceKind { sourceConfig.kind }
+    var displayName: String { sourceConfig.displayName }
+
+    private let sourceConfig: SourceConfig
+    private let delay: Duration
+    private let error: Error?
+    private let streamURL: URL?
+    private let handler: (@Sendable (String, StreamRequest.Tier?) async -> [Song])?
+    private let lock = NSLock()
+    private var _streamed: [String] = []
+
+    init(
+        _ config: SourceConfig,
+        delay: Duration = .zero,
+        songs: [Song] = [],
+        error: Error? = nil,
+        streamURL: URL? = nil,
+        handler: (@Sendable (String, StreamRequest.Tier?) async -> [Song])? = nil
+    ) {
+        self.config = config
+        self.sourceConfig = config
+        self.delay = delay
+        self.error = error
+        self.streamURL = streamURL
+        self.handler = handler ?? { _, _ in songs }
+    }
+
+    var streamedIds: [String] { lock.withLock { _streamed } }
+
+    func health() async -> SourceHealth { .available() }
+
+    func search(_ query: String, limit: Int, waitForAll: Bool, tier: StreamRequest.Tier?) async throws -> [Song] {
+        if delay > .zero {
+            try await Task.sleep(for: delay)
+        }
+        if let error { throw error }
+        return await handler?(query, tier) ?? []
+    }
+
+    func stream(trackId: String, tier: StreamRequest.Tier) async throws -> ResolvedStream? {
+        lock.withLock { _streamed.append(trackId) }
+        guard let streamURL else { return nil }
+        return ResolvedStream(
+            url: streamURL,
+            origin: kind == .addon ? .addon : .jioSaavn,
+            mimeType: "audio/wav",
+            format: StreamFormat(codec: "flac", sampleRateHz: 44_100, bitDepth: 16))
     }
 }

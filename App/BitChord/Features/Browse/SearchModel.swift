@@ -1,6 +1,8 @@
 import BitChordCore
 import Foundation
 import InnerTube
+import PlaybackPolicy
+import Sources
 
 /// Search's state (ports the search half of ui/MainViewModel.kt: `onQueryChange`, `submitSearch`,
 /// `searchFor`, `onFilterChange`, the search / suggestion / typeahead pipelines and
@@ -32,14 +34,26 @@ final class SearchModel {
     private(set) var scrollResetTrigger = 0
 
     @ObservationIgnored var catalog: BrowseCatalog?
+    @ObservationIgnored private var sourceRegistry: SourceRegistry?
+    @ObservationIgnored private var qualityCeiling: PlaybackQualityCeiling?
+    @ObservationIgnored private var streamRequest: (@Sendable () -> StreamRequest)?
+    @ObservationIgnored private let sourceSearch: SourceSearchSession
     @ObservationIgnored private var searchSubmitted = false
     @ObservationIgnored private var newestRequestId = 0
     @ObservationIgnored private var session: Session?
     @ObservationIgnored private var cache = SearchCache(capacity: SearchModel.cacheEntries)
+    @ObservationIgnored private var sourceCache = SourceResultCache(capacity: SearchModel.sourceCacheEntries)
+    @ObservationIgnored private var catalogOutcome: CatalogOutcome = .idle
+    @ObservationIgnored private var youTubeRows: [SearchResult] = []
+    @ObservationIgnored private var previewRows: [SearchResult]?
+    @ObservationIgnored private var lastEligibility: EligibilityKey?
+    @ObservationIgnored private var eligibilityTracker: ChangeTracker?
+    @ObservationIgnored private var networkWatch: Task<Void, Never>?
     @ObservationIgnored private var suggestTask: Task<Void, Never>?
     @ObservationIgnored private var typeaheadTask: Task<Void, Never>?
     @ObservationIgnored private let suggestDelay: Duration
     @ObservationIgnored private let typeaheadDelay: Duration
+    private(set) var sourceSections: [SearchSection] = []
 
     /// `SUGGEST_DEBOUNCE_MS`: long enough that "cold" isn't four lookups, short enough that the
     /// list is up before the next letter.
@@ -50,8 +64,80 @@ final class SearchModel {
     static let typeaheadMaxResults = 8
     /// `SEARCH_CACHE_ENTRIES`.
     static let cacheEntries = 100
+    static let sourceCacheEntries = 24
     /// How many completions show under the field (the typed text itself is left out; it's in the field).
     static let visibleSuggestions = 3
+
+    private enum CatalogOutcome {
+        case idle
+        case loading
+        case loaded
+        case failed(Error)
+
+        var isLoading: Bool {
+            if case .loading = self { return true }
+            return false
+        }
+    }
+
+    private struct EligibilityKey: Equatable {
+        struct SourceEntry: Equatable {
+            let id: String
+            let kind: SourceKind
+            let displayName: String
+            let quality: String?
+            let baseUrl: String
+        }
+
+        let tier: StreamRequest.Tier
+        let permittedSources: Set<SourceKind>
+        let sources: [SourceEntry]
+    }
+
+    private struct SourceCacheKey: Hashable {
+        let queryKey: String
+        let eligibility: EligibilityKey
+
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(queryKey)
+            hasher.combine(eligibility.tier)
+            hasher.combine(eligibility.permittedSources)
+            for entry in eligibility.sources {
+                hasher.combine(entry.id)
+                hasher.combine(entry.kind)
+                hasher.combine(entry.displayName)
+                hasher.combine(entry.quality)
+                hasher.combine(entry.baseUrl)
+            }
+        }
+    }
+
+    private struct SourceResultCache {
+        let capacity: Int
+        private var entries: [SourceCacheKey: [SourceSearchSection]] = [:]
+        private var order: [SourceCacheKey] = []
+
+        init(capacity: Int) { self.capacity = capacity }
+
+        mutating func get(_ key: SourceCacheKey) -> [SourceSearchSection]? {
+            guard let entry = entries[key] else { return nil }
+            touch(key)
+            return entry
+        }
+
+        mutating func put(_ key: SourceCacheKey, _ value: [SourceSearchSection]) {
+            entries[key] = value
+            touch(key)
+            while order.count > capacity {
+                entries.removeValue(forKey: order.removeFirst())
+            }
+        }
+
+        private mutating func touch(_ key: SourceCacheKey) {
+            order.removeAll { $0 == key }
+            order.append(key)
+        }
+    }
 
     private struct Session: Equatable {
         let key: String
@@ -61,12 +147,64 @@ final class SearchModel {
     }
 
     init(
-        catalog: BrowseCatalog? = nil, suggestDelay: Duration = SearchModel.suggestDebounce,
+        catalog: BrowseCatalog? = nil,
+        sourceRegistry: SourceRegistry? = nil,
+        qualityCeiling: PlaybackQualityCeiling? = nil,
+        streamRequest: (@Sendable () -> StreamRequest)? = nil,
+        sourceTimeout: Duration = SourceSearchOrder.defaultTimeout,
+        sourceLimit: Int = SourceSearchOrder.maxResultsPerSource,
+        suggestDelay: Duration = SearchModel.suggestDebounce,
         typeaheadDelay: Duration = SearchModel.typeaheadDebounce
     ) {
         self.catalog = catalog
         self.suggestDelay = suggestDelay
         self.typeaheadDelay = typeaheadDelay
+        self.sourceSearch = SourceSearchSession(timeout: sourceTimeout, limit: sourceLimit)
+        if sourceRegistry != nil || qualityCeiling != nil || streamRequest != nil {
+            configureSources(registry: sourceRegistry, qualityCeiling: qualityCeiling, streamRequest: streamRequest)
+        }
+    }
+
+    deinit {
+        networkWatch?.cancel()
+    }
+
+    func configure(
+        catalog: BrowseCatalog,
+        sourceRegistry: SourceRegistry,
+        qualityCeiling: PlaybackQualityCeiling
+    ) {
+        if self.catalog == nil { self.catalog = catalog }
+        if self.sourceRegistry == nil && self.qualityCeiling == nil {
+            configureSources(registry: sourceRegistry, qualityCeiling: qualityCeiling, streamRequest: nil)
+        }
+    }
+
+    private func configureSources(
+        registry: SourceRegistry?,
+        qualityCeiling: PlaybackQualityCeiling?,
+        streamRequest: (@Sendable () -> StreamRequest)?
+    ) {
+        self.sourceRegistry = registry
+        self.qualityCeiling = qualityCeiling
+        self.streamRequest = streamRequest
+        lastEligibility = currentEligibilitySnapshot()?.key
+        eligibilityTracker?.cancel()
+        eligibilityTracker = ChangeTracker.track(
+            { [weak self] in self?.currentEligibilitySnapshot()?.key },
+            initial: false,
+            apply: { [weak self] _ in
+                self?.refreshSourcesEligibility()
+            })
+        networkWatch?.cancel()
+        if let qualityCeiling {
+            networkWatch = Task { @MainActor [weak self] in
+                for await _ in qualityCeiling.networkUpdates() {
+                    guard let self, !Task.isCancelled else { return }
+                    self.refreshSourcesEligibility()
+                }
+            }
+        }
     }
 
     /// The field is mid-edit: completions replace the results, and the filter pills hide.
@@ -93,6 +231,11 @@ final class SearchModel {
             newestRequestId += 1
             session = nil
             loadingMore = false
+            catalogOutcome = .idle
+            youTubeRows = []
+            previewRows = nil
+            sourceSections = []
+            sourceSearch.cancel()
             scrollResetTrigger += 1
             suggestTask?.cancel()
             typeaheadTask?.cancel()
@@ -134,6 +277,56 @@ final class SearchModel {
         runSearch()
     }
 
+    /// Sections for the current `results`, using configured source rank & provenance on `.songs`
+    /// when non-YouTube sources have results, and falling back to standard sections otherwise.
+    func sections(for rows: [SearchResult]) -> [SearchSection] {
+        if filter == .songs, !sourceSections.isEmpty {
+            return sourceSections
+        }
+        return SearchSection.sections(rows, filter: filter)
+    }
+
+    /// Re-evaluates eligible sources when network, quality, audio route, or registry config changes.
+    func refreshSourcesEligibility() {
+        guard let snapshot = currentEligibilitySnapshot() else { return }
+        let previous = lastEligibility
+        guard snapshot.key != previous else { return }
+        lastEligibility = snapshot.key
+
+        guard searchSubmitted, filter == .songs, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return
+        }
+        var forceRestartIDs: Set<String> = []
+        if let previous {
+            let prevByID = Dictionary(
+                previous.sources.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            for entry in snapshot.sources where entry.kind != .youtube {
+                let id = entry.configId
+                let currConfig = snapshot.key.sources.first { $0.id == id }
+                let prevConfig = prevByID[id]
+                if previous.tier != snapshot.key.tier
+                    || prevConfig?.quality != currConfig?.quality
+                    || prevConfig?.baseUrl != currConfig?.baseUrl
+                {
+                    forceRestartIDs.insert(id)
+                }
+            }
+        }
+        if sourceSearch.activeQuery == nil {
+            sourceSearch.start(query: query, sources: snapshot.sources, tier: snapshot.request.tier) { [weak self] in
+                self?.rebuildResults()
+            }
+        } else {
+            sourceSearch.updateEligibility(
+                sources: snapshot.sources,
+                tier: snapshot.request.tier,
+                forceRestartIDs: forceRestartIDs
+            ) { [weak self] in
+                self?.rebuildResults()
+            }
+        }
+    }
+
     // MARK: - Searching
 
     private func runSearch() {
@@ -142,6 +335,11 @@ final class SearchModel {
             newestRequestId += 1
             session = nil
             loadingMore = false
+            catalogOutcome = .idle
+            youTubeRows = []
+            previewRows = nil
+            sourceSections = []
+            sourceSearch.cancel()
             results = nil
             resultsAreFinal = false
             return
@@ -151,19 +349,48 @@ final class SearchModel {
         scrollResetTrigger += 1
         session = nil
         loadingMore = false
+        sourceSearch.cancel()
+        sourceSections = []
+
         let filter = self.filter
         let key = Self.cacheKey(query, filter)
         // Something to look at immediately: the exact answer if this query ran before, else the
         // closest earlier one. Only fall back to the skeleton with neither.
         let exact = cache.get(key)
-        let shown = exact?.rows ?? cache.prefixMatch(query, filter: filter)
-        results = shown.map { .success($0) } ?? .loading
+        let preview = exact == nil ? cache.prefixMatch(query, filter: filter) : nil
+        youTubeRows = exact?.rows ?? []
+        previewRows = preview
         resultsAreFinal = exact != nil
         if let exact {
             session = Session(key: key, requestId: id, filter: filter, continuation: exact.continuation)
-            return
+            catalogOutcome = .loaded
+        } else {
+            catalogOutcome = (catalog == nil && sourceRegistry != nil) ? .loaded : .loading
         }
-        guard let catalog else { return }
+
+        var shouldRunSources = false
+        var sourceSnapshot: (key: EligibilityKey, sources: [MusicSource], request: StreamRequest)?
+        if filter == .songs, let snapshot = currentEligibilitySnapshot() {
+            lastEligibility = snapshot.key
+            sourceSnapshot = snapshot
+            if let cachedSources = sourceCache.get(SourceCacheKey(queryKey: key, eligibility: snapshot.key)) {
+                sourceSearch.seed(query: query, sources: snapshot.sources, sections: cachedSources)
+            } else {
+                shouldRunSources = true
+            }
+        }
+
+        if shouldRunSources, let sourceSnapshot {
+            sourceSearch.start(query: query, sources: sourceSnapshot.sources, tier: sourceSnapshot.request.tier) {
+                [weak self] in
+                guard let self, self.newestRequestId == id else { return }
+                self.rebuildResults()
+            }
+        } else {
+            rebuildResults()
+        }
+
+        guard exact == nil, let catalog else { return }
         Task {
             let outcome: Result<InnerTubeParser.SearchPage, Error>
             do {
@@ -173,20 +400,116 @@ final class SearchModel {
             }
             // A search that has been superseded doesn't land, whatever its outcome.
             guard id == newestRequestId else { return }
+            previewRows = nil
             switch outcome {
             case .success(let page):
-                if page.rows.isEmpty {
-                    results = .error(L10n.noResults)
-                } else {
+                youTubeRows = page.rows
+                catalogOutcome = .loaded
+                if !page.rows.isEmpty {
                     cache.put(key, SearchCache.Entry(rows: page.rows, continuation: page.continuation))
                     session = Session(key: key, requestId: id, filter: filter, continuation: page.continuation)
-                    results = .success(page.rows)
-                    resultsAreFinal = true
                 }
             case .failure(let error):
-                results = .error(BrowseErrorText.friendly(error))
+                youTubeRows = []
+                catalogOutcome = .failed(error)
             }
+            resultsAreFinal = true
+            rebuildResults()
         }
+    }
+
+    private func rebuildResults() {
+        let currentSourceSections = sourceSearch.orderedSections
+        if filter == .songs, !currentSourceSections.isEmpty {
+            let snapshot = currentEligibilitySnapshot()
+            let youtubeSource = snapshot?.sources.first { $0.kind == .youtube }
+            let youtubeID = youtubeSource?.configId ?? "youtube"
+            let youtubeLabel = youtubeSource?.displayName ?? SourceKind.youtube.label
+            var rankedIDs = snapshot?.sources.map(\.configId) ?? sourceSearch.rankedIDs
+            if !rankedIDs.contains(youtubeID) { rankedIDs.append(youtubeID) }
+
+            var byID: [String: SearchSection] = [:]
+            for section in currentSourceSections {
+                byID[section.id] = SearchSection(
+                    id: "source:\(section.id)",
+                    title: section.label,
+                    rows: section.songs.map { .track($0) },
+                    isYouTube: false)
+            }
+            if !youTubeRows.isEmpty {
+                byID[youtubeID] = SearchSection(
+                    id: "source:\(youtubeID)",
+                    title: youtubeLabel,
+                    rows: youTubeRows,
+                    isYouTube: true)
+            }
+            let orderedIDs = SourceSearchOrder.orderedIDs(ranked: rankedIDs, available: Array(byID.keys))
+            let builtSections = orderedIDs.compactMap { byID[$0] }
+            sourceSections = builtSections
+            previewRows = nil
+            results = .success(builtSections.flatMap(\.rows))
+            if !sourceSearch.isSearching, !sourceSearch.hadIncomplete,
+                let snapshotKey = snapshot?.key, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            {
+                sourceCache.put(
+                    SourceCacheKey(queryKey: Self.cacheKey(query, filter), eligibility: snapshotKey),
+                    currentSourceSections)
+            }
+            return
+        }
+
+        sourceSections = []
+        if !youTubeRows.isEmpty {
+            previewRows = nil
+            results = .success(youTubeRows)
+            if filter == .songs, !sourceSearch.isSearching, !sourceSearch.hadIncomplete,
+                let snapshotKey = lastEligibility, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            {
+                sourceCache.put(
+                    SourceCacheKey(queryKey: Self.cacheKey(query, filter), eligibility: snapshotKey),
+                    [])
+            }
+            return
+        }
+        if let previewRows, !previewRows.isEmpty {
+            results = .success(previewRows)
+            return
+        }
+        let sourcesLoading = filter == .songs && sourceSearch.isSearching
+        if catalogOutcome.isLoading || sourcesLoading {
+            results = .loading
+            return
+        }
+        if case .failed(let error) = catalogOutcome {
+            results = .error(BrowseErrorText.friendly(error))
+        } else {
+            results = .error(L10n.noResults)
+        }
+    }
+
+    private func currentEligibilitySnapshot() -> (
+        key: EligibilityKey, sources: [MusicSource], request: StreamRequest
+    )? {
+        guard let sourceRegistry else { return nil }
+        let request = streamRequest?() ?? qualityCeiling?.currentRequest ?? .playback(.lossless)
+        let configsByID = Dictionary(
+            sourceRegistry.configs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let active = sourceRegistry.activeForPlayback(request)
+        let entries = active.map { source in
+            let config = configsByID[source.configId]
+            return EligibilityKey.SourceEntry(
+                id: source.configId,
+                kind: source.kind,
+                displayName: source.displayName,
+                quality: config?.quality,
+                baseUrl: config?.baseUrl ?? ""
+            )
+        }
+        let key = EligibilityKey(
+            tier: request.tier,
+            permittedSources: request.permittedSources,
+            sources: entries)
+        return (key, active, request)
     }
 
     /// The next page, only once the list reaches its end.
@@ -196,12 +519,12 @@ final class SearchModel {
         let next = try? await catalog.searchContinuation(token: token, filter: session.filter)
         guard self.session == session, session.requestId == newestRequestId else { return }
         if let next {
-            let current = results?.value ?? []
             var seen = Set<String>()
-            let merged = (current + next.rows).filter { seen.insert(Self.identity($0)).inserted }
+            let merged = (youTubeRows + next.rows).filter { seen.insert(Self.identity($0)).inserted }
             cache.put(session.key, SearchCache.Entry(rows: merged, continuation: next.continuation))
             self.session?.continuation = next.continuation
-            results = .success(merged)
+            youTubeRows = merged
+            rebuildResults()
         }
         loadingMore = false
     }
@@ -318,10 +641,18 @@ struct SearchCache {
 
 /// Ports `searchSections`: the unfiltered page split by kind so its mix reads at a glance; any
 /// other filter is one untitled run.
-struct SearchSection: Identifiable {
+struct SearchSection: Identifiable, Equatable {
+    let id: String
     let title: String?
     let rows: [SearchResult]
-    var id: String { title ?? "all" }
+    let isYouTube: Bool
+
+    init(id: String? = nil, title: String?, rows: [SearchResult], isYouTube: Bool = true) {
+        self.id = id ?? title ?? "all"
+        self.title = title
+        self.rows = rows
+        self.isYouTube = isYouTube
+    }
 
     static func sections(_ rows: [SearchResult], filter: SearchFilter) -> [SearchSection] {
         guard filter == .all else { return [SearchSection(title: nil, rows: rows)] }

@@ -11,10 +11,14 @@ struct BrowseNavigator {
     let router: AppRouter
     let history: SearchHistory
 
+    init(player: PlayerController, router: AppRouter, history: SearchHistory) {
+        self.player = player
+        self.router = router
+        self.history = history
+    }
+
     init(app: AppModel) {
-        player = app.player
-        router = app.router
-        history = app.searchHistory
+        self.init(player: app.player, router: app.router, history: app.searchHistory)
     }
 
     // MARK: Cards (Home, a mood page)

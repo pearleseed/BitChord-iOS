@@ -1,5 +1,6 @@
 import BitChordCore
 import InnerTube
+import PlaybackPolicy
 import PlaybackQueue
 import SwiftUI
 
@@ -21,9 +22,16 @@ import SwiftUI
 struct SearchScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(SearchHistory.self) private var history
-    @State private var search = SearchModel()
+    @State private var ownSearch = SearchModel()
+    private let injectedSearch: SearchModel?
     @State private var pendingPlay: String?
     @FocusState private var fieldFocused: Bool
+
+    init(search: SearchModel? = nil) {
+        injectedSearch = search
+    }
+
+    private var search: SearchModel { injectedSearch ?? ownSearch }
 
     var body: some View {
         #if DEBUG
@@ -65,10 +73,18 @@ struct SearchScreen: View {
         .navigationTitle(L10n.search)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
-            if search.catalog == nil { search.catalog = model.repository }
+            search.configure(
+                catalog: model.repository,
+                sourceRegistry: model.sourceRegistry,
+                qualityCeiling: model.qualityCeiling)
             #if DEBUG
                 if let text = BrowseDebugLaunch.take("typing:") { search.onQueryChange(text) }
             #endif
+        }
+        .task {
+            for await _ in AudioRouting.routeChanges() {
+                search.refreshSourcesEligibility()
+            }
         }
         // Tapping the Search tab focuses the field and brings the keyboard up. `.task(id:)` runs
         // on appear — with the request the tab tap already made — as well as on every later tap,
@@ -179,9 +195,10 @@ struct SearchScreen: View {
         let top = rows.lazy.compactMap { row -> Song? in
             if case .topTrack(let song) = row { return song } else { return nil }
         }.first
-        let sections = SearchSection.sections(rows, filter: search.filter)
+        let sections = search.sections(for: rows)
         let ordered = sections.flatMap(\.rows)
         let total = ordered.count
+        let multiSourceSongs = search.filter == .songs && sections.count > 1
         return LazyVStack(alignment: .leading, spacing: 0) {
             if search.filter == .all, let top {
                 TopResultCard(song: top) {
@@ -199,6 +216,7 @@ struct SearchScreen: View {
                         .font(BrowseFont.titleSmall)
                         .foregroundStyle(.primary)
                         .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("search.section.\(section.id)")
                         .padding(.horizontal, BrowseMetrics.gutter)
                         .padding(.top, 16)
                         .padding(.bottom, 6)
@@ -206,14 +224,25 @@ struct SearchScreen: View {
                 let before = sections[..<sectionIndex].reduce(0) { $0 + $1.rows.count }
                 ForEach(Array(section.rows.enumerated()), id: \.element.id) { index, row in
                     resultRow(row)
-                        .onAppear { search.rowAppeared(at: before + index, of: total) }
+                        .onAppear {
+                            if section.isYouTube {
+                                if multiSourceSongs {
+                                    search.rowAppeared(at: index, of: section.rows.count)
+                                } else {
+                                    search.rowAppeared(at: before + index, of: total)
+                                }
+                            }
+                        }
                         .prefetchingCovers(after: before + index, in: ordered, covers: Self.cover)
                     if index < section.rows.count - 1 {
                         Divider().padding(.leading, BrowseMetrics.rowDividerInset)
                     }
                 }
+                if multiSourceSongs && section.isYouTube && search.loadingMore {
+                    ForEach(0..<3, id: \.self) { BrowseRowSkeleton(index: $0, circular: false) }
+                }
             }
-            if search.loadingMore {
+            if !multiSourceSongs && search.loadingMore {
                 ForEach(0..<3, id: \.self) { BrowseRowSkeleton(index: $0, circular: search.filter == .artists) }
             }
         }
@@ -256,7 +285,10 @@ struct SearchScreen: View {
 
     /// A search handed over by a deep link or Siri: run it, and play the best match if asked.
     private func consumePendingSearch() {
-        if search.catalog == nil { search.catalog = model.repository }
+        search.configure(
+            catalog: model.repository,
+            sourceRegistry: model.sourceRegistry,
+            qualityCeiling: model.qualityCeiling)
         guard let pending = model.router.pendingSearch else { return }
         model.router.pendingSearch = nil
         fieldFocused = false
