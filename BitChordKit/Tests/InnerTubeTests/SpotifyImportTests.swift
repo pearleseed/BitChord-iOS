@@ -514,4 +514,86 @@ final class SpotifyImportTests: XCTestCase {
             XCTFail("Expected CancellationError, got \(error)")
         }
     }
+
+    func testUnparenthesizedWithPreservesTitleWhileParentheticalWithStripsCredit() {
+        let withOrWithout = SpotifyTrack(
+            position: 0,
+            spotifyTrackId: "sp_u2",
+            title: "With or Without You",
+            artist: "U2",
+            artists: ["U2"],
+            album: "The Joshua Tree",
+            durationMillis: 296_000
+        )
+        XCTAssertEqual(
+            SpotifyImport.searchQueries(for: withOrWithout), ["With or Without You U2", "With or Without You"])
+        let u2Match = Song(
+            videoId: "yt_u2",
+            title: "With or Without You",
+            artist: "U2",
+            durationText: "4:56",
+            albumName: "The Joshua Tree"
+        )
+        guard case .matched(let matchedU2, _) = SpotifyImport.classifyMatch(for: withOrWithout, among: [u2Match]) else {
+            return XCTFail("Expected 'With or Without You' to match instead of truncating to empty core")
+        }
+        XCTAssertEqual(matchedU2.videoId, "yt_u2")
+
+        let dieWithASmile = SpotifyTrack(
+            position: 1,
+            spotifyTrackId: "sp_dwas",
+            title: "Die With A Smile",
+            artist: "Lady Gaga, Bruno Mars",
+            artists: ["Lady Gaga", "Bruno Mars"],
+            durationMillis: 251_000
+        )
+        XCTAssertEqual(
+            SpotifyImport.searchQueries(for: dieWithASmile),
+            ["Die With A Smile Lady Gaga", "Die With A Smile"]
+        )
+        let wrongTruncated = Song(
+            videoId: "yt_wrong",
+            title: "Die",
+            artist: "Lady Gaga, Bruno Mars",
+            durationText: "4:11"
+        )
+        let exactSmile = Song(
+            videoId: "yt_smile",
+            title: "Die With A Smile",
+            artist: "Lady Gaga & Bruno Mars",
+            durationText: "4:11"
+        )
+        guard
+            case .matched(let matchedSmile, _) = SpotifyImport.classifyMatch(
+                for: dieWithASmile, among: [wrongTruncated, exactSmile])
+        else {
+            return XCTFail("Expected 'Die With A Smile' to match full title")
+        }
+        XCTAssertEqual(matchedSmile.videoId, "yt_smile")
+
+        // Parenthetical `(with ...)` inside brackets still strips credit and ignores version words inside it.
+        let parentheticalWith = SpotifyTrack(
+            position: 2,
+            spotifyTrackId: "sp_paren",
+            title: "Instant Crush (with Julian Casablancas)",
+            artist: "Daft Punk",
+            artists: ["Daft Punk"],
+            album: "Random Access Memories",
+            durationMillis: 337_000
+        )
+        let crushMatch = Song(
+            videoId: "yt_crush",
+            title: "Instant Crush",
+            artist: "Daft Punk",
+            durationText: "5:37",
+            albumName: "Random Access Memories"
+        )
+        guard
+            case .matched(let matchedCrush, _) = SpotifyImport.classifyMatch(
+                for: parentheticalWith, among: [crushMatch])
+        else {
+            return XCTFail("Expected parenthetical '(with ...)' credit to be stripped cleanly")
+        }
+        XCTAssertEqual(matchedCrush.videoId, "yt_crush")
+    }
 }

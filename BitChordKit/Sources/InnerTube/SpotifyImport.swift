@@ -1004,7 +1004,8 @@ public enum SpotifyImport {
 
     private static let bracketedPattern = TextPattern(#"[(\[]([^()\[\]]*)[)\]]"#)
     private static let dashPattern = TextPattern(#"\s+[-–—|]+\s+"#)
-    private static let featuringPattern = TextPattern(#"\b(feat|ft|featuring|with)\b.*"#, caseInsensitive: true)
+    private static let mainTitleFeaturingPattern = TextPattern(#"\b(feat|ft|featuring)\b.*"#, caseInsensitive: true)
+    private static let segmentFeaturingPattern = TextPattern(#"\b(feat|ft|featuring|with)\b.*"#, caseInsensitive: true)
     private static let artistSplitRegex = try? NSRegularExpression(
         pattern: #"\s*(?:[,&/;·|]|\band\b|\bx\b|\bvs\.?\b|\bfeat\.?\b|\bft\.?\b|\bfeaturing\b|\bwith\b)\s*"#,
         options: [.caseInsensitive]
@@ -1073,7 +1074,7 @@ public enum SpotifyImport {
             }
         }
 
-        if let feat = featuringPattern.firstMatch(in: text) {
+        if let feat = mainTitleFeaturingPattern.firstMatch(in: text) {
             text = text.replacingOccurrences(of: feat, with: " ")
         }
         var displayWords =
@@ -1105,7 +1106,7 @@ public enum SpotifyImport {
         let subsegments = segment.components(separatedBy: CharacterSet(charactersIn: "-–—,|/"))
         for rawPiece in subsegments {
             var piece = rawPiece
-            if let feat = featuringPattern.firstMatch(in: piece) {
+            if let feat = segmentFeaturingPattern.firstMatch(in: piece) {
                 piece = piece.replacingOccurrences(of: feat, with: " ")
             }
             let words = alphanumericWords(in: piece)
