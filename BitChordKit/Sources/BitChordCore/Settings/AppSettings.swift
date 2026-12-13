@@ -55,6 +55,10 @@ public final class AppSettings {
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let credentials: CredentialStoring
+    /// An empty fallback after a failed read does not mean the listener signed out.
+    private var failedCredentialReads: Set<CredentialKey> = []
+    package var lastfmSessionReadFailed: Bool { failedCredentialReads.contains(.lastfmSessionKey) }
+    package var listenBrainzTokenReadFailed: Bool { failedCredentialReads.contains(.listenBrainzToken) }
     @ObservationIgnored private let bundledLastfmAPIKey: String
     @ObservationIgnored private let bundledLastfmSecret: String
     /// True while reading from storage, so the read doesn't write every value straight back.
@@ -1144,8 +1148,11 @@ public final class AppSettings {
 
     private func readCredential(_ key: CredentialKey) -> String {
         do {
-            return try credentials.string(forKey: key.rawValue) ?? ""
+            let value = try credentials.string(forKey: key.rawValue) ?? ""
+            failedCredentialReads.remove(key)
+            return value
         } catch {
+            failedCredentialReads.insert(key)
             DebugLog.w("BitChordCore", "Couldn't read credential \(key.rawValue)", error: error)
             return ""
         }
@@ -1162,6 +1169,7 @@ public final class AppSettings {
         guard !isLoading else { return }
         do {
             try credentials.setString(value, forKey: key.rawValue)
+            failedCredentialReads.remove(key)
         } catch {
             DebugLog.e("BitChordCore", "Couldn't store credential \(key.rawValue)", error: error)
         }

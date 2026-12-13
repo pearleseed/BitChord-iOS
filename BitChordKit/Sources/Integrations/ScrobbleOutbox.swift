@@ -11,6 +11,15 @@ public struct ScrobbleSession: Equatable, Sendable {
     var listenBrainzToken: String
     var lastFMEnabled = true
     var listenBrainzEnabled = true
+    var lastFMReadFailed = false
+    var listenBrainzReadFailed = false
+
+    fileprivate func readFailed(_ provider: Provider) -> Bool {
+        switch provider {
+        case .lastFM: lastFMReadFailed
+        case .listenBrainz: listenBrainzReadFailed
+        }
+    }
 
     fileprivate func fingerprint(_ provider: Provider) -> Data? {
         let credential: String
@@ -26,7 +35,8 @@ public struct ScrobbleSession: Equatable, Sendable {
     }
 
     fileprivate func enabled(_ provider: Provider) -> Bool {
-        switch provider {
+        guard !readFailed(provider) else { return false }
+        return switch provider {
         case .lastFM: lastFMEnabled && lastFM.isConfigured
         case .listenBrainz: listenBrainzEnabled
         }
@@ -40,7 +50,9 @@ extension ScrobbleSession {
             listener: listener, online: online, lastFM: .resolved(settings: settings),
             listenBrainzToken: settings.listenBrainzToken,
             lastFMEnabled: settings.lastfmEnabled && settings.lastfmScrobbleEnabled,
-            listenBrainzEnabled: settings.listenBrainzEnabled)
+            listenBrainzEnabled: settings.listenBrainzEnabled,
+            lastFMReadFailed: settings.lastfmSessionReadFailed,
+            listenBrainzReadFailed: settings.listenBrainzTokenReadFailed)
     }
 }
 
@@ -58,6 +70,8 @@ public actor ScrobbleOutbox {
         let timestamp: Int64
     }
 
+    private static let attemptLimit = 8
+
     private struct Row: Codable {
         let key: Key
         let album: String?
@@ -71,7 +85,14 @@ public actor ScrobbleOutbox {
     private struct Recovered: Decodable {
         let row: Row?
         init(from decoder: Decoder) throws {
-            row = try? Row(from: decoder)
+            guard let decoded = try? Row(from: decoder),
+                (0..<ScrobbleOutbox.attemptLimit).contains(decoded.attempts),
+                (0...Int64.max / 1000).contains(Int64(decoded.durationSeconds))
+            else {
+                row = nil
+                return
+            }
+            row = decoded
         }
     }
 
@@ -158,10 +179,13 @@ public actor ScrobbleOutbox {
         try load()
         while true {
             let state = await current()
+            guard let listener = state.listener else { return nil }
             let count = rows.count
-            rows.removeAll { $0.key.fingerprint != state.fingerprint($0.key.provider) }
+            rows.removeAll {
+                !state.readFailed($0.key.provider) && $0.key.fingerprint != state.fingerprint($0.key.provider)
+            }
             if count != rows.count { try store.save(rows, to: filename) }
-            guard state.online, let listener = state.listener else { return nil }
+            guard state.online else { return nil }
             let eligible = rows.filter { $0.key.listener == listener && state.enabled($0.key.provider) }
             guard let row = eligible.first(where: { $0.due <= now() }) else {
                 return eligible.map(\.due).min().map { max(0, $0 - now()) }
@@ -169,7 +193,7 @@ public actor ScrobbleOutbox {
             let outcome = await deliver(row, state: state)
             guard let index = rows.firstIndex(where: { $0.key == row.key }) else { continue }
             let attempts = row.attempts + 1
-            if case .retry(let after) = outcome, attempts < 8 {
+            if case .retry(let after) = outcome, attempts < Self.attemptLimit {
                 rows[index].attempts = attempts
                 rows[index].due = now() + (after ?? Self.backoff(attempt: attempts, jitter: jitter))
             } else {

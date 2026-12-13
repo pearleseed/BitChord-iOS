@@ -57,7 +57,14 @@ extension InnerTubeClient {
     /// - Parameter origin: the origin the SAPISIDHASH is computed for (`https://music.youtube.com`
     ///   for WEB_REMIX, `https://www.youtube.com` for the youtube.com clients).
     public func requestIdentity(origin: String = InnerTubeClient.musicOrigin) async -> InnerTubeRequestIdentity {
+        let generation = identityGeneration
         if cookie != nil { await ensureSessionScope() }
+        // A caller that started under a different profile must not receive the new profile's credentials.
+        guard generation == identityGeneration else {
+            return InnerTubeRequestIdentity(
+                headers: [:], onBehalfOfUser: nil, visitorData: nil, language: languageProvider(),
+                region: Self.region, webRemixClientVersion: Self.fallbackClientVersion)
+        }
         let session = scope
         return InnerTubeRequestIdentity(
             headers: signedHeaders(origin: origin, session: session, includePageId: true, includeAuthUser: true),

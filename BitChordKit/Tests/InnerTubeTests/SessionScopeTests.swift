@@ -274,6 +274,30 @@ extension SessionScopeTests {
 
     // MARK: - Identity for other modules
 
+    func testIdentityLookupCannotReturnAnotherChannelMidFetch() async throws {
+        let client = stub.makeClient()
+        await client.setCookie(Self.cookie)
+        let started = expectation(description: "shell request")
+        let resume = DispatchSemaphore(value: 0)
+        let shell = try Fixtures.text("signed_in/music_shell_signed_in.html")
+        stub.stub.register(
+            matching: { $0.url?.path == "/" },
+            { _ in
+                started.fulfill()
+                _ = resume.wait(timeout: .now() + 5)
+                return .text(shell)
+            })
+        let lookup = Task { await client.requestIdentity() }
+        await fulfillment(of: [started], timeout: 3)
+        await client.selectChannel(pageId: "other", dataSyncId: "other-sync")
+        resume.signal()
+        let stale = await lookup.value
+        XCTAssertNil(stale.cookie)
+        XCTAssertTrue(stale.headers.isEmpty)
+        let fresh = await client.requestIdentity()
+        XCTAssertEqual(fresh.pageId, "other")
+    }
+
     func testRequestIdentityCarriesEverythingTheStreamResolverSigns() async throws {
         try serveShell("signed_in/music_shell_signed_in.html")
         let client = stub.makeClient(language: "ja")

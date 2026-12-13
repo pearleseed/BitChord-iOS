@@ -42,18 +42,23 @@ extension PlaybackHistoryTracker {
         // A downloaded track plays perfectly well with the radio off; nothing here is urgent
         // enough to wait for connectivity, so an offline play is skipped outright.
         guard isNetworkAvailable() else { return }
-        guard let owner = await auth.streamAuthSession() else { return }
-        if current?.videoId == videoId || opening == videoId { return }
-        opening = videoId
+        if current?.videoId == videoId || opening?.videoId == videoId { return }
+        let play = Opening(videoId: videoId)
+        opening = play
+        guard let owner = await auth.streamAuthSession(), opening == play, !Task.isCancelled else {
+            finishOpening(play)
+            return
+        }
         spawn {
-            await self.openWithRetries(videoId, owner: owner)
-            await self.finishOpening(videoId)
+            await self.openWithRetries(play, owner: owner)
+            await self.finishOpening(play)
         }
     }
 
     /// Call when the queue moves to a different track. The previous session's watched time is
     /// flushed before it is dropped, so a track skipped at two minutes is reported as two minutes.
     public func onTrackChanged(positionSeconds: Int) async {
+        opening = nil
         guard let closing = current else { return }
         current = nil
         spawn { await self.flush(closing, positionSeconds: positionSeconds, final: true) }
@@ -85,12 +90,7 @@ extension PlaybackHistoryTracker {
     /// Neither fires a track transition, so without this a session that ended by finishing its
     /// last song reported everything except the part that says it finished.
     public func onPlaybackFinished(positionSeconds: Int) async {
-        // A session still opening has nothing to close yet, but it must not install itself (or
-        // register the play) after the queue is gone: nothing would ever close it.
-        opening = nil
-        guard let closing = current else { return }
-        current = nil
-        spawn { await self.flush(closing, positionSeconds: positionSeconds, final: true) }
+        await onTrackChanged(positionSeconds: positionSeconds)
     }
 
     /// Waits until every ping started so far has finished. For tests and orderly shutdown.
@@ -113,19 +113,20 @@ extension PlaybackHistoryTracker {
 
     private func taskFinished(_ id: UUID) { tasks[id] = nil }
 
-    private func finishOpening(_ videoId: String) {
-        if opening == videoId { opening = nil }
+    private func finishOpening(_ play: Opening) {
+        if opening == play { opening = nil }
     }
 
     /// `open`, given more than one chance. Stops early on the answers that will not change:
     /// another track having become current, the session having opened, and YouTube declining
     /// to issue a tracking block at all. Only genuine failures are repeated.
-    private func openWithRetries(_ videoId: String, owner: StreamAuthSession) async {
+    private func openWithRetries(_ play: Opening, owner: StreamAuthSession) async {
+        let videoId = play.videoId
         for attempt in 0..<Self.openAttempts {
-            if opening != videoId || Task.isCancelled { return }
+            if opening != play || Task.isCancelled { return }
             let settled: Bool
             do {
-                settled = try await open(videoId, owner: owner)
+                settled = try await open(play, owner: owner)
             } catch is CancellationError {
                 // Not a failure, and not ours to swallow: stop retrying and end promptly,
                 // as Android's `openWithRetries` rethrowing `CancellationException` did.
@@ -139,7 +140,7 @@ extension PlaybackHistoryTracker {
                 )
                 settled = false
             }
-            if settled { return }
+            if settled || opening != play { return }
             if attempt < Self.openAttempts - 1 {
                 try? await Task.sleep(nanoseconds: UInt64(openRetryDelay * 1_000_000_000))
             }
@@ -147,14 +148,17 @@ extension PlaybackHistoryTracker {
     }
 
     /// - Returns: whether there is anything left to try. False means worth repeating.
-    private func open(_ videoId: String, owner: StreamAuthSession) async throws -> Bool {
-        try await gate.run {
+    private func open(_ play: Opening, owner: StreamAuthSession) async throws -> Bool {
+        let videoId = play.videoId
+        return try await gate.run {
+            guard await self.opening == play else { return true }
             guard let sts = await self.signatureTimestamp() else {
                 streamLog.warning("no signature timestamp yet; retrying history for \(videoId, privacy: .public)")
                 return false
             }
             guard let auth = await self.auth.streamAuthSession(), auth == owner else { return true }
             let visitor = await self.visitorData(for: auth)
+            guard await self.opening == play else { return true }
             guard
                 let tracking = try await self.fetchTracking(
                     videoId: videoId, signatureTimestamp: sts, auth: auth, visitorData: visitor)
@@ -163,19 +167,19 @@ extension PlaybackHistoryTracker {
                 streamLog.debug("no playback tracking for \(videoId, privacy: .public) (the player declined)")
                 return true
             }
-            guard await self.opening == videoId else { return true }
+            guard await self.opening == play else { return true }
             let fresh = Session(
                 videoId: videoId, cpn: InnerTubeStreamExtractor.newCpn(), tracking: tracking, owner: owner)
             let status = try await self.pingStats(
                 tracking.playbackURL, cpn: fresh.cpn, auth: auth, visitorData: visitor, extras: [])
-            await self.install(fresh)
+            await self.install(fresh, for: play)
             streamLog.debug("history entry created for \(videoId, privacy: .public) (HTTP \(status))")
             return true
         }
     }
 
-    private func install(_ session: Session) {
-        guard opening == session.videoId else { return }
+    private func install(_ session: Session, for play: Opening) {
+        guard opening == play else { return }
         current = session
         registeredPlays += 1
         for continuation in subscribers.values { continuation.yield(registeredPlays) }

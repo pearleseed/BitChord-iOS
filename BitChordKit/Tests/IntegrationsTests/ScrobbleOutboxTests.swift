@@ -88,6 +88,29 @@ final class ScrobbleOutboxTests: XCTestCase {
         XCTAssertEqual(stub.requests.last?.url?.host, "ws.audioscrobbler.com")
     }
 
+    private struct LockedCredentials: CredentialStoring {
+        func data(forKey key: String) throws -> Data? { throw KeychainError.unexpectedStatus(-25308) }
+        func setData(_ data: Data?, forKey key: String) {}
+    }
+
+    func testRestoringWithUnavailableCredentialsDoesNotForgetQueuedListens() async throws {
+        try await enqueueBoth(box())
+        let original = state
+        state.listener = nil
+        state.lastFM.sessionKey = nil
+        state.listenBrainzToken = ""
+        _ = try await box().drain { self.state }
+        let settings = AppSettings(
+            defaults: UserDefaults(suiteName: UUID().uuidString)!, credentials: LockedCredentials())
+        state = ScrobbleSession(listener: "a", online: true, settings: settings)
+        _ = try await box().drain { self.state }
+        XCTAssertTrue(stub.requests.isEmpty)
+        state = original
+        respond { _ in .json("{}") }
+        _ = try await box().drain { self.state }
+        XCTAssertEqual(stub.requests.count, 2)
+    }
+
     func testSignOutAndCredentialReplacementForgetOldListens() async throws {
         let queue = box()
         try await enqueueBoth(queue)
@@ -156,6 +179,21 @@ final class ScrobbleOutboxTests: XCTestCase {
         let pending = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [[String: Any]])
         let timestamps = pending.compactMap { ($0["key"] as? [String: Any])?["timestamp"] as? Int }
         XCTAssertEqual(timestamps, Array(1_700_000_001...1_700_000_500))
+    }
+
+    func testRecoverySkipsUnsafeRetryCountsAndDurations() async throws {
+        try await enqueueBoth(box())
+        let file = store.url(for: "pending.json")
+        let data = try Data(contentsOf: file)
+        var rows = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [[String: Any]])
+        rows[0]["attempts"] = Int.max
+        rows[1]["durationSeconds"] = Int.max
+        try JSONSerialization.data(withJSONObject: rows).write(to: file)
+        let next = ScrobbleTracker.ScrobbleEvent(
+            artist: "A", title: "New", album: nil, durationSeconds: 90, timestamp: start / 1000)
+        try await box().enqueue(next, for: state)
+        let saved = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [[String: Any]]
+        XCTAssertEqual(saved?.count, 1)
     }
 
     func testUnreadableFileDoesNotPreventAnotherListen() async throws {

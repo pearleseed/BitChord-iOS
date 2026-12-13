@@ -52,6 +52,51 @@ extension PlaybackHistoryTrackerTests {
         }
     }
 
+    private actor DelayedAuth: StreamAuthProvider {
+        let started = AsyncStream<Void>.makeStream()
+        private var pending: CheckedContinuation<Void, Never>?
+        private var profile = "personal"
+
+        func streamAuthSession() async -> StreamAuthSession? {
+            if profile == "personal" {
+                await withCheckedContinuation {
+                    pending = $0
+                    started.continuation.finish()
+                }
+            }
+            return StreamAuthSession(cookie: "SAPISID=secret", pageId: profile)
+        }
+
+        func switchProfile() {
+            profile = "brand"
+            pending?.resume()
+            pending = nil
+        }
+    }
+
+    func testEndingPlayDuringFirstAuthCannotRegisterUnderNextProfile() async {
+        for finished in [true, false] {
+            let auth = DelayedAuth()
+            let server = StreamStubServer { _ in .json(StreamFixture.data("player_web_remix_cipher.json")) }
+            let tracker = PlaybackHistoryTracker(session: server.session, auth: auth, signatureTimestamp: { 20717 })
+            let id = video
+            let play = Task { await tracker.onPlaying(id) }
+            for await _ in auth.started.stream {}
+            if finished {
+                await tracker.onPlaybackFinished(positionSeconds: 0)
+            } else {
+                await tracker.onTrackChanged(positionSeconds: 0)
+            }
+            await auth.switchProfile()
+            await play.value
+            await tracker.waitUntilIdle()
+            XCTAssertTrue(server.requests.isEmpty)
+            await tracker.onPlaying(id)
+            await tracker.waitUntilIdle()
+            XCTAssertEqual(pings(server, "playback").count, 1)
+        }
+    }
+
     func testFinalWatchtimeCannotFollowAProfileSwitch() async {
         let auth = SwitchingAuth()
         let server = StreamStubServer { request in

@@ -69,8 +69,12 @@ public actor PlaybackHistoryTracker {
     static let webRemixClientId = "67"
 
     var current: Session?
-    /// The track a session is being opened for, so repeat calls don't stack up.
-    var opening: String?
+    /// Replaying the same video after a stop starts a distinct opening.
+    struct Opening: Equatable, Sendable {
+        let videoId: String
+        let id = UUID()
+    }
+    var opening: Opening?
     var tasks: [UUID: Task<Void, Never>] = [:]
     let gate = SerialGate()
     var subscribers: [UUID: AsyncStream<Int>.Continuation] = [:]
