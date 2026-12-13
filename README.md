@@ -10,6 +10,7 @@
 
 <br/>
 
+[![Add to AltStore Classic](https://img.shields.io/badge/Add_to_AltStore_Classic-e5404f?style=for-the-badge)](https://altdirect.app/?url=https%3A%2F%2Fraw.githubusercontent.com%2Fpearleseed%2FBitChord-iOS%2Fmain%2Fsource.json&r=altstore)
 [![Version](https://img.shields.io/github/v/release/pearleseed/BitChord-iOS?style=for-the-badge&labelColor=0d1117&color=e5404f)](https://github.com/pearleseed/BitChord-iOS/releases/latest)
 [![License](https://img.shields.io/github/license/pearleseed/BitChord-iOS?style=for-the-badge&labelColor=0d1117)](LICENSE)
 [![Platform](https://img.shields.io/badge/iOS-17%2B-0d1117?style=for-the-badge)](#requirements)
@@ -91,12 +92,15 @@ Where iOS cannot do what Android does, the port uses the closest iOS equivalent 
 
 ## Install
 
-BitChord is distributed as a pre-built IPA on [GitHub Releases](https://github.com/pearleseed/BitChord-iOS/releases/latest).
+On your iPhone or iPad, [add BitChord to AltStore Classic](https://altdirect.app/?url=https%3A%2F%2Fraw.githubusercontent.com%2Fpearleseed%2FBitChord-iOS%2Fmain%2Fsource.json&r=altstore) via AltDirect. Confirm **BitChord by pearleseed**, then install **BitChord**.
 
-1. Download the latest `BitChord-*.ipa` asset from [Releases](https://github.com/pearleseed/BitChord-iOS/releases/latest).
-2. Sideload it with AltStore, SideStore, or Sideloadly.
+To add the source manually in AltStore Classic or SideStore, open **Sources → +** and paste this URL.
 
-To update, install the new version over the old one. Downloads, library and settings carry over.
+```text
+https://raw.githubusercontent.com/pearleseed/BitChord-iOS/main/source.json
+```
+
+Prefer to sideload the IPA yourself? [Download the latest release](https://github.com/pearleseed/BitChord-iOS/releases/latest).
 
 ## Building from source
 
