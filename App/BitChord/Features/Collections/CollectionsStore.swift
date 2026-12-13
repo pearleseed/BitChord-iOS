@@ -89,7 +89,10 @@ final class CollectionsStore {
 
     // MARK: - History
 
-    var history: LoadState<[Song]> = .loading
+    var history: LoadState<[HistoryEntry]> = .loading
+    var historyListener: String?
+    var historyRemovalPending = false
+    @ObservationIgnored var historyGeneration = 0
 
     // MARK: - Whole releases
 

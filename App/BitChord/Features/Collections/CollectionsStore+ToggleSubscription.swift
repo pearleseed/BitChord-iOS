@@ -25,7 +25,11 @@ extension CollectionsStore {
     /// watch queue's silence is not read as "not liked" (MainViewModel's `loadSongMenu`).
     func loadSongMenu(_ videoId: String) async {
         songMenu = nil
-        guard service.isSignedIn, let menu = try? await service.songMenu(videoId: videoId) else { return }
+        let generation = likeState.generation
+        guard service.isSignedIn, let listener = service.listenerKey,
+            let menu = try? await service.songMenu(videoId: videoId),
+            listener == service.listenerKey, generation == likeState.generation
+        else { return }
         songMenu = menu
         likeState.rememberStated(menu.likeStatus, for: videoId)
     }
@@ -71,22 +75,60 @@ extension CollectionsStore {
     /// Loaded on each visit: a page whose subject is what happened most recently must not open on
     /// the state it was in last time.
     func loadHistory() async {
-        guard service.isSignedIn else {
+        let listener = service.listenerKey
+        if historyListener == listener && historyRemovalPending { return }
+        historyListener = listener
+        historyRemovalPending = false
+        historyGeneration += 1
+        let generation = historyGeneration
+        guard service.isSignedIn, listener != nil else {
             history = .error(L10n.historySignInRequired)
             return
         }
-        let listener = service.listenerKey
         history = .loading
-        let next: LoadState<[Song]>
         do {
-            let songs = try await service.history()
-            next = songs.isEmpty ? .error(L10n.historyEmpty) : .success(songs)
+            let entries = try await service.history()
+            guard listener == service.listenerKey, generation == historyGeneration else { return }
+            showHistory(entries)
         } catch is CancellationError {
             return
         } catch {
-            next = .error(error.localizedDescription)
+            guard listener == service.listenerKey, generation == historyGeneration else { return }
+            history = .error(error.localizedDescription)
         }
-        if listener == service.listenerKey { history = next }
+    }
+
+    private func showHistory(_ entries: [HistoryEntry]) {
+        history = entries.isEmpty ? .error(L10n.historyEmpty) : .success(entries)
+    }
+
+    func removableHistoryEntry(_ id: UUID) -> HistoryEntry? {
+        guard !historyRemovalPending, service.isSignedIn, let listener = historyListener,
+            listener == service.listenerKey
+        else { return nil }
+        return history.value?.first { $0.id == id && $0.canRemove }
+    }
+
+    func removeFromHistory(_ id: UUID) async {
+        guard let entry = removableHistoryEntry(id), let entries = history.value else { return }
+        let generation = historyGeneration
+        historyRemovalPending = true
+        defer { if generation == historyGeneration { historyRemovalPending = false } }
+        // Keep the exact order until YouTube confirms. A failed refresh must not undo a confirmed deletion.
+        do {
+            try await service.removeFromHistory(entry)
+        } catch {
+            guard generation == historyGeneration, historyListener == service.listenerKey else { return }
+            notify(L10n.removeFromHistoryFailed, nil)
+            return
+        }
+        guard generation == historyGeneration, historyListener == service.listenerKey else { return }
+        showHistory(entries.filter { $0.id != id })
+        if let fresh = try? await service.history(), generation == historyGeneration,
+            historyListener == service.listenerKey
+        {
+            showHistory(fresh)
+        }
     }
 
     /// Hands `action` the release's whole track list (MainActivity's `withBrowseSongs`): the rows

@@ -58,9 +58,18 @@ extension InnerTubeClient {
     /// transition (see ``SongMenu``). There is no video-id form of this call; the token *is* the
     /// request.
     public func sendFeedback(token: String) async throws {
+        try await sendFeedback(token: token, historyGeneration: nil)
+    }
+
+    func sendFeedback(token: String, historyGeneration: Int?) async throws {
         try requireSession()
-        let response = try await postMusic("feedback", body: InnerTubeJSONObject(["feedbackTokens": [.string(token)]]))
+        let response = try await postMusic(
+            "feedback", body: InnerTubeJSONObject(["feedbackTokens": [.string(token)]]),
+            expectedGeneration: historyGeneration)
         try Self.throwIfRefused(response, what: "the change")
+        if historyGeneration != nil, response.a("feedbackResponses")?.map({ $0.s("isProcessed") }) != ["true"] {
+            throw InnerTubeError.refused("YouTube Music did not confirm the history change")
+        }
         // The token was minted when the song menu opened, so by the time it is tapped it can have
         // expired or been used already. YouTube still answers 200, and says so per token.
         if response.a("feedbackResponses")?.contains(where: { $0.s("isProcessed") == "false" }) == true {

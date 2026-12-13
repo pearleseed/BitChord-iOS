@@ -225,6 +225,9 @@ struct SheetDestination: View {
 
     var body: some View {
         switch sheet {
+        case .historySongActions(let song, let id):
+            SongActionsSheet(song: song, historyEntryID: id)
+                .presentationDetents([.medium, .large])
         case .songActions(let song):
             SongActionsSheet(song: song)
                 .presentationDetents([.medium, .large])

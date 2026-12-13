@@ -1,4 +1,5 @@
 import BitChordCore
+import InnerTube
 import PlaybackQueue
 import SwiftUI
 
@@ -24,14 +25,13 @@ struct HistoryScreen: View {
                     MessageState(message: message, actionLabel: L10n.tryAgain) {
                         Task { await store.loadHistory() }
                     }
-                case .success(let songs):
-                    // Keyed by position as well: the feed is deduplicated, but a list keyed on
-                    // something that could repeat is one bad response from a crash.
-                    ForEach(Array(songs.enumerated()), id: \.offset) { index, song in
-                        CollectionsSongRow(song: song) {
+                case .success(let entries):
+                    let songs = entries.map(\.song)
+                    ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                        CollectionsSongRow(song: entry.song) {
                             player.play(songs, startAt: index, source: QueueSource(title: L10n.history, type: .history))
                         } onMore: {
-                            model.router.present(.songActions(song))
+                            model.router.present(.historySongActions(entry.song, entry.id))
                         }
                         .prefetchingCovers(after: index, in: songs) { [$0.thumbnailUrl] }
                         if index < songs.count - 1 { RowDivider(color: Color(.separator).opacity(0.5)) }

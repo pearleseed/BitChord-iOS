@@ -23,7 +23,8 @@ protocol CollectionsService: AnyObject {
     /// Finishes seeding Liked Music's later pages into LikeState.
     func syncLikedMusic(from token: String) async
     func userPlaylists() async throws -> [UserPlaylist]
-    func history() async throws -> [Song]
+    func history() async throws -> [HistoryEntry]
+    func removeFromHistory(_ entry: HistoryEntry) async throws
 
     func browseSongs(_ browseId: String) async throws -> YTMusicRepository.SongPage
     func moreSongs(_ token: String) async throws -> YTMusicRepository.SongPage
@@ -112,7 +113,8 @@ final class LiveCollectionsService: CollectionsService {
     func library() async throws -> LibraryPage { try await repository.library() }
     func syncLikedMusic(from token: String) async { await repository.syncLikedMusic(from: token) }
     func userPlaylists() async throws -> [UserPlaylist] { try await repository.userPlaylists() }
-    func history() async throws -> [Song] { try await repository.history() }
+    func history() async throws -> [HistoryEntry] { try await repository.historyEntries() }
+    func removeFromHistory(_ entry: HistoryEntry) async throws { try await repository.removeFromHistory(entry) }
     func browseSongs(_ browseId: String) async throws -> YTMusicRepository.SongPage {
         try await repository.browseSongs(browseId: browseId)
     }

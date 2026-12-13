@@ -74,7 +74,13 @@
             }
         }
 
-        func history() async throws -> [Song] {
+        func history() async throws -> [HistoryEntry] {
+            try await demoSongs().map(HistoryEntry.init(song:))
+        }
+
+        func removeFromHistory(_ entry: HistoryEntry) async throws { throw CancellationError() }
+
+        private func demoSongs() async throws -> [Song] {
             try await repository.search(query: "Daft Punk", filter: .songs).compactMap(\.song)
         }
 
@@ -118,7 +124,7 @@
         func replayCards() async -> (cards: [ReplayHeroCard], memberSince: String?) {
             // `-collectionsDemoNoReplay`: a listener with nothing to show yet, so the banner is drawn.
             if ProcessInfo.processInfo.arguments.contains("-collectionsDemoNoReplay") { return ([], nil) }
-            let songs = (try? await history()) ?? []
+            let songs = (try? await demoSongs()) ?? []
             guard let top = songs.first else { return ([], nil) }
             return (
                 [

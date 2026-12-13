@@ -2,6 +2,7 @@ import BitChordCore
 import Downloads
 import InnerTube
 import PlaybackQueue
+import Replay
 import SwiftUI
 import XCTest
 
@@ -19,7 +20,7 @@ final class HistoryTests: XCTestCase {
         // The service hands back the account's order, newest first; the screen shows it as it comes.
         service.historySongs = try ["h3", "h2", "h1"].map { try harness.song($0) }
         let host = await host(HistoryScreen(), model: model, player: harness.player, inScene: true, settle: 0.8)
-        let songs = try XCTUnwrap(store.history.value)
+        let songs = try XCTUnwrap(store.history.value).map(\.song)
         XCTAssertEqual(songs.map(\.videoId), ["h3", "h2", "h1"])
 
         // The second row, tapped the way a VoiceOver user taps it.
@@ -42,6 +43,76 @@ final class HistoryTests: XCTestCase {
         service.isSignedIn = true
         await store.loadHistory()
         XCTAssertEqual(store.history.errorMessage, L10n.historyEmpty)
+    }
+
+    func testFailedRemovalKeepsBothPlaysInPlaceAndCanBeRetried() async throws {
+        let (store, service) = makeCollectionsStore()
+        let repeatSong = CollectionsFixtures.song("a", "Repeat")
+        service.historySongs = [repeatSong, CollectionsFixtures.song("b", "Middle"), repeatSong]
+        await store.loadHistory()
+        let rows = try XCTUnwrap(store.history.value)
+        var notices: [String] = []
+        store.notify = { message, _ in notices.append(message) }
+        service.failWrites = true
+        await store.removeFromHistory(rows[2].id)
+        XCTAssertEqual(store.history.value?.map(\.id), rows.map(\.id))
+        XCTAssertEqual(notices, [L10n.removeFromHistoryFailed])
+
+        service.failWrites = false
+        await store.removeFromHistory(rows[2].id)
+        XCTAssertEqual(store.history.value?.map(\.song.videoId), ["a", "b"])
+        XCTAssertEqual(service.calls.filter { $0 == "history" }.count, 2)
+        await store.loadHistory()
+        XCTAssertEqual(store.history.value?.map(\.song.videoId), ["a", "b"])
+    }
+
+    func testPendingRemovalCannotRepeatOrRefreshOverTheNextProfile() async throws {
+        let (store, service) = makeCollectionsStore()
+        service.historySongs = [CollectionsFixtures.song("a", "First")]
+        await store.loadHistory()
+        let row = try XCTUnwrap(store.history.value?.first)
+        service.beforeHistoryResponse = {
+            await store.removeFromHistory(row.id)
+            service.listenerKey = "second"
+            service.historySongs = [CollectionsFixtures.song("b", "Second")]
+            await store.loadHistory()
+        }
+        await store.removeFromHistory(row.id)
+        await store.removeFromHistory(row.id)
+        XCTAssertEqual(service.calls, ["history", "removeHistory", "history"])
+        XCTAssertEqual(store.history.value?.map(\.song.videoId), ["b"])
+    }
+
+    func testMenuRatingCannotFollowAListenerSwitch() async {
+        let (store, service) = makeCollectionsStore()
+        service.menus["d"] = SongMenu(
+            likeStatus: .dislike, inLibrary: false, addToLibraryToken: nil, removeFromLibraryToken: nil)
+        service.beforeMenuResponse = { service.listenerKey = "second" }
+        await store.loadSongMenu("d")
+        XCTAssertNil(store.likeState.status(for: "d"))
+        XCTAssertNil(store.songMenu)
+    }
+
+    func testHistoryActionDeletesTheSelectedPlayFromTheSheet() async throws {
+        await enableAccessibilityTree()
+        let (model, store, service) = makeCollectionsTestModel(self)
+        let recent = SearchHistoryEntity(id: "a", title: "First", subtitle: "", artworkUrl: nil, entityType: .track)
+        model.searchHistory.record(recent)
+        let card = ReplayHeroCard(label: "Minutes listened", value: "5,231", page: .minutes)
+        service.cards = [card]
+        await store.loadReplay()
+        service.historySongs = [CollectionsFixtures.song("a", "First")]
+        await store.loadHistory()
+        let row = try XCTUnwrap(store.history.value?.first)
+        let host = await host(
+            SongActionsSheet(song: row.song, historyEntryID: row.id), model: model, inNavigation: false,
+            inScene: true, settle: 0.8)
+        let control = await host.view.control(
+            identifier: "songActions.removeFromHistory", label: L10n.removeFromHistory)
+        XCTAssertTrue(try XCTUnwrap(control).accessibilityActivate())
+        await waitUntil("the last play is removed") { store.history.errorMessage == L10n.historyEmpty }
+        XCTAssertEqual(model.searchHistory.recent, [recent])
+        XCTAssertEqual(store.replayCards, [card])
     }
 
     func testTheHistoryRenders() async {

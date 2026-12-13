@@ -30,6 +30,10 @@ extension L10n {
     static var remindMeLater: String { tr("remind_me_later") }
     /// Remove
     static var remove: String { tr("remove") }
+    /// Remove from history
+    static var removeFromHistory: String { tr("remove_from_history") }
+    /// Couldn't remove from history
+    static var removeFromHistoryFailed: String { tr("remove_from_history_failed") }
     /// Remove from library
     static var removeFromLibrary: String { tr("remove_from_library") }
     /// Remove from Liked Music

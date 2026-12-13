@@ -156,9 +156,12 @@ extension InnerTubeClient {
         _ endpoint: String,
         query: [URLQueryItem] = [],
         body extras: InnerTubeJSONObject = InnerTubeJSONObject(),
-        recoverStaleVersion: Bool = false
+        recoverStaleVersion: Bool = false,
+        expectedGeneration: Int? = nil
     ) async throws -> InnerTubeJSON {
         if cookie != nil { await ensureSessionScope() }
+        // A profile can change while the signed-in shell is loading.
+        if let expectedGeneration, expectedGeneration != identityGeneration { throw CancellationError() }
         let generation = identityGeneration
         let version = webRemixVersion
         let language = languageProvider()

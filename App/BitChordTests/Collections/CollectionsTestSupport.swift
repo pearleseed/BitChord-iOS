@@ -1,12 +1,12 @@
 import BitChordCore
 import Canvas
 import Downloads
-import InnerTube
 import Replay
 import SwiftUI
 import XCTest
 
 @testable import BitChord
+@testable import InnerTube
 
 // A fake of the Collections screens' outside world (YouTube Music, the account, downloads), and the
 // helpers that put a Collections screen on screen in the unit-test host.
@@ -101,9 +101,23 @@ final class FakeCollectionsService: CollectionsService {
         playlistWaits = []
         for waiter in waits { waiter.resume() }
     }
-    func history() async throws -> [Song] {
+    var beforeHistoryResponse: (() async -> Void)?
+    var beforeMenuResponse: (() -> Void)?
+    private var historyRows: [HistoryEntry] = []
+
+    func history() async throws -> [HistoryEntry] {
         calls.append("history")
-        return historySongs
+        historyRows = historySongs.map { HistoryEntry(song: $0, token: "delete", clientID: nil, generation: 0) }
+        return historyRows
+    }
+
+    func removeFromHistory(_ entry: HistoryEntry) async throws {
+        try write("removeHistory")
+        guard let index = historyRows.firstIndex(where: { $0.id == entry.id }) else { throw Failure() }
+        historySongs.remove(at: index)
+        let callback = beforeHistoryResponse
+        beforeHistoryResponse = nil
+        await callback?()
     }
 
     func browseSongs(_ browseId: String) async throws -> YTMusicRepository.SongPage {
@@ -183,6 +197,8 @@ final class FakeCollectionsService: CollectionsService {
     func songMenu(videoId: String) async throws -> SongMenu {
         calls.append("menu:\(videoId)")
         guard let menu = menus[videoId] else { throw Failure() }
+        beforeMenuResponse?()
+        beforeMenuResponse = nil
         return menu
     }
 

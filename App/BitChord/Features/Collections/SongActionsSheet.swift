@@ -18,6 +18,7 @@ import Theming
 /// player's sleep timer and lyrics offset; share; and the player's copy-log row.
 struct SongActionsSheet: View {
     let song: Song
+    var historyEntryID: UUID?
 
     @Environment(AppModel.self) var model
     @Environment(PlayerController.self) var player
@@ -120,6 +121,15 @@ extension SongActionsSheet {
             ) {
                 // The picker is the next step, replacing this sheet rather than stacking on it.
                 model.router.present(.playlistPicker([song]))
+            }
+            if let id = historyEntryID, store.removableHistoryEntry(id) != nil {
+                SheetActionRow(
+                    symbol: "clock.badge.xmark", label: L10n.removeFromHistory, accent: palette.accentColor,
+                    identifier: "songActions.removeFromHistory"
+                ) {
+                    close()
+                    Task { await store.removeFromHistory(id) }
+                }
             }
             if let editable = editablePlaylist {
                 SheetActionRow(
