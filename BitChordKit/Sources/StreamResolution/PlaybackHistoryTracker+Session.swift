@@ -7,12 +7,14 @@ extension PlaybackHistoryTracker {
         let videoId: String
         let cpn: String
         let tracking: PlaybackTrackingURLs
+        let owner: StreamAuthSession
         var reportedSeconds = 0
         /// Set before the network call, so a slow flush can't stack up behind itself.
         var flushingTo = 0
         var atrSent = false
 
-        init(videoId: String, cpn: String, tracking: PlaybackTrackingURLs) {
+        init(videoId: String, cpn: String, tracking: PlaybackTrackingURLs, owner: StreamAuthSession) {
+            self.owner = owner
             self.videoId = videoId
             self.cpn = cpn
             self.tracking = tracking
@@ -40,11 +42,11 @@ extension PlaybackHistoryTracker {
         // A downloaded track plays perfectly well with the radio off; nothing here is urgent
         // enough to wait for connectivity, so an offline play is skipped outright.
         guard isNetworkAvailable() else { return }
-        guard await auth.streamAuthSession() != nil else { return }
+        guard let owner = await auth.streamAuthSession() else { return }
         if current?.videoId == videoId || opening == videoId { return }
         opening = videoId
         spawn {
-            await self.openWithRetries(videoId)
+            await self.openWithRetries(videoId, owner: owner)
             await self.finishOpening(videoId)
         }
     }
@@ -64,7 +66,7 @@ extension PlaybackHistoryTracker {
         if !session.atrSent && positionSeconds >= session.tracking.atrAfterSeconds {
             session.atrSent = true
             if let atr = session.tracking.atrURL {
-                spawn { await self.pingAtr(atr, cpn: session.cpn, videoId: videoId) }
+                spawn { await self.pingAtr(atr, cpn: session.cpn, videoId: videoId, owner: session.owner) }
             }
         }
         // Against `flushingTo`, not `reportedSeconds`: a ping can take longer than the sampling
@@ -118,12 +120,12 @@ extension PlaybackHistoryTracker {
     /// `open`, given more than one chance. Stops early on the answers that will not change:
     /// another track having become current, the session having opened, and YouTube declining
     /// to issue a tracking block at all. Only genuine failures are repeated.
-    private func openWithRetries(_ videoId: String) async {
+    private func openWithRetries(_ videoId: String, owner: StreamAuthSession) async {
         for attempt in 0..<Self.openAttempts {
             if opening != videoId || Task.isCancelled { return }
             let settled: Bool
             do {
-                settled = try await open(videoId)
+                settled = try await open(videoId, owner: owner)
             } catch is CancellationError {
                 // Not a failure, and not ours to swallow: stop retrying and end promptly,
                 // as Android's `openWithRetries` rethrowing `CancellationException` did.
@@ -145,13 +147,13 @@ extension PlaybackHistoryTracker {
     }
 
     /// - Returns: whether there is anything left to try. False means worth repeating.
-    private func open(_ videoId: String) async throws -> Bool {
+    private func open(_ videoId: String, owner: StreamAuthSession) async throws -> Bool {
         try await gate.run {
             guard let sts = await self.signatureTimestamp() else {
                 streamLog.warning("no signature timestamp yet; retrying history for \(videoId, privacy: .public)")
                 return false
             }
-            guard let auth = await self.auth.streamAuthSession() else { return true }
+            guard let auth = await self.auth.streamAuthSession(), auth == owner else { return true }
             let visitor = await self.visitorData(for: auth)
             guard
                 let tracking = try await self.fetchTracking(
@@ -162,7 +164,8 @@ extension PlaybackHistoryTracker {
                 return true
             }
             guard await self.opening == videoId else { return true }
-            let fresh = Session(videoId: videoId, cpn: InnerTubeStreamExtractor.newCpn(), tracking: tracking)
+            let fresh = Session(
+                videoId: videoId, cpn: InnerTubeStreamExtractor.newCpn(), tracking: tracking, owner: owner)
             let status = try await self.pingStats(
                 tracking.playbackURL, cpn: fresh.cpn, auth: auth, visitorData: visitor, extras: [])
             await self.install(fresh)
@@ -186,7 +189,7 @@ extension PlaybackHistoryTracker {
         target.flushingTo = max(target.flushingTo, positionSeconds)
         do {
             try await gate.run {
-                guard let auth = await self.auth.streamAuthSession() else { return }
+                guard let auth = await self.auth.streamAuthSession(), auth == target.owner else { return }
                 let visitor = await self.visitorData(for: auth)
                 var extras = [
                     URLQueryItem(name: "st", value: "0"),
@@ -222,9 +225,9 @@ extension PlaybackHistoryTracker {
         target.reportedSeconds = max(target.reportedSeconds, seconds)
     }
 
-    func pingAtr(_ url: URL, cpn: String, videoId: String) async {
+    func pingAtr(_ url: URL, cpn: String, videoId: String, owner: StreamAuthSession) async {
         do {
-            guard let auth = await auth.streamAuthSession() else { return }
+            guard let auth = await auth.streamAuthSession(), auth == owner else { return }
             let visitor = await visitorData(for: auth)
             // Its base URL already carries `ver`, `c` and `cver`, so unlike the others it is sent as-is.
             var request = URLRequest(url: Self.appending([URLQueryItem(name: "cpn", value: cpn)], to: url))

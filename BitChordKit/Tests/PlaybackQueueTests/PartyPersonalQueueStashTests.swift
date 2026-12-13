@@ -146,6 +146,27 @@ final class PartyPersonalQueueStashTests: XCTestCase {
     // MARK: Through the controller
 
     @MainActor
+    func testSwitchInPartyKeepsTheSharedQueueOutOfBothPersonalSnapshots() throws {
+        let first = JSONFileStore(directory: directory)
+        let second = JSONFileStore(directory: try makeTemporaryDirectory())
+        let queue = PlaybackQueueController(settings: makeSettings())
+        queue.selectListener(store: second)
+        queue.setItems([testSong("second")], startIndex: 0)
+        queue.selectListener(store: first)
+        queue.setItems([testSong("first")], startIndex: 0)
+        XCTAssertTrue(queue.stashPersonalQueueForParty())
+        queue.party = AutoplayPartyContext(code: "ABC123")
+        queue.setItems([testSong("party")], startIndex: 0)
+        queue.selectListener(store: second)
+        XCTAssertEqual(queue.state.ids, ["party"])
+        queue.party = .solo
+        XCTAssertEqual(queue.state.ids, ["second"])
+        queue.selectListener(store: first)
+        XCTAssertEqual(queue.state.ids, ["first"])
+        XCTAssertEqual(LastPlayedStore(store: second).load()?.songs.first?.videoId, "second")
+    }
+
+    @MainActor
     func testJoiningStashesAndLeavingGivesThePersonalQueueBack() throws {
         let controller = PlaybackQueueController(settings: makeSettings(), partyStash: stash)
         let recorder = ItemChangeRecorder()

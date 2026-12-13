@@ -167,6 +167,11 @@ extension PlaybackQueueController {
         let after = (party.code, party.partyAutoplayEnabled, AutoplayPolicy.supplierId(party: party))
         guard before != after else { return }
         if old.inParty, !party.inParty {
+            if listenerChangedInParty {
+                listenerChangedInParty = false
+                restoreListenerQueue()
+                return
+            }
             // Out of the party, the queue held here is this user's own again, and the snapshot has to
             // describe it before the next playhead sample writes an index into it: nothing was
             // saved while in the party, so the file still holds the queue from before it.

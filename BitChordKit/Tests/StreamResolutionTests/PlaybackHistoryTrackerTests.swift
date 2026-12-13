@@ -44,6 +44,32 @@ extension PlaybackHistoryTrackerTests {
             .compactMap(\.value) ?? []
     }
 
+    private actor SwitchingAuth: StreamAuthProvider {
+        var profile = "personal"
+        func switchProfile() { profile = "brand" }
+        func streamAuthSession() -> StreamAuthSession? {
+            StreamAuthSession(cookie: "SAPISID=secret", pageId: profile)
+        }
+    }
+
+    func testFinalWatchtimeCannotFollowAProfileSwitch() async {
+        let auth = SwitchingAuth()
+        let server = StreamStubServer { request in
+            if request.url.host == "music.youtube.com" {
+                return .json(StreamFixture.data("player_web_remix_cipher.json"))
+            }
+            return StreamStubResponse(status: 204)
+        }
+        let tracker = PlaybackHistoryTracker(session: server.session, auth: auth, signatureTimestamp: { 20717 })
+        await tracker.onPlaying(video)
+        await tracker.waitUntilIdle()
+        XCTAssertEqual(pings(server, "playback").count, 1)
+        await auth.switchProfile()
+        await tracker.onPlaybackFinished(positionSeconds: 90)
+        await tracker.waitUntilIdle()
+        XCTAssertTrue(pings(server, "watchtime").isEmpty)
+    }
+
     func testGuestsRegisterNothing() async {
         let (tracker, server) = makeTracker(auth: nil)
         await tracker.onPlaying(video)

@@ -10,6 +10,40 @@ import XCTest
 /// identity requests act as — which is what Home and Library reload on (their `listenerKey`).
 @MainActor
 final class ProfileSwitchingTests: XCTestCase {
+    func testRelaunchUsesOnlyTheSelectedProfilesQueueAndLikes() async {
+        let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = YouTubeAuthStore(credentials: InMemoryCredentialStore())
+        store.replaceSessions(makeAccountTestSessions())
+        func reopen() async -> AppModel {
+            let app = makeAccountTestApp(authStore: store, playbackDirectory: directory)
+            await app.restoreListener()
+            return app
+        }
+
+        let app = await reopen()
+        app.queue.setItems(
+            [Song(videoId: "personal", title: "Song", artist: "Artist")], startIndex: 0, playback: .pause)
+        app.likeState.set(.like, for: "personal")
+        await app.accounts.selectProfile(accountId: "acct-a", profileId: "p-brand")
+        XCTAssertTrue(app.queue.state.isEmpty)
+        XCTAssertTrue(app.likeState.overrides.isEmpty)
+        app.queue.setItems([Song(videoId: "brand", title: "Song", artist: "Artist")], startIndex: 0, playback: .pause)
+        app.queue.flushPersistence()
+        XCTAssertTrue(app.queue.stashPersonalQueueForParty())
+
+        // A crash after the session changed but before the separate selection keys were repaired.
+        store.replaceSessions(makeAccountTestSessions())
+        let relaunched = await reopen()
+        XCTAssertEqual(relaunched.accounts.listenerKey, "acct-a:p-personal")
+        XCTAssertEqual(relaunched.queue.currentSong?.videoId, "personal")
+        XCTAssertTrue(relaunched.likeState.overrides.isEmpty)
+        await relaunched.accounts.selectProfile(accountId: "acct-a", profileId: "p-brand")
+        XCTAssertEqual(relaunched.queue.currentSong?.videoId, "brand")
+        await relaunched.accounts.selectProfile(accountId: "acct-b", profileId: "p-work")
+        XCTAssertTrue(relaunched.queue.state.isEmpty)
+    }
+
     func testSwitchingProfileChangesTheListenerHomeAndLibraryReloadFor() async {
         let manager = await makeAccountTestManager()
         var changes: [YouTubeIdentityChange] = []

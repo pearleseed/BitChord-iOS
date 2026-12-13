@@ -163,6 +163,7 @@ final class AccountWriteTests: XCTestCase {
     func testACreatedPlaylistsIdIsFoundInsideTheNavigationCommand() async throws {
         try stub.on("playlist/create", fixture: "signed_in/create_playlist_nested.json")
         let id = try await client.createPlaylist(title: "x", privacy: .private)
+        XCTAssertEqual(try body("playlist/create").s("privacyStatus"), "PRIVATE")
         XCTAssertEqual(id, "PLnested02")
         stub.on("playlist/create", "{}")
         do {

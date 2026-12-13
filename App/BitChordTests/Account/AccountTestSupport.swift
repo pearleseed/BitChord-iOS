@@ -21,7 +21,11 @@ func makeAccountTestSettings() -> AppSettings {
 /// An app container that never restores a queue, integrates with the system or touches the
 /// network on its own.
 @MainActor
-func makeAccountTestApp(settings: AppSettings? = nil) -> AppModel {
+func makeAccountTestApp(
+    settings: AppSettings? = nil,
+    authStore: YouTubeAuthStore = YouTubeAuthStore(credentials: InMemoryCredentialStore()),
+    playbackDirectory: URL? = nil
+) -> AppModel {
     var launch = AppLaunchOptions()
     launch.restoresQueue = false
     launch.integratesWithSystem = false
@@ -34,7 +38,7 @@ func makeAccountTestApp(settings: AppSettings? = nil) -> AppModel {
         network: NetworkMonitor(),
         innerTube: InnerTubeClient(session: makeAccountOfflineSession()),
         audioCache: nil,
-        launch: launch
+        launch: launch, authStore: authStore, playbackDirectory: playbackDirectory
     )
 }
 

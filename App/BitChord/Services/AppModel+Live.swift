@@ -53,7 +53,8 @@ extension AppModel {
             network: NetworkMonitor(),
             innerTube: .shared,
             audioCache: cache,
-            launch: launch
+            launch: launch,
+            playbackDirectory: launch.restoresQueue ? JSONFileStore.applicationSupport("Playback").directory : nil
         )
         current = model
         return model
@@ -166,12 +167,9 @@ extension AppModel {
         observers.forEach(player.addObserver)
         self.observers = observers
 
-        if launch.restoresQueue {
-            player.restore()
-        }
         Task { [weak self] in
             guard let self else { return }
-            await self.accounts.restore()
+            await self.restoreListener()
             // Downloads re-attach to their background session soon after launch, off the first frame.
             try? await Task.sleep(for: .seconds(2))
             _ = self.downloads

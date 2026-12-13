@@ -71,8 +71,9 @@ public final class PlaybackQueueController {
 
     public let settings: AppSettings
     public let sleepTimer: SleepTimer?
-    let lastPlayed: LastPlayedStore?
-    let partyStash: PartyPersonalQueueStash?
+    @ObservationIgnored var lastPlayed: LastPlayedStore?
+    @ObservationIgnored var partyStash: PartyPersonalQueueStash?
+    @ObservationIgnored var listenerChangedInParty = false
     let autoplayLoader: AutoplayLoader?
 
     // Test seams.

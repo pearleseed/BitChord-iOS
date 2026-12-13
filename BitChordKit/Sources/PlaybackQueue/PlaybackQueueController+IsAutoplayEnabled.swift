@@ -22,6 +22,31 @@ extension PlaybackQueueController {
 
     // MARK: - Launch
 
+    /// Switch both snapshots together. Never write the outgoing timeline to the new directory.
+    /// A shared party keeps playing until exit, when the new listener gets their personal queue.
+    public func selectListener(store: JSONFileStore?) {
+        flushPersistence()
+        lastPlayed = store.map(LastPlayedStore.init(store:))
+        partyStash = store.map(PartyPersonalQueueStash.init(store:))
+        playRequestGeneration += 1
+        sessionSongHistory = []
+        repeatAllStash = []
+        repeatAllStashSeed = nil
+        shuffleOriginal = []
+        cancelAutoplayLoad()
+        if party.inParty {
+            listenerChangedInParty = true
+            return
+        }
+        restoreListenerQueue()
+    }
+
+    func restoreListenerQueue() {
+        if !restore(), !state.isEmpty {
+            setItems([], startIndex: 0, playback: .pause)
+        }
+    }
+
     /// Installs the queue from the last run, paused at its saved position: a personal queue stashed
     /// for a party that never ended (the app was killed mid-party) wins over the ordinary restart
     /// snapshot. Returns whether anything was restored. No stream is resolved here; the engine

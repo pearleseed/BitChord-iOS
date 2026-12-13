@@ -4,6 +4,7 @@ import AudioDSP
 import Automix
 import BitChordCore
 import Canvas
+import CryptoKit
 import Downloads
 import Foundation
 import InnerTube
@@ -43,6 +44,8 @@ final class AppModel {
     let router: AppRouter
     let player: PlayerController
     let accounts: YouTubeAccountManager
+    let playbackDirectory: URL?
+    private(set) var playbackListener: String?
     let sourceRegistry: SourceRegistry
     /// Whether the app is on screen (ui/ForegroundState.kt): work that only feeds the screen
     /// (position polling, canvas video) stops while it isn't.
@@ -226,7 +229,9 @@ final class AppModel {
         network: any NetworkStatusProviding,
         innerTube: InnerTubeClient,
         audioCache: AudioStreamCache?,
-        launch: AppLaunchOptions
+        launch: AppLaunchOptions,
+        authStore: YouTubeAuthStore = YouTubeAuthStore(),
+        playbackDirectory: URL? = nil
     ) {
         self.settings = settings
         self.likeState = likeState
@@ -235,6 +240,7 @@ final class AppModel {
         self.innerTube = innerTube
         self.audioCache = audioCache
         self.launch = launch
+        self.playbackDirectory = playbackDirectory
         palettes = .shared
         router = AppRouter()
 
@@ -243,7 +249,7 @@ final class AppModel {
         accounts = YouTubeAccountManager(
             client: innerTube,
             repository: repository,
-            store: YouTubeAuthStore(credentials: KeychainStore()),
+            store: authStore,
             clearBrowserCookies: {
                 await YouTubeBrowserCookies.clearGoogleCookies(in: WKWebsiteDataStore.default().httpCookieStore)
             }
@@ -284,8 +290,6 @@ final class AppModel {
             ))
         queue = PlaybackQueueController(
             settings: settings,
-            lastPlayed: .standard(),
-            partyStash: .standard(),
             radioSource: InnerTubeRadioSource(repository: repository),
             sleepTimer: SleepTimer()
         )
@@ -392,6 +396,36 @@ final class AppModel {
         let alignment = versionAlignment
         player.versionAligner = { source, target in await alignment.offset(from: source, to: target) }
         alignment.publishStatus(to: player)
+        accounts.onIdentityChange = { [weak self] _ in self?.installListener() }
+    }
+
+    func restoreListener() async {
+        await accounts.restore()
+        installListener()
+    }
+
+    /// nil pauses delivery while credentials are unresolved. Signed-out listening has its own queue.
+    var confirmedListener: String? {
+        guard playbackListener == currentListener else { return nil }
+        return playbackListener
+    }
+
+    private var currentListener: String? {
+        if accounts.isSignedIn { return accounts.listenerKey }
+        return accounts.activeAccountId == nil ? "guest" : nil
+    }
+
+    private func installListener() {
+        let listener = currentListener
+        guard listener != playbackListener else { return }
+        likeState.clear()
+        playbackListener = listener
+        let store = listener.flatMap { key -> JSONFileStore? in
+            guard let playbackDirectory else { return nil }
+            let name = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
+            return JSONFileStore(directory: playbackDirectory.appending(path: name))
+        }
+        queue.selectListener(store: store)
     }
 
     /// Changes the in-app language (nil follows the system) and rebuilds the UI in it.
