@@ -7,24 +7,21 @@
 //
 // This program is distributed in the hope that it will be useful, but
 // WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General
-// Public License for more details.
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
 //
 // You should have received a copy of the GNU General Public License along
 // with this program. If not, see <https://www.gnu.org/licenses/>.
 
+import Accelerate
 import BitChordCore
+import CoreML
 import Foundation
 import os
 
-#if canImport(OnnxRuntimeBindings)
-    import OnnxRuntimeBindings
-#endif
-
-/// The CPU budget for Automix's background analysis, not its audible mix algorithm. Maps from
-/// Core's Automix performance setting (efficient 1 thread, balanced 2, performance 4).
+/// The CPU/accelerator budget for Automix's background analysis, not its audible mix algorithm.
 public enum AutomixAnalysisBudget: String, Sendable, CaseIterable {
-    /// One inference thread, and analysis yields to decoding and playback (background QoS).
+    /// Background QoS so analysis yields to decoding and playback.
     case efficient
     case balanced
     case performance
@@ -37,8 +34,7 @@ public enum AutomixAnalysisBudget: String, Sendable, CaseIterable {
         }
     }
 
-    /// The queue priority analysis runs at. Efficient mode yields rather than competing for a core;
-    /// thread count remains the speed knob.
+    /// The queue priority analysis runs at. Efficient mode yields rather than competing for a core.
     ///
     /// Android runs efficient mode at `THREAD_PRIORITY_BACKGROUND` and the others at the default
     /// priority. The iOS equivalents are one step up from the literal names: `.background` QoS is
@@ -47,184 +43,437 @@ public enum AutomixAnalysisBudget: String, Sendable, CaseIterable {
     var qos: DispatchQoS {
         self == .efficient ? .utility : .userInitiated
     }
+
+    /// Uses CPU + Apple Neural Engine so inference never dispatches Metal GPU command buffers while
+    /// the app is playing audio with the screen locked (background GPU work is rejected by iOS).
+    var computeUnits: MLComputeUnits { .cpuAndNeuralEngine }
 }
 
-/// The two models Automix ships as module resources.
+/// The two compiled Core ML models Automix ships as module resources.
 enum AutomixModel: String {
-    /// Beat This! (CPJKU, ISMIR 2024), int8. MIT code and weights.
-    case beatThis = "beat_this_int8"
-    /// open-unmix "vocals" target (Inria/SigSep), int8. MIT weights.
-    case vocals = "vocals_umxhq_int8"
+    /// Beat This! `final0` (CPJKU, ISMIR 2024), 6-bit palettized ML Program. MIT code and weights.
+    case beatThis = "BeatThisFinal0"
+    /// open-unmix `umxhq` "vocals" target (Inria/SigSep), 8-bit quantized Neural Network. MIT weights.
+    case vocals = "VocalsUmxhq"
 
-    /// The bundled copy, or nil if the resource is missing from the build.
+    /// The bundled compiled model directory, or nil if the resource is missing from the build.
     var bundledURL: URL? {
-        Bundle.module.url(forResource: rawValue, withExtension: "onnx", subdirectory: "Models")
+        Bundle.module.url(forResource: rawValue, withExtension: "mlmodelc", subdirectory: "Models")
     }
 }
 
-/// One lazily opened ONNX Runtime session over a model file.
+/// One lazily opened Core ML session over a compiled `.mlmodelc` bundle.
 ///
-/// Parsing a graph is far too expensive to repeat per track, so one session is kept — but only
-/// while analysis is running: ``TrackAnalyzer`` calls ``release()`` the moment nothing is in
-/// flight, because the parsed graph and its buffers are tens of megabytes a backgrounded music
-/// player cannot justify between transitions. Reloading costs under a second against an analysis
-/// that already takes several.
+/// Parsing and preparing an execution plan is too expensive to repeat per track, so one `MLModel`
+/// is kept — but only while analysis is running: ``TrackAnalyzer`` calls ``release()`` the moment
+/// nothing is in flight, freeing ANE and heap memory between transitions.
 ///
-/// Everything here is optional. A missing model file, an unreadable graph, or a build without
-/// ONNX Runtime all resolve to nil, and the callers keep the DSP estimate they already had. A
-/// missing beat tracker degrades transitions; a throwing one would break playback.
-///
-/// Differs from Android in one respect: the Objective-C API has no switch for ONNX Runtime's CPU
-/// arena allocator, which the Android build turns off. Releasing the session between analyses is
-/// what bounds the retained memory here instead.
+/// Everything here is optional. A missing model bundle or an unreadable plan resolves to nil, and
+/// callers keep the DSP estimate they already had.
 final class AutomixModelSession: @unchecked Sendable {
     private static let logger = BitChordLogging.logger("Automix")
 
-    /// True when this build links ONNX Runtime. Without it every model step answers nil.
-    static var isRuntimeAvailable: Bool {
-        #if canImport(OnnxRuntimeBindings)
-            return true
-        #else
-            return false
-        #endif
+    /// Core ML is a system framework linked on all supported Apple platforms.
+    static var isRuntimeAvailable: Bool { true }
+
+    struct InputShape {
+        let name: String
+        let shape: [Int]
     }
 
     let modelURL: URL?
-    private let threads: @Sendable () -> Int
+    private let inputName: String
+    private let outputNames: [String]
+    private let budget: @Sendable () -> AutomixAnalysisBudget
     private let lock = NSLock()
 
-    #if canImport(OnnxRuntimeBindings)
-        private var session: ORTSession?
-        private var sessionThreads = 0
-        private var outputNames: [String] = []
-        private var inputName = ""
+    private var model: MLModel?
+    private var activeUnits: MLComputeUnits?
 
-        /// One environment per process, as ONNX Runtime recommends. Nil if it could not be created.
-        private static let environment: ORTEnv? = {
-            do {
-                return try ORTEnv(loggingLevel: .warning)
-            } catch {
-                logger.warning("ONNX Runtime environment unavailable: \(error.localizedDescription, privacy: .public)")
-                return nil
-            }
-        }()
-    #endif
-
-    init(modelURL: URL?, threads: @escaping @Sendable () -> Int) {
+    init(
+        modelURL: URL?,
+        inputName: String,
+        outputNames: [String],
+        budget: @escaping @Sendable () -> AutomixAnalysisBudget = { .balanced }
+    ) {
         self.modelURL = modelURL
-        self.threads = threads
+        self.inputName = inputName
+        self.outputNames = outputNames
+        self.budget = budget
     }
 
-    /// Runs the model once over a float32 input of `shape`, which `fill` writes in place, and
-    /// hands `read` every output (in the graph's declared output order) alongside the input.
-    ///
-    /// The buffers are only valid inside `read`; nothing is copied out that the caller does not
-    /// copy itself, because the vocal model's output alone is sixteen megabytes.
+    /// Runs a single-input Core ML prediction and passes ordered float outputs plus the primary
+    /// input buffer to `read`.
     func run<T>(
         shape: [Int],
         fill: (UnsafeMutableBufferPointer<Float>) -> Void,
         read: (_ outputs: [UnsafeBufferPointer<Float>], _ input: UnsafeBufferPointer<Float>) -> T?
     ) -> T? {
-        #if canImport(OnnxRuntimeBindings)
-            guard let opened = openSession() else { return nil }
-            let (session, inputName, outputNames) = opened
-            let count = shape.reduce(1, *)
-            guard count > 0, let input = NSMutableData(length: count * MemoryLayout<Float>.stride) else { return nil }
-            let inputPointer = input.mutableBytes.bindMemory(to: Float.self, capacity: count)
-            fill(UnsafeMutableBufferPointer(start: inputPointer, count: count))
-            do {
-                let tensor = try ORTValue(
-                    tensorData: input,
-                    elementType: .float,
-                    shape: shape.map { NSNumber(value: $0) }
-                )
-                let results = try session.run(
-                    withInputs: [inputName: tensor],
-                    outputNames: Set(outputNames),
-                    runOptions: nil
-                )
-                var buffers: [UnsafeBufferPointer<Float>] = []
-                var retained: [NSMutableData] = []
-                for name in outputNames {
-                    guard let value = results[name] else { return nil }
-                    let data = try value.tensorData()
-                    retained.append(data)
-                    let floats = data.length / MemoryLayout<Float>.stride
-                    buffers.append(
-                        UnsafeBufferPointer(
-                            start: data.mutableBytes.bindMemory(to: Float.self, capacity: floats), count: floats))
-                }
-                let result = read(buffers, UnsafeBufferPointer(start: inputPointer, count: count))
-                withExtendedLifetime((retained, input, tensor, results)) {}
-                return result
-            } catch {
-                Self.logger.warning(
-                    """
-                    Inference failed for \(self.modelURL?.lastPathComponent ?? "model", privacy: .public):\
-                     \(error.localizedDescription, privacy: .public)
-                    """
-                )
-                return nil
-            }
-        #else
+        run(
+            inputs: [InputShape(name: inputName, shape: shape)],
+            fill: { _, buffer in fill(buffer) },
+            read: read
+        )
+    }
+
+    /// Runs a multi-input Core ML prediction and passes ordered float outputs plus the first
+    /// input buffer to `read`.
+    func run<T>(
+        inputs: [InputShape],
+        fill: (_ inputIndex: Int, _ buffer: UnsafeMutableBufferPointer<Float>) -> Void,
+        read: (_ outputs: [UnsafeBufferPointer<Float>], _ primaryInput: UnsafeBufferPointer<Float>) -> T?
+    ) -> T? {
+        guard !inputs.isEmpty else { return nil }
+        let preferredUnits = budget().computeUnits
+        guard let loaded = openModel(preferredUnits: preferredUnits) else { return nil }
+
+        do {
+            let (provider, primaryScratch) = try makeProvider(inputs: inputs, fill: fill, for: loaded.model)
+            let prediction = try predict(model: loaded.model, units: loaded.units, provider: provider)
+            return try deliver(prediction: prediction, primaryScratch: primaryScratch, read: read)
+        } catch {
+            Self.logger.warning(
+                """
+                Inference failed for \(self.modelURL?.lastPathComponent ?? "model", privacy: .public):\
+                 \(error.localizedDescription, privacy: .public)
+                """
+            )
             return nil
-        #endif
+        }
     }
 
-    /// Whether there is anything to open at all: a model file and a linked runtime. Checked
-    /// before preparing a model's input, so a build or a test without the model does not pay for
-    /// resampling and spectrograms nothing will read. Unlike ``isAvailable`` it never parses the
-    /// graph.
-    var isConfigured: Bool { modelURL != nil && Self.isRuntimeAvailable }
+    /// Whether there is a compiled model directory to open. Checked before preparing spectrograms.
+    var isConfigured: Bool { modelURL != nil }
 
-    /// Whether a session can be opened right now (model present, runtime linked, graph parses).
-    var isAvailable: Bool {
-        #if canImport(OnnxRuntimeBindings)
-            return openSession() != nil
-        #else
-            return false
-        #endif
+    /// Whether the compiled model loads cleanly right now.
+    var isAvailable: Bool { openModel(preferredUnits: budget().computeUnits) != nil }
+
+    /// Closes the Core ML model; the next `run` call reloads it.
+    func release() {
+        lock.lock()
+        model = nil
+        activeUnits = nil
+        lock.unlock()
     }
 
-    #if canImport(OnnxRuntimeBindings)
-        private func openSession() -> (ORTSession, String, [String])? {
-            let wanted = max(1, threads())
-            lock.lock()
-            defer { lock.unlock() }
-            if let session, sessionThreads == wanted { return (session, inputName, outputNames) }
-            session = nil
-            guard let modelURL, let environment = Self.environment else { return nil }
+    // MARK: - Session & Prediction
+
+    private func openModel(preferredUnits: MLComputeUnits) -> (model: MLModel, units: MLComputeUnits)? {
+        lock.lock()
+        defer { lock.unlock() }
+        if let model, let activeUnits { return (model, activeUnits) }
+        guard let modelURL else { return nil }
+
+        for units in candidateComputeUnits(preferred: preferredUnits) {
             do {
-                let options = try ORTSessionOptions()
-                try options.setIntraOpNumThreads(Int32(wanted))
-                try options.setGraphOptimizationLevel(.all)
-                let opened = try ORTSession(env: environment, modelPath: modelURL.path, sessionOptions: options)
-                guard let firstInput = try opened.inputNames().first else { return nil }
-                let outputs = try opened.outputNames()
-                session = opened
-                sessionThreads = wanted
-                inputName = firstInput
-                outputNames = outputs
-                return (opened, firstInput, outputs)
+                let opened = try MLModel(contentsOf: modelURL, configuration: makeConfiguration(units: units))
+                self.model = opened
+                self.activeUnits = units
+                return (opened, units)
             } catch {
                 Self.logger.warning(
                     """
-                    Model \(modelURL.lastPathComponent, privacy: .public) unavailable:\
+                    Model \(modelURL.lastPathComponent, privacy: .public) failed on units \(units.rawValue):\
                      \(error.localizedDescription, privacy: .public)
                     """
                 )
-                return nil
             }
         }
-    #endif
+        return nil
+    }
 
-    /// Closes the session; the next ``run(shape:fill:read:)`` reopens it.
-    func release() {
-        #if canImport(OnnxRuntimeBindings)
-            lock.lock()
-            session = nil
-            sessionThreads = 0
-            lock.unlock()
+    private func candidateComputeUnits(preferred: MLComputeUnits) -> [MLComputeUnits] {
+        #if targetEnvironment(simulator)
+            // Simulator executes Core ML on CPU only; retrying .cpuOnly after a failed CPU plan is redundant.
+            return [.cpuOnly]
+        #else
+            return preferred == .cpuOnly ? [.cpuOnly] : [preferred, .cpuOnly]
         #endif
+    }
+
+    private func makeConfiguration(units: MLComputeUnits) -> MLModelConfiguration {
+        let config = MLModelConfiguration()
+        config.computeUnits = units
+        if #available(iOS 17.4, macOS 14.4, *) {
+            config.optimizationHints.reshapeFrequency = .infrequent
+        }
+        return config
+    }
+
+    private func predict(
+        model: MLModel,
+        units: MLComputeUnits,
+        provider: MLDictionaryFeatureProvider
+    ) throws -> MLFeatureProvider {
+        do {
+            return try model.prediction(from: provider)
+        } catch {
+            guard units != .cpuOnly else { throw error }
+            Self.logger.warning(
+                """
+                Prediction failed on units \(units.rawValue) for\
+                 \(self.modelURL?.lastPathComponent ?? "model", privacy: .public), retrying CPU-only:\
+                 \(error.localizedDescription, privacy: .public)
+                """
+            )
+            release()
+            guard let fallback = openModel(preferredUnits: .cpuOnly) else { throw error }
+            return try fallback.model.prediction(from: provider)
+        }
+    }
+
+    private func makeProvider(
+        inputs: [InputShape],
+        fill: (_ inputIndex: Int, _ buffer: UnsafeMutableBufferPointer<Float>) -> Void,
+        for model: MLModel
+    ) throws -> (MLDictionaryFeatureProvider, [Float]) {
+        var featureMap: [String: MLFeatureValue] = [:]
+        var primaryScratch: [Float] = []
+
+        for (index, spec) in inputs.enumerated() {
+            let count = spec.shape.reduce(1, *)
+            guard count > 0 else {
+                throw NSError(domain: "com.music.bitchord.automix", code: 1)
+            }
+            let expectedType =
+                model.modelDescription.inputDescriptionsByName[spec.name]?.multiArrayConstraint?.dataType ?? .float32
+            let arrayType: MLMultiArrayDataType = expectedType == .float16 ? .float16 : .float32
+
+            var scratch = [Float](repeating: 0, count: count)
+            scratch.withUnsafeMutableBufferPointer { fill(index, $0) }
+
+            let multiArray = try MLMultiArray(shape: spec.shape.map(NSNumber.init(value:)), dataType: arrayType)
+            writeFloats(scratch, into: multiArray, shape: spec.shape, dataType: arrayType)
+            featureMap[spec.name] = MLFeatureValue(multiArray: multiArray)
+            if index == 0 { primaryScratch = scratch }
+        }
+
+        return (try MLDictionaryFeatureProvider(dictionary: featureMap), primaryScratch)
+    }
+
+    private func deliver<T>(
+        prediction: MLFeatureProvider,
+        primaryScratch: [Float],
+        read: (_ outputs: [UnsafeBufferPointer<Float>], _ primaryInput: UnsafeBufferPointer<Float>) -> T?
+    ) throws -> T? {
+        // Explicit outputNames preserves BeatTracker's [beat, downbeat] order regardless of dictionary iteration.
+        var outputBuffers: [[Float]] = []
+        outputBuffers.reserveCapacity(outputNames.count)
+        for name in outputNames {
+            guard let multiArray = prediction.featureValue(for: name)?.multiArrayValue else { return nil }
+            outputBuffers.append(readFloats(from: multiArray))
+        }
+
+        return withOutputPointers(outputBuffers) { pointers in
+            primaryScratch.withUnsafeBufferPointer { inputPointer in
+                read(pointers, inputPointer)
+            }
+        }
+    }
+
+    private func withOutputPointers<T>(
+        _ arrays: [[Float]],
+        index: Int = 0,
+        accumulated: [UnsafeBufferPointer<Float>] = [],
+        body: ([UnsafeBufferPointer<Float>]) -> T?
+    ) -> T? {
+        if index == arrays.count { return body(accumulated) }
+        return arrays[index].withUnsafeBufferPointer { pointer in
+            withOutputPointers(arrays, index: index + 1, accumulated: accumulated + [pointer], body: body)
+        }
+    }
+
+    // MARK: - Strided / Typed MLMultiArray Buffer Transfer
+
+    private func writeFloats(
+        _ source: [Float],
+        into destination: MLMultiArray,
+        shape: [Int],
+        dataType: MLMultiArrayDataType
+    ) {
+        let strides = destination.strides.map(\.intValue)
+        let isContiguous = strides == Self.contiguousStrides(for: shape)
+        let count = source.count
+
+        if dataType == .float32 {
+            let dst = destination.dataPointer.assumingMemoryBound(to: Float.self)
+            if isContiguous {
+                _ = source.withUnsafeBufferPointer { buf in
+                    memcpy(dst, buf.baseAddress, count * MemoryLayout<Float>.stride)
+                }
+                return
+            }
+            Self.scatter(source: source, shape: shape, strides: strides) { srcIndex, dstOffset in
+                dst[dstOffset] = source[srcIndex]
+            }
+            return
+        }
+
+        let dst16 = destination.dataPointer.assumingMemoryBound(to: UInt16.self)
+        if isContiguous {
+            source.withUnsafeBufferPointer { buf in
+                guard let base = buf.baseAddress else { return }
+                var srcView = vImage_Buffer(
+                    data: UnsafeMutableRawPointer(mutating: base),
+                    height: 1,
+                    width: vImagePixelCount(count),
+                    rowBytes: count * MemoryLayout<Float>.stride
+                )
+                var dstView = vImage_Buffer(
+                    data: dst16,
+                    height: 1,
+                    width: vImagePixelCount(count),
+                    rowBytes: count * MemoryLayout<UInt16>.stride
+                )
+                vImageConvert_PlanarFtoPlanar16F(&srcView, &dstView, vImage_Flags(kvImageNoFlags))
+            }
+            return
+        }
+
+        var converted = [UInt16](repeating: 0, count: count)
+        source.withUnsafeBufferPointer { srcBuf in
+            converted.withUnsafeMutableBufferPointer { dstBuf in
+                guard let srcBase = srcBuf.baseAddress, let dstBase = dstBuf.baseAddress else { return }
+                var srcView = vImage_Buffer(
+                    data: UnsafeMutableRawPointer(mutating: srcBase),
+                    height: 1,
+                    width: vImagePixelCount(count),
+                    rowBytes: count * MemoryLayout<Float>.stride
+                )
+                var dstView = vImage_Buffer(
+                    data: dstBase,
+                    height: 1,
+                    width: vImagePixelCount(count),
+                    rowBytes: count * MemoryLayout<UInt16>.stride
+                )
+                vImageConvert_PlanarFtoPlanar16F(&srcView, &dstView, vImage_Flags(kvImageNoFlags))
+            }
+        }
+        Self.scatter(source: source, shape: shape, strides: strides) { srcIndex, dstOffset in
+            dst16[dstOffset] = converted[srcIndex]
+        }
+    }
+
+    private func readFloats(from source: MLMultiArray) -> [Float] {
+        let shape = source.shape.map(\.intValue)
+        let count = shape.reduce(1, *)
+        guard count > 0 else { return [] }
+        let strides = source.strides.map(\.intValue)
+        let isContiguous = strides == Self.contiguousStrides(for: shape)
+
+        var output = [Float](repeating: 0, count: count)
+        if source.dataType == .float32 {
+            let src = source.dataPointer.assumingMemoryBound(to: Float.self)
+            if isContiguous {
+                output.withUnsafeMutableBufferPointer { dst in
+                    _ = memcpy(dst.baseAddress, src, count * MemoryLayout<Float>.stride)
+                }
+                return output
+            }
+            Self.gather(shape: shape, strides: strides) { dstIndex, srcOffset in
+                output[dstIndex] = src[srcOffset]
+            }
+            return output
+        }
+
+        let src16 = source.dataPointer.assumingMemoryBound(to: UInt16.self)
+        if isContiguous {
+            output.withUnsafeMutableBufferPointer { dstBuf in
+                guard let dstBase = dstBuf.baseAddress else { return }
+                var srcView = vImage_Buffer(
+                    data: UnsafeMutableRawPointer(mutating: src16),
+                    height: 1,
+                    width: vImagePixelCount(count),
+                    rowBytes: count * MemoryLayout<UInt16>.stride
+                )
+                var dstView = vImage_Buffer(
+                    data: dstBase,
+                    height: 1,
+                    width: vImagePixelCount(count),
+                    rowBytes: count * MemoryLayout<Float>.stride
+                )
+                vImageConvert_Planar16FtoPlanarF(&srcView, &dstView, vImage_Flags(kvImageNoFlags))
+            }
+            return output
+        }
+
+        var packed16 = [UInt16](repeating: 0, count: count)
+        Self.gather(shape: shape, strides: strides) { dstIndex, srcOffset in
+            packed16[dstIndex] = src16[srcOffset]
+        }
+        packed16.withUnsafeBufferPointer { srcBuf in
+            output.withUnsafeMutableBufferPointer { dstBuf in
+                guard let srcBase = srcBuf.baseAddress, let dstBase = dstBuf.baseAddress else { return }
+                var srcView = vImage_Buffer(
+                    data: UnsafeMutableRawPointer(mutating: srcBase),
+                    height: 1,
+                    width: vImagePixelCount(count),
+                    rowBytes: count * MemoryLayout<UInt16>.stride
+                )
+                var dstView = vImage_Buffer(
+                    data: dstBase,
+                    height: 1,
+                    width: vImagePixelCount(count),
+                    rowBytes: count * MemoryLayout<Float>.stride
+                )
+                vImageConvert_Planar16FtoPlanarF(&srcView, &dstView, vImage_Flags(kvImageNoFlags))
+            }
+        }
+        return output
+    }
+
+    private static func contiguousStrides(for shape: [Int]) -> [Int] {
+        var strides = [Int](repeating: 1, count: shape.count)
+        for index in stride(from: shape.count - 2, through: 0, by: -1) {
+            strides[index] = strides[index + 1] * shape[index + 1]
+        }
+        return strides
+    }
+
+    private static func scatter(
+        source: [Float],
+        shape: [Int],
+        strides: [Int],
+        write: (_ srcIndex: Int, _ dstOffset: Int) -> Void
+    ) {
+        var flat = 0
+        func step(_ dim: Int, _ offset: Int) {
+            if dim == shape.count - 1 {
+                let stride = strides[dim]
+                for index in 0..<shape[dim] {
+                    write(flat, offset + index * stride)
+                    flat += 1
+                }
+                return
+            }
+            let stride = strides[dim]
+            for index in 0..<shape[dim] {
+                step(dim + 1, offset + index * stride)
+            }
+        }
+        if !shape.isEmpty { step(0, 0) }
+    }
+
+    private static func gather(
+        shape: [Int],
+        strides: [Int],
+        read: (_ dstIndex: Int, _ srcOffset: Int) -> Void
+    ) {
+        var flat = 0
+        func step(_ dim: Int, _ offset: Int) {
+            if dim == shape.count - 1 {
+                let stride = strides[dim]
+                for index in 0..<shape[dim] {
+                    read(flat, offset + index * stride)
+                    flat += 1
+                }
+                return
+            }
+            let stride = strides[dim]
+            for index in 0..<shape[dim] {
+                step(dim + 1, offset + index * stride)
+            }
+        }
+        if !shape.isEmpty { step(0, 0) }
     }
 }

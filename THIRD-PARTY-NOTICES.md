@@ -35,14 +35,12 @@ A licence is given only where a licence file or a licence statement was found. W
 
 ## Models in this repository
 
-Both models are byte-identical to the copies in BitChord for Android (`app/src/main/assets/`). They are loaded by `BitChordKit/Sources/Automix/AutomixModelSession.swift`.
+Both models are compiled Core ML (`.mlmodelc`) conversions of the upstream MIT PyTorch checkpoints (`Beat This! final0` and `Open-Unmix UMX-HQ vocals`), verified against BitChord for Android's `v1.10.1` ONNX models (`beat_this_final0_q8.onnx` and `vocals_umxhq_int8.onnx`). They are loaded by `BitChordKit/Sources/Automix/AutomixModelSession.swift` using Apple's Core ML framework. See [Automix models](docs/AUTOMIX-MODELS.md) for regeneration instructions.
 
 | File | Model | Origin | Licence |
 |---|---|---|---|
-| `BitChordKit/Sources/Automix/Models/beat_this_int8.onnx` | Beat This! beat and downbeat tracker, int8 | CPJKU ([beat_this](https://github.com/CPJKU/beat_this)) | MIT for code and weights, as stated in `AutomixModelSession.swift` and `BeatTracker.swift`. Not checked against the release. |
-| `BitChordKit/Sources/Automix/Models/vocals_umxhq_int8.onnx` | Open-Unmix UMX-HQ "vocals" target, int8 | Inria and SigSep ([open-unmix-pytorch](https://github.com/sigsep/open-unmix-pytorch)) | MIT weights, as stated in `AutomixModelSession.swift`. The Android source says this was confirmed on the Zenodo deposit. Not checked against the deposit. |
-
-Who converted the models to int8 ONNX is not recorded in either repository.
+| `BitChordKit/Sources/Automix/Models/BeatThisFinal0.mlmodelc` | Beat This! `final0` beat and downbeat tracker (ML Program, FP16, 6-bit palettized) | CPJKU ([beat_this](https://github.com/CPJKU/beat_this)) | MIT for code and weights, as stated in `AutomixModelSession.swift` and `BeatTracker.swift`. |
+| `BitChordKit/Sources/Automix/Models/VocalsUmxhq.mlmodelc` | Open-Unmix UMX-HQ "vocals" target (Neural Network, 8-bit quantized) | Inria and SigSep ([open-unmix-pytorch](https://github.com/sigsep/open-unmix-pytorch)) | MIT weights, as stated in `AutomixModelSession.swift`. The Android source says this was confirmed on the Zenodo deposit. Not checked against the deposit. |
 
 ## Swift package dependencies
 
@@ -61,12 +59,6 @@ Resolved versions are pinned in `BitChordKit/Package.resolved`.
 - Used in: through AMSMB2.
 
 The LGPL-2.1 lets you replace these libraries with a modified version. The full source of this app is in this repository, so you can rebuild it against a modified AMSMB2 or libsmb2 by changing the package dependency in `BitChordKit/Package.swift`.
-
-### ONNX Runtime
-
-- Project: onnxruntime-swift-package-manager 1.24.2 by Microsoft (revision `b7fb7f7d`), which downloads the prebuilt ONNX Runtime C library (`pod-archive-onnxruntime-c-1.24.2.zip`) from download.onnxruntime.ai. Microsoft removed its GitHub repository in November 2026, so an unmodified copy of the package is kept in `Vendor/onnxruntime-swift-package-manager`. `Vendor/README.md` records the upstream commit, how the copy was made and a checksum of the tree.
-- Licence: MIT (the package's `LICENSE` file and the `LICENSE` file inside the binary archive).
-- Used in: `Automix` to run the two models above when ONNX Runtime is enabled. See [the setup instructions](docs/ONNX-RUNTIME.md).
 
 ## Code whose logic is ported or followed
 

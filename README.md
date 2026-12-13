@@ -10,8 +10,8 @@
 
 <br/>
 
-[![Version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fbitchord.hero154.com%2Fsource.json&query=%24.apps%5B0%5D.versions%5B0%5D.version&label=version&style=for-the-badge&labelColor=0d1117&color=e5404f)](#install)
-[![License](https://img.shields.io/github/license/maanya145/BitChord-iOS?style=for-the-badge&labelColor=0d1117)](LICENSE)
+[![Version](https://img.shields.io/github/v/release/pearleseed/BitChord-iOS?style=for-the-badge&labelColor=0d1117&color=e5404f)](https://github.com/pearleseed/BitChord-iOS/releases/latest)
+[![License](https://img.shields.io/github/license/pearleseed/BitChord-iOS?style=for-the-badge&labelColor=0d1117)](LICENSE)
 [![Platform](https://img.shields.io/badge/iOS-17%2B-0d1117?style=for-the-badge)](#requirements)
 
 <br/>
@@ -91,16 +91,10 @@ Where iOS cannot do what Android does, the port uses the closest iOS equivalent 
 
 ## Install
 
-BitChord is distributed as an IPA through a sideloading source.
+BitChord is distributed as a pre-built IPA on [GitHub Releases](https://github.com/pearleseed/BitChord-iOS/releases/latest).
 
-1. Install AltStore, SideStore or another app that reads AltStore sources.
-2. Add this source:
-
-   ```
-   https://bitchord.hero154.com/source.json
-   ```
-
-3. Install BitChord from the source.
+1. Download the latest `BitChord-*.ipa` asset from [Releases](https://github.com/pearleseed/BitChord-iOS/releases/latest).
+2. Sideload it with AltStore, SideStore, or Sideloadly.
 
 To update, install the new version over the old one. Downloads, library and settings carry over.
 
@@ -114,12 +108,12 @@ To update, install the new version over the old one. Downloads, library and sett
 ### Open the project
 
 ```sh
-git clone https://github.com/maanya145/BitChord-iOS.git bitchord-ios
+git clone https://github.com/pearleseed/BitChord-iOS.git bitchord-ios
 cd bitchord-ios
 open BitChord.xcworkspace
 ```
 
-Open `BitChord.xcworkspace` and pick the `BitChord` scheme. Xcode resolves AMSMB2 on first open. Automix uses its native analyzer by default. See [ONNX Runtime setup](docs/ONNX-RUNTIME.md) to enable its optional models.
+Open `BitChord.xcworkspace` and pick the `BitChord` scheme. Xcode resolves AMSMB2 on first open. Automix runs its native C++ analyzer alongside bundled Core ML models (see [Automix models](docs/AUTOMIX-MODELS.md)).
 
 ### Signing for a device
 
@@ -254,7 +248,7 @@ Thanks also to the [contributors to BitChord for Android](https://github.com/kus
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists every third-party work in this repository or linked into the app, with its licence. In short:
 
 - [AMSMB2](https://github.com/amosavian/AMSMB2), which wraps libsmb2 (LGPL-2.1), for SMB shares.
-- [ONNX Runtime](https://onnxruntime.ai) (MIT) optionally runs the Automix models. See [the setup instructions](docs/ONNX-RUNTIME.md) to link the Swift package from `Vendor/` or another verified source.
+- [Core ML](https://developer.apple.com/documentation/coreml) runs the converted Automix models on CPU and Apple Neural Engine. See [Automix models](docs/AUTOMIX-MODELS.md).
 - [Orchard](https://github.com/SFG5453/Orchard) by SFG545. The Automix analyzer and several Automix files are ported from Orchard through BitChord for Android and stay under AGPL-3.0.
 - The Beat This! beat model by CPJKU and the Open-Unmix vocals model by Inria and SigSep.
 - Stream resolution follows NewPipe Extractor, InnerTubeX and zemer-cipher; the Discord integration ports Kizzy; the artwork colours port AndroidX Palette and ColorUtils.

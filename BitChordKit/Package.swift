@@ -19,7 +19,7 @@ import PackageDescription
 // data/NerdStats.kt
 //   Playback          playback/{PlaybackService,PlayerConnection,CrossfadeController,SleepTimer,...}.kt (AVPlayer
 // engine)
-//   Automix           playback/smart/*, native/analyzer/* (C++ in AutomixAnalyzer), app/src/main/assets/*.onnx
+//   Automix           playback/smart/*, native/analyzer/* (C++ in AutomixAnalyzer), Core ML models
 //   Lyrics            data/lyrics/*
 //   Downloads         download/*
 //   Sources           data/sources/*, data/jiosaavn/*
@@ -32,27 +32,6 @@ import PackageDescription
 
 let core: Target.Dependency = "BitChordCore"
 
-// Automix uses the native analyzer by default. Set BITCHORD_ONNXRUNTIME to `vendor`,
-// a local package path, or a Git URL to enable the beat and vocal models.
-// See docs/ONNX-RUNTIME.md for how to verify and link the package.
-let onnxRuntimeLocation = ProcessInfo.processInfo.environment["BITCHORD_ONNXRUNTIME"].flatMap { $0.isEmpty ? nil : $0 }
-
-let onnxRuntimePackages: [Package.Dependency] = {
-    guard let location = onnxRuntimeLocation else { return [] }
-    if location == "vendor" {
-        return [.package(path: "../Vendor/onnxruntime-swift-package-manager")]
-    }
-    if location.hasPrefix("/") || location.hasPrefix(".") || location.hasPrefix("~") {
-        return [.package(path: NSString(string: location).expandingTildeInPath)]
-    }
-    return [.package(url: location, exact: "1.24.2")]
-}()
-
-let onnxRuntime: [Target.Dependency] =
-    onnxRuntimeLocation == nil
-    ? []
-    : [.product(name: "onnxruntime", package: "onnxruntime-swift-package-manager")]
-
 let modules: [(name: String, dependencies: [Target.Dependency])] = [
     ("BitChordCore", []),
     ("InnerTube", [core]),
@@ -62,7 +41,7 @@ let modules: [(name: String, dependencies: [Target.Dependency])] = [
     ("AudioCache", [core, "StreamResolution"]),
     ("PlaybackPolicy", [core]),
     ("Playback", [core, "PlaybackQueue", "AudioDSP", "AudioCache", "PlaybackPolicy"]),
-    ("Automix", [core, "AudioDSP", "AutomixAnalyzer"] + onnxRuntime),
+    ("Automix", [core, "AudioDSP", "AutomixAnalyzer"]),
     ("Lyrics", [core]),
     ("Downloads", [core]),
     ("Sources", [core]),
@@ -90,7 +69,7 @@ let extraTestDependencies: [String: [String]] = [
 
 // Resources a module ships, keyed by module name.
 let moduleResources: [String: [Resource]] = [
-    // beat_this_int8.onnx and vocals_umxhq_int8.onnx, copied from app/src/main/assets.
+    // BeatThisFinal0.mlmodelc and VocalsUmxhq.mlmodelc, compiled via scripts/convert-automix-models.py.
     "Automix": [.copy("Models")]
 ]
 
@@ -104,7 +83,7 @@ let package = Package(
     // NetworkLibrary streams SMB shares through AMSMB2 (LGPL-2.1, wraps libsmb2).
     dependencies: [
         .package(url: "https://github.com/amosavian/AMSMB2.git", from: "4.0.0")
-    ] + onnxRuntimePackages,
+    ],
     targets: modules.map { module in
         .target(name: module.name, dependencies: module.dependencies, resources: moduleResources[module.name])
     } + [

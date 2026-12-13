@@ -40,7 +40,7 @@ public final class AutomixAnalysisStore: @unchecked Sendable {
     /// Bump whenever a stored number starts being computed differently. Entries from an older
     /// schema are ignored rather than migrated: a re-analysis costs seconds, and a beat grid
     /// interpreted under the wrong assumptions is silently wrong for the life of the file.
-    static let schemaVersion = 1
+    static let schemaVersion = 2
 
     /// A few thousand tracks' worth, at tens of kilobytes each.
     static let defaultMaxEntries = 2_000

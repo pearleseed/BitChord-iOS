@@ -1,0 +1,77 @@
+[
+  {
+    "metadataOutputVersion" : "3.0",
+    "storagePrecision" : "Int8",
+    "outputSchema" : [
+      {
+        "hasShapeFlexibility" : "0",
+        "isOptional" : "0",
+        "dataType" : "Float32",
+        "formattedType" : "MultiArray (Float32)",
+        "shortDescription" : "",
+        "shape" : "[]",
+        "name" : "vocals",
+        "type" : "MultiArray"
+      }
+    ],
+    "modelParameters" : [
+
+    ],
+    "specificationVersion" : 4,
+    "computePrecision" : "Float16",
+    "isUpdatable" : "0",
+    "stateSchema" : [
+
+    ],
+    "availability" : {
+      "macOS" : "10.15",
+      "tvOS" : "13.0",
+      "visionOS" : "1.0",
+      "watchOS" : "6.0",
+      "iOS" : "13.0",
+      "macCatalyst" : "13.0"
+    },
+    "modelType" : {
+      "name" : "MLModelType_neuralNetwork"
+    },
+    "userDefinedMetadata" : {
+      "com.github.apple.coremltools.conversion_date" : "2026-12-13",
+      "com.github.apple.coremltools.source" : "torch==2.7.1",
+      "com.github.apple.coremltools.version" : "9.0",
+      "com.github.apple.coremltools.source_dialect" : "TorchScript"
+    },
+    "inputSchema" : [
+      {
+        "hasShapeFlexibility" : "0",
+        "isOptional" : "0",
+        "dataType" : "Float32",
+        "formattedType" : "MultiArray (Float32 1 × 2 × 2049 × 960)",
+        "shortDescription" : "",
+        "shape" : "[1, 2, 2049, 960]",
+        "name" : "spectrogram",
+        "type" : "MultiArray"
+      }
+    ],
+    "generatedClassName" : "VocalsUmxhq_int8",
+    "neuralNetworkLayerTypeHistogram" : {
+      "AddBroadcastable" : 2,
+      "InnerProduct" : 3,
+      "Concat" : 6,
+      "Transpose" : 2,
+      "ReshapeStatic" : 4,
+      "LoadConstantND" : 5,
+      "MultiplyBroadcastable" : 2,
+      "BiDirectionalLSTM" : 3,
+      "SplitND" : 6,
+      "Squeeze" : 15,
+      "ActivationTanh" : 1,
+      "BatchNorm" : 3,
+      "Slice" : 1,
+      "ExpandDims" : 15,
+      "ConcatND" : 1,
+      "ActivationReLU" : 2,
+      "Multiply" : 1
+    },
+    "method" : "predict"
+  }
+]

@@ -53,15 +53,18 @@ final class AutomixAnalysisStoreTests: XCTestCase {
 
     func testAnEntryFromAnotherSchemaIsDroppedNotMigrated() throws {
         let store = try makeStore()
-        let file = store.fileURL(for: "old")
-        try Data(#"{"version": 0, "bpm": 120, "beatConfidence": 0.9}"#.utf8).write(to: file)
-        XCTAssertNil(store.load("old"))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        for legacyVersion in [0, 1] {
+            let id = "old-\(legacyVersion)"
+            let file = store.fileURL(for: id)
+            try Data(#"{"version": \#(legacyVersion), "bpm": 120, "beatConfidence": 0.9}"#.utf8).write(to: file)
+            XCTAssertNil(store.load(id))
+            XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        }
     }
 
     func testMissingKeysReadAsDefaultsAndUnknownKeysAreIgnored() throws {
         let store = try makeStore()
-        try Data(#"{"version": 1, "bpm": 128.5, "someFutureField": [1, 2]}"#.utf8).write(
+        try Data(#"{"version": 2, "bpm": 128.5, "someFutureField": [1, 2]}"#.utf8).write(
             to: store.fileURL(for: "sparse"))
         let loaded = try XCTUnwrap(store.load("sparse"))
         XCTAssertEqual(loaded.bpm, 128.5)

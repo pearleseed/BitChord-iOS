@@ -1,6 +1,6 @@
 // Modeled on Orchard's own TrackAnalyzer (https://github.com/SFG5453/Orchard).
 // Phase 1 is the DSP-only pass (AutomixAnalyzer/analyzer/audio_analysis.cpp);
-// Phase 2 adds the Beat This! ONNX model (see BeatTracker) and Phase 3 the
+// Phase 2 adds the Beat This! Core ML model (see BeatTracker) and Phase 3 the
 // open-unmix vocal mask (see VocalTracker), both over the head and tail of
 // the track, which is the only part a transition ever reads.
 //
@@ -133,8 +133,8 @@ public final class TrackAnalyzer: @unchecked Sendable {
         self.catalogMatcher = catalogMatcher
         self.isStoppedProvider = isStopped
         self.budget = budget
-        self.tracker = BeatTracker(threads: { budget().inferenceThreads })
-        self.vocals = VocalTracker(threads: { budget().inferenceThreads })
+        self.tracker = BeatTracker(budget: budget)
+        self.vocals = VocalTracker(budget: budget)
     }
 
     init(
@@ -151,8 +151,8 @@ public final class TrackAnalyzer: @unchecked Sendable {
         self.catalogMatcher = catalogMatcher
         self.isStoppedProvider = isStopped
         self.budget = budget
-        self.tracker = BeatTracker(modelURL: beatModelURL, threads: { budget().inferenceThreads })
-        self.vocals = VocalTracker(modelURL: vocalModelURL, threads: { budget().inferenceThreads })
+        self.tracker = BeatTracker(modelURL: beatModelURL, budget: budget)
+        self.vocals = VocalTracker(modelURL: vocalModelURL, budget: budget)
     }
 
 }

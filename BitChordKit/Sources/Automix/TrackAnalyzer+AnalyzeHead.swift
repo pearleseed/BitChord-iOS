@@ -1,6 +1,6 @@
 // Modeled on Orchard's own TrackAnalyzer (https://github.com/SFG5453/Orchard).
 // Phase 1 is the DSP-only pass (AutomixAnalyzer/analyzer/audio_analysis.cpp);
-// Phase 2 adds the Beat This! ONNX model (see BeatTracker) and Phase 3 the
+// Phase 2 adds the Beat This! Core ML model (see BeatTracker) and Phase 3 the
 // open-unmix vocal mask (see VocalTracker), both over the head and tail of
 // the track, which is the only part a transition ever reads.
 //
@@ -243,8 +243,10 @@ extension TrackAnalyzer {
             Analysed \(trackId, privacy: .public): bpm=\(leading?.bpm ?? features.bpm)\
              conf=\(leading?.beatConfidence ?? features.beatConfidence)\
              key=\(features.key, privacy: .public) contentEnd=\(features.contentEndTime)\
-             vocalMask\
-            =\(head?.vocalMask != nil || tail?.vocalMask != nil ? "model" : "dsp", privacy: .public)
+             grid=\(leading != nil ? "model" : "dsp", privacy: .public)\
+             beats=\(headGrid?.beats.count ?? 0)+\(tailGrid?.beats.count ?? 0)\
+             downbeats=\(headGrid?.downbeats.count ?? 0)+\(tailGrid?.downbeats.count ?? 0)\
+             vocalMask=\(head?.vocalMask != nil || tail?.vocalMask != nil ? "model" : "dsp", privacy: .public)
             """
         )
 

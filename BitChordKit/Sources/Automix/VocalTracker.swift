@@ -42,8 +42,16 @@ final class VocalTracker: @unchecked Sendable {
 
     private let model: AutomixModelSession
 
-    init(modelURL: URL? = AutomixModel.vocals.bundledURL, threads: @escaping @Sendable () -> Int) {
-        model = AutomixModelSession(modelURL: modelURL, threads: threads)
+    init(
+        modelURL: URL? = AutomixModel.vocals.bundledURL,
+        budget: @escaping @Sendable () -> AutomixAnalysisBudget = { .balanced }
+    ) {
+        model = AutomixModelSession(
+            modelURL: modelURL,
+            inputName: "spectrogram",
+            outputNames: ["vocals"],
+            budget: budget
+        )
     }
 
     /// One vocal-presence value per STFT frame in 0...1, or nil when unavailable.

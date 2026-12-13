@@ -60,10 +60,21 @@ final class BeatTracker: @unchecked Sendable {
     private static let minTempo = 40.0
     private static let maxTempo = 220.0
 
+    /// Value placed in `attention_mask` for padded frames beyond the chunk's real length.
+    private static let maskedFrameValue: Float = -10_000
+
     private let model: AutomixModelSession
 
-    init(modelURL: URL? = AutomixModel.beatThis.bundledURL, threads: @escaping @Sendable () -> Int) {
-        model = AutomixModelSession(modelURL: modelURL, threads: threads)
+    init(
+        modelURL: URL? = AutomixModel.beatThis.bundledURL,
+        budget: @escaping @Sendable () -> AutomixAnalysisBudget = { .balanced }
+    ) {
+        model = AutomixModelSession(
+            modelURL: modelURL,
+            inputName: "input_spectrogram",
+            outputNames: ["beat", "downbeat"],
+            budget: budget
+        )
     }
 
     /// Tracks `pcm`, which must already be mono at ``MelSpectrogram/sampleRate``.
@@ -147,11 +158,23 @@ final class BeatTracker: @unchecked Sendable {
             if length <= 2 * Self.borderFrames && start > 0 { break }
 
             let chunkStart = start
+            // Fixed (1, 1500, 128) shape keeps the graph static for ANE execution; shorter chunks
+            // are zero-padded and masked via `attention_mask` so attention never attends to padding.
             let ran: Bool? = model.run(
-                shape: [1, length, mels],
-                fill: { input in
-                    spectrogram.values.withUnsafeBufferPointer { values in
-                        _ = input.update(fromContentsOf: values[(chunkStart * mels)..<((chunkStart + length) * mels)])
+                inputs: [
+                    AutomixModelSession.InputShape(name: "input_spectrogram", shape: [1, Self.chunkFrames, mels]),
+                    AutomixModelSession.InputShape(name: "attention_mask", shape: [1, 1, 1, Self.chunkFrames])
+                ],
+                fill: { inputIndex, buffer in
+                    if inputIndex == 0 {
+                        buffer.update(repeating: 0)
+                        spectrogram.values.withUnsafeBufferPointer { values in
+                            let slice = values[(chunkStart * mels)..<((chunkStart + length) * mels)]
+                            _ = buffer[0..<(length * mels)].update(fromContentsOf: slice)
+                        }
+                    } else {
+                        buffer.update(repeating: Self.maskedFrameValue)
+                        for frame in 0..<length { buffer[frame] = 0 }
                     }
                 },
                 read: { outputs, _ in

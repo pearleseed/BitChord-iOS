@@ -65,12 +65,14 @@ final class VocalTrackerTests: XCTestCase {
 
     func testTheShippedModelHearsWhenTheVoiceIsThere() throws {
         let rate = 44_100.0
-        try XCTSkipUnless(AutomixModelSession.isRuntimeAvailable, "ONNX Runtime is not linked in this build")
-        let tracker = VocalTracker(threads: { 2 })
+        let tracker = VocalTracker(budget: { .balanced })
         XCTAssertTrue(tracker.isAvailable)
         let (voice, mix) = voiceOverDrums(seconds: 20, rate: rate)
 
+        let started = Date()
         let curve = try XCTUnwrap(tracker.track(left: mix, right: mix, sampleRate: rate))
+        let elapsedMs = Int(Date().timeIntervalSince(started) * 1000)
+        print("VocalTracker 20s inference: \(elapsedMs) ms, frames=\(curve.count)")
         XCTAssertEqual(curve.count, VocalSpectrogram.compute(left: mix, right: mix)?.frames)
         XCTAssertTrue(curve.allSatisfy { (0...1).contains($0) })
 
@@ -99,8 +101,8 @@ final class VocalTrackerTests: XCTestCase {
     func testWindowsWiderThanTheModelAreRefusedAndMissingModelsAnswerNil() {
         let rate = 44_100.0
         let tooLong = [Float](repeating: 0.01, count: Int(25 * rate))
-        XCTAssertNil(VocalTracker(threads: { 1 }).track(left: tooLong, right: tooLong, sampleRate: rate))
-        let missing = VocalTracker(modelURL: nil, threads: { 1 })
+        XCTAssertNil(VocalTracker(budget: { .efficient }).track(left: tooLong, right: tooLong, sampleRate: rate))
+        let missing = VocalTracker(modelURL: nil, budget: { .efficient })
         XCTAssertFalse(missing.isAvailable)
         let short = [Float](repeating: 0.01, count: Int(5 * rate))
         XCTAssertNil(missing.track(left: short, right: short, sampleRate: rate))

@@ -1,0 +1,647 @@
+{
+  "layer_shapes" : {
+    "107_lstm_layer_0_lstm_h0_reshaped_expanded_17_reverse" : {
+      "k" : 256,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "x.15" : {
+      "k" : 960,
+      "w" : 1024,
+      "n" : 1,
+      "_rank" : 3,
+      "h" : 1
+    },
+    "107_lstm_layer_1_1_5d" : {
+      "k" : 512,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "x.3" : {
+      "k" : 1,
+      "w" : 2049,
+      "n" : 960,
+      "_rank" : 4,
+      "h" : 2
+    },
+    "107_1_5d" : {
+      "k" : 512,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "107_lstm_layer_0_lstm_h0_reshaped_expanded2_39_reverse" : {
+      "k" : 256,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "107_lstm_layer_1_2" : {
+      "k" : 1,
+      "w" : 512,
+      "n" : 1,
+      "_rank" : 2,
+      "h" : 1
+    },
+    "x.17_rank2_expansion" : {
+      "k" : 960,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 3,
+      "h" : 4098
+    },
+    "input.5" : {
+      "k" : 960,
+      "w" : 512,
+      "n" : 1,
+      "_rank" : 3,
+      "h" : 1
+    },
+    "input.11_batch_norm_1d_batch_norm" : {
+      "k" : 512,
+      "w" : 1,
+      "n" : 960,
+      "_rank" : 4,
+      "h" : 1
+    },
+    "107_lstm_layer_0_2" : {
+      "k" : 1,
+      "w" : 512,
+      "n" : 1,
+      "_rank" : 2,
+      "h" : 1
+    },
+    "107_lstm_layer_1_0" : {
+      "k" : 960,
+      "w" : 512,
+      "n" : 1,
+      "_rank" : 3,
+      "h" : 1
+    },
+    "107_lstm_layer_0_0" : {
+      "k" : 960,
+      "w" : 512,
+      "n" : 1,
+      "_rank" : 3,
+      "h" : 1
+    },
+    "107_lstm_layer_0_1_5d" : {
+      "k" : 512,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "107_lstm_layer_0_lstm_h0_reshaped_expanded_28_forward" : {
+      "k" : 256,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "107_0" : {
+      "k" : 960,
+      "w" : 512,
+      "n" : 1,
+      "_rank" : 3,
+      "h" : 1
+    },
+    "107_lstm_layer_0_lstm_h0_reshaped_expanded2_17_forward" : {
+      "k" : 256,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "x.5" : {
+      "k" : 1,
+      "w" : 1487,
+      "n" : 960,
+      "_rank" : 4,
+      "h" : 2
+    },
+    "input" : {
+      "k" : 1,
+      "w" : 2049,
+      "n" : 960,
+      "_rank" : 4,
+      "h" : 2
+    },
+    "107_lstm_layer_0_0_expanded" : {
+      "k" : 512,
+      "w" : 1,
+      "n" : 1,
+      "seq" : 960,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "107_2_5d_reverse" : {
+      "k" : 256,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "107_2_5d" : {
+      "k" : 512,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "x.17" : {
+      "k" : 1,
+      "w" : 4098,
+      "n" : 1,
+      "_rank" : 2,
+      "h" : 960
+    },
+    "x.7" : {
+      "k" : 1,
+      "w" : 1487,
+      "n" : 960,
+      "_rank" : 4,
+      "h" : 2
+    },
+    "input.15" : {
+      "k" : 1,
+      "w" : 4098,
+      "n" : 1,
+      "_rank" : 2,
+      "h" : 960
+    },
+    "107_lstm_layer_1_2_5d" : {
+      "k" : 512,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "107_2_5d_forward" : {
+      "k" : 256,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "x.17_batch_norm_1d" : {
+      "k" : 960,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 3,
+      "h" : 4098
+    },
+    "x.11_batch_norm_1d" : {
+      "k" : 960,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 3,
+      "h" : 512
+    },
+    "107_1" : {
+      "k" : 1,
+      "w" : 512,
+      "n" : 1,
+      "_rank" : 2,
+      "h" : 1
+    },
+    "output_mean" : {
+      "k" : 1,
+      "w" : 2049,
+      "n" : 1,
+      "_rank" : 1,
+      "h" : 1
+    },
+    "107_lstm_layer_0_2_5d" : {
+      "k" : 512,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "107_lstm_layer_0_lstm_h0_reshaped_expanded2_28_forward" : {
+      "k" : 256,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "x.9" : {
+      "k" : 1,
+      "w" : 1487,
+      "n" : 960,
+      "_rank" : 4,
+      "h" : 2
+    },
+    "input.1" : {
+      "k" : 1,
+      "w" : 2974,
+      "n" : 1,
+      "_rank" : 2,
+      "h" : 960
+    },
+    "output_scale" : {
+      "k" : 1,
+      "w" : 2049,
+      "n" : 1,
+      "_rank" : 1,
+      "h" : 1
+    },
+    "input_scale" : {
+      "k" : 1,
+      "w" : 1487,
+      "n" : 1,
+      "_rank" : 1,
+      "h" : 1
+    },
+    "107_lstm_layer_0_lstm_h0_reshaped_expanded2_17" : {
+      "k" : 512,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "107_lstm_layer_0_lstm_h0_reshaped_expanded_17_forward" : {
+      "k" : 256,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "107_lstm_layer_0_lstm_h0_reshaped" : {
+      "k" : 1,
+      "w" : 512,
+      "n" : 1,
+      "_rank" : 2,
+      "h" : 1
+    },
+    "input.11_batch_norm_1d" : {
+      "k" : 960,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 3,
+      "h" : 512
+    },
+    "x.11_batch_norm_1d_batch_norm" : {
+      "k" : 512,
+      "w" : 1,
+      "n" : 960,
+      "_rank" : 4,
+      "h" : 1
+    },
+    "x.19" : {
+      "k" : 1,
+      "w" : 2049,
+      "n" : 960,
+      "_rank" : 4,
+      "h" : 2
+    },
+    "107_lstm_layer_0_lstm_h0_reshaped_expanded2_39_forward" : {
+      "k" : 256,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "107_lstm_layer_0_2_5d_forward" : {
+      "k" : 256,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "input.7" : {
+      "k" : 1,
+      "w" : 1024,
+      "n" : 1,
+      "_rank" : 2,
+      "h" : 960
+    },
+    "107_lstm_layer_1_2_5d_forward" : {
+      "k" : 256,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "107_lstm_layer_1_2_5d_reverse" : {
+      "k" : 256,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "x.11_batch_norm_1d_expanded" : {
+      "k" : 512,
+      "w" : 1,
+      "n" : 960,
+      "_rank" : 4,
+      "h" : 1
+    },
+    "107_2" : {
+      "k" : 1,
+      "w" : 512,
+      "n" : 1,
+      "_rank" : 2,
+      "h" : 1
+    },
+    "input.11_rank2_expansion" : {
+      "k" : 960,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 3,
+      "h" : 512
+    },
+    "107_lstm_layer_0_lstm_h0_reshaped_expanded_39_reverse" : {
+      "k" : 256,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "151" : {
+      "k" : 1,
+      "w" : 2049,
+      "n" : 960,
+      "_rank" : 4,
+      "h" : 2
+    },
+    "107_lstm_layer_0_2_5d_reverse" : {
+      "k" : 256,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "input.13" : {
+      "k" : 1,
+      "w" : 512,
+      "n" : 1,
+      "_rank" : 2,
+      "h" : 960
+    },
+    "x.11_rank2_expansion" : {
+      "k" : 960,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 3,
+      "h" : 512
+    },
+    "x.21" : {
+      "k" : 1,
+      "w" : 2049,
+      "n" : 960,
+      "_rank" : 4,
+      "h" : 2
+    },
+    "107_lstm_layer_0_1_5d_foward" : {
+      "k" : 256,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "107_lstm_layer_1_1" : {
+      "k" : 1,
+      "w" : 512,
+      "n" : 1,
+      "_rank" : 2,
+      "h" : 1
+    },
+    "107_lstm_layer_1_1_5d_reverse" : {
+      "k" : 256,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "vocals" : {
+      "k" : 2,
+      "w" : 960,
+      "n" : 1,
+      "_rank" : 4,
+      "h" : 2049
+    },
+    "107_lstm_layer_0_1" : {
+      "k" : 1,
+      "w" : 512,
+      "n" : 1,
+      "_rank" : 2,
+      "h" : 1
+    },
+    "spectrogram" : {
+      "k" : 2,
+      "w" : 960,
+      "n" : 1,
+      "_rank" : 4,
+      "h" : 2049
+    },
+    "107_lstm_layer_0_lstm_h0_reshaped_expanded2_39" : {
+      "k" : 512,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "107_lstm_layer_1_0_expanded" : {
+      "k" : 512,
+      "w" : 1,
+      "n" : 1,
+      "seq" : 960,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "107_1_5d_reverse" : {
+      "k" : 256,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "x.11" : {
+      "k" : 1,
+      "w" : 512,
+      "n" : 1,
+      "_rank" : 2,
+      "h" : 960
+    },
+    "107_lstm_layer_0_1_5d_reverse" : {
+      "k" : 256,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "input.3" : {
+      "k" : 1,
+      "w" : 512,
+      "n" : 1,
+      "_rank" : 2,
+      "h" : 960
+    },
+    "x.17_batch_norm_1d_expanded" : {
+      "k" : 4098,
+      "w" : 1,
+      "n" : 960,
+      "_rank" : 4,
+      "h" : 1
+    },
+    "107_1_5d_foward" : {
+      "k" : 256,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "input.5_expanded" : {
+      "k" : 512,
+      "w" : 1,
+      "n" : 1,
+      "seq" : 960,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "107_lstm_layer_0_lstm_h0_reshaped_expanded_28_reverse" : {
+      "k" : 256,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "input.9" : {
+      "k" : 1,
+      "w" : 512,
+      "n" : 1,
+      "_rank" : 2,
+      "h" : 960
+    },
+    "107_lstm_layer_1_1_5d_foward" : {
+      "k" : 256,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "107_lstm_layer_0_lstm_h0_reshaped_expanded_39" : {
+      "k" : 512,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "107_lstm_layer_0_lstm_h0_reshaped_expanded2_17_reverse" : {
+      "k" : 256,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "107_lstm_layer_0_lstm_h0_reshaped_expanded_28" : {
+      "k" : 512,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "107_lstm_layer_0_lstm_h0_reshaped_expanded_17" : {
+      "k" : 512,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "107_lstm_layer_1_0_5d" : {
+      "k" : 512,
+      "w" : 1,
+      "n" : 1,
+      "seq" : 960,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "107_lstm_layer_0_lstm_h0_reshaped_expanded_39_forward" : {
+      "k" : 256,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "x.13" : {
+      "k" : 960,
+      "w" : 512,
+      "n" : 1,
+      "_rank" : 3,
+      "h" : 1
+    },
+    "input.11" : {
+      "k" : 1,
+      "w" : 512,
+      "n" : 1,
+      "_rank" : 2,
+      "h" : 960
+    },
+    "107_0_5d" : {
+      "k" : 512,
+      "w" : 1,
+      "n" : 1,
+      "seq" : 960,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "input.11_batch_norm_1d_expanded" : {
+      "k" : 512,
+      "w" : 1,
+      "n" : 960,
+      "_rank" : 4,
+      "h" : 1
+    },
+    "107_lstm_layer_0_0_5d" : {
+      "k" : 512,
+      "w" : 1,
+      "n" : 1,
+      "seq" : 960,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "x" : {
+      "k" : 1,
+      "w" : 2049,
+      "n" : 960,
+      "_rank" : 4,
+      "h" : 2
+    },
+    "input_mean" : {
+      "k" : 1,
+      "w" : 1487,
+      "n" : 1,
+      "_rank" : 1,
+      "h" : 1
+    },
+    "x.17_batch_norm_1d_batch_norm" : {
+      "k" : 4098,
+      "w" : 1,
+      "n" : 960,
+      "_rank" : 4,
+      "h" : 1
+    },
+    "107_lstm_layer_0_lstm_h0_reshaped_expanded2_28_reverse" : {
+      "k" : 256,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 5,
+      "h" : 1
+    },
+    "107_lstm_layer_0_lstm_h0_reshaped_expanded2_28" : {
+      "k" : 512,
+      "w" : 1,
+      "n" : 1,
+      "_rank" : 5,
+      "h" : 1
+    }
+  }
+}

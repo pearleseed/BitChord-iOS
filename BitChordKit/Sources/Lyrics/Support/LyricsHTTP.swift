@@ -13,7 +13,7 @@ import Foundation
 /// also raced against a task that throws when the deadline passes — see `withLyricsDeadline`.
 /// OkHttp's separate connect timeout has no per-request equivalent and is not reproduced.
 struct LyricsHTTP: Sendable {
-    static let agent = "BitChord (https://github.com/bitchord)"
+    static let agent = "BitChord (https://github.com/pearleseed/BitChord-iOS)"
 
     /// `LYRICS_TIMEOUT_SECONDS`.
     static let standardDeadline: TimeInterval = 6

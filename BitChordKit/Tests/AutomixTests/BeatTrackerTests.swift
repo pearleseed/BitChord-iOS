@@ -1,8 +1,9 @@
+import CoreML
 import XCTest
 
 @testable import Automix
 
-/// Beat This! post-processing, and the model itself through ONNX Runtime.
+/// Beat This! post-processing, and the `final0` Core ML model itself.
 final class BeatTrackerTests: XCTestCase {
 
     // MARK: - Peak picking
@@ -92,12 +93,14 @@ final class BeatTrackerTests: XCTestCase {
     }
 
     func testTheShippedModelTracksADrumKit() throws {
-        try XCTSkipUnless(AutomixModelSession.isRuntimeAvailable, "ONNX Runtime is not linked in this build")
-        let tracker = BeatTracker(threads: { 2 })
-        XCTAssertTrue(tracker.isAvailable, "the model ships as a module resource and ONNX Runtime is linked")
+        let tracker = BeatTracker(budget: { .balanced })
+        XCTAssertTrue(tracker.isAvailable, "the Core ML model ships as a module resource")
         let samples = SyntheticAudio.drumTrack(bpm: 96, seconds: 30, sampleRate: MelSpectrogram.sampleRate)
 
+        let started = Date()
         let grid = try XCTUnwrap(tracker.track(samples))
+        let elapsedMs = Int(Date().timeIntervalSince(started) * 1000)
+        print("BeatTracker 30s inference: \(elapsedMs) ms, bpm=\(grid.bpm), beats=\(grid.beats.count)")
         XCTAssertEqual(grid.bpm, 96, accuracy: 96 * 0.02)
         XCTAssertGreaterThanOrEqual(grid.beats.count, 8)
         XCTAssertTrue(grid.downbeats.allSatisfy { grid.beats.contains($0) })
@@ -108,8 +111,62 @@ final class BeatTrackerTests: XCTestCase {
         tracker.release()
     }
 
+    func testTheShippedModelTracksAShortWindowWithAttentionMask() throws {
+        let tracker = BeatTracker(budget: { .balanced })
+        let samples = SyntheticAudio.drumTrack(bpm: 120, seconds: 15, sampleRate: MelSpectrogram.sampleRate)
+
+        let started = Date()
+        let grid = try XCTUnwrap(tracker.track(samples))
+        let elapsedMs = Int(Date().timeIntervalSince(started) * 1000)
+        print("BeatTracker 15s masked inference: \(elapsedMs) ms, bpm=\(grid.bpm), beats=\(grid.beats.count)")
+        XCTAssertEqual(grid.bpm, 120, accuracy: 120 * 0.02)
+        XCTAssertGreaterThanOrEqual(grid.beats.count, 8)
+        XCTAssertTrue(grid.downbeats.allSatisfy { grid.beats.contains($0) })
+        tracker.release()
+    }
+
+    func testShippedModelsExposeValidComputePlans() async throws {
+        guard #available(iOS 17.4, macOS 14.4, *) else { return }
+        let config = MLModelConfiguration()
+        config.computeUnits = AutomixAnalysisBudget.balanced.computeUnits
+
+        for model in [AutomixModel.beatThis, AutomixModel.vocals] {
+            let url = try XCTUnwrap(model.bundledURL, "Missing \(model.rawValue).mlmodelc")
+            let plan = try await MLComputePlan.load(contentsOf: url, configuration: config)
+            var totalCount = 0
+            var aneCount = 0
+            var cpuCount = 0
+            var gpuCount = 0
+            func tally(_ usage: MLComputePlan.DeviceUsage?) {
+                switch usage?.preferred {
+                case .neuralEngine: aneCount += 1
+                case .cpu: cpuCount += 1
+                case .gpu: gpuCount += 1
+                default: break
+                }
+            }
+            switch plan.modelStructure {
+            case .program(let program):
+                let operations = program.functions["main"]?.block.operations ?? []
+                totalCount = operations.count
+                for operation in operations { tally(plan.deviceUsage(for: operation)) }
+            case .neuralNetwork(let network):
+                totalCount = network.layers.count
+                for layer in network.layers { tally(plan.deviceUsage(for: layer)) }
+            default:
+                XCTFail("Unexpected model structure for \(model.rawValue)")
+                continue
+            }
+            XCTAssertGreaterThan(totalCount, 0)
+            print(
+                "MLComputePlan[\(model.rawValue)]: units=\(totalCount) ANE=\(aneCount) CPU=\(cpuCount) GPU=\(gpuCount)"
+            )
+            XCTAssertEqual(gpuCount, 0, "cpuAndNeuralEngine must not dispatch to GPU in background audio mode")
+        }
+    }
+
     func testAMissingModelIsNoGridNotAnError() {
-        let tracker = BeatTracker(modelURL: URL(fileURLWithPath: "/nonexistent/beat.onnx"), threads: { 1 })
+        let tracker = BeatTracker(modelURL: URL(fileURLWithPath: "/nonexistent/beat.mlmodelc"), budget: { .efficient })
         XCTAssertFalse(tracker.isAvailable)
         XCTAssertNil(
             tracker.track(SyntheticAudio.drumTrack(bpm: 120, seconds: 12, sampleRate: MelSpectrogram.sampleRate)))

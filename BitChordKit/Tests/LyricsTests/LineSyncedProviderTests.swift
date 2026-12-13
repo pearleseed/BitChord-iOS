@@ -125,7 +125,9 @@ final class LrcLibLookupTests: XCTestCase {
         // YouTube's noise is cleaned before asking.
         XCTAssertEqual(requests[0].query("track_name"), "Get Lucky")
         XCTAssertEqual(requests[0].query("duration"), "248")
-        XCTAssertEqual(requests[0].value(forHTTPHeaderField: "User-Agent"), "BitChord (https://github.com/bitchord)")
+        XCTAssertEqual(
+            requests[0].value(forHTTPHeaderField: "User-Agent"),
+            "BitChord (https://github.com/pearleseed/BitChord-iOS)")
     }
 }
 

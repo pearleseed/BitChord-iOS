@@ -28,6 +28,9 @@ Local.xcconfig
 .shots/
 .tmp_verify/
 .debug/
+.cache/
+.venv/
+__pycache__/
 
 # AI coding tool configuration
 AGENTS.md
