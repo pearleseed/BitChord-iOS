@@ -26,6 +26,7 @@ struct LibraryShowAllScreen: View {
     private var isLibraryShelf: Bool { browseId.hasPrefix(LibraryShelves.keyPrefix) }
     private var shelfTitle: String { String(browseId.dropFirst(LibraryShelves.keyPrefix.count)) }
     private var isPlaylists: Bool { isLibraryShelf && shelfTitle == YTMusicRepository.playlistsShelfTitle }
+    private var isImportedPlaylists: Bool { isLibraryShelf && shelfTitle == LibraryShelves.importedPlaylistsTitle }
 
     /// The shelf as it stands now: the library's (or the on-device one), not a snapshot.
     private var shelf: LoadState<HomeShelf> {
@@ -35,6 +36,9 @@ struct LibraryShowAllScreen: View {
         if shelfTitle == L10n.onDevice {
             return .success(
                 LibraryShelves.onDevice(settings: settings, downloadedPlaylists: store.service.downloadedPlaylists))
+        }
+        if isImportedPlaylists {
+            return .success(LibraryShelves.importedPlaylists(store.importedCataloguePlaylists))
         }
         switch store.library {
         case .success(let page):
@@ -63,6 +67,16 @@ struct LibraryShowAllScreen: View {
                         if isPlaylists {
                             NewShelfCard(label: L10n.newPlaylist, subtitle: L10n.savedToYoutubeMusic, width: nil) {
                                 model.router.present(.playlistPicker([]))
+                            }
+                        } else if isImportedPlaylists {
+                            NewShelfCard(
+                                label: L10n.importSpotifyPlaylist,
+                                subtitle: L10n.spotifyPublicPlaylistSubtitle,
+                                symbol: "square.and.arrow.down",
+                                identifier: "library.importSpotify",
+                                width: nil
+                            ) {
+                                model.router.present(.spotifyImport)
                             }
                         }
                         ForEach(Array(sorted.items.enumerated()), id: \.offset) { index, item in

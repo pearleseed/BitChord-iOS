@@ -38,6 +38,24 @@ struct LibraryScreen: View {
                 LibraryGridShelf(shelf: onDevice, onOpen: open, onLongPress: longPress) {
                     showAll(onDevice)
                 }
+                let imported = LibraryShelves.importedPlaylists(store.importedCataloguePlaylists)
+                LibraryGridShelf(
+                    shelf: imported,
+                    pinned: settings.pinnedPlaylists,
+                    onOpen: open,
+                    onLongPress: longPress,
+                    leading: {
+                        NewShelfCard(
+                            label: L10n.importSpotifyPlaylist,
+                            subtitle: L10n.spotifyPublicPlaylistSubtitle,
+                            symbol: "square.and.arrow.down",
+                            identifier: "library.importSpotify"
+                        ) {
+                            model.router.present(.spotifyImport)
+                        }
+                    },
+                    onShowAll: { showAll(imported) }
+                )
                 if !store.service.isSignedIn {
                     MessageState(message: L10n.librarySignInDescription, actionLabel: L10n.signIn) {
                         model.router.present(.googleSignIn)
@@ -128,8 +146,22 @@ enum LibraryShelves {
     /// "Show all" keys for the Library's own shelves; anything else a Show all page is handed is a
     /// real browse id (a Home shelf's "more").
     static let keyPrefix = "library:shelf:"
+    static let importedPlaylistsTitle = "Imported playlists"
 
     static func key(for shelf: HomeShelf) -> String { keyPrefix + shelf.title }
+
+    static func importedPlaylists(_ playlists: [ImportedCataloguePlaylist]) -> HomeShelf {
+        let items = playlists.map { playlist in
+            ShelfItem(
+                title: playlist.title,
+                subtitle: playlist.subtitle.isEmpty ? L10n.songCountPlural(playlist.tracks.count) : playlist.subtitle,
+                thumbnailUrl: playlist.thumbnailUrl,
+                videoId: nil,
+                browseId: playlist.browseId
+            )
+        }
+        return HomeShelf(title: importedPlaylistsTitle, items: items)
+    }
 
     /// The On device shelf (LibraryScreen.kt): the two device folders, the two network shares
     /// (saying whether they are set up), then each playlist downloaded whole — billed with the

@@ -125,4 +125,129 @@ enum L10n {
                 fallback: "YouTube Music: %1$lld added · %2$lld skipped · %3$lld failed"),
             locale: LanguageBundle.locale, added, skipped, failed)
     }
+
+    static var importedPlaylists: String {
+        tr("imported_playlists", fallback: "Imported playlists")
+    }
+
+    static var importSpotifyPlaylist: String {
+        tr("import_spotify_playlist", fallback: "Import from Spotify")
+    }
+
+    static var spotifyPublicPlaylistSubtitle: String {
+        tr("spotify_public_playlist_subtitle", fallback: "Public playlist link")
+    }
+
+    static var spotifyPlaylistLinkPlaceholder: String {
+        tr("spotify_playlist_link_placeholder", fallback: "https://open.spotify.com/playlist/…")
+    }
+
+    static var spotifyImportDescription: String {
+        tr(
+            "spotify_import_description",
+            fallback:
+                "Paste a public Spotify playlist link or spotify:playlist: URI to match its songs on YouTube Music.")
+    }
+
+    static var spotifyPreviewTracks: String {
+        tr("spotify_preview_tracks", fallback: "Preview tracks")
+    }
+
+    static var spotifyLoadingPlaylist: String {
+        tr("spotify_loading_playlist", fallback: "Loading Spotify playlist…")
+    }
+
+    static func spotifyMatchingTracks(_ count: Int) -> String {
+        String(
+            format: tr("spotify_matching_tracks", fallback: "Matching %1$lld songs…"),
+            locale: LanguageBundle.locale, count)
+    }
+
+    static func spotifyMatchedSummary(_ matched: Int, _ ambiguous: Int, _ unmatched: Int) -> String {
+        String(
+            format: tr(
+                "spotify_matched_summary",
+                fallback: "%1$lld matched · %2$lld choose match · %3$lld unmatched"),
+            locale: LanguageBundle.locale, matched, ambiguous, unmatched)
+    }
+
+    static var spotifyChooseMatch: String {
+        tr("spotify_choose_match", fallback: "Choose match")
+    }
+
+    static var spotifyMatchConfirmed: String {
+        tr("spotify_match_confirmed", fallback: "Matched")
+    }
+
+    static var spotifyMatchSkipped: String {
+        tr("spotify_match_skipped", fallback: "Skipped")
+    }
+
+    static var spotifySkipTrack: String {
+        tr("spotify_skip_track", fallback: "Skip track")
+    }
+
+    static var spotifyUnmatchedNoResults: String {
+        tr("spotify_unmatched_no_results", fallback: "No YouTube Music results")
+    }
+
+    static var spotifyUnmatchedLowConfidence: String {
+        tr("spotify_unmatched_low_confidence", fallback: "No close match found")
+    }
+
+    static var spotifyUnmatchedTimedOut: String {
+        tr("spotify_unmatched_timed_out", fallback: "Lookup timed out")
+    }
+
+    static var spotifyUnmatchedFailed: String {
+        tr("spotify_unmatched_failed", fallback: "Lookup failed")
+    }
+
+    static var spotifySaveDestination: String {
+        tr("spotify_save_destination", fallback: "Save to")
+    }
+
+    static var spotifyDestinationLocal: String {
+        tr("spotify_destination_local", fallback: "Local playlist")
+    }
+
+    static var spotifyDestinationLocalSubtitle: String {
+        tr("spotify_destination_local_subtitle", fallback: "Saved on this device as catalogue references")
+    }
+
+    static var spotifyDestinationYoutubeNew: String {
+        tr("spotify_destination_youtube_new", fallback: "New YouTube Music playlist")
+    }
+
+    static var spotifyDestinationYoutubeExisting: String {
+        tr("spotify_destination_youtube_existing", fallback: "Existing owned playlist")
+    }
+
+    static func spotifyImportSaveCount(_ count: Int) -> String {
+        String(
+            format: tr("spotify_import_save_count", fallback: "Save %1$lld songs"),
+            locale: LanguageBundle.locale, count)
+    }
+
+    static func spotifyImportedNotice(_ title: String, _ count: Int) -> String {
+        String(
+            format: tr("spotify_imported_notice", fallback: "Imported “%1$@” (%2$lld songs)"),
+            locale: LanguageBundle.locale, title, count)
+    }
+
+    static var spotifyImportFailed: String {
+        tr("spotify_import_failed", fallback: "Couldn’t save imported playlist")
+    }
+
+    static var spotifyNoConfirmedTracks: String {
+        tr("spotify_no_confirmed_tracks", fallback: "Select at least one matched song to save.")
+    }
+
+    static var spotifyLoadingOwnedPlaylists: String {
+        tr("spotify_loading_owned_playlists", fallback: "Checking owned playlists…")
+    }
+
+    static var spotifyNoOwnedPlaylists: String {
+        tr("spotify_no_owned_playlists", fallback: "No owned YouTube playlists found")
+    }
 }

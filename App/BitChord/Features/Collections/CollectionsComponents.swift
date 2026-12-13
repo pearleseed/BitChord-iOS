@@ -65,6 +65,7 @@ extension ThemeColorScheme {
 func localizedLibraryShelfTitle(_ title: String) -> String {
     switch title.trimmingCharacters(in: .whitespaces).lowercased() {
     case "playlists": return L10n.playlists
+    case "imported playlists": return L10n.importedPlaylists
     case "albums", "album": return L10n.albums
     case "artists": return L10n.artists
     case "subscriptions": return L10n.subscriptions
@@ -201,6 +202,8 @@ private struct FolderTile: View {
 struct NewShelfCard: View {
     let label: String
     let subtitle: String
+    var symbol: String = AppSymbol.plus
+    var identifier: String = "library.newPlaylist"
     var width: CGFloat? = CollectionsMetrics.shelfCardWidth
     let action: () -> Void
 
@@ -214,7 +217,7 @@ struct NewShelfCard: View {
                     .fill(Color(.secondarySystemFill))
                     .aspectRatio(1, contentMode: .fit)
                     .overlay {
-                        Image(systemName: AppSymbol.plus)
+                        Image(systemName: symbol)
                             .font(.system(size: 30, weight: .semibold))
                             .foregroundStyle(Color.accentColor)
                     }
@@ -232,7 +235,7 @@ struct NewShelfCard: View {
             .frame(maxWidth: width == nil ? .infinity : nil, alignment: .leading)
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier("library.newPlaylist")
+        .accessibilityIdentifier(identifier)
     }
 }
 

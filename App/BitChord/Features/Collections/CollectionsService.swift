@@ -73,6 +73,24 @@ protocol CollectionsService: AnyObject {
     func deleteDownloadedCollection(_ recordId: String)
     /// Whether any track this release asked the queue for is still queued or running.
     func releaseIsDownloading(_ browseId: String) -> Bool
+
+    // MARK: - Public Spotify playlist import
+
+    func fetchPublicSpotifyPlaylist(from link: String) async throws -> SpotifyPublicPlaylist
+    func spotifyImportPreview(for playlist: SpotifyPublicPlaylist) async throws -> SpotifyImportPreview
+
+    var importedCataloguePlaylists: [ImportedCataloguePlaylist] { get }
+    func importedCataloguePlaylist(browseId: String) -> ImportedCataloguePlaylist?
+    func saveImportedCataloguePlaylist(
+        title: String,
+        subtitle: String,
+        sourceURL: String?,
+        sourcePlaylistId: String?,
+        thumbnailUrl: String?,
+        tracks: [Song]
+    ) -> ImportedCataloguePlaylist?
+    func renameImportedCataloguePlaylist(id: String, to title: String) -> Bool
+    func deleteImportedCataloguePlaylist(id: String) -> Bool
 }
 
 /// The app's service: the shared repository, the account manager and the download library.
@@ -84,6 +102,7 @@ final class LiveCollectionsService: CollectionsService {
     private let replayStats: () -> ReplayListeningStats
     private let downloads: () -> DownloadManager
     private let canvas: () -> CanvasRepository
+    private let importedPlaylists: () -> ImportedCataloguePlaylistStore
 
     init(
         repository: YTMusicRepository,
@@ -91,7 +110,8 @@ final class LiveCollectionsService: CollectionsService {
         downloadLibrary: @escaping () -> DownloadLibrary,
         downloads: @escaping () -> DownloadManager,
         replayStats: @escaping () -> ReplayListeningStats,
-        canvas: @escaping () -> CanvasRepository
+        canvas: @escaping () -> CanvasRepository,
+        importedPlaylists: @escaping () -> ImportedCataloguePlaylistStore
     ) {
         self.canvas = canvas
         self.repository = repository
@@ -99,6 +119,7 @@ final class LiveCollectionsService: CollectionsService {
         self.downloadLibrary = downloadLibrary
         self.downloads = downloads
         self.replayStats = replayStats
+        self.importedPlaylists = importedPlaylists
     }
 
     var isSignedIn: Bool { accounts.isSignedIn }
@@ -187,7 +208,7 @@ final class LiveCollectionsService: CollectionsService {
         switch browseId {
         case LocalBrowseID.downloads: return downloadLibrary().songs(includeImported: false)
         case LocalBrowseID.all: return downloadLibrary().songs(includeImported: true)
-        default: return downloadedPlaylistSongs(browseId)
+        default: return downloadedPlaylistSongs(browseId) ?? importedCataloguePlaylist(browseId: browseId)?.tracks
         }
     }
 
@@ -208,5 +229,47 @@ final class LiveCollectionsService: CollectionsService {
             let cards = summary.isEmpty ? [] : replayHeroCards(for: summary, labels: labels)
             return (cards, stats.months().first?.memberSince)
         }.value
+    }
+
+    func fetchPublicSpotifyPlaylist(from link: String) async throws -> SpotifyPublicPlaylist {
+        try await SpotifyImport.fetchPublicPlaylist(from: link, session: BitChordHTTP.session)
+    }
+
+    func spotifyImportPreview(for playlist: SpotifyPublicPlaylist) async throws -> SpotifyImportPreview {
+        try await repository.importPreview(for: playlist)
+    }
+
+    var importedCataloguePlaylists: [ImportedCataloguePlaylist] {
+        importedPlaylists().playlists
+    }
+
+    func importedCataloguePlaylist(browseId: String) -> ImportedCataloguePlaylist? {
+        importedPlaylists().playlist(browseId: browseId)
+    }
+
+    func saveImportedCataloguePlaylist(
+        title: String,
+        subtitle: String,
+        sourceURL: String?,
+        sourcePlaylistId: String?,
+        thumbnailUrl: String?,
+        tracks: [Song]
+    ) -> ImportedCataloguePlaylist? {
+        importedPlaylists().savePlaylist(
+            title: title,
+            subtitle: subtitle,
+            sourceURL: sourceURL,
+            sourcePlaylistId: sourcePlaylistId,
+            thumbnailUrl: thumbnailUrl,
+            tracks: tracks
+        )
+    }
+
+    func renameImportedCataloguePlaylist(id: String, to title: String) -> Bool {
+        importedPlaylists().renamePlaylist(id: id, to: title)
+    }
+
+    func deleteImportedCataloguePlaylist(id: String) -> Bool {
+        importedPlaylists().deletePlaylist(id: id)
     }
 }

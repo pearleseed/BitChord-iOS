@@ -1,0 +1,39 @@
+{
+  "offset": 3,
+  "limit": 3,
+  "total": 5,
+  "next": null,
+  "items": [
+    {
+      "track": {
+        "id": "spTrack444444444444444",
+        "uri": "spotify:track:spTrack444444444444444",
+        "name": "Resonance",
+        "artists": [
+          { "name": "HOME" }
+        ],
+        "album": {
+          "name": "Odyssey"
+        },
+        "duration_ms": 212000,
+        "explicit": false
+      }
+    },
+    {
+      "track": {
+        "id": "spTrack555555555555555",
+        "uri": "spotify:track:spTrack555555555555555",
+        "name": "A Real Hero",
+        "artists": [
+          { "name": "College" },
+          { "name": "Electric Youth" }
+        ],
+        "album": {
+          "name": "Drive (Original Motion Picture Soundtrack)"
+        },
+        "duration_ms": 267000,
+        "explicit": false
+      }
+    }
+  ]
+}

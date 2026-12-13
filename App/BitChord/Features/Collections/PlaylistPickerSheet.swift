@@ -18,6 +18,8 @@ struct PlaylistPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var creating: Bool
     @State private var creatingLocal = false
+    @State private var importingSpotify = false
+    @State private var spotifyImportModel: SpotifyImportModel?
     @State private var selection = PlaylistPickerSelection()
     @State private var localSelection = LocalPlaylistPickerSelection()
     @State private var isSaving = false
@@ -60,9 +62,29 @@ struct PlaylistPickerSheet: View {
                     onBack: { creatingLocal = false },
                     onCreate: { title in createLocalPlaylist(title: title) }
                 )
+            } else if importingSpotify {
+                let activeImport = spotifyImportModel ?? SpotifyImportModel(store: store)
+                SpotifyImportBody(
+                    importModel: activeImport,
+                    onBack: {
+                        activeImport.cancel()
+                        importingSpotify = false
+                    },
+                    onClose: {
+                        activeImport.cancel()
+                        close()
+                    }
+                )
             } else if creating {
                 NewPlaylistForm(
                     onBack: songs.isEmpty ? nil : { creating = false },
+                    onImportSpotify: songs.isEmpty
+                        ? {
+                            if spotifyImportModel == nil {
+                                spotifyImportModel = SpotifyImportModel(store: store)
+                            }
+                            importingSpotify = true
+                        } : nil,
                     onCreate: { title, privacy in
                         if showsLocalPlaylists {
                             Task { await createOnlinePlaylistForQueue(title: title, privacy: privacy) }
@@ -622,6 +644,7 @@ private struct PlaylistRow: View {
 struct NewPlaylistForm: View {
     /// Nil when the sheet opened straight onto the form: its own dismiss is the way out.
     let onBack: (() -> Void)?
+    var onImportSpotify: (() -> Void)?
     let onCreate: (String, PlaylistPrivacy) -> Void
 
     @State private var name = ""
@@ -653,6 +676,16 @@ struct NewPlaylistForm: View {
                 .padding(.horizontal, 22)
                 .padding(.top, 20)
                 .accessibilityIdentifier("playlist.create")
+                if let onImportSpotify {
+                    SheetDivider(vertical: 16)
+                    SheetActionRow(
+                        symbol: "square.and.arrow.down",
+                        label: L10n.importSpotifyPlaylist,
+                        value: L10n.spotifyPublicPlaylistSubtitle,
+                        identifier: "picker.importSpotify",
+                        action: onImportSpotify
+                    )
+                }
             }
             .padding(.top, 12)
             .padding(.bottom, 28)

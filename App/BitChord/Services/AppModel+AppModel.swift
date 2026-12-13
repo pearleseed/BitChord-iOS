@@ -81,6 +81,7 @@ final class AppModel {
     @ObservationIgnored var listenerRestored = false
     @ObservationIgnored private var _downloadLibrary: DownloadLibrary?
     @ObservationIgnored private var _localPlaylists: LocalPlaylistStore?
+    @ObservationIgnored private var _importedCataloguePlaylists: ImportedCataloguePlaylistStore?
     @ObservationIgnored private var _savedListSync: SavedListSyncCoordinator?
 
     /// Lyrics, with InnerTube's signed-in client behind the two YouTube providers.
@@ -179,6 +180,20 @@ final class AppModel {
             store = LocalPlaylistStore(store: nil, now: clock)
         }
         _localPlaylists = store
+        return store
+    }
+
+    /// Account-independent local catalogue playlists (for example imported from public Spotify links),
+    /// kept completely separate from T26 offline downloads and ``localPlaylists``.
+    @ObservationIgnored var importedCataloguePlaylists: ImportedCataloguePlaylistStore {
+        if let existing = _importedCataloguePlaylists { return existing }
+        let store: ImportedCataloguePlaylistStore
+        if launch.integratesWithSystem && !launch.isUITest {
+            store = .live()
+        } else {
+            store = ImportedCataloguePlaylistStore(store: nil, now: clock)
+        }
+        _importedCataloguePlaylists = store
         return store
     }
 
@@ -288,6 +303,7 @@ final class AppModel {
         playbackDirectory: URL? = nil,
         downloadLibrary: DownloadLibrary? = nil,
         localPlaylists: LocalPlaylistStore? = nil,
+        importedCataloguePlaylists: ImportedCataloguePlaylistStore? = nil,
         now: @escaping @Sendable () -> Date = { Date() },
         syncRemote: (any SavedListRemoteProviding)? = nil
     ) {
@@ -301,6 +317,7 @@ final class AppModel {
         self.playbackDirectory = playbackDirectory
         self._downloadLibrary = downloadLibrary
         self._localPlaylists = localPlaylists
+        self._importedCataloguePlaylists = importedCataloguePlaylists
         self.clock = now
         self.syncRemote = syncRemote
         palettes = .shared

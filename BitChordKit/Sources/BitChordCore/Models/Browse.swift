@@ -16,7 +16,11 @@ public enum BrowseType: String, Codable, Hashable, Sendable, CaseIterable {
     /// `OLAK5uy_…` playlist, so this must be checked before the generic `VL`/`PL` playlist rule);
     /// anything unrecognised returns `fallback`.
     public static func of(browseId: String, fallback: BrowseType = .other) -> BrowseType {
-        if browseId.hasPrefix(LocalBrowseID.playlistPrefix) { return .playlist }
+        if browseId.hasPrefix(LocalBrowseID.playlistPrefix)
+            || browseId.hasPrefix(LocalBrowseID.importedCataloguePlaylistPrefix)
+        {
+            return .playlist
+        }
         if browseId.hasPrefix("UC") { return .artist }
         if browseId.hasPrefix("MPREb") || browseId.hasPrefix("VLOLAK") || browseId.hasPrefix("OLAK") {
             return .album
@@ -35,6 +39,9 @@ public enum LocalBrowseID {
     public static let all = "local:all"
     /// A downloaded collection's page: `playlistPrefix + recordId`.
     public static let playlistPrefix = "local:playlist:"
+    /// An imported local catalogue playlist's page: `importedCataloguePlaylistPrefix + id`.
+    /// Stored separately from ``playlistPrefix`` and T26 offline downloads.
+    public static let importedCataloguePlaylistPrefix = "local:catalogue:"
     /// Offline backup: everything already whole on this device.
     public static let offlineBackup = "local:offline"
     /// The WebDAV library root.
@@ -44,6 +51,18 @@ public enum LocalBrowseID {
 
     /// Whether `browseId` is any app-local page rather than a YouTube one.
     public static func isLocal(_ browseId: String) -> Bool { browseId.hasPrefix("local:") }
+
+    /// Whether `browseId` names a local imported catalogue playlist (never a T26 offline download).
+    public static func isCataloguePlaylist(_ browseId: String) -> Bool {
+        browseId.hasPrefix(importedCataloguePlaylistPrefix)
+    }
+
+    /// Extracts the imported catalogue playlist id from `browseId`, or nil.
+    public static func cataloguePlaylistId(of browseId: String) -> String? {
+        guard isCataloguePlaylist(browseId) else { return nil }
+        let id = String(browseId.dropFirst(importedCataloguePlaylistPrefix.count))
+        return id.isEmpty ? nil : id
+    }
 }
 
 /// A non-track search result or card: album, artist or playlist.

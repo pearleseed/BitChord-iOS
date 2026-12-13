@@ -111,8 +111,11 @@ extension AlbumPlaylistScreen {
             DetailTrackList.init)
         let suggested = tracks.suggested
         // Every row qualifies on a page that is itself a reading of this device, where the badge
-        // would say nothing.
-        let downloadedTint: Color? = LocalBrowseID.isLocal(browseId) ? nil : palette.accentColor
+        // would say nothing. Imported local catalogue playlists hold YouTube catalogue tracks rather
+        // than offline files, so they keep the badge check.
+        let downloadedTint: Color? =
+            (LocalBrowseID.isLocal(browseId) && !LocalBrowseID.isCataloguePlaylist(browseId))
+            ? nil : palette.accentColor
 
         ScrollViewReader { reader in
             ScrollView {

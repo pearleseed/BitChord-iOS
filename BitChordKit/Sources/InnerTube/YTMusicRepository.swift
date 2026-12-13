@@ -77,4 +77,35 @@ public final class YTMusicRepository: Sendable {
     /// source's own key).
     static let youtubeVideoId = TextPattern(#"[A-Za-z0-9_-]{11}"#)
 
+    // MARK: - Public Spotify playlist import
+
+    /// Searches YouTube Music catalogue songs for playlist import matching.
+    public func searchSongsForImport(query: String) async throws -> [Song] {
+        try await search(query: query, filter: .songs).compactMap { result in
+            switch result {
+            case .track(let song), .topTrack(let song):
+                return song.isVideo ? nil : song
+            case .browse:
+                return nil
+            }
+        }
+    }
+
+    /// Concurrently matches a public Spotify playlist's tracks against YouTube Music while strictly
+    /// preserving source track order.
+    public func importPreview(
+        for playlist: SpotifyPublicPlaylist,
+        maxConcurrency: Int = 4,
+        perTrackTimeout: Duration = .seconds(8)
+    ) async throws -> SpotifyImportPreview {
+        let rows = try await SpotifyImport.matchTracks(
+            playlist.tracks,
+            maxConcurrency: maxConcurrency,
+            perTrackTimeout: perTrackTimeout
+        ) { [self] query in
+            try await self.searchSongsForImport(query: query)
+        }
+        return SpotifyImportPreview(playlist: playlist, rows: rows)
+    }
+
 }

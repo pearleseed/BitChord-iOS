@@ -105,6 +105,7 @@ final class CollectionsStore {
     var pageRevisions: [String: Int] = [:]
     var playlistReorders: [String: PlaylistReorderSession] = [:]
     var queueSaveRevision = 0
+    var importedPlaylistsRevision = 0
     @ObservationIgnored var pageGeneration: [String: Int] = [:]
     @ObservationIgnored var pageContinuations: [String: PageContinuationState] = [:]
 

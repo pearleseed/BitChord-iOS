@@ -237,6 +237,17 @@ extension CollectionsStore {
         var more: String?
         if let downloaded = service.downloadedPlaylistSongs(browseId) {
             loaded.songs = downloaded.isEmpty ? .error(L10n.downloadedPlaylistEmpty) : .success(downloaded)
+        } else if LocalBrowseID.isCataloguePlaylist(browseId) {
+            if let imported = service.importedCataloguePlaylist(browseId: browseId) {
+                if title.isEmpty { loaded.title = imported.title }
+                if subtitle.isEmpty { loaded.subtitle = imported.subtitle }
+                if loaded.thumbnailUrl == nil { loaded.thumbnailUrl = imported.thumbnailUrl }
+                loaded.songs =
+                    imported.tracks.isEmpty
+                    ? .error(L10n.noTracksHere) : .success(imported.tracks.withArtwork(loaded.thumbnailUrl))
+            } else {
+                loaded.songs = .error(L10n.noTracksHere)
+            }
         } else if type == .artist {
             do {
                 let artist = try await service.artistPage(browseId)

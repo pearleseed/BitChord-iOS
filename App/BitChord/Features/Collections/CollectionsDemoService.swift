@@ -152,5 +152,38 @@
         func downloadRecordId(for browseId: String) -> String? { live.downloadRecordId(for: browseId) }
         func deleteDownloadedCollection(_ recordId: String) { live.deleteDownloadedCollection(recordId) }
         func releaseIsDownloading(_ browseId: String) -> Bool { live.releaseIsDownloading(browseId) }
+        func fetchPublicSpotifyPlaylist(from link: String) async throws -> SpotifyPublicPlaylist {
+            try await live.fetchPublicSpotifyPlaylist(from: link)
+        }
+        func spotifyImportPreview(for playlist: SpotifyPublicPlaylist) async throws -> SpotifyImportPreview {
+            try await live.spotifyImportPreview(for: playlist)
+        }
+        var importedCataloguePlaylists: [ImportedCataloguePlaylist] { live.importedCataloguePlaylists }
+        func importedCataloguePlaylist(browseId: String) -> ImportedCataloguePlaylist? {
+            live.importedCataloguePlaylist(browseId: browseId)
+        }
+        func saveImportedCataloguePlaylist(
+            title: String,
+            subtitle: String,
+            sourceURL: String?,
+            sourcePlaylistId: String?,
+            thumbnailUrl: String?,
+            tracks: [Song]
+        ) -> ImportedCataloguePlaylist? {
+            live.saveImportedCataloguePlaylist(
+                title: title,
+                subtitle: subtitle,
+                sourceURL: sourceURL,
+                sourcePlaylistId: sourcePlaylistId,
+                thumbnailUrl: thumbnailUrl,
+                tracks: tracks
+            )
+        }
+        func renameImportedCataloguePlaylist(id: String, to title: String) -> Bool {
+            live.renameImportedCataloguePlaylist(id: id, to: title)
+        }
+        func deleteImportedCataloguePlaylist(id: String) -> Bool {
+            live.deleteImportedCataloguePlaylist(id: id)
+        }
     }
 #endif

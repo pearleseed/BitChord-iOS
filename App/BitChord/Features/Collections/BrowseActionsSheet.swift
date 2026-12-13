@@ -1,4 +1,5 @@
 import BitChordCore
+import InnerTube
 import PlaybackQueue
 import SwiftUI
 
@@ -40,6 +41,21 @@ struct BrowseActionsSheet: View {
     private var playlist: UserPlaylist? {
         store.service.isSignedIn ? store.editablePlaylist(item.browseId) : nil
     }
+    private var importedPlaylist: ImportedCataloguePlaylist? {
+        store.importedCataloguePlaylist(item.browseId)
+    }
+    private var renameFormPlaylist: UserPlaylist? {
+        if let playlist { return playlist }
+        if let importedPlaylist {
+            return UserPlaylist(
+                playlistId: importedPlaylist.id,
+                title: importedPlaylist.title,
+                subtitle: importedPlaylist.subtitle,
+                thumbnailUrl: importedPlaylist.thumbnailUrl
+            )
+        }
+        return nil
+    }
     private var pinnableId: String? { item.type == .playlist ? item.browseId : nil }
     private var downloadId: String? { store.service.downloadRecordId(for: item.browseId) }
 
@@ -49,12 +65,16 @@ struct BrowseActionsSheet: View {
 
     var body: some View {
         Group {
-            if renaming, let playlist {
+            if renaming, let target = renameFormPlaylist {
                 RenamePlaylistForm(
-                    playlist: playlist, onBack: { renaming = false },
+                    playlist: target, onBack: { renaming = false },
                     onRename: { name in
                         close()
-                        Task { await store.renamePlaylist(playlist, to: name) }
+                        if let playlist {
+                            Task { await store.renamePlaylist(playlist, to: name) }
+                        } else if let importedPlaylist {
+                            store.renameImportedCataloguePlaylist(importedPlaylist, to: name)
+                        }
                     })
             } else {
                 ScrollView {
@@ -145,16 +165,19 @@ struct BrowseActionsSheet: View {
                 store.beginPlaylistReorder(item.browseId)
             }
         }
-        if playlist != nil {
+        if playlist != nil || importedPlaylist != nil {
             SheetActionRow(symbol: "pencil", label: L10n.rename, identifier: "browseActions.rename") { renaming = true }
             if confirmingDelete {
                 SheetActionRow(
                     symbol: "trash.fill", label: L10n.deletePlaylistConfirmation(item.title), tint: .red,
                     identifier: "browseActions.confirmDelete"
                 ) {
-                    guard let playlist else { return }
                     close()
-                    Task { await store.deletePlaylist(playlist) }
+                    if let playlist {
+                        Task { await store.deletePlaylist(playlist) }
+                    } else if let importedPlaylist {
+                        store.deleteImportedCataloguePlaylist(importedPlaylist)
+                    }
                 }
             } else {
                 SheetActionRow(symbol: "trash", label: L10n.deletePlaylist, identifier: "browseActions.delete") {

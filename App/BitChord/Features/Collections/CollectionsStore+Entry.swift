@@ -28,7 +28,8 @@ extension CollectionsStore {
             downloadLibrary: { [unowned model] in model.downloadLibrary },
             downloads: { [unowned model] in model.downloads },
             replayStats: { [unowned model] in model.replayStats },
-            canvas: { [unowned model] in model.canvas })
+            canvas: { [unowned model] in model.canvas },
+            importedPlaylists: { [unowned model] in model.importedCataloguePlaylists })
         var service: CollectionsService = live
         #if DEBUG
             if CollectionsDemoService.isRequested {

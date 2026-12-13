@@ -41,6 +41,9 @@ final class FakeCollectionsService: CollectionsService {
     var cards: [ReplayHeroCard] = []
     var downloads: [String: DownloadState] = [:]
     var downloaded: Set<String> = []
+    var importedPlaylistsStore = ImportedCataloguePlaylistStore(store: nil)
+    var onFetchSpotifyPlaylist: ((String) async throws -> SpotifyPublicPlaylist)?
+    var onSpotifyPreview: ((SpotifyPublicPlaylist) async throws -> SpotifyImportPreview)?
 
     private(set) var calls: [String] = []
     private(set) var createdPlaylists: [(title: String, privacy: PlaylistPrivacy, videoIds: [String])] = []
@@ -281,7 +284,9 @@ final class FakeCollectionsService: CollectionsService {
         browseId.hasPrefix(LocalBrowseID.playlistPrefix) ? localSongsById[browseId] ?? [] : nil
     }
 
-    func localSongs(_ browseId: String) -> [Song]? { localSongsById[browseId] }
+    func localSongs(_ browseId: String) -> [Song]? {
+        localSongsById[browseId] ?? importedCataloguePlaylist(browseId: browseId)?.tracks
+    }
     var downloadedPlaylists: [SavedCollection] { savedPlaylists }
     func replayCards() async -> (cards: [ReplayHeroCard], memberSince: String?) {
         (cards, cards.isEmpty ? nil : "01/26")
@@ -304,6 +309,55 @@ final class FakeCollectionsService: CollectionsService {
     func deleteDownloadedCollection(_ recordId: String) {}
     func releaseIsDownloading(_ browseId: String) -> Bool { false }
     var isWaitingForWiFi = false
+
+    func fetchPublicSpotifyPlaylist(from link: String) async throws -> SpotifyPublicPlaylist {
+        calls.append("spotifyFetch:\(link)")
+        guard let onFetchSpotifyPlaylist else { throw Failure() }
+        return try await onFetchSpotifyPlaylist(link)
+    }
+
+    func spotifyImportPreview(for playlist: SpotifyPublicPlaylist) async throws -> SpotifyImportPreview {
+        calls.append("spotifyPreview:\(playlist.id)")
+        guard let onSpotifyPreview else { throw Failure() }
+        return try await onSpotifyPreview(playlist)
+    }
+
+    var importedCataloguePlaylists: [ImportedCataloguePlaylist] {
+        importedPlaylistsStore.playlists
+    }
+
+    func importedCataloguePlaylist(browseId: String) -> ImportedCataloguePlaylist? {
+        importedPlaylistsStore.playlist(browseId: browseId)
+    }
+
+    func saveImportedCataloguePlaylist(
+        title: String,
+        subtitle: String,
+        sourceURL: String?,
+        sourcePlaylistId: String?,
+        thumbnailUrl: String?,
+        tracks: [Song]
+    ) -> ImportedCataloguePlaylist? {
+        calls.append("saveImported:\(title)")
+        return importedPlaylistsStore.savePlaylist(
+            title: title,
+            subtitle: subtitle,
+            sourceURL: sourceURL,
+            sourcePlaylistId: sourcePlaylistId,
+            thumbnailUrl: thumbnailUrl,
+            tracks: tracks
+        )
+    }
+
+    func renameImportedCataloguePlaylist(id: String, to title: String) -> Bool {
+        calls.append("renameImported:\(id):\(title)")
+        return importedPlaylistsStore.renamePlaylist(id: id, to: title)
+    }
+
+    func deleteImportedCataloguePlaylist(id: String) -> Bool {
+        calls.append("deleteImported:\(id)")
+        return importedPlaylistsStore.deletePlaylist(id: id)
+    }
 }
 
 /// A few tracks and pages the tests share.
