@@ -530,6 +530,132 @@ final class SavedListSyncTests: XCTestCase {
         XCTAssertNotNil(harness.library.savedFileURL(for: "l3"))
         coordinator.stop()
     }
+
+    func testCoalescingNonForcedForegroundDuringActiveSingleScopeReconcilesDuePlaylists() async throws {
+        let harness = DownloadHarness(root: try makeTemporaryDirectory())
+        harness.serveYouTube(pattern(500))
+        harness.settings.autoDownloadLikedSongs = true
+        harness.settings.autoSyncSavedPlaylists = true
+        harness.manager.download(
+            [song("pl-old")],
+            as: DownloadTarget(id: "PL_1", title: "Saved PL", playlist: true, profileKey: "acct-a:p-1"))
+        await harness.manager.waitUntilIdle()
+
+        let gate = AsyncGate()
+        let remote = StubSavedListRemote()
+        remote.firstPage["VLLM"] = { _ in
+            await gate.wait()
+            return SavedListPage(songs: [song("liked-1")])
+        }
+        remote.firstPage["PL_1"] = { _ in
+            SavedListPage(songs: [song("pl-old"), song("pl-new")])
+        }
+
+        let coordinator = SavedListSyncCoordinator(
+            settings: harness.settings, network: harness.network, manager: harness.manager, remote: remote)
+        coordinator.setProfileKey("acct-a:p-1")
+
+        let likeTask = Task { await coordinator.reconcileAfterLike(status: .like) }
+        await gate.waitUntilEntered()
+
+        let foregroundTask = Task { await coordinator.reconcileForegroundIfNeeded() }
+        await Task.yield()
+        await Task.yield()
+        await gate.open()
+
+        _ = await likeTask.value
+        let fgResult = await foregroundTask.value
+        await harness.manager.waitUntilIdle()
+
+        XCTAssertEqual(remote.requestedBrowseIds, ["VLLM", "PL_1"])
+        XCTAssertEqual(fgResult.enqueuedCount, 1)
+        XCTAssertTrue(fgResult.incompleteLists.isEmpty)
+        XCTAssertNotNil(harness.library.savedFileURL(for: "liked-1"))
+        XCTAssertNotNil(harness.library.savedFileURL(for: "pl-new"))
+        coordinator.stop()
+    }
+
+    func testCoalescingNonForcedForegroundDuringPlaylistOnlySyncReconcilesDueLikes() async throws {
+        let harness = DownloadHarness(root: try makeTemporaryDirectory())
+        harness.serveYouTube(pattern(500))
+        harness.settings.autoDownloadLikedSongs = true
+        harness.settings.autoSyncSavedPlaylists = true
+        harness.manager.download(
+            [song("pl-old")],
+            as: DownloadTarget(id: "PL_1", title: "Saved PL", playlist: true, profileKey: "acct-a:p-1"))
+        await harness.manager.waitUntilIdle()
+
+        let gate = AsyncGate()
+        let remote = StubSavedListRemote()
+        remote.firstPage["PL_1"] = { _ in
+            await gate.wait()
+            return SavedListPage(songs: [song("pl-old"), song("pl-new")])
+        }
+        remote.firstPage["VLLM"] = { _ in SavedListPage(songs: [song("liked-1"), song("liked-2")]) }
+
+        let coordinator = SavedListSyncCoordinator(
+            settings: harness.settings, network: harness.network, manager: harness.manager, remote: remote)
+        coordinator.setProfileKey("acct-a:p-1")
+
+        let playlistOnly = Task {
+            await coordinator.handleOptInChanged(likedSongs: false, savedPlaylists: true)
+        }
+        await gate.waitUntilEntered()
+
+        let fgTask = Task { await coordinator.reconcileForegroundIfNeeded() }
+        await Task.yield()
+        await Task.yield()
+        await gate.open()
+
+        _ = await playlistOnly.value
+        let fgResult = await fgTask.value
+        await harness.manager.waitUntilIdle()
+
+        XCTAssertEqual(remote.requestedBrowseIds, ["PL_1", "VLLM"])
+        XCTAssertEqual(fgResult.enqueuedCount, 2)
+        XCTAssertNotNil(harness.library.savedFileURL(for: "liked-2"))
+        coordinator.stop()
+    }
+
+    func testCoalescedBackgroundReportsFailureWhenDueFollowUpPlaylistFails() async throws {
+        let harness = DownloadHarness(root: try makeTemporaryDirectory())
+        harness.serveYouTube(pattern(500))
+        harness.settings.autoDownloadLikedSongs = true
+        harness.settings.autoSyncSavedPlaylists = true
+        harness.manager.download(
+            [song("pl-old")],
+            as: DownloadTarget(id: "PL_FAIL", title: "Failing PL", playlist: true, profileKey: "acct-a:p-1"))
+        await harness.manager.waitUntilIdle()
+
+        let gate = AsyncGate()
+        let remote = StubSavedListRemote()
+        remote.firstPage["VLLM"] = { _ in
+            await gate.wait()
+            return SavedListPage(songs: [song("liked-bg")])
+        }
+        remote.firstPage["PL_FAIL"] = { _ in
+            throw DownloadError("playlist offline")
+        }
+
+        let coordinator = SavedListSyncCoordinator(
+            settings: harness.settings, network: harness.network, manager: harness.manager, remote: remote)
+        coordinator.setProfileKey("acct-a:p-1")
+
+        let likedOptIn = Task { await coordinator.handleOptInChanged(likedSongs: true, savedPlaylists: false) }
+        await gate.waitUntilEntered()
+
+        let backgroundTask = Task { await coordinator.reconcileBackground() }
+        await Task.yield()
+        await Task.yield()
+        await gate.open()
+
+        _ = await likedOptIn.value
+        let bgSuccess = await backgroundTask.value
+
+        XCTAssertEqual(remote.requestedBrowseIds, ["VLLM", "PL_FAIL"])
+        XCTAssertFalse(bgSuccess, "background refresh must run due playlists and report failure")
+        coordinator.stop()
+    }
 }
 
 private final class StubSavedListRemote: SavedListRemoteProviding, @unchecked Sendable {

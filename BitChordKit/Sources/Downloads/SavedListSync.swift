@@ -108,7 +108,7 @@ public final class SavedListSyncCoordinator {
     @ObservationIgnored private var activeTask: Task<SavedListSyncResult, Never>?
     @ObservationIgnored private var pendingWiFiRetryLiked = false
     @ObservationIgnored private var pendingWiFiRetryPlaylists = false
-    @ObservationIgnored private var followUpLikedSync = false
+    @ObservationIgnored private var pendingFollowUp = PendingFollowUp()
     @ObservationIgnored private var networkMonitorTask: Task<Void, Never>?
 
     public init(
@@ -147,7 +147,7 @@ public final class SavedListSyncCoordinator {
         activeTask = nil
         pendingWiFiRetryLiked = false
         pendingWiFiRetryPlaylists = false
-        followUpLikedSync = false
+        pendingFollowUp = PendingFollowUp()
         isSyncing = false
     }
 
@@ -223,6 +223,8 @@ public final class SavedListSyncCoordinator {
         networkMonitorTask = nil
         activeTask?.cancel()
         activeTask = nil
+        pendingFollowUp = PendingFollowUp()
+        isSyncing = false
     }
 }
 
@@ -252,32 +254,82 @@ extension SavedListSyncCoordinator {
         var thumbnailUrl: String?
     }
 
+    private struct PendingFollowUp {
+        var liked = false
+        var likedForce = false
+        var playlists = false
+        var playlistsForce = false
+
+        var isEmpty: Bool { !liked && !playlists }
+    }
+
     private func reconcile(liked: Bool, playlists: Bool, force: Bool) async -> SavedListSyncResult {
         guard let profileKey = activeProfileKey else { return SavedListSyncResult() }
-        let wantLiked = liked && settings.autoDownloadLikedSongs
-        let wantPlaylists = playlists && settings.autoSyncSavedPlaylists
-        guard wantLiked || wantPlaylists else { return SavedListSyncResult() }
-
-        let currentDate = now()
-        let profileSnapshot = syncState.profiles[profileKey] ?? ProfileSyncState()
-        let runLiked = wantLiked && (force || isDue(profileSnapshot.lastLikedSyncAt, at: currentDate))
-        let runPlaylists = wantPlaylists && (force || isDue(profileSnapshot.lastPlaylistsSyncAt, at: currentDate))
+        let (runLiked, runPlaylists) = dueScopes(
+            profileKey: profileKey,
+            liked: liked,
+            likedForce: force,
+            playlists: playlists,
+            playlistsForce: force
+        )
         guard runLiked || runPlaylists else { return SavedListSyncResult() }
 
         if let existing = activeTask {
-            if wantLiked, force { followUpLikedSync = true }
-            _ = await existing.value
+            if runLiked {
+                pendingFollowUp.liked = true
+                if force { pendingFollowUp.likedForce = true }
+            }
+            if runPlaylists {
+                pendingFollowUp.playlists = true
+                if force { pendingFollowUp.playlistsForce = true }
+            }
+            let previousResult = await existing.value
             guard activeProfileKey == profileKey else { return SavedListSyncResult() }
-            if followUpLikedSync {
-                followUpLikedSync = false
-                return await reconcile(liked: settings.autoDownloadLikedSongs, playlists: runPlaylists, force: force)
+            let pending = pendingFollowUp
+            pendingFollowUp = PendingFollowUp()
+            if !pending.isEmpty {
+                let (nextLiked, nextPlaylists) = dueScopes(
+                    profileKey: profileKey,
+                    liked: pending.liked,
+                    likedForce: pending.likedForce,
+                    playlists: pending.playlists,
+                    playlistsForce: pending.playlistsForce
+                )
+                if nextLiked || nextPlaylists {
+                    return await startTask(
+                        profileKey: profileKey,
+                        runLiked: nextLiked,
+                        runPlaylists: nextPlaylists
+                    )
+                }
             }
-            if force && wantPlaylists {
-                return await reconcile(liked: false, playlists: true, force: true)
+            if let followUpTask = activeTask {
+                return await followUpTask.value
             }
-            return SavedListSyncResult()
+            return previousResult
         }
 
+        return await startTask(profileKey: profileKey, runLiked: runLiked, runPlaylists: runPlaylists)
+    }
+
+    private func dueScopes(
+        profileKey: String,
+        liked: Bool,
+        likedForce: Bool,
+        playlists: Bool,
+        playlistsForce: Bool
+    ) -> (runLiked: Bool, runPlaylists: Bool) {
+        let wantLiked = liked && settings.autoDownloadLikedSongs
+        let wantPlaylists = playlists && settings.autoSyncSavedPlaylists
+        guard wantLiked || wantPlaylists else { return (false, false) }
+        let currentDate = now()
+        let snapshot = syncState.profiles[profileKey] ?? ProfileSyncState()
+        let runLiked = wantLiked && (likedForce || isDue(snapshot.lastLikedSyncAt, at: currentDate))
+        let runPlaylists = wantPlaylists && (playlistsForce || isDue(snapshot.lastPlaylistsSyncAt, at: currentDate))
+        return (runLiked, runPlaylists)
+    }
+
+    private func startTask(profileKey: String, runLiked: Bool, runPlaylists: Bool) async -> SavedListSyncResult {
         guard settings.downloadsAllowed(on: network.status) else {
             if runLiked { pendingWiFiRetryLiked = true }
             if runPlaylists { pendingWiFiRetryPlaylists = true }
@@ -288,21 +340,21 @@ extension SavedListSyncCoordinator {
         let expectedGeneration = profileGeneration
         let task = Task { [weak self] () -> SavedListSyncResult in
             guard let self else { return SavedListSyncResult() }
-            return await self.performReconcile(
+            let outcome = await self.performReconcile(
                 profileKey: profileKey,
                 generation: expectedGeneration,
                 runLiked: runLiked,
                 runPlaylists: runPlaylists
             )
+            if self.profileGeneration == expectedGeneration {
+                self.activeTask = nil
+                self.isSyncing = false
+            }
+            return outcome
         }
         activeTask = task
         isSyncing = true
-        let result = await task.value
-        if activeTask == task {
-            activeTask = nil
-            isSyncing = false
-        }
-        return result
+        return await task.value
     }
 
     private func performReconcile(
