@@ -39,6 +39,11 @@ final class AddonClient: @unchecked Sendable {
     private let session: URLSession
     private let environment: SourceEnvironment?
     private var policy: AddonPolicy
+    private var selectedQuality: String?
+    private var persistedQualityOptions: [AddonQualityOption]
+    var currentMetadata: (policy: AddonPolicy, qualityOptions: [AddonQualityOption], quality: String?) {
+        quietLock.withLock { (policy, persistedQualityOptions, selectedQuality) }
+    }
     var currentPolicy: AddonPolicy { quietLock.withLock { policy } }
 
     var restriction: AddonError? {
@@ -49,13 +54,26 @@ final class AddonClient: @unchecked Sendable {
         return nil
     }
 
-    private func record(_ manifest: AddonPolicy?) async {
+    private func record(_ manifest: AddonManifest?) async {
         let updated = quietLock.withLock {
-            if let manifest, !policy.accessDenied { policy = manifest }
-            if manifest == nil { policy.accessDenied = true }
-            return policy
+            () -> (policy: AddonPolicy, qualityOptions: [AddonQualityOption], quality: String?) in
+            if let manifest {
+                if !policy.accessDenied { policy = manifest.policy }
+                let nextOptions = manifest.qualityOptions
+                let nextQuality = selectedQuality.flatMap {
+                    AddonQualityChoice.selection(saved: $0, offered: nextOptions.map(\.value))
+                }
+                if nextOptions != persistedQualityOptions || nextQuality != selectedQuality {
+                    settingsMemo.removeAll()
+                }
+                persistedQualityOptions = nextOptions
+                selectedQuality = nextQuality
+            } else {
+                policy.accessDenied = true
+            }
+            return (policy, persistedQualityOptions, selectedQuality)
         }
-        await environment?.policyChanged(updated)
+        await environment?.metadataChanged(updated.policy, updated.qualityOptions, updated.quality)
     }
 
     private let atmosWanted: @Sendable () async -> Bool
@@ -78,12 +96,16 @@ final class AddonClient: @unchecked Sendable {
         baseUrl rawBaseUrl: String,
         session: URLSession,
         policy: AddonPolicy = AddonPolicy(),
+        quality: String? = nil,
+        qualityOptions: [AddonQualityOption] = [],
         environment: SourceEnvironment? = nil,
         atmosWanted: @escaping @Sendable () async -> Bool
     ) {
         baseUrl = Self.normalizeBase(rawBaseUrl)
         self.session = session
         self.policy = policy
+        self.selectedQuality = quality?.nonBlank
+        self.persistedQualityOptions = qualityOptions
         self.environment = environment
         self.atmosWanted = atmosWanted
         let log: @Sendable (String) -> Void = { SourcesLog.d($0) }
@@ -101,9 +123,6 @@ final class AddonClient: @unchecked Sendable {
     private static let qualityKey = "quality"
     private static let atmosKey = "atmos"
     private static let atmosAuto = "auto"
-    private static let losslessWords = ["lossless", "flac", "hifi", "hi-res", "hires", "max", "best"]
-    private static let highWords = ["high", "320", "normal", "standard"]
-    private static let lowWords = ["low", "96", "128", "min"]
 
     /// How long a manifest is trusted. The spec's update story is "just update your server", so not
     /// for the session; ten minutes picks up a new settings schema within one sitting.
@@ -160,7 +179,7 @@ extension AddonClient {
                         let declared = manifest.resources.joined(separator: ", ")
                         return .failure(AddonError.rejected("This addon declares \(declared) — BitChord needs search"))
                     }
-                    await record(manifest.policy)
+                    await record(manifest)
                     return .success(manifest)
                 case .failure(AddonError.notFound):
                     // A manifest 404 is not "no such track", it is "no addon here".
@@ -253,7 +272,8 @@ extension AddonClient {
         {
             return memo.params
         }
-        let declared = (try? await manifest().get())?.settings ?? []
+        let fetchedManifest = try? await manifest().get()
+        let declared = fetchedManifest?.settings ?? []
         var params: [(String, String)] = []
         func set(_ key: String, _ value: String) {
             if let index = params.firstIndex(where: { $0.0 == key }) {
@@ -267,25 +287,14 @@ extension AddonClient {
             set(key, value)
         }
         if tier.nonBlank != nil {
-            let options = declared.first { $0.key == Self.qualityKey }?.options ?? []
-            set(Self.qualityKey, Self.matchTier(tier, options: options) ?? tier)
+            let (savedQuality, persistedOptions) = quietLock.withLock { (selectedQuality, persistedQualityOptions) }
+            let options = fetchedManifest?.qualityOptions ?? persistedOptions
+            set(
+                Self.qualityKey,
+                AddonQualityChoice.effectiveQuality(saved: savedQuality, offered: options, tierName: tier) ?? tier)
         }
         quietLock.withLock { settingsMemo[tier] = (Date(), params) }
         return params
-    }
-
-    /// The option that best answers a request for `tier`, matched on what an option says rather
-    /// than its position; failing a word match, the first listed.
-    static func matchTier(_ tier: String, options: [String]) -> String? {
-        guard !options.isEmpty else { return nil }
-        if let exact = options.first(where: { $0.caseInsensitiveCompare(tier) == .orderedSame }) { return exact }
-        let wanted: [String]
-        switch tier.uppercased() {
-        case tierLossless: wanted = losslessWords
-        case tierLow: wanted = lowWords
-        default: wanted = highWords
-        }
-        return options.first { option in wanted.contains { option.lowercased().contains($0) } } ?? options.first
     }
 
     // MARK: Transport

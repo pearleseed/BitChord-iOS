@@ -54,6 +54,12 @@ extension L10n {
     static func addedToPlaylistsNotice(_ count: Int) -> String {
         String(format: tr("added_to_playlists_notice"), locale: LanguageBundle.locale, count)
     }
+    /// Quality
+    static var addonQuality: String { tr("addon_quality") }
+    /// Automatic
+    static var addonQualityAutomatic: String { tr("addon_quality_automatic") }
+    /// Applies within your playback and download quality limits.
+    static var addonQualityFooter: String { tr("addon_quality_footer") }
     /// Paste the addon’s URL — either its root or its manifest.json. BitChord reads what it can search and
     static var addonUrlDescription: String { tr("addon_url_description") }
     /// Advanced & experimental options

@@ -123,6 +123,10 @@ extension SourceRegistry {
         config.addonPolicy.checkValidLossless && environment.verifiedLosslessOutput() != true
     }
 
+    public nonisolated func isGated(_ config: SourceConfig) -> Bool {
+        config.addonPolicy.accessDenied || outputBlocked(config)
+    }
+
     public nonisolated func instance(_ configId: String) -> MusicSource? {
         snapshot.value.instances[configId]
     }
@@ -190,6 +194,10 @@ extension SourceRegistry {
     }
 
     /// The URL as stored, not as typed: an addon's root and its `manifest.json` are one server.
+    public nonisolated static func normalizedAddonBase(_ rawUrl: String) -> String {
+        AddonClient.normalizeBase(rawUrl)
+    }
+
     private static func tidied(_ config: SourceConfig) -> SourceConfig {
         guard config.kind == .addon else { return config }
         var tidied = config
@@ -207,8 +215,8 @@ extension SourceRegistry {
                 instances[config.id] = existing
             } else {
                 var context = environment
-                context.policyChanged = { [weak self] policy in
-                    await self?.record(policy, for: config)
+                context.metadataChanged = { [weak self] policy, options, quality in
+                    await self?.record(policy: policy, qualityOptions: options, quality: quality, for: config)
                 }
                 instances[config.id] = factory(config, context)
             }
@@ -222,11 +230,26 @@ extension SourceRegistry {
         if persist, storeIsReadable { store?.save(.init(sources: next, jioSaavnOptInV1: true)) }
     }
 
-    private func record(_ policy: AddonPolicy, for original: SourceConfig) {
-        guard let index = configs.firstIndex(where: { $0.id == original.id && $0.baseUrl == original.baseUrl }),
-            configs[index].addonPolicy != policy
-        else { return }
-        configs[index].addonPolicy = policy
+    private func record(
+        policy: AddonPolicy,
+        qualityOptions: [AddonQualityOption],
+        quality: String?,
+        for original: SourceConfig
+    ) {
+        guard let index = configs.firstIndex(where: { $0.id == original.id && $0.baseUrl == original.baseUrl }) else {
+            return
+        }
+        var updated = configs[index]
+        updated.addonPolicy = policy
+        updated.qualityOptions = qualityOptions
+        if let saved = updated.quality {
+            updated.quality = AddonQualityChoice.selection(
+                saved: saved, offered: qualityOptions.map(\.value))
+        } else {
+            updated.quality = quality
+        }
+        guard updated != configs[index] else { return }
+        configs[index] = updated
         // Keep the client which just read this manifest, including its in-flight calls.
         snapshot.value = Snapshot(configs: configs, instances: snapshot.value.instances)
         if storeIsReadable { store?.save(.init(sources: configs, jioSaavnOptInV1: true)) }
@@ -261,6 +284,11 @@ extension SourceRegistry {
             config.baseUrl = baseUrl
             config.label = manifest.displayName
             config.addonPolicy = manifest.policy
+            config.qualityOptions = manifest.qualityOptions
+            if let saved = config.quality {
+                config.quality = AddonQualityChoice.selection(
+                    saved: saved, offered: manifest.qualityOptions.map(\.value))
+            }
             return config
         case .moduleIndex(_, let indexUrl):
             guard var config = existing, config.kind == .customModule else {
@@ -364,7 +392,7 @@ extension SourceRegistry {
         var results: [String: SourceHealth] = [:]
         for config in configs where config.kind.needsServer && config.isComplete {
             guard let source = instance(config.id) else { continue }
-            guard !outputBlocked(config), !config.addonPolicy.accessDenied else { continue }
+            guard !isGated(config) else { continue }
             await (source as? AddonSource)?.refreshManifest()
             let health = await source.health()
             let named = await (source as? AddonSource)?.manifestName()
@@ -377,6 +405,16 @@ extension SourceRegistry {
             }
         }
         return results
+    }
+
+    /// Refreshes manifest metadata (policy and offered quality choices) for one non-gated add-on.
+    public func refreshAddonMetadata(_ configId: String) async {
+        guard let config = config(configId), config.kind == .addon, config.isComplete, !isGated(config) else {
+            return
+        }
+        guard let source = instance(configId) as? AddonSource else { return }
+        await source.refreshManifest()
+        _ = await source.manifestName()
     }
 
     nonisolated static func build(_ config: SourceConfig, _ environment: SourceEnvironment) -> MusicSource {

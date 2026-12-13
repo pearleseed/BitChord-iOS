@@ -12,7 +12,10 @@ import Foundation
 public final class AddonSource: MusicSource, @unchecked Sendable {
     public var config: SourceConfig? {
         var current = sourceConfig
-        current.addonPolicy = client.currentPolicy
+        let metadata = client.currentMetadata
+        current.addonPolicy = metadata.policy
+        current.qualityOptions = metadata.qualityOptions
+        current.quality = metadata.quality
         return current
     }
     private let sourceConfig: SourceConfig
@@ -36,7 +39,8 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
         self.environment = environment
         client = AddonClient(
             baseUrl: config.baseUrl, session: environment.session,
-            policy: config.addonPolicy, environment: environment,
+            policy: config.addonPolicy, quality: config.quality, qualityOptions: config.qualityOptions,
+            environment: environment,
             atmosWanted: {
                 await environment.atmosWanted()
             })

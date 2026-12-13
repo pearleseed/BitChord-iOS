@@ -49,6 +49,10 @@ public struct AddonManifest: Decodable, Hashable, Sendable {
     /// `stream` can still play, and an empty `resources` is silence rather than a claim.
     public var isPlayable: Bool { resources.isEmpty || declares("search") }
 
+    public var qualityOptions: [AddonQualityOption] {
+        settings.first { $0.key == "quality" }?.options ?? []
+    }
+
     /// What to show when the user did not name the addon themselves.
     public var displayName: String { name.nonBlank ?? id }
 }
@@ -58,14 +62,25 @@ public struct AddonManifest: Decodable, Hashable, Sendable {
 struct AddonSetting: Decodable, Hashable, Sendable {
     var key: String
     var defaultValue: String?
-    var options: [String]
+    var options: [AddonQualityOption]
 
     init(from decoder: Decoder) throws {
         let codingContainer = try decoder.container(keyedBy: AnyCodingKey.self)
         key = codingContainer.lenientString("key") ?? ""
         defaultValue = codingContainer.json("default")?.queryValue
+        var seen: Set<String> = []
         options = codingContainer.lenientArray("options", of: JSONValue.self).compactMap { option in
-            option.objectValue?["value"]?.queryValue
+            let rawValue: String?
+            let rawLabel: String?
+            if let object = option.objectValue {
+                rawValue = object["value"]?.queryValue
+                rawLabel = object["label"]?.queryValue?.nonBlank
+            } else {
+                rawValue = option.queryValue
+                rawLabel = nil
+            }
+            guard let value = rawValue?.nonBlank, seen.insert(value).inserted else { return nil }
+            return AddonQualityOption(value: value, label: rawLabel)
         }
     }
 }

@@ -58,6 +58,16 @@ final class SourcesModel {
         return text
     }
 
+    /// Display label of the add-on's persisted quality selection, or nil when Automatic / unavailable.
+    func selectedQualityLabel(for config: SourceConfig) -> String? {
+        guard config.kind == .addon,
+            let selected = config.quality,
+            let resolved = AddonQualityChoice.selection(
+                saved: selected, offered: config.qualityOptions.map(\.value))
+        else { return nil }
+        return config.qualityOptions.first { $0.value == resolved }?.displayLabel ?? resolved
+    }
+
     /// The second line of a row: what the source is, or what is wrong with it. The ceiling outranks
     /// the health line — a source that won't be asked isn't described by whether it answered.
     func statusLine(_ config: SourceConfig, ceiling: AudioQuality, metered: Bool) -> String {
@@ -69,6 +79,9 @@ final class SourcesModel {
         if Self.skippedByQuality(config, ceiling: ceiling) {
             details.append(L10n.sourceSkippedByQuality(metered ? L10n.mobileData : L10n.wifi, ceiling.settingsLabel))
         } else {
+            if let qualityLabel = selectedQualityLabel(for: config) {
+                details.append("\(L10n.addonQuality): \(qualityLabel)")
+            }
             details.append(Self.statusLine(config, health: health[config.id]))
         }
         return details.joined(separator: " · ")
@@ -139,20 +152,51 @@ final class AddonEditorModel {
     let original: SourceConfig
     let isNew: Bool
     /// Changing the address clears the result: it described the address it was run against.
-    var url: String { didSet { if url != oldValue { status = nil } } }
+    var url: String {
+        didSet {
+            if url != oldValue {
+                status = nil
+                syncQualityForCurrentURL()
+            }
+        }
+    }
+    private(set) var qualityOptions: [AddonQualityOption] = []
+    var selectedQuality: String?
+    private var initialQuality: String?
+    private var metadataBaseUrl = ""
     private(set) var busy = false
     private(set) var status: String?
     private(set) var statusIsGood = false
 
     init(registry: SourceRegistry, config: SourceConfig) {
         self.registry = registry
-        original = config
+        let current = registry.config(config.id) ?? config
+        original = current
         isNew = registry.config(config.id) == nil
-        url = config.baseUrl
+        url = current.baseUrl
+        loadPersistedMetadata(from: current)
     }
 
     var title: String { isNew ? L10n.addAddon : original.displayName }
     var canSubmit: Bool { !url.trimmingCharacters(in: .whitespaces).isEmpty && !busy }
+    var hasQualityChoices: Bool { !qualityOptions.isEmpty }
+
+    /// Refreshes offered quality choices from persisted metadata, and probes the server only when
+    /// the source is not gated (`accessDenied` or `outputBlocked`).
+    func refresh() async {
+        guard !isNew else { return }
+        let current = registry.config(original.id) ?? original
+        let userChangedSelection = selectedQuality != initialQuality
+        let sameServer = sameBaseURL(url, as: current.baseUrl)
+        if sameServer {
+            loadPersistedMetadata(from: current, preserveUserSelection: userChangedSelection)
+        }
+        guard current.kind == .addon, current.isComplete, sameServer, !registry.isGated(current) else { return }
+        await registry.refreshAddonMetadata(current.id)
+        guard !Task.isCancelled, let refreshed = registry.config(original.id), sameBaseURL(url, as: refreshed.baseUrl)
+        else { return }
+        loadPersistedMetadata(from: refreshed, preserveUserSelection: userChangedSelection)
+    }
 
     /// Runs the check; returns true when the source was stored.
     @discardableResult
@@ -160,10 +204,19 @@ final class AddonEditorModel {
         busy = true
         status = nil
         defer { busy = false }
-        let editing = isNew ? nil : original
+        let trimmedUrl = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        let editing = isNew ? nil : (registry.config(original.id) ?? original)
+        if save, let editing, sameBaseURL(trimmedUrl, as: editing.baseUrl), editing.kind == .addon,
+            registry.isGated(editing) || selectedQuality != initialQuality
+        {
+            var updated = editing
+            updated.quality = resolvedSelection(for: updated.qualityOptions)
+            registry.update(updated)
+            return true
+        }
         var found: SourceConfig
         do {
-            found = try await registry.identify(url.trimmingCharacters(in: .whitespacesAndNewlines), editing: editing)
+            found = try await registry.identify(trimmedUrl, editing: editing)
         } catch {
             statusIsGood = false
             if let restriction = error as? AddonError, restriction == .accessDenied || restriction == .outputRequired {
@@ -185,6 +238,13 @@ final class AddonEditorModel {
         found = checked.config
         let health = checked.health
         guard !Task.isCancelled, isNew || registry.config(original.id) != nil else { return false }
+        if metadataBaseUrl == normalizedBase(found.baseUrl) {
+            found.quality = resolvedSelection(for: found.qualityOptions)
+        }
+        qualityOptions = found.qualityOptions
+        metadataBaseUrl = normalizedBase(found.baseUrl)
+        selectedQuality = found.quality
+        initialQuality = found.quality
         statusIsGood = health.isOk
         switch health {
         case .available(let detail):
@@ -205,6 +265,48 @@ final class AddonEditorModel {
 
     func remove() {
         registry.remove(original.id)
+    }
+
+    private func loadPersistedMetadata(from config: SourceConfig, preserveUserSelection: Bool = false) {
+        qualityOptions = config.qualityOptions
+        metadataBaseUrl = normalizedBase(config.baseUrl)
+        let offeredValues = config.qualityOptions.map(\.value)
+        let resolvedPersisted = config.quality.flatMap {
+            AddonQualityChoice.selection(saved: $0, offered: offeredValues)
+        }
+        initialQuality = resolvedPersisted
+        if preserveUserSelection {
+            selectedQuality = selectedQuality.flatMap {
+                AddonQualityChoice.selection(saved: $0, offered: offeredValues)
+            }
+        } else {
+            selectedQuality = resolvedPersisted
+        }
+    }
+
+    private func syncQualityForCurrentURL() {
+        let normalized = normalizedBase(url)
+        if normalized == metadataBaseUrl { return }
+        if !isNew, normalized == normalizedBase(original.baseUrl) {
+            loadPersistedMetadata(from: registry.config(original.id) ?? original)
+        } else {
+            qualityOptions = []
+            selectedQuality = nil
+            initialQuality = nil
+            metadataBaseUrl = ""
+        }
+    }
+
+    private func resolvedSelection(for options: [AddonQualityOption]) -> String? {
+        selectedQuality.flatMap { AddonQualityChoice.selection(saved: $0, offered: options.map(\.value)) }
+    }
+
+    private func sameBaseURL(_ lhs: String, as rhs: String) -> Bool {
+        SourceRegistry.normalizedAddonBase(lhs) == SourceRegistry.normalizedAddonBase(rhs)
+    }
+
+    private func normalizedBase(_ raw: String) -> String {
+        SourceRegistry.normalizedAddonBase(raw)
     }
 }
 

@@ -12,7 +12,7 @@ public protocol YouTubeSongSearching: Sendable {
 public struct SourceEnvironment: Sendable {
     /// Read at the point of use, including retries. Unknown outputs cannot satisfy a gate.
     public var verifiedLosslessOutput: @Sendable () -> Bool?
-    var policyChanged: @Sendable (AddonPolicy) async -> Void = { _ in }
+    var metadataChanged: @Sendable (AddonPolicy, [AddonQualityOption], String?) async -> Void = { _, _, _ in }
     /// For addons, JioSaavn and module fetches.
     public var session: URLSession
     public var deviceCodecs: DeviceCodecs

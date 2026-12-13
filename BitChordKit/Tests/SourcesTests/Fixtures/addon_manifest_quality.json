@@ -1,0 +1,23 @@
+{
+  "id": "com.test.quality",
+  "name": "Quality Addon",
+  "version": "2.4.0",
+  "resources": ["search", "stream", "settings"],
+  "settings": [
+    {
+      "key": "quality",
+      "type": "select",
+      "default": "high",
+      "options": [
+        { "value": "lossless", "label": "Hi-Res FLAC" },
+        { "value": "high", "label": "High 320 kbps" },
+        { "value": "low", "label": "Low 128 kbps" }
+      ]
+    },
+    {
+      "key": "region",
+      "type": "text",
+      "default": "US"
+    }
+  ]
+}

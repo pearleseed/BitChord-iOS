@@ -30,6 +30,20 @@ struct AddonEditorSheet: View {
                     EditorStatus(
                         status: model.status, isGood: model.statusIsGood, description: L10n.addonUrlDescription)
                 }
+                if model.hasQualityChoices {
+                    Section {
+                        Picker(L10n.addonQuality, selection: $model.selectedQuality) {
+                            Text(L10n.addonQualityAutomatic).tag(String?.none)
+                            ForEach(model.qualityOptions) { option in
+                                Text(option.displayLabel).tag(Optional(option.value))
+                            }
+                        }
+                        .disabled(model.busy)
+                        .accessibilityIdentifier("addonEditor.quality")
+                    } footer: {
+                        Text(L10n.addonQualityFooter)
+                    }
+                }
                 Section {
                     Button(model.busy ? L10n.testing : L10n.test) {
                         Task { await model.run(save: false) }
@@ -56,6 +70,7 @@ struct AddonEditorSheet: View {
                 }
             }
             .interactiveDismissDisabled(model.busy)
+            .task { await model.refresh() }
         }
         .presentationDetents([.medium, .large])
     }

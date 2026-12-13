@@ -18,19 +18,25 @@ public struct SourceConfig: Codable, Hashable, Sendable, Identifiable {
     /// JioSaavn is opt-in because catalogue matches can select the wrong recording.
     public var enabled: Bool
     public internal(set) var addonPolicy = AddonPolicy()
+    public var quality: String?
+    public var qualityOptions: [AddonQualityOption] = []
 
     public init(
         id: String = UUID().uuidString.lowercased(),
         kind: SourceKind,
         label: String = "",
         baseUrl: String = "",
-        enabled: Bool? = nil
+        enabled: Bool? = nil,
+        quality: String? = nil,
+        qualityOptions: [AddonQualityOption] = []
     ) {
         self.id = id
         self.kind = kind
         self.label = label
         self.baseUrl = baseUrl
         self.enabled = enabled ?? (kind != .jioSaavn)
+        self.quality = quality?.nonBlank
+        self.qualityOptions = qualityOptions
     }
 
     /// What the Sources screen and the player show. Never blank.
@@ -49,7 +55,9 @@ public struct SourceConfig: Codable, Hashable, Sendable, Identifiable {
         !kind.needsServer || baseUrl.nonBlank != nil
     }
 
-    private enum CodingKeys: String, CodingKey { case id, kind, label, baseUrl, enabled, addonPolicy }
+    private enum CodingKeys: String, CodingKey {
+        case id, kind, label, baseUrl, enabled, addonPolicy, quality, qualityOptions
+    }
 
     /// Android's `SourceConfig` defaults, so a stored entry missing a field still loads. A kind this
     /// build doesn't know is a decode failure; ``SourceConfigStore`` drops that one entry only.
@@ -61,7 +69,10 @@ public struct SourceConfig: Codable, Hashable, Sendable, Identifiable {
             kind: kind,
             label: try codingContainer.decodeIfPresent(String.self, forKey: .label) ?? "",
             baseUrl: try codingContainer.decodeIfPresent(String.self, forKey: .baseUrl) ?? "",
-            enabled: try codingContainer.decodeIfPresent(Bool.self, forKey: .enabled)
+            enabled: try codingContainer.decodeIfPresent(Bool.self, forKey: .enabled),
+            quality: try codingContainer.decodeIfPresent(String.self, forKey: .quality),
+            qualityOptions: try codingContainer.decodeIfPresent([AddonQualityOption].self, forKey: .qualityOptions)
+                ?? []
         )
         addonPolicy = try codingContainer.decodeIfPresent(AddonPolicy.self, forKey: .addonPolicy) ?? AddonPolicy()
     }

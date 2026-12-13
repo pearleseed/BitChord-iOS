@@ -230,8 +230,123 @@ final class SourcesScreenModelTests: XCTestCase {
         settingsHostAndLayOut(NavigationStack { SourcesScreen() }.settingsTestEnvironment(app))
         settingsHostAndLayOut(
             AddonEditorSheet(model: AddonEditorModel(registry: registry, config: SourceConfig(kind: .addon))))
+        let qualityAddon = SourceConfig(
+            id: "q", kind: .addon, label: "Quality Addon", baseUrl: "https://q.test",
+            quality: "high",
+            qualityOptions: [
+                AddonQualityOption(value: "lossless", label: "Hi-Res FLAC"),
+                AddonQualityOption(value: "high", label: "High 320 kbps")
+            ])
+        settingsHostAndLayOut(AddonEditorSheet(model: AddonEditorModel(registry: registry, config: qualityAddon)))
         settingsHostAndLayOut(
             ServerEditorSheet(
                 kind: .smb, fields: RemoteLibraryKind.smb.fields(settings), test: { _ in }, onSave: { _ in }))
+    }
+
+    func testAddonEditorExposesQualityChoicesAndRefreshesNonGatedServer() async {
+        SettingsStubURLProtocol.reply(
+            "quality.test/manifest.json",
+            json: """
+                {"id":"q","name":"Quality Addon","version":"1.0","resources":["search","stream"],
+                 "settings":[{"key":"quality","options":[
+                   {"value":"ultra","label":"Ultra FLAC"},
+                   {"value":"high","label":"High 320"},
+                   {"value":"low","label":"Low 128"}
+                 ]}]}
+                """)
+        let registry = makeSettingsTestRegistry()
+        let editor = AddonEditorModel(registry: registry, config: SourceConfig(kind: .addon))
+        XCTAssertFalse(editor.hasQualityChoices)
+        editor.url = "https://quality.test"
+        let tested = await editor.run(save: false)
+        XCTAssertFalse(tested)
+        XCTAssertTrue(editor.hasQualityChoices)
+        XCTAssertEqual(editor.qualityOptions.map(\.displayLabel), ["Ultra FLAC", "High 320", "Low 128"])
+        XCTAssertNil(editor.selectedQuality)
+
+        editor.selectedQuality = "ultra"
+        let savedEdit = await editor.run(save: true)
+        XCTAssertTrue(savedEdit)
+        let saved = registry.configs.first { $0.kind == .addon }!
+        XCTAssertEqual(saved.quality, "ultra")
+        let sourcesModel = SourcesModel(registry: registry)
+        XCTAssertEqual(sourcesModel.selectedQualityLabel(for: saved), "Ultra FLAC")
+        XCTAssertTrue(sourcesModel.statusLine(saved, ceiling: .lossless, metered: false).contains("Ultra FLAC"))
+
+        // Server removes "ultra": opening & refreshing editor updates choices and falls back to "high".
+        SettingsStubURLProtocol.reply(
+            "quality.test/manifest.json",
+            json: """
+                {"id":"q","name":"Quality Addon","version":"1.1","resources":["search","stream"],
+                 "settings":[{"key":"quality","options":[
+                   {"value":"high","label":"High 320"},
+                   {"value":"low","label":"Low 128"}
+                 ]}]}
+                """)
+        let reopened = AddonEditorModel(registry: registry, config: saved)
+        await reopened.refresh()
+        XCTAssertEqual(reopened.qualityOptions.map(\.value), ["high", "low"])
+        XCTAssertEqual(reopened.selectedQuality, "high")
+    }
+
+    func testGatedAddonEditorRefreshesAndSavesFromPersistedMetadataWithoutNetworkCalls() async throws {
+        SettingsStubURLProtocol.reply(
+            "gated.test/manifest.json",
+            json: """
+                {"id":"g","name":"Gated Addon","checkValidLossless":1,"resources":["search","stream"],
+                 "settings":[{"key":"quality","options":[
+                   {"value":"lossless","label":"Lossless"},
+                   {"value":"high","label":"High 320"}
+                 ]}]}
+                """)
+        final class OutputBox: @unchecked Sendable {
+            private let lock = NSLock()
+            private var value: Bool?
+            init(_ value: Bool?) { self.value = value }
+            func get() -> Bool? { lock.withLock { value } }
+            func set(_ next: Bool?) { lock.withLock { value = next } }
+        }
+        let verified = OutputBox(true)
+        let registry = makeSettingsTestRegistry(verifiedLosslessOutput: { verified.get() })
+        var config = try await registry.identify("https://gated.test")
+        config.quality = "lossless"
+        registry.add(config)
+
+        // Output becomes blocked: refresh & save must not contact the gated server.
+        verified.set(false)
+        SettingsStubURLProtocol.reset()
+        let outputBlockedEditor = AddonEditorModel(registry: registry, config: config)
+        await outputBlockedEditor.refresh()
+        XCTAssertTrue(SettingsStubURLProtocol.recordedRequests().isEmpty)
+        XCTAssertEqual(outputBlockedEditor.qualityOptions.map(\.displayLabel), ["Lossless", "High 320"])
+        XCTAssertEqual(outputBlockedEditor.selectedQuality, "lossless")
+
+        outputBlockedEditor.selectedQuality = "high"
+        let savedBlocked = await outputBlockedEditor.run(save: true)
+        XCTAssertTrue(savedBlocked)
+        XCTAssertTrue(SettingsStubURLProtocol.recordedRequests().isEmpty)
+        XCTAssertEqual(registry.config(config.id)?.quality, "high")
+
+        // Access denied: refresh & save must also stay offline.
+        verified.set(true)
+        SettingsStubURLProtocol.reply("gated.test/stream/t1", status: 401)
+        _ = try await registry.instance(config.id)?.stream(trackId: "t1", tier: .lossless)
+        let denied = try XCTUnwrap(registry.config(config.id))
+        XCTAssertTrue(denied.addonPolicy.accessDenied)
+
+        SettingsStubURLProtocol.reset()
+        let deniedEditor = AddonEditorModel(registry: registry, config: denied)
+        await deniedEditor.refresh()
+        XCTAssertTrue(SettingsStubURLProtocol.recordedRequests().isEmpty)
+        XCTAssertEqual(deniedEditor.qualityOptions.map(\.value), ["lossless", "high"])
+        XCTAssertEqual(deniedEditor.selectedQuality, "high")
+    }
+
+    func testLegacyAddonWithNoQualityChoicesOmitsEditorPicker() {
+        let legacy = SourceConfig(id: "legacy", kind: .addon, label: "Legacy", baseUrl: "https://legacy.test")
+        let registry = makeSettingsTestRegistry([legacy])
+        let editor = AddonEditorModel(registry: registry, config: legacy)
+        XCTAssertFalse(editor.hasQualityChoices)
+        XCTAssertTrue(editor.qualityOptions.isEmpty)
     }
 }

@@ -79,10 +79,14 @@ func settingsHostAndLayOut<V: View>(
 /// A source registry held in memory, with the given sources stored, and a session that answers
 /// from `SettingsStubURLProtocol`.
 @MainActor
-func makeSettingsTestRegistry(_ extra: [SourceConfig] = []) -> SourceRegistry {
+func makeSettingsTestRegistry(
+    _ extra: [SourceConfig] = [],
+    verifiedLosslessOutput: @escaping @Sendable () -> Bool? = { nil }
+) -> SourceRegistry {
     let configuration = URLSessionConfiguration.ephemeral
     configuration.protocolClasses = [SettingsStubURLProtocol.self]
     let environment = SourceEnvironment(
+        verifiedLosslessOutput: verifiedLosslessOutput,
         session: URLSession(configuration: configuration),
         deviceCodecs: .fixed(true),
         dolbyAtmosEnabled: { true },
@@ -105,13 +109,25 @@ final class SettingsStubURLProtocol: URLProtocol {
 
     private static let lock = NSLock()
     nonisolated(unsafe) private static var replies: [String: Reply] = [:]
+    nonisolated(unsafe) private static var requests: [URLRequest] = []
 
     static func reply(_ hostAndPath: String, json: String) {
         lock.withLock { replies[hostAndPath] = Reply(body: Data(json.utf8)) }
     }
 
+    static func reply(_ hostAndPath: String, status: Int, json: String = "") {
+        lock.withLock { replies[hostAndPath] = Reply(status: status, body: Data(json.utf8)) }
+    }
+
+    static func recordedRequests() -> [URLRequest] {
+        lock.withLock { requests }
+    }
+
     static func reset() {
-        lock.withLock { replies = [:] }
+        lock.withLock {
+            replies = [:]
+            requests = []
+        }
     }
 
     override static func canInit(with request: URLRequest) -> Bool { true }
@@ -120,7 +136,11 @@ final class SettingsStubURLProtocol: URLProtocol {
     override func startLoading() {
         let url = request.url!
         let key = (url.host() ?? "") + url.path(percentEncoded: true)
-        let reply = Self.lock.withLock { Self.replies[key] } ?? Reply(status: 404, body: Data())
+        let reply =
+            Self.lock.withLock {
+                Self.requests.append(request)
+                return Self.replies[key]
+            } ?? Reply(status: 404, body: Data())
         let response = HTTPURLResponse(
             url: url, statusCode: reply.status, httpVersion: "HTTP/1.1",
             headerFields: ["Content-Type": reply.contentType])!
