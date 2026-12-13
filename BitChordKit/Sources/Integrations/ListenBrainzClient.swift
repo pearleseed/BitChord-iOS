@@ -123,6 +123,11 @@ public actor ListenBrainzClient {
     }
 
     private func post(token: String, body: Data) async -> Bool {
+        (200...299).contains(await status(token: token, body: body))
+    }
+
+    /// Keep the response code so the outbox can distinguish rejection from a retryable outage.
+    func status(token: String, body: Data) async -> Int {
         var request = URLRequest(url: Self.submitURL)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -130,9 +135,9 @@ public actor ListenBrainzClient {
         request.httpBody = body
         do {
             let (_, response) = try await session.data(for: request)
-            return (response as? HTTPURLResponse).map { (200...299).contains($0.statusCode) } ?? false
+            return (response as? HTTPURLResponse)?.statusCode ?? -1
         } catch {
-            return false
+            return -1
         }
     }
 }

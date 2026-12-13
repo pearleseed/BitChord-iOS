@@ -142,7 +142,10 @@ extension AppModel {
                 }))
 
         let observers: [PlaybackEventObserver] = [
-            ScrobblingObserver(settings: settings),
+            ScrobblingObserver(
+                settings: settings,
+                listener: { [weak self] in self?.confirmedListener },
+                online: { [network] in network.status.isOnline }),
             DiscordPresenceObserver(
                 settings: settings,
                 speed: { [weak self] in self?.player.speed ?? 1 },

@@ -15,148 +15,154 @@ import WidgetKit
 @MainActor
 final class ScrobblingObserver: PlaybackEventObserver {
     private let settings: AppSettings
-    private let lastFM: LastFMClient
-    private let listenBrainz: ListenBrainzClient
-    let tracker: ScrobbleTracker
-    private var startedAtMs: Int64 = 0
-    private var pendingStart: (song: Song, durationMs: Int64)?
+    private let session: URLSession
+    private let outbox: ScrobbleOutbox
+    private let current: @MainActor @Sendable () -> ScrobbleSession
+    private var changes: ChangeTracker?
+    private var retry: Task<Void, Never>?
+    private var tracker: ScrobbleTracker?
+    private var started: (date: Date, listener: String?, token: String)?
 
-    init(settings: AppSettings, session: URLSession = BitChordHTTP.session) {
+    init(
+        settings: AppSettings, session: URLSession = BitChordHTTP.session,
+        store: JSONFileStore = .applicationSupport("Scrobbles"),
+        listener: @escaping @MainActor () -> String? = { "local" },
+        online: @escaping @MainActor () -> Bool = { true }
+    ) {
         self.settings = settings
-        let lastFM = LastFMClient(configuration: LastFMConfiguration.resolved(settings: settings), session: session)
-        let listenBrainz = ListenBrainzClient(session: session)
-        self.lastFM = lastFM
-        self.listenBrainz = listenBrainz
-        // The submitters read the switches at the moment they fire, so turning scrobbling off takes
-        // effect on the track already playing.
-        let gate = ScrobbleGate(settings: settings)
-        tracker = ScrobbleTracker(
-            configuration: Self.configuration(settings),
-            nowPlaying: { event in
-                let state = await gate.snapshot()
-                if state.lastFMNowPlaying {
-                    try? await lastFM.updateNowPlaying(
-                        artist: event.artist, track: event.title, album: event.album,
-                        durationSeconds: event.durationSeconds)
-                }
-            },
-            scrobble: { event in
-                let state = await gate.snapshot()
-                if state.lastFMScrobble {
-                    try? await lastFM.scrobble(
-                        artist: event.artist, track: event.title, timestamp: event.timestamp,
-                        album: event.album, durationSeconds: event.durationSeconds)
-                }
-            }
-        )
+        self.session = session
+        outbox = ScrobbleOutbox(store: store, session: session)
+        current = { ScrobbleSession(listener: listener(), online: online(), settings: settings) }
+        changes = ChangeTracker.track(current) { [weak self] _ in
+            Task { await self?.flush() }
+        }
     }
 
-    private static func configuration(_ settings: AppSettings) -> ScrobbleTracker.Configuration {
-        ScrobbleTracker.Configuration(
-            minDurationSeconds: settings.scrobbleMinDuration,
-            delayPercent: Double(settings.scrobbleDelayPercent),
-            maxDelaySeconds: settings.scrobbleDelaySeconds,
-            useNowPlaying: settings.lastfmNowPlaying,
-            usePrimaryArtistOnly: settings.lastfmPrimaryArtistOnly
-        )
+    /// While iOS allows execution, wake at the next deadline. Relaunch, a profile change or
+    /// reconnection also checks the persisted deadlines, even if playback hasn't resumed.
+    func flush() async {
+        retry?.cancel()
+        do {
+            guard let delay = try await outbox.drain(current: current) else { return }
+            schedule(after: delay)
+        } catch {
+            TrackLog.d("Scrobbling", "Could not update pending listens: \(error)")
+            schedule(after: 30)
+        }
     }
 
-    private var anyEnabled: Bool {
-        (settings.lastfmEnabled && !settings.lastfmSessionKey.isEmpty)
-            || (settings.listenBrainzEnabled && !settings.listenBrainzToken.isEmpty)
+    private func schedule(after delay: TimeInterval) {
+        retry?.cancel()
+        retry = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            self?.retry = nil
+            await self?.flush()
+        }
     }
 
     func playback(
         didStart song: Song, durationMs: Int64, isPlaying: Bool, previous: Song?, previousListened: Bool,
         previousPositionMs: Int64
     ) {
-        let tracker = self.tracker
-        let configuration = Self.configuration(settings)
-        // A finished listen only when the track was listened to the end (an advance, a repeat, a
-        // crossfade at its end): a skip is not a listen (Android `if (prevSong != null && ended …)`).
-        if let previous, previousListened, anyEnabled, settings.listenBrainzEnabled {
-            submitListenBrainzFinished(previous, endMs: previousPositionMs)
-        }
-        pendingStart = nil
-        guard anyEnabled else { return }
-        startedAtMs = Int64(Date().timeIntervalSince1970 * 1_000)
-        Task { await tracker.updateConfiguration(configuration) }
-        let lastFM = self.lastFM
-        let resolved = LastFMConfiguration.resolved(settings: settings)
-        Task { await lastFM.updateConfiguration(resolved) }
-        if isPlaying {
-            Task { await tracker.noteStarted(song: song, durationMs: durationMs > 0 ? durationMs : nil) }
-            submitListenBrainzPlayingNow(song)
+        if let previous, previousListened {
+            playbackQueueEnded(previous, positionMs: previousPositionMs)
         } else {
-            pendingStart = (song, durationMs)
+            playbackDidStop()
+        }
+        if isPlaying { start(song, durationMs: durationMs) }
+    }
+
+    func playbackQueueEnded(_ song: Song, positionMs: Int64) {
+        if let started, !started.token.isEmpty,
+            started.token == settings.listenBrainzToken, settings.listenBrainzEnabled,
+            started.listener == current().listener
+        {
+            let start = Int64(started.date.timeIntervalSince1970 * 1000)
+            let state = current()
+            let primary = settings.listenBrainzPrimaryArtistOnly
+            Task {
+                do {
+                    try await outbox.enqueue(
+                        song, startMs: start, endMs: start + max(positionMs, 0),
+                        primaryArtistOnly: primary, for: state)
+                    await flush()
+                } catch {
+                    TrackLog.d("Scrobbling", "Could not save ListenBrainz listen: \(error)")
+                }
+            }
+        }
+        playbackDidStop()
+    }
+
+    private func start(_ song: Song, durationMs: Int64) {
+        let state = current()
+        guard let listener = state.listener else { return }
+        let date = Date()
+        let token = settings.listenBrainzEnabled ? settings.listenBrainzToken : ""
+        started = (date, listener, token)
+        if !token.isEmpty, state.online {
+            let primary = settings.listenBrainzPrimaryArtistOnly
+            let client = ListenBrainzClient(session: session)
+            Task { await client.submitPlayingNow(token: token, song: song, positionMs: 0, primaryArtistOnly: primary) }
+        }
+        guard settings.lastfmEnabled, !settings.lastfmSessionKey.isEmpty else { return }
+        let config = LastFMConfiguration.resolved(settings: settings)
+        let timing = ScrobbleTracker.Configuration(
+            minDurationSeconds: settings.scrobbleMinDuration,
+            delayPercent: Double(settings.scrobbleDelayPercent),
+            maxDelaySeconds: settings.scrobbleDelaySeconds,
+            useNowPlaying: settings.lastfmNowPlaying && state.online,
+            usePrimaryArtistOnly: settings.lastfmPrimaryArtistOnly)
+        // Bind each countdown to the listener and provider session at first play. A pause or a
+        // delayed callback from the preceding song must never reassign that play to someone else.
+        let tracker = ScrobbleTracker(
+            configuration: timing,
+            nowPlaying: { [weak self] event in
+                await self?.nowPlaying(event, listener: listener, config: config)
+            },
+            scrobble: { [weak self] event in
+                await self?.finish(event, listener: listener, config: config)
+            })
+        self.tracker = tracker
+        Task { await tracker.noteStarted(song: song, durationMs: durationMs > 0 ? durationMs : nil, at: date) }
+    }
+
+    private func nowPlaying(_ event: ScrobbleTracker.ScrobbleEvent, listener: String, config: LastFMConfiguration) async
+    {
+        let state = current()
+        guard state.listener == listener, state.online, settings.lastfmEnabled, settings.lastfmNowPlaying,
+            config == LastFMConfiguration.resolved(settings: settings)
+        else { return }
+        try? await LastFMClient(configuration: config, session: session).updateNowPlaying(
+            artist: event.artist, track: event.title, album: event.album, durationSeconds: event.durationSeconds)
+    }
+
+    private func finish(_ event: ScrobbleTracker.ScrobbleEvent, listener: String, config: LastFMConfiguration) async {
+        let state = current()
+        guard state.listener == listener, config == LastFMConfiguration.resolved(settings: settings) else { return }
+        do {
+            try await outbox.enqueue(event, for: state)
+            await flush()
+        } catch {
+            TrackLog.d("Scrobbling", "Could not save Last.fm listen: \(error)")
         }
     }
 
     func playback(didChangePlaying isPlaying: Bool, song: Song, positionMs: Int64, durationMs: Int64) {
-        guard anyEnabled else { return }
-        let tracker = self.tracker
-        if isPlaying, let pending = pendingStart, pending.song.videoId == song.videoId {
-            pendingStart = nil
-            // The listen starts when it's heard, not when the row was restored paused (Android
-            // stamps listenBrainzStartMs on the first play too).
-            startedAtMs = Int64(Date().timeIntervalSince1970 * 1_000)
-            Task { await tracker.noteStarted(song: song, durationMs: durationMs > 0 ? durationMs : nil) }
-            submitListenBrainzPlayingNow(song)
-            return
-        }
-        Task {
-            await tracker.notePlayingChanged(
-                isPlaying: isPlaying, song: song, durationMs: durationMs > 0 ? durationMs : nil)
+        if isPlaying, started == nil {
+            start(song, durationMs: durationMs)
+        } else if let tracker {
+            Task {
+                await tracker.notePlayingChanged(
+                    isPlaying: isPlaying, song: song, durationMs: durationMs > 0 ? durationMs : nil)
+            }
         }
     }
 
     func playbackDidStop() {
-        let tracker = self.tracker
-        Task { await tracker.noteStopped() }
-    }
-
-    private func submitListenBrainzPlayingNow(_ song: Song) {
-        guard settings.listenBrainzEnabled, !settings.listenBrainzToken.isEmpty else { return }
-        let token = settings.listenBrainzToken
-        let primary = settings.listenBrainzPrimaryArtistOnly
-        let client = listenBrainz
-        Task { await client.submitPlayingNow(token: token, song: song, positionMs: 0, primaryArtistOnly: primary) }
-    }
-
-    private func submitListenBrainzFinished(_ song: Song, endMs: Int64) {
-        guard !settings.listenBrainzToken.isEmpty else { return }
-        let token = settings.listenBrainzToken
-        let primary = settings.listenBrainzPrimaryArtistOnly
-        let client = listenBrainz
-        let start = startedAtMs
-        let end = start + max(endMs, 0)
-        Task {
-            await client.submitFinished(
-                token: token, song: song, startMs: start, endMs: end, primaryArtistOnly: primary)
-        }
-    }
-}
-
-/// The scrobbling switches, read on the main actor from the submitters' background closures.
-private final class ScrobbleGate: Sendable {
-    struct State: Sendable {
-        var lastFMNowPlaying: Bool
-        var lastFMScrobble: Bool
-    }
-
-    private let settings: AppSettings
-
-    init(settings: AppSettings) {
-        self.settings = settings
-    }
-
-    func snapshot() async -> State {
-        await MainActor.run {
-            let signedIn = settings.lastfmEnabled && !settings.lastfmSessionKey.isEmpty
-            return State(
-                lastFMNowPlaying: signedIn && settings.lastfmNowPlaying,
-                lastFMScrobble: signedIn && settings.lastfmScrobbleEnabled)
-        }
+        if let tracker { Task { await tracker.noteStopped() } }
+        tracker = nil
+        started = nil
     }
 }
 

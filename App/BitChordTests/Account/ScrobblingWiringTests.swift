@@ -1,5 +1,6 @@
 import BitChordCore
 import Integrations
+import Observation
 import XCTest
 
 @testable import BitChord
@@ -53,7 +54,8 @@ final class ScrobblingWiringTests: XCTestCase {
         // A six-second track, scrobbled after a tenth of it.
         settings.scrobbleMinDuration = 1
         settings.scrobbleDelayPercent = 0.1
-        harness.player.addObserver(ScrobblingObserver(settings: settings, session: http.session))
+        harness.player.addObserver(
+            ScrobblingObserver(settings: settings, session: http.session, store: temporaryScrobbleStore()))
         let song = try harness.song("scrobble001", seconds: 6)
 
         harness.player.play([song], startAt: 0)
@@ -82,7 +84,8 @@ final class ScrobblingWiringTests: XCTestCase {
         let settings = harness.settings
         settings.listenBrainzEnabled = true
         settings.listenBrainzToken = "lb-token"
-        harness.player.addObserver(ScrobblingObserver(settings: settings, session: http.session))
+        harness.player.addObserver(
+            ScrobblingObserver(settings: settings, session: http.session, store: temporaryScrobbleStore()))
         let first = try harness.song("brainz00001", seconds: 6)
         let second = try harness.song("brainz00002", seconds: 6)
 
@@ -111,7 +114,7 @@ final class ScrobblingWiringTests: XCTestCase {
         let settings = makeTestSettings()
         settings.listenBrainzEnabled = true
         settings.listenBrainzToken = "lb-token"
-        let observer = ScrobblingObserver(settings: settings, session: http.session)
+        let observer = ScrobblingObserver(settings: settings, session: http.session, store: temporaryScrobbleStore())
         let first = Song(videoId: "brainz00003", title: "Restored", artist: "A", durationText: "3:00")
         let second = Song(videoId: "brainz00004", title: "Next", artist: "B", durationText: "3:00")
 
@@ -136,9 +139,73 @@ final class ScrobblingWiringTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(startMs, pressedPlayMs, "started at the play, not 300 ms earlier at the restore")
     }
 
+    func testQueueEndingSubmitsTheLastListenOnlyOnce() async throws {
+        let http = scrobblerStub()
+        let settings = makeTestSettings()
+        settings.listenBrainzEnabled = true
+        settings.listenBrainzToken = "lb-token"
+        let observer = ScrobblingObserver(settings: settings, session: http.session, store: temporaryScrobbleStore())
+        let song = Song(videoId: "s", title: "Last", artist: "Artist")
+        observer.playback(
+            didStart: song, durationMs: 90_000, isPlaying: true, previous: nil, previousListened: false,
+            previousPositionMs: 0)
+        observer.playbackQueueEnded(song, positionMs: 90_000)
+        observer.playbackQueueEnded(song, positionMs: 90_000)
+        await waitUntil("the last listen arrives") {
+            http.requests.contains { $0.json["listen_type"] as? String == "single" }
+        }
+        await observer.flush()
+        XCTAssertEqual(http.requests.filter { $0.json["listen_type"] as? String == "single" }.count, 1)
+    }
+
+    func testReconnectOnlySubmitsOriginalListenersFinishedPlay() async throws {
+        let connection = ScrobbleConnection()
+        let http = scrobblerStub()
+        let settings = makeTestSettings()
+        settings.listenBrainzEnabled = true
+        settings.listenBrainzToken = "lb-token"
+        let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = JSONFileStore(directory: directory)
+        let observer = ScrobblingObserver(
+            settings: settings, session: http.session, store: store,
+            listener: { connection.listener }, online: { connection.online })
+        let song = Song(videoId: "s", title: "Offline", artist: "Artist")
+        observer.playback(
+            didStart: song, durationMs: 90_000, isPlaying: true, previous: nil,
+            previousListened: false, previousPositionMs: 0)
+        observer.playback(
+            didStart: song, durationMs: 90_000, isPlaying: false, previous: song,
+            previousListened: true, previousPositionMs: 90_000)
+        await waitUntil("offline listen saved") { store.exists("pending.json") }
+        connection.listener = "b"
+        connection.online = true
+        await observer.flush()
+        XCTAssertTrue(http.requests.isEmpty)
+        connection.listener = "a"
+        await waitUntil("the original listener can drain on return") { http.requests.count == 1 }
+        await observer.flush()
+        XCTAssertEqual(http.requests.count, 1)
+        XCTAssertEqual(http.requests.first?.json["listen_type"] as? String, "single")
+    }
+
     private func scrobblerStub() -> HTTPRecordingStub {
         HTTPRecordingStub { request in
             request.url.host == "api.listenbrainz.org" ? .json(#"{"status":"ok"}"#) : .json("{}")
         }
+    }
+}
+
+@Observable
+private final class ScrobbleConnection {
+    var listener = "a"
+    var online = false
+}
+
+extension XCTestCase {
+    func temporaryScrobbleStore() -> JSONFileStore {
+        let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        return JSONFileStore(directory: directory)
     }
 }

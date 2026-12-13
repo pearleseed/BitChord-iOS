@@ -30,7 +30,7 @@ final class ScrobblingSettingsTests: XCTestCase {
         let settings = makeAccountTestSettings()
         settings.listenBrainzToken = "lb-token"
         settings.listenBrainzEnabled = true
-        let observer = ScrobblingObserver(settings: settings, session: stub.session)
+        let observer = ScrobblingObserver(settings: settings, session: stub.session, store: temporaryScrobbleStore())
         let skipped = Song(videoId: "lbSkipped", title: "Skipped", artist: "Artist", durationText: "3:00")
         let ended = Song(videoId: "lbEnded", title: "Ended", artist: "Artist", durationText: "3:00")
         let next = Song(videoId: "lbNext", title: "Next", artist: "Artist", durationText: "3:00")

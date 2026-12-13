@@ -45,6 +45,8 @@ protocol PlaybackEventObserver: AnyObject {
     func playback(didChangePlaying isPlaying: Bool, song: Song, positionMs: Int64, durationMs: Int64)
     /// Every checkpoint while playing (about every five seconds) and on pause/seek.
     func playback(progress song: Song, positionMs: Int64, durationMs: Int64, isPlaying: Bool)
+    /// The final song completed without a transition to another row.
+    func playbackQueueEnded(_ song: Song, positionMs: Int64)
     /// Playback stopped with nothing current (the queue was cleared).
     func playbackDidStop()
     /// The current track's like status changed.
@@ -58,6 +60,7 @@ extension PlaybackEventObserver {
     ) {}
     func playback(didChangePlaying isPlaying: Bool, song: Song, positionMs: Int64, durationMs: Int64) {}
     func playback(progress song: Song, positionMs: Int64, durationMs: Int64, isPlaying: Bool) {}
+    func playbackQueueEnded(_ song: Song, positionMs: Int64) {}
     func playbackDidStop() {}
     func playback(didChangeLike status: LikeStatus, song: Song) {}
 }

@@ -221,8 +221,12 @@ extension PlayerController: AudioPlayerEngineDelegate {
 
     func audioPlayerEngine(_ engine: AudioPlayerEngine, didFinishQueueAfter item: PlayableItem) {
         followingEngine = true
-        queue.trackDidFinish()
+        let outcome = queue.trackDidFinish()
         followingEngine = false
+        if case .ended = outcome, let song = item.song ?? currentSong {
+            let position = max(Int64(engine.position * 1_000), lastCheckpointMs[Self.itemID(for: song)] ?? 0)
+            for observer in observers.values { observer.playbackQueueEnded(song, positionMs: position) }
+        }
         reportPlayingIfChanged()
     }
 
