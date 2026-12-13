@@ -79,6 +79,8 @@ final class SettingsBackupTests: XCTestCase {
         settings.lastfmSessionKey = "session"
         settings.listenBrainzToken = "token"
         settings.spotifySpdcToken = "spdc"
+        settings.spotifyLibraryToken = "spotify-lib"
+        settings.setSpotifyLibraryToken("spotify-lib-scoped", for: "acct-a:p-personal")
         settings.setPaxSenixApiKey("pax")
         settings.discordToken = "discord"
         settings.configureSMB(host: "h", share: "s", basePath: "", username: "u", password: "pw")
@@ -92,7 +94,10 @@ final class SettingsBackupTests: XCTestCase {
         XCTAssertNil(exported["keep_diagnostic_log"], "the log file belongs to this device")
         XCTAssertEqual(exported["smb_host"], .string("h"))
         let values = exported.values.compactMap(\.stringValue)
-        XCTAssertFalse(values.contains("session") || values.contains("pw") || values.contains("discord"))
+        XCTAssertFalse(
+            values.contains("session") || values.contains("pw") || values.contains("discord")
+                || values.contains("spotify-lib") || values.contains("spotify-lib-scoped")
+        )
     }
 
     func testImportReplacesRatherThanMerges() {

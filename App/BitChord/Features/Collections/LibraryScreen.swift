@@ -56,6 +56,32 @@ struct LibraryScreen: View {
                     },
                     onShowAll: { showAll(imported) }
                 )
+                if model.spotifyLibrary.isConnected {
+                    let spotifyShelf = LibraryShelves.spotifyLibrary(playlists: model.spotifyLibrary.playlists)
+                    LibraryGridShelf(
+                        shelf: spotifyShelf,
+                        onOpen: { item in
+                            let target =
+                                item.browseId == SpotifyLibrarySession.likedSongsCollectionID
+                                ? nil
+                                : item.browseId
+                            model.router.open(.spotifyLibrary(playlistId: target))
+                        },
+                        onLongPress: { _ in },
+                        leading: {
+                            NewShelfCard(
+                                label: L10n.spotifyLikedSongs,
+                                subtitle: model.spotifyLibrary.profile?.displayName ?? L10n.spotifyLibrary,
+                                symbol: "heart.fill",
+                                identifier: "library.spotifyLikedSongs"
+                            ) {
+                                model.router.open(
+                                    .spotifyLibrary(playlistId: SpotifyLibrarySession.likedSongsCollectionID))
+                            }
+                        },
+                        onShowAll: { model.router.open(.spotifyLibrary()) }
+                    )
+                }
                 if !store.service.isSignedIn {
                     MessageState(message: L10n.librarySignInDescription, actionLabel: L10n.signIn) {
                         model.router.present(.googleSignIn)
@@ -80,11 +106,17 @@ struct LibraryScreen: View {
         .refreshable {
             async let replay: Void = store.loadReplay()
             if store.service.isSignedIn { await store.refreshLibrary() }
+            if model.spotifyLibrary.isConnected { await model.spotifyLibrary.refreshLibrary() }
             await replay
         }
         .task(id: store.service.listenerKey) {
             await store.loadLibraryIfNeeded()
             await store.libraryShown()
+        }
+        .task(id: "\(model.spotifyLibrary.isConnected)|\(model.spotifyLibrary.activeProfileKey ?? "")") {
+            if model.spotifyLibrary.isConnected {
+                await model.spotifyLibrary.loadLibraryIfNeeded()
+            }
         }
         .task { await store.loadReplay() }
         .accessibilityElement(children: .contain)
@@ -149,6 +181,25 @@ enum LibraryShelves {
     static let importedPlaylistsTitle = "Imported playlists"
 
     static func key(for shelf: HomeShelf) -> String { keyPrefix + shelf.title }
+
+    static func spotifyLibrary(playlists: [SpotifyLibraryPlaylist]) -> HomeShelf {
+        let items = playlists.map { playlist in
+            let subtitle: String = {
+                if let count = playlist.trackCount {
+                    return L10n.songCountPlural(count)
+                }
+                return playlist.ownerName
+            }()
+            return ShelfItem(
+                title: playlist.title,
+                subtitle: subtitle,
+                thumbnailUrl: playlist.thumbnailUrl,
+                videoId: nil,
+                browseId: playlist.id
+            )
+        }
+        return HomeShelf(title: L10n.spotifyLibrary, items: items)
+    }
 
     static func importedPlaylists(_ playlists: [ImportedCataloguePlaylist]) -> HomeShelf {
         let items = playlists.map { playlist in

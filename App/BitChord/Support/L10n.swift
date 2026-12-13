@@ -250,4 +250,94 @@ enum L10n {
     static var spotifyNoOwnedPlaylists: String {
         tr("spotify_no_owned_playlists", fallback: "No owned YouTube playlists found")
     }
+
+    static var spotifyLibrary: String {
+        tr("spotify_library", fallback: "Spotify library")
+    }
+
+    static var connectSpotify: String {
+        tr("connect_spotify", fallback: "Connect Spotify")
+    }
+
+    static var disconnectSpotify: String {
+        tr("disconnect_spotify", fallback: "Disconnect Spotify")
+    }
+
+    static var spotifyConnectSubtitle: String {
+        tr("spotify_connect_subtitle", fallback: "Browse your Liked Songs and playlists")
+    }
+
+    static var spotifyOAuthUnavailable: String {
+        tr("spotify_oauth_unavailable", fallback: "Requires approved Spotify app credentials")
+    }
+
+    static var spotifyOAuthUnavailableFooter: String {
+        tr(
+            "spotify_oauth_unavailable_footer",
+            fallback:
+                "Live Spotify sign-in requires configured provider credentials. You can still import public Spotify playlists from Library."
+        )
+    }
+
+    static var spotifyLibraryConnectedSubtitle: String {
+        tr("spotify_library_connected_subtitle", fallback: "Liked Songs and playlists")
+    }
+
+    static func spotifyConnectedAs(_ name: String) -> String {
+        String(
+            format: tr("spotify_connected_as", fallback: "Connected as %@"),
+            locale: LanguageBundle.locale, name)
+    }
+
+    static var spotifyLikedSongs: String {
+        tr("spotify_liked_songs", fallback: "Liked Songs")
+    }
+
+    static var spotifyPlaylists: String {
+        tr("spotify_playlists", fallback: "Spotify playlists")
+    }
+
+    static var spotifyBrowseLibrary: String {
+        tr("spotify_browse_library", fallback: "Browse Spotify library")
+    }
+
+    static var spotifyConnecting: String {
+        tr("spotify_connecting", fallback: "Connecting to Spotify…")
+    }
+
+    static var spotifyLoadMore: String {
+        tr("spotify_load_more", fallback: "Load more")
+    }
+
+    static var spotifyUnavailableOnSource: String {
+        tr("spotify_unavailable_on_source", fallback: "Unavailable on Spotify")
+    }
+
+    static var spotifyNoLikedSongs: String {
+        tr("spotify_no_liked_songs", fallback: "No Liked Songs found")
+    }
+
+    static var spotifyNoPlaylists: String {
+        tr("spotify_no_playlists", fallback: "No Spotify playlists found")
+    }
+
+    static var spotifySaveImportedPlaylist: String {
+        tr("spotify_save_imported_playlist", fallback: "Save imported playlist")
+    }
+
+    static var spotifyLoadingTracks: String {
+        tr("spotify_loading_tracks", fallback: "Loading Spotify tracks…")
+    }
+
+    static func spotifyTracksSummary(_ playable: Int, _ ambiguous: Int, _ unavailable: Int) -> String {
+        String(
+            format: tr(
+                "spotify_tracks_summary",
+                fallback: "%1$lld playable · %2$lld choose match · %3$lld unavailable"),
+            locale: LanguageBundle.locale, playable, ambiguous, unavailable)
+    }
+
+    static var spotifyPlayMatched: String {
+        tr("spotify_play_matched", fallback: "Play matched")
+    }
 }

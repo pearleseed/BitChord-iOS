@@ -180,7 +180,8 @@ final class TabNavigationTests: XCTestCase {
             .moodGenre(MoodGenre(title: "Chill", browseId: "FEmusic_moods", params: "p", thumbnailUrl: nil)), .history,
             .downloads,
             .localMusic,
-            .networkLibrary(.smb), .networkLibrary(.webDAV), .settings, .equalizer, .sources, .account, .discord,
+            .networkLibrary(.smb), .networkLibrary(.webDAV), .settings, .equalizer, .sources, .account,
+            .spotifyLibrary(playlistId: nil), .discord,
             .listenTogether, .replay, .libraryShowAll(browseId: "FE", title: "All")
         ]
         for route in routes { _ = RouteDestination(route: route).body }

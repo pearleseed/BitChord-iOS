@@ -21,20 +21,42 @@ extension CollectionsStore {
         title: String? = nil
     ) -> ImportedCataloguePlaylist? {
         let songs = preview.confirmedSongs
-        guard !songs.isEmpty else { return nil }
         let rawTitle = (title ?? preview.playlist.title).trimmingCharacters(in: .whitespacesAndNewlines)
         let resolvedTitle = rawTitle.isEmpty ? preview.playlist.title : rawTitle
-        let subtitle =
-            preview.playlist.subtitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return saveImportedPlaylist(
+            title: resolvedTitle,
+            subtitle: preview.playlist.subtitle,
+            sourceURL: preview.playlist.sourceURL.absoluteString,
+            sourcePlaylistId: preview.playlist.id,
+            thumbnailUrl: preview.playlist.thumbnailUrl,
+            songs: songs
+        )
+    }
+
+    /// Saves confirmed YouTube Music catalogue songs into the local catalogue playlist store.
+    @discardableResult
+    func saveImportedPlaylist(
+        title: String,
+        subtitle: String = "",
+        sourceURL: String? = nil,
+        sourcePlaylistId: String? = nil,
+        thumbnailUrl: String? = nil,
+        songs: [Song]
+    ) -> ImportedCataloguePlaylist? {
+        guard !songs.isEmpty else { return nil }
+        let resolvedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !resolvedTitle.isEmpty else { return nil }
+        let resolvedSubtitle =
+            subtitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? L10n.songCountPlural(songs.count)
-            : preview.playlist.subtitle
+            : subtitle
         guard
             let saved = service.saveImportedCataloguePlaylist(
                 title: resolvedTitle,
-                subtitle: subtitle,
-                sourceURL: preview.playlist.sourceURL.absoluteString,
-                sourcePlaylistId: preview.playlist.id,
-                thumbnailUrl: preview.playlist.thumbnailUrl ?? songs.first?.thumbnailUrl,
+                subtitle: resolvedSubtitle,
+                sourceURL: sourceURL,
+                sourcePlaylistId: sourcePlaylistId,
+                thumbnailUrl: thumbnailUrl ?? songs.first?.thumbnailUrl,
                 tracks: songs
             )
         else { return nil }

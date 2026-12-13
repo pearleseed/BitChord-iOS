@@ -12,6 +12,7 @@ extension AppSettingsTests {
         settings.lastfmSecret = "secret-lastfm-secret"
         settings.listenBrainzToken = "secret-token"
         settings.spotifySpdcToken = "secret-spdc"
+        settings.spotifyLibraryToken = "secret-spotify-library"
         settings.setPaxSenixApiKey("secret-paxsenix")
         settings.discordToken = "secret-discord"
         settings.configureWebDAV(url: "https://x", username: "u", password: "secret-webdav")
@@ -22,6 +23,7 @@ extension AppSettingsTests {
             "lastfm_secret": "secret-lastfm-secret",
             "listenbrainz_token": "secret-token",
             "spotify_spdc_token": "secret-spdc",
+            "spotify_library_token": "secret-spotify-library",
             "paxsenix_api_key": "secret-paxsenix",
             "discord_token": "secret-discord",
             "webdav_password": "secret-webdav",

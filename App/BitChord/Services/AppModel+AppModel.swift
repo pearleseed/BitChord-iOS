@@ -82,6 +82,7 @@ final class AppModel {
     @ObservationIgnored private var _downloadLibrary: DownloadLibrary?
     @ObservationIgnored private var _localPlaylists: LocalPlaylistStore?
     @ObservationIgnored private var _importedCataloguePlaylists: ImportedCataloguePlaylistStore?
+    @ObservationIgnored private var _spotifyLibrary: SpotifyLibrarySession?
     @ObservationIgnored private var _savedListSync: SavedListSyncCoordinator?
 
     /// Lyrics, with InnerTube's signed-in client behind the two YouTube providers.
@@ -197,6 +198,24 @@ final class AppModel {
         return store
     }
 
+    /// Profile-scoped connected Spotify library session (completely isolated from Canvas `sp_dc`
+    /// and public T29 imports).
+    @ObservationIgnored var spotifyLibrary: SpotifyLibrarySession {
+        if let existing = _spotifyLibrary { return existing }
+        let repository = self.repository
+        let session = SpotifyLibrarySession(
+            settings: settings,
+            activeProfileKey: accounts.isSignedIn ? accounts.listenerKey : nil,
+            configuration: .resolved(),
+            client: SpotifyWebLibraryClient(session: BitChordHTTP.session),
+            tokenSession: BitChordHTTP.session
+        ) { query in
+            try await repository.searchSongsForImport(query: query)
+        }
+        _spotifyLibrary = session
+        return session
+    }
+
     /// Artist pictures, pages and genres, kept on this device. Loaded at launch (`start()`).
     @ObservationIgnored lazy var replayFacts = ReplayArtistFacts.standard(
         genresEnabled: ReplayText.genresAvailable(settings: settings)
@@ -304,6 +323,7 @@ final class AppModel {
         downloadLibrary: DownloadLibrary? = nil,
         localPlaylists: LocalPlaylistStore? = nil,
         importedCataloguePlaylists: ImportedCataloguePlaylistStore? = nil,
+        spotifyLibrary: SpotifyLibrarySession? = nil,
         now: @escaping @Sendable () -> Date = { Date() },
         syncRemote: (any SavedListRemoteProviding)? = nil
     ) {
@@ -318,6 +338,7 @@ final class AppModel {
         self._downloadLibrary = downloadLibrary
         self._localPlaylists = localPlaylists
         self._importedCataloguePlaylists = importedCataloguePlaylists
+        self._spotifyLibrary = spotifyLibrary
         self.clock = now
         self.syncRemote = syncRemote
         palettes = .shared
@@ -534,6 +555,7 @@ final class AppModel {
 
     private func installListener() {
         let syncProfile = accounts.isSignedIn ? accounts.listenerKey : nil
+        _spotifyLibrary?.switchProfile(to: syncProfile)
         if let sync = _savedListSync {
             sync.setProfileKey(syncProfile)
         } else if syncProfile != nil, settings.autoDownloadLikedSongs || settings.autoSyncSavedPlaylists {

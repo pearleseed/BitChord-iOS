@@ -89,6 +89,8 @@ extension AppSettingsTests {
         settings.listenBrainzToken = "lb"
         settings.listenBrainzPrimaryArtistOnly = true
         settings.spotifySpdcToken = "spdc"
+        settings.spotifyLibraryToken = "spotify-lib"
+        settings.setSpotifyLibraryToken("spotify-lib-a", for: "acct-a:p-personal")
         settings.discordToken = "discord"
         settings.setDiscordAccount(username: "u", name: "N", avatar: "a")
         settings.discordRpcEnabled = false
@@ -193,6 +195,9 @@ extension AppSettingsTests {
         XCTAssertEqual(restored.listenBrainzToken, "lb")
         XCTAssertTrue(restored.listenBrainzPrimaryArtistOnly)
         XCTAssertEqual(restored.spotifySpdcToken, "spdc")
+        XCTAssertEqual(restored.spotifyLibraryToken, "spotify-lib")
+        XCTAssertEqual(restored.spotifyLibraryToken(for: "acct-a:p-personal"), "spotify-lib-a")
+        XCTAssertEqual(restored.spotifyLibraryToken(for: "acct-a:p-brand"), "")
         XCTAssertEqual(restored.discordToken, "discord")
         XCTAssertEqual(restored.discordUsername, "u")
         XCTAssertEqual(restored.discordName, "N")

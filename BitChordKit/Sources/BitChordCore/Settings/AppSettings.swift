@@ -682,6 +682,49 @@ public final class AppSettings {
         didSet { writeCredential(.spotifySpdcToken, spotifySpdcToken) }
     }
 
+    /// Spotify OAuth library credential (unscoped fallback). Profile-scoped sessions use
+    /// ``spotifyLibraryToken(for:)`` and ``setSpotifyLibraryToken(_:for:)``. Keychain-backed and
+    /// completely isolated from ``spotifySpdcToken``.
+    public var spotifyLibraryToken: String = "" {
+        didSet { writeCredential(.spotifyLibraryToken, spotifyLibraryToken) }
+    }
+
+    /// Keychain key for the connected Spotify library credential scoped to `profileKey`.
+    nonisolated public static func spotifyLibraryCredentialKey(for profileKey: String?) -> String {
+        let normalized = profileKey?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !normalized.isEmpty else { return CredentialKey.spotifyLibraryToken.rawValue }
+        return "\(CredentialKey.spotifyLibraryToken.rawValue):\(normalized)"
+    }
+
+    /// Reads the connected Spotify library credential for `profileKey`, never touching Canvas's `spotifySpdcToken`.
+    public func spotifyLibraryToken(for profileKey: String?) -> String {
+        let key = Self.spotifyLibraryCredentialKey(for: profileKey)
+        if key == CredentialKey.spotifyLibraryToken.rawValue {
+            return spotifyLibraryToken
+        }
+        do {
+            return try credentials.string(forKey: key) ?? ""
+        } catch {
+            DebugLog.w("BitChordCore", "Couldn't read credential \(key)", error: error)
+            return ""
+        }
+    }
+
+    /// Stores or deletes (`""`) the connected Spotify library credential for `profileKey`.
+    public func setSpotifyLibraryToken(_ value: String, for profileKey: String?) {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        let key = Self.spotifyLibraryCredentialKey(for: profileKey)
+        if key == CredentialKey.spotifyLibraryToken.rawValue {
+            spotifyLibraryToken = trimmed
+            return
+        }
+        do {
+            try credentials.setString(trimmed, forKey: key)
+        } catch {
+            DebugLog.e("BitChordCore", "Couldn't store credential \(key)", error: error)
+        }
+    }
+
     // MARK: Discord Rich Presence
 
     /// The connected Discord account's token; empty means not connected. Keychain-backed: unlike a
@@ -1092,6 +1135,7 @@ public final class AppSettings {
         listenBrainzToken = readCredential(.listenBrainzToken)
         listenBrainzPrimaryArtistOnly = readBool(.listenBrainzPrimaryArtistOnly, default: false)
         spotifySpdcToken = readCredential(.spotifySpdcToken)
+        spotifyLibraryToken = readCredential(.spotifyLibraryToken)
 
         discordToken = readCredential(.discordToken)
         discordUsername = readString(.discordUsername) ?? ""

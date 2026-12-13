@@ -207,6 +207,8 @@ struct RouteDestination: View {
             SourcesScreen()
         case .account:
             AccountScreen()
+        case .spotifyLibrary(let playlistId):
+            SpotifyLibraryScreen(initialPlaylistId: playlistId)
         case .discord:
             DiscordScreen()
         case .listenTogether:

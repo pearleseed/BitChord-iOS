@@ -74,6 +74,8 @@ struct AccountScreen: View {
                 }
             }
 
+            spotifyLibraryGroup
+
             if AppSettings.scrobblingAvailable {
                 scrobblingGroups
             } else {
@@ -110,6 +112,63 @@ struct AccountScreen: View {
                 }
             }
         #endif
+    }
+
+    @ViewBuilder
+    private var spotifyLibraryGroup: some View {
+        let spotify = model.spotifyLibrary
+        let connectedSubtitle: String =
+            if let name = spotify.profile?.displayName, !name.isEmpty {
+                L10n.spotifyConnectedAs(name)
+            } else {
+                L10n.spotifyLibraryConnectedSubtitle
+            }
+        let footer: String? = {
+            if let error = spotify.authError { return error }
+            if !spotify.isConnected && !spotify.isOAuthConfigured {
+                return L10n.spotifyOAuthUnavailableFooter
+            }
+            return nil
+        }()
+        SettingsGroup(header: L10n.spotifyLibrary, footer: footer) {
+            if spotify.isConnected {
+                SettingsRow(
+                    symbol: "music.note.list",
+                    title: L10n.spotifyBrowseLibrary,
+                    subtitle: connectedSubtitle
+                ) {
+                    router.open(.spotifyLibrary())
+                }
+                SettingsCenteredActionRow(label: L10n.disconnectSpotify) {
+                    spotify.disconnect()
+                }
+                .accessibilityIdentifier("account.spotify.disconnect")
+            } else if spotify.isOAuthConfigured {
+                SettingsRow(
+                    symbol: "music.note.list",
+                    title: L10n.connectSpotify,
+                    subtitle: spotify.isAuthorizing ? L10n.spotifyConnecting : L10n.spotifyConnectSubtitle,
+                    enabled: !spotify.isAuthorizing
+                ) {
+                    Task { await spotify.connect() }
+                }
+                .accessibilityIdentifier("account.spotify.connect")
+            } else {
+                Button {
+                } label: {
+                    SettingsRow(
+                        symbol: "music.note.list",
+                        title: L10n.connectSpotify,
+                        subtitle: L10n.spotifyOAuthUnavailable,
+                        enabled: false
+                    )
+                }
+                .buttonStyle(SettingsRowButtonStyle())
+                .disabled(true)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("account.spotify.connect")
+            }
+        }
     }
 
     @ViewBuilder

@@ -84,6 +84,7 @@ enum AppRoute: Hashable {
     case equalizer
     case sources
     case account
+    case spotifyLibrary(playlistId: String? = nil)
     case discord
     case listenTogether
     case replay

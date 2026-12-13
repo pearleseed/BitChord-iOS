@@ -179,6 +179,7 @@ extension AppSettings {
         case lastfmSecret = "lastfm_secret"
         case listenBrainzToken = "listenbrainz_token"
         case spotifySpdcToken = "spotify_spdc_token"
+        case spotifyLibraryToken = "spotify_library_token"
         case paxSenixApiKey = "paxsenix_api_key"
         case discordToken = "discord_token"
         case webdavPassword = "webdav_password"
