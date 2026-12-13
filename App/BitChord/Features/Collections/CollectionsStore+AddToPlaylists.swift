@@ -264,37 +264,28 @@ extension CollectionsStore {
         while let current = next {
             guard !Task.isCancelled, pageGeneration[browseId] == generation else { return }
             guard
-                (try? await fetchContinuationPage(browseId: browseId, token: current, generation: generation)) != nil
+                let resolved = try? await fetchContinuationPage(
+                    browseId: browseId, token: current, generation: generation)
             else { return }
-            guard !Task.isCancelled, pageGeneration[browseId] == generation,
-                let state = pageContinuations[browseId],
-                state.generation == generation,
-                !state.isExhausted
-            else { return }
-            next = state.nextToken
+            guard !Task.isCancelled, pageGeneration[browseId] == generation else { return }
+            next = resolved.continuation
         }
     }
 
     private func loadContinuationPage(
         browseId: String, token: String, generation: Int
     ) async throws -> QueueContinuation.Page {
-        let fetched = try await fetchContinuationPage(browseId: browseId, token: token, generation: generation)
-        let thumbnailUrl = pageGeneration[browseId] == generation ? pages[browseId]?.thumbnailUrl : nil
-        let isExhausted =
-            pageContinuations[browseId]?.generation == generation && pageContinuations[browseId]?.isExhausted == true
-        return QueueContinuation.Page(
-            songs: fetched.songs.withArtwork(thumbnailUrl),
-            continuation: isExhausted ? nil : fetched.continuation
-        )
+        try await fetchContinuationPage(browseId: browseId, token: token, generation: generation)
     }
 
     private func fetchContinuationPage(
         browseId: String, token: String, generation: Int
-    ) async throws -> YTMusicRepository.SongPage {
+    ) async throws -> QueueContinuation.Page {
         guard pageGeneration[browseId] == generation, var state = pageContinuations[browseId],
             state.generation == generation
         else {
-            return try await service.moreSongs(token)
+            let fetched = try await service.moreSongs(token)
+            return QueueContinuation.Page(songs: fetched.songs, continuation: fetched.continuation)
         }
         if let cached = state.resolvedPages[token] {
             return cached
@@ -307,7 +298,7 @@ extension CollectionsStore {
             state.nextToken = nil
             state.isExhausted = true
             pageContinuations[browseId] = state
-            return YTMusicRepository.SongPage(songs: [], continuation: nil)
+            return QueueContinuation.Page(songs: [], continuation: nil)
         }
 
         let service = self.service
@@ -324,7 +315,7 @@ extension CollectionsStore {
         token: String,
         browseId: String,
         generation: Int
-    ) async throws -> YTMusicRepository.SongPage {
+    ) async throws -> QueueContinuation.Page {
         let fetched: YTMusicRepository.SongPage
         do {
             fetched = try await task.value
@@ -337,35 +328,41 @@ extension CollectionsStore {
             throw error
         }
 
-        if pageContinuations[browseId]?.generation == generation {
-            if pageContinuations[browseId]?.inFlight?.token == token {
-                pageContinuations[browseId]?.inFlight = nil
-            }
-            applyContinuationPage(fetched, token: token, browseId: browseId, generation: generation)
+        guard pageGeneration[browseId] == generation else {
+            return QueueContinuation.Page(songs: fetched.songs, continuation: fetched.continuation)
         }
-        return fetched
+        if pageContinuations[browseId]?.inFlight?.token == token {
+            pageContinuations[browseId]?.inFlight = nil
+        }
+        return applyContinuationPage(fetched, token: token, browseId: browseId, generation: generation)
     }
 
     private func applyContinuationPage(
         _ fetched: YTMusicRepository.SongPage, token: String, browseId: String, generation: Int
-    ) {
+    ) -> QueueContinuation.Page {
         guard pageGeneration[browseId] == generation,
             var state = pageContinuations[browseId],
             state.generation == generation
-        else { return }
+        else {
+            return QueueContinuation.Page(songs: fetched.songs, continuation: fetched.continuation)
+        }
+        if let alreadyResolved = state.resolvedPages[token] {
+            return alreadyResolved
+        }
         guard state.seenTokens.insert(token).inserted else {
             state.nextToken = nil
             state.isExhausted = true
             pageContinuations[browseId] = state
-            return
+            return QueueContinuation.Page(songs: [], continuation: nil)
         }
-        state.resolvedPages[token] = fetched
 
         guard let page = pages[browseId], let existing = page.songs.value else {
+            let empty = QueueContinuation.Page(songs: fetched.songs, continuation: nil)
+            state.resolvedPages[token] = empty
             state.nextToken = nil
             state.isExhausted = true
             pageContinuations[browseId] = state
-            return
+            return empty
         }
         var known = Set(existing.map(\.videoId))
         let added = fetched.songs.filter { known.insert($0.videoId).inserted }.withArtwork(page.thumbnailUrl)
@@ -374,10 +371,12 @@ extension CollectionsStore {
             .filter { !known.contains($0.videoId) && knownSuggested.insert($0.videoId).inserted }
             .withArtwork(page.thumbnailUrl)
         if added.isEmpty && addedSuggested.isEmpty {
+            let loopEnd = QueueContinuation.Page(songs: fetched.songs.withArtwork(page.thumbnailUrl), continuation: nil)
+            state.resolvedPages[token] = loopEnd
             state.nextToken = nil
             state.isExhausted = true
             pageContinuations[browseId] = state
-            return
+            return loopEnd
         }
         updatePage(browseId) { page in
             page.songs = .success(existing + added)
@@ -387,14 +386,23 @@ extension CollectionsStore {
             let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             return trimmed.isEmpty ? nil : trimmed
         }
+        let effectiveNext: String?
         if let next, !state.seenTokens.contains(next) {
+            effectiveNext = next
             state.nextToken = next
             state.isExhausted = false
         } else {
+            effectiveNext = nil
             state.nextToken = nil
             state.isExhausted = true
         }
+        let resolved = QueueContinuation.Page(
+            songs: fetched.songs.withArtwork(page.thumbnailUrl),
+            continuation: effectiveNext
+        )
+        state.resolvedPages[token] = resolved
         pageContinuations[browseId] = state
+        return resolved
     }
 
     /// Saves the release to the library or takes it out — optimistic, rolled back if YouTube

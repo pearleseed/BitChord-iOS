@@ -78,7 +78,7 @@ final class CollectionsStore {
         var nextToken: String?
         var seenTokens: Set<String> = []
         var inFlight: (token: String, task: Task<YTMusicRepository.SongPage, Error>)?
-        var resolvedPages: [String: YTMusicRepository.SongPage] = [:]
+        var resolvedPages: [String: QueueContinuation.Page] = [:]
         var isExhausted = false
     }
 

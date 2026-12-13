@@ -163,6 +163,124 @@ final class AlbumPlaylistPageTests: XCTestCase {
         XCTAssertEqual(service.calls.filter { $0 == "more:t1" }.count, 2)
     }
 
+    /// A 3-page playlist (`t1 -> t2 -> nil`) where `fillIn` and playback race on `t1`: coalescing
+    /// must not double-apply `t1` as a cycle or drop page 3 (`t2`).
+    func testThreePageCoalescedContinuationLoadsAllPagesWhenFillInAndPlaybackRace() async throws {
+        await enableAccessibilityTree()
+        let service = FakeCollectionsService()
+        service.songPages["VLPL3page"] = .init(
+            songs: [
+                CollectionsFixtures.song("p1", "Page 1 A"),
+                CollectionsFixtures.song("p2", "Page 1 B")
+            ],
+            continuation: "t1"
+        )
+        service.continuations["t1"] = .init(
+            songs: [
+                CollectionsFixtures.song("p2", "Page 1 B"),
+                CollectionsFixtures.song("p3", "Page 2 A")
+            ],
+            continuation: "t2"
+        )
+        service.continuations["t2"] = .init(
+            songs: [
+                CollectionsFixtures.song("p4", "Page 3 A"),
+                CollectionsFixtures.song("p5", "Page 3 B")
+            ],
+            continuation: nil
+        )
+        service.holdContinuationToken = "t1"
+        let entered = expectation(description: "3-page continuation t1 started")
+        service.continuationEntered = entered
+
+        let (model, store, _) = makeCollectionsTestModel(self, service: service)
+        let harness = PlayerHarness(test: self)
+        let host = await host(
+            AlbumPlaylistScreen(browseId: "VLPL3page", seed: nil), model: model,
+            player: harness.player, inScene: true, settle: 0.2)
+        await fulfillment(of: [entered], timeout: 5)
+
+        let foundPlay = await host.view.control(identifier: "detail.play", label: L10n.play)
+        let playButton = try XCTUnwrap(foundPlay, "Play button missing: \(host.view.renderedLabels)")
+        XCTAssertTrue(playButton.accessibilityActivate())
+
+        let manual = CollectionsFixtures.song("m1", "Manual Next")
+        XCTAssertEqual(harness.player.playNext([manual]), .added(count: 1))
+
+        service.releaseContinuation()
+        await waitUntil("all three pages load into queue and store") {
+            harness.player.songs.map(\.videoId) == ["p1", "m1", "p2", "p3", "p4", "p5"]
+                && store.page("VLPL3page")?.songs.value?.map(\.videoId) == ["p1", "p2", "p3", "p4", "p5"]
+        }
+        XCTAssertEqual(service.calls.filter { $0 == "more:t1" }.count, 1)
+        XCTAssertEqual(service.calls.filter { $0 == "more:t2" }.count, 1)
+        XCTAssertEqual(
+            harness.player.songs.map(\.queueTier),
+            [.context, .userQueue, .context, .context, .context, .context]
+        )
+    }
+
+    /// When page 1 has >= 12 tracks, starting playback at track 0 defers `PlaybackQueueController`
+    /// refill until upcoming context tracks drop below 12; if background `fillIn` already resolved
+    /// `t1 -> t2 -> nil` meanwhile, the cached `t1` must still hand `t2` to playback so page 3 loads.
+    func testLargeFirstPageDefersPlaybackRefillAndStillLoadsAllThreePagesAfterFillInCompletes() async throws {
+        await enableAccessibilityTree()
+        let service = FakeCollectionsService()
+        service.songPages["VLPLlarge3"] = .init(
+            songs: (1...15).map { CollectionsFixtures.song("p\($0)", "Song \($0)") },
+            continuation: "t1"
+        )
+        service.continuations["t1"] = .init(
+            songs: [
+                CollectionsFixtures.song("p16", "Song 16"),
+                CollectionsFixtures.song("p17", "Song 17")
+            ],
+            continuation: "t2"
+        )
+        service.continuations["t2"] = .init(
+            songs: [
+                CollectionsFixtures.song("p18", "Song 18"),
+                CollectionsFixtures.song("p19", "Song 19")
+            ],
+            continuation: nil
+        )
+        service.holdContinuationToken = "t1"
+        let entered = expectation(description: "large 3-page continuation t1 started")
+        service.continuationEntered = entered
+
+        let (model, store, _) = makeCollectionsTestModel(self, service: service)
+        let harness = PlayerHarness(test: self)
+        let host = await host(
+            AlbumPlaylistScreen(browseId: "VLPLlarge3", seed: nil), model: model,
+            player: harness.player, inScene: true, settle: 0.2)
+        await fulfillment(of: [entered], timeout: 5)
+
+        // Start playback at track 0 (14 upcoming context tracks >= 12): queue defers fetching t1.
+        let foundPlay = await host.view.control(identifier: "detail.play", label: L10n.play)
+        let playButton = try XCTUnwrap(foundPlay, "Play button missing: \(host.view.renderedLabels)")
+        XCTAssertTrue(playButton.accessibilityActivate())
+        XCTAssertEqual(harness.player.songs.count, 15)
+
+        // Release t1: fillIn fetches both t1 and t2 to exhaustion while playback is still at index 0.
+        service.releaseContinuation()
+        await waitUntil("fillIn completes all 3 pages while playback stays deferred") {
+            store.page("VLPLlarge3")?.songs.value?.count == 19
+                && store.pageContinuations["VLPLlarge3"]?.isExhausted == true
+        }
+        XCTAssertEqual(harness.player.songs.count, 15)
+
+        // Advance past index 3 so upcoming context drops below 12: cached t1 hands t2 cleanly and
+        // loads both page 2 and page 3 without extra network requests.
+        for _ in 0..<4 {
+            XCTAssertTrue(harness.player.next())
+        }
+        await waitUntil("playback loads both cached page 2 and page 3") {
+            harness.player.songs.map(\.videoId) == (1...19).map { "p\($0)" }
+        }
+        XCTAssertEqual(service.calls.filter { $0 == "more:t1" }.count, 1)
+        XCTAssertEqual(service.calls.filter { $0 == "more:t2" }.count, 1)
+    }
+
     /// Saving to the library is optimistic and rolled back when YouTube refuses.
     func testSavingToTheLibraryIsOptimisticAndRolledBackOnRefusal() async {
         let (store, service) = makeCollectionsStore()
