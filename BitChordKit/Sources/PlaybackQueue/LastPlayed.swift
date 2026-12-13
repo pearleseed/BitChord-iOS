@@ -9,11 +9,14 @@ public struct LastPlayedSnapshot: Hashable, Sendable {
     /// Index of the current entry in ``songs``; always valid.
     public var index: Int
     public var positionMs: Int64
+    /// Entry id of the current entry in ``songs``, preserved to disambiguate duplicate `videoId`s.
+    public var currentEntryId: String?
 
-    public init(songs: [Song], index: Int, positionMs: Int64) {
+    public init(songs: [Song], index: Int, positionMs: Int64, currentEntryId: String? = nil) {
         self.songs = songs
         self.index = index
         self.positionMs = positionMs
+        self.currentEntryId = currentEntryId ?? (songs.indices.contains(index) ? songs[index].queueEntryId : nil)
     }
 }
 
@@ -86,10 +89,12 @@ public final class LastPlayedStore: @unchecked Sendable {
             return
         }
         setHasQueue(true)
+        let entryId = queue.tracks[windowIndex].queueEntryId
         writer.async { [store] in
             self.write(queue, name: Self.queueFile, store: store)
             self.write(
-                StoredState(index: windowIndex, positionMs: nil), name: Self.stateFile, store: store, merge: true)
+                StoredState(index: windowIndex, positionMs: nil, currentEntryId: entryId),
+                name: Self.stateFile, store: store, merge: true)
         }
     }
 
@@ -103,17 +108,20 @@ public final class LastPlayedStore: @unchecked Sendable {
             return
         }
         setHasQueue(true)
+        let entryId = queue.tracks[windowIndex].queueEntryId
         writer.sync {
             write(queue, name: Self.queueFile, store: store)
-            write(StoredState(index: windowIndex, positionMs: max(positionMs, 0)), name: Self.stateFile, store: store)
+            write(
+                StoredState(index: windowIndex, positionMs: max(positionMs, 0), currentEntryId: entryId),
+                name: Self.stateFile, store: store)
         }
     }
 
     /// Updates only the index and position: no queue conversion or JSON of songs. Ignored while no
     /// queue is saved, so a stale position can't outlive the queue it belonged to.
-    public func savePlaybackState(index: Int, positionMs: Int64) {
+    public func savePlaybackState(index: Int, positionMs: Int64, currentEntryId: String? = nil) {
         guard currentHasQueue() else { return }
-        let state = StoredState(index: max(index, 0), positionMs: max(positionMs, 0))
+        let state = StoredState(index: max(index, 0), positionMs: max(positionMs, 0), currentEntryId: currentEntryId)
         writer.async { [store] in
             self.write(state, name: Self.stateFile, store: store)
         }
@@ -126,12 +134,27 @@ public final class LastPlayedStore: @unchecked Sendable {
                 !stored.tracks.isEmpty
             else { return nil }
             let state = try? store.load(StoredState.self, from: Self.stateFile)
-            let index = state?.index ?? stored.index ?? 0
+            let rawIndex = state?.index ?? stored.index ?? 0
+            let clampedIndex = min(max(rawIndex, 0), stored.tracks.count - 1)
+            let resolvedIndex: Int
+            if let entryId = state?.currentEntryId?.trimmingCharacters(in: .whitespacesAndNewlines), !entryId.isEmpty {
+                if stored.tracks[clampedIndex].queueEntryId == entryId {
+                    resolvedIndex = clampedIndex
+                } else if let matched = stored.tracks.firstIndex(where: { $0.queueEntryId == entryId }) {
+                    resolvedIndex = matched
+                } else {
+                    resolvedIndex = clampedIndex
+                }
+            } else {
+                resolvedIndex = clampedIndex
+            }
+            let migrated = QueueWindowPlan.canonicalEntries(stored.tracks) { index, _ in "legacy-\(index)" }
             let position = state?.positionMs ?? stored.positionMs ?? 0
             return LastPlayedSnapshot(
-                songs: stored.tracks,
-                index: min(max(index, 0), stored.tracks.count - 1),
-                positionMs: max(position, 0)
+                songs: migrated,
+                index: resolvedIndex,
+                positionMs: max(position, 0),
+                currentEntryId: migrated[resolvedIndex].queueEntryId
             )
         }
     }
@@ -172,6 +195,8 @@ public final class LastPlayedStore: @unchecked Sendable {
         var index: Int
         /// Nil keeps the position already on disk (a queue edit doesn't move the playhead).
         var positionMs: Int64?
+        /// Identifies the exact occurrence when duplicate `videoId`s share the snapshot window.
+        var currentEntryId: String?
     }
 
     private func encodeWindow(_ songs: [Song], index: Int) -> (StoredQueue, Int)? {

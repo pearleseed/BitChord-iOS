@@ -195,7 +195,7 @@ extension PlaybackQueueController {
                 // Repeat-all still means the whole queue: history that has fallen out of the window
                 // rotates to the end instead of being deleted, so it becomes upcoming again in the
                 // same order and the loop can go on indefinitely.
-                next.songs.append(contentsOf: head)
+                next.songs.append(contentsOf: head.map(\.withEntryId))
             }
             next.currentIndex -= expired
         }

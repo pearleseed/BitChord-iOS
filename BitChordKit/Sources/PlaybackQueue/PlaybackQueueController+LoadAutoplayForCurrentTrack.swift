@@ -230,7 +230,11 @@ extension PlaybackQueueController {
     /// whose stash was lost on the wrong track of the personal queue.
     func savePlaybackState() {
         guard !state.isEmpty, !party.inParty else { return }
-        lastPlayed?.savePlaybackState(index: state.currentIndex - persistedQueueStart, positionMs: playheadMs)
+        lastPlayed?.savePlaybackState(
+            index: state.currentIndex - persistedQueueStart,
+            positionMs: playheadMs,
+            currentEntryId: state.currentSong?.queueEntryId
+        )
     }
 
     // MARK: - Test seams
