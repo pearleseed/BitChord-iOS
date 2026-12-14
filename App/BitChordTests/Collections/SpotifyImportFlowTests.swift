@@ -61,6 +61,14 @@ final class SpotifyImportFlowTests: XCTestCase {
     }
 
     func testPreviewAllowsAmbiguousSelectionAndCancellationWritesNothing() async throws {
+        try await checkPreviewAndCancellation(compact: false)
+    }
+
+    func testPreviewAllowsAmbiguousSelectionInCompactViewport() async throws {
+        try await checkPreviewAndCancellation(compact: true)
+    }
+
+    private func checkPreviewAndCancellation(compact: Bool) async throws {
         await enableAccessibilityTree()
         let service = FakeCollectionsService()
         service.isSignedIn = false
@@ -82,7 +90,7 @@ final class SpotifyImportFlowTests: XCTestCase {
         )
 
         // Reproduce a compact viewport where the second row starts offscreen.
-        host.view.frame.size.height = 480
+        if compact { host.view.frame.size.height = 480 }
         importModel.linkInput = "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M"
         await waitUntil("preview button enables") {
             guard
@@ -107,12 +115,13 @@ final class SpotifyImportFlowTests: XCTestCase {
 
         // The preview uses a LazyVStack. Bring the second row into the accessibility tree
         // before activating it, even if the keyboard or a compact window reduced the viewport.
+        var ambigControl: NSObject?
         await waitUntil("the ambiguous candidate scrolls into view") {
-            if !host.view.accessibleControls(
-                identifier: "spotify.candidate.1.1", label: "Midnight City (Live) · M83 · 4:12"
-            ).isEmpty {
-                return true
-            }
+            ambigControl =
+                host.view.accessibleControls(
+                    identifier: "spotify.candidate.1.1", label: "Midnight City (Live) · M83 · 4:12"
+                ).first
+            if ambigControl != nil { return true }
             host.view.layoutIfNeeded()
             guard
                 let scroll = host.view.allSubviews.compactMap({ $0 as? UIScrollView })
@@ -123,10 +132,6 @@ final class SpotifyImportFlowTests: XCTestCase {
             return false
         }
         // Select second candidate for the ambiguous row via accessibility tap.
-        let ambigControl = await host.view.control(
-            identifier: "spotify.candidate.1.1",
-            label: "Midnight City (Live) · M83 · 4:12"
-        )
         let ambigButton = try XCTUnwrap(ambigControl, "ambiguous candidate missing: \(host.view.renderedLabels)")
         XCTAssertTrue(ambigButton.accessibilityActivate())
         XCTAssertEqual(importModel.preview?.confirmedVideoIDs, ["yt1", "yt2b"])

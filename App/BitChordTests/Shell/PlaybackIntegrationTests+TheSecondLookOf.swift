@@ -39,17 +39,37 @@ extension QualityUpgradeWiringTests {
         let cache = try makeTestCache(in: makeTemporaryDirectory(self))
         let harness = PlayerHarness(test: self, cache: cache, session: FileRangeProtocol.session())
         let search = FakeUpgradeSearch()
-        _ = controller(harness, search: search)
+        let clock = Self.shortProof
+        _ = controller(harness, search: search, proofClock: clock)
         let song = try harness.song("slowCopy1", seconds: 120)
         harness.resolver.markBelowRequest(song.videoId)
-        // Each segment's audio (not the layout's head reads) 0.8 s late: the copy is whole at
-        // about 25 s, past the proof's deadline, while arriving five times faster than it plays.
-        try await answerWithSegmentedCopy(harness, search, of: song, seconds: 120) { _ in .milliseconds(800) }
+        // The proof sees committed ranges. Finish the first MiB before the six-second
+        // check and keep the remaining four-second segments arriving beyond it.
+        try await answerWithSegmentedCopy(harness, search, of: song, seconds: 120) { name in
+            guard let index = Int(name.dropFirst(3).prefix(while: { $0.isNumber })) else { return .zero }
+            return index < 22 ? .milliseconds(190) : .milliseconds(400)
+        }
 
         harness.player.play([song], startAt: 0)
+        await waitUntil("the segmented copy starts proving") {
+            if case .proving? = harness.player.qualityUpgrade?.phase { return true }
+            return false
+        }
+        let proving = ContinuousClock.now
+        try await Task.sleep(for: clock.timeout + clock.check)
+        guard case .proving? = harness.player.qualityUpgrade?.phase else {
+            return XCTFail("the faster copy must still be proving beyond the deadline")
+        }
+        let slot = AudioCacheKey(trackID: song.videoId, rendition: "hifi")
+        let length = await cache.contentLength(of: slot)
+        let received = await cache.cachedRanges(of: slot).reduce(Int64(0)) { $0 + ($1.upperBound - $1.lowerBound) }
+        XCTAssertGreaterThan(received, 0)
+        XCTAssertLessThan(received, length, "the proof must extend while the copy is still arriving")
+        XCTAssertFalse(upgradeAsked(harness))
         await waitUntil("the copy is swapped in once it has arrived", timeout: 50) {
             harness.engine.currentItem?.id.hasSuffix("#hifi") == true && harness.engine.isPlaying
         }
+        XCTAssertLessThan(ContinuousClock.now - proving, clock.ceiling, "the swap must finish within the proof budget")
     }
 
     /// A copy arriving slower than it plays (a Dolby Atmos copy at 85 KB/s of the 96 it

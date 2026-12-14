@@ -8,7 +8,7 @@
 
 **Tech stack** — XCTest, SwiftPM, Xcode, GitHub Actions and the existing zsh scripts.
 
-**Spec** — [Verification requirements](../../../CONTRIBUTING.md#build-and-test), [phase completion checklist](2026-12-12-feature-checklist.md#verification-and-completion) and the evidence and acceptance criteria below. Tasks 1–3 are implemented locally on `codex/test-performance`. Hosted trials remain pending. Tasks 4–6 are proposals.
+**Spec** — [Verification requirements](../../../CONTRIBUTING.md#build-and-test), [phase completion checklist](2026-12-12-feature-checklist.md#verification-and-completion) and the evidence and acceptance criteria below. Tasks 1–3 are implemented locally on `codex/test-performance`. Hosted trials remain pending. Tasks 4–6 have local results below. The historical silent-intro failure remains open.
 
 ## What to do first
 
@@ -54,9 +54,45 @@ Overlap saved 8.09s (8.2%) to the first suite and 9.11s through test completion 
 
 The full Mac selection and every outcome matched the earlier 3,219-case run. The two full runs above overlapped, so use them for correctness only. The simulator log and Xcode result matched on all 4,186 IDs and outcomes. Both playback cases flagged by historical CI passed. The original app, test sources, test plans and build scripts are unchanged from `b68d4bb`.
 
-**Open failure** — `SpotifyImportFlowTests.testPreviewAllowsAmbiguousSelectionAndCancellationWritesNothing` failed at `App/BitChordTests/Collections/SpotifyImportFlowTests.swift:111`. The preview loaded, but the second ambiguous candidate was absent from the accessibility lookup. All six cases passed on the same simulator when rerun via `scripts/focus_tests.py sim BitChordTests/SpotifyImportFlowTests`. The full invocation still exited 65. Root cause remains unconfirmed.
+**Baseline failure, fixed below** — `SpotifyImportFlowTests.testPreviewAllowsAmbiguousSelectionAndCancellationWritesNothing` failed at `App/BitChordTests/Collections/SpotifyImportFlowTests.swift:111`. The preview loaded, but the second ambiguous candidate was absent from the accessibility lookup. All six cases passed on the same simulator when rerun via `scripts/focus_tests.py sim BitChordTests/SpotifyImportFlowTests`. The full invocation still exited 65. See the compact viewport reproduction below.
 
 The new summary extracted all 19 targets, one failed attempt, zero retries and 778.09s of case time from the full simulator result. All-ID digest `1a10feeb91ab79912ff77ebec2b99d07c1732ea806b41fb9428e0a486b83529b`. Skipped-ID digest `3b86b64a9f3dafcbdeb49d612de4e4d443caf2138c47d82bed68ef005e183805`. Compare only on the same revision and platform.
+
+### Local follow-up for tasks 4–6 and Spotify import
+
+Xcode 27.2, iPhone 18 Pro on iOS 27.2, live tests disabled. The working tree was based on `ec19d54`. No hosted runs were dispatched.
+
+| Full gate | Cases | Passed | Skipped | Failed | Baseline IDs lost |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Mac · `scripts/kit-test.sh` | 3,221 | 3,159 | 62 | 0 | 0 |
+| Simulator · `scripts/sim-test.sh` | 4,197 | 4,131 | 66 | 0 | 0 |
+
+All 19 simulator targets ran. The raw log and result bundle agreed on every ID and outcome with no retries. The skipped-ID digest was unchanged on the simulator, and the Mac skip set also matched. The only changed outcome was the Spotify failure becoming a pass. Since the baseline the simulator gained 11 tests covering deadlines, navigation, artwork, quality, gate isolation and compact Spotify import. The Mac gained the quality and gate tests. This checks test inventory and outcomes, without measuring line coverage.
+
+Summed simulator case time fell from 778.09s to 756.34s. Xcode’s test operation including startup rose from 822.27s to 835.94s. These single full runs differed in revision, population and concurrent load. They establish correctness only. Use the paired measurements below to judge the targeted optimization.
+
+**Spotify and playback** — The compact 480-point viewport reproduced the missing candidate. The preview model was ready before the lazy row appeared in the accessibility tree. Scroll when needed, then activate the actual candidate. Both normal and compact tests verify the selected IDs, cancellation and absence of writes. The original track-log test also failed in the control with resolution present and first audio absent. A unique track ID and a bounded wait for its first-audio event keep both log assertions meaningful.
+
+Both Spotify layouts, the track log, silent intro and three upgrade cases each passed 20 iterations without retries, then passed in the full run. The silent intro always started at 1.80s with a first frame at 1.614s. The historical early frame remains unreproduced. Keep its original bounds and first-frame diagnostics.
+
+**Upgrade timing** — The proposed 48s file fit inside a single cache request. The six-second proof saw zero committed bytes despite segment reads, including in a second pilot with two immediate segments. The accepted 120s fixture completes the first MiB before the check, then slows delivery while staying faster than playback. At 6.5s the test requires a partially cached copy still proving with no swap requested. It then requires hi-fi playback inside the 30s budget. Production clocks, the real cache and decoder, both refusal paths and the stall timing are unchanged.
+
+Three pairs of temporary XCTest wrappers ran the original and revised methods in one simulator process. Each group ran slow, stalled and fast in order. All 18 attempts passed. The wrappers were removed after measurement. These are summed XCTest seconds per group, excluding build and launch.
+
+| Pair | Order | Original | Revised |
+| --- | --- | ---: | ---: |
+| 1 | Original first | 68.441 | 38.515 |
+| 2 | Revised first | 56.956 | 38.170 |
+| 3 | Original first | 56.645 | 38.395 |
+| Median | | 56.956 | 38.395 |
+
+The combined median fell 32.6%, beating the 25% goal. Fast delivery alone fell from 31.451s to 12.897s (59.0%). The first control spent 8.97s encoding and splitting the stalled copy. Across all six groups, median source and replacement preparation respectively took 1.11s and 1.18s for slow delivery and 1.10s and 1.17s for stalled delivery. Excluding both preparation intervals from each case, the group median fell from 50.17s to 31.53s.
+
+The slow fixture still logged zero committed bytes at refusal on this simulator. Its automatic and manual refusal, search counts and absence of a swap are verified. That outcome alone cannot establish which refusal branch runs on every platform. The stalled fixture logged partial progress followed by a stall. Neither fixture was shortened.
+
+The 20 focused repetitions gave medians of 12.85s for fast delivery, 16.82s for slow and 8.56s for stalled. The full 46-case quality suite took 149.70s compared with 170.55s in the earlier full run.
+
+**Fixture reuse decision** — The four 12s AAC encodes took 0.131/0.102/0.072/0.089s on the simulator and 2.201/0.104/0.086/0.115s on Mac. Reuse still pays for the first encode. Even eliminating the remaining three would save only 0.264s of 60.38s and 0.305s of 62.22s respectively, below 0.5% on both. Stop at the profiling gate. Keep independent generation and the new gate-isolation test. The ten simulator cases passed in 60.20s. All 15 Mac analyzer checks passed in 12.49s, led by whole-file analysis with both models at 3.47s. No model, DSP or playback checks were removed.
 
 ## Evidence from December 12–14, 2026
 
@@ -173,8 +209,8 @@ scripts/sim-test.sh \
   -only-testing:PlaybackTests/SkipSilenceEngineTests/testAFileWithATwoSecondSilentIntroStartsAtAboutTwoSeconds
 ```
 
-- [ ] Check the ordering hypothesis. The engine can publish `isPlaying` before the item meets the extra readiness condition for logging. If confirmed, use the existing bounded `waitUntil` for this play's log entries and retain both assertions. Suppressing either event must still fail the test.
-- [ ] Trace the first frame before changing the silence test. Preserve position ≥1.7s and <2.3s and first frame >1.4s. If audio really starts early, file a playback defect and fix it under a separate regression test. Do not discard early frames, widen tolerances or add retries.
+- [x] Check the ordering hypothesis. The engine can publish `isPlaying` before the item meets the extra readiness condition for logging. If confirmed, use the existing bounded `waitUntil` for this play's log entries and retain both assertions. Suppressing either event must still fail the test.
+- [x] Trace the first frame before changing the silence test. Preserve position ≥1.7s and <2.3s and first frame >1.4s. If audio really starts early, file a playback defect and fix it under a separate regression test. Do not discard early frames, widen tolerances or add retries.
 - [ ] Require 20 consecutive first-attempt passes of each affected case plus a full simulator pass before calling the failure resolved. If unreproduced, leave it open and keep the attempts visible.
 
 ### Task 5 — Reduce real-time work in the highest-cost cases
@@ -183,10 +219,10 @@ scripts/sim-test.sh \
 
 **Interface** — Reuse the existing `controller(..., proofClock:)`, `shortProof` and `answerWithSegmentedCopy(..., seconds:delay:)`. Separate fixture generation time from the proof interval.
 
-- [ ] First assert that the fast-arrival proof is still pending past its deadline, then swaps to `#hifi` and plays. A fixture that finishes before the deadline must fail this added check. Preserve the slow case's automatic and manual refusals, search counts of one then two, stalled-copy refusal and absence of a swap.
-- [ ] Pilot the fast case alone with the existing 6s short deadline, a 48s track and 4s segments delayed by 800ms each. Nominal transfer is 9.6s. Verify actual timing from the proving phase and retain the real cache, decoder and player. Reject the fixture if the swap occurs too early to exercise the deadline or approaches the 30s ceiling under load.
-- [ ] The slow and stalled cases already use `shortProof`. Profile the two 120s encodes per case and cache reads before further changes. Preserve the distinction between the 4.5s segment interval and 5s stall threshold. Never substitute the injected `prove` closure here because that bypasses the arrival logic.
-- [ ] Run `scripts/sim-test.sh -only-testing:BitChordTests/QualityUpgradeWiringTests`. Require all original identifiers, the new boundary checks and 20 clean focused repetitions. Target a 25% median reduction across the three deadline cases. Revert any timing shortcut that loses branch coverage.
+- [x] First assert that the fast-arrival proof is still pending past its deadline, then swaps to `#hifi` and plays. A fixture that finishes before the deadline must fail this added check. Preserve the slow case's automatic and manual refusals, search counts of one then two, stalled-copy refusal and absence of a swap.
+- [x] Pilot the fast case alone with the existing 6s short deadline, a 48s track and 4s segments delayed by 800ms each. Nominal transfer is 9.6s. Verify actual timing from the proving phase and retain the real cache, decoder and player. Reject the fixture if the swap occurs too early to exercise the deadline or approaches the 30s ceiling under load.
+- [x] The slow and stalled cases already use `shortProof`. Profile the two 120s encodes per case and cache reads before further changes. Preserve the distinction between the 4.5s segment interval and 5s stall threshold. Never substitute the injected `prove` closure here because that bypasses the arrival logic.
+- [x] Run `scripts/sim-test.sh -only-testing:BitChordTests/QualityUpgradeWiringTests`. Require all original identifiers, the new boundary checks and 20 clean focused repetitions. Target a 25% median reduction across the three deadline cases. Revert any timing shortcut that loses branch coverage.
 
 ### Task 6 — Reuse audio fixtures only where measured
 
@@ -194,9 +230,9 @@ scripts/sim-test.sh \
 
 **Interface** — Within `ShortEndTests`, share only an immutable payload of `(data: Data, firstEnd: Int, firstSeconds: Double)` for the fixed 12s AAC file with 2s segments. Each `arrivingCopy(id:)` still creates a new gate, cache, directory and player item.
 
-- [ ] Time `FragmentedAAC.make` separately from real playback. Proceed only if repeated encoding is material. Add `testArrivingCopiesHaveIndependentGates`. Open the first source and fail the second, then assert the first still reads its tail and the second reports the injected failure.
-- [ ] Generate the immutable payload once per suite process with isolated initialization. Keep playback past the first-fragment boundary, buffering, recovery and preloading assertions. Confirm one encoding per process and no state leakage in reversed order.
-- [ ] Run `scripts/kit-test.sh --filter ShortEndTests` and `scripts/sim-test.sh -only-testing:PlaybackTests/ShortEndTests`. Keep the change only with a 10% median suite gain and unchanged outcomes. Leave Automix model and DSP checks intact. Profile `BitChordKit/Tests/AutomixTests/TrackAnalyzerTests.swift` separately if it remains a top contributor.
+- [x] Time `FragmentedAAC.make` separately from real playback. Proceed only if repeated encoding is material. Add `testArrivingCopiesHaveIndependentGates`. Open the first source and fail the second, then assert the first still reads its tail and the second reports the injected failure.
+- [ ] **Declined after profiling.** Generate the immutable payload once per suite process with isolated initialization. Keep playback past the first-fragment boundary, buffering, recovery and preloading assertions. Confirm one encoding per process and no state leakage in reversed order.
+- [x] Run `scripts/kit-test.sh --filter ShortEndTests` and `scripts/sim-test.sh -only-testing:PlaybackTests/ShortEndTests`. Keep the change only with a 10% median suite gain and unchanged outcomes. Leave Automix model and DSP checks intact. Profile `BitChordKit/Tests/AutomixTests/TrackAnalyzerTests.swift` separately if it remains a top contributor.
 
 ## Rollout and release decision
 
