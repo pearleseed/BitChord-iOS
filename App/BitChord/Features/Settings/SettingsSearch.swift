@@ -164,9 +164,7 @@ enum SettingsCatalog {
             ]
         }
         appearance.append(
-            row(
-                .artistSignature, L10n.artistSignature, L10n.artistSignatureSubtitle, "artist", "signature", "logo",
-                "header", "artwork"))
+            row(.artistSignature, L10n.artistSignature, "artist", "signature", "wordmark", "header", "artwork"))
         appearance.append(row(.syncedLyrics, L10n.syncedLyrics, "lyrics", "translation", "lrclib", "musixmatch"))
         if visibilityState.syncedLyrics {
             appearance += [
