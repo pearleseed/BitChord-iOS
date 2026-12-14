@@ -49,6 +49,54 @@ extension YTMusicRepository {
         }
     }
 
+    /// Read-only editorial song facts, engagement counts, and grouped credits fetched on demand for
+    /// `videoId` without touching queue state or caching stale failures.
+    public func songInfo(videoId: String) async throws -> SongInfo {
+        guard !videoId.isBlankText else {
+            throw InnerTubeError.missingData("missing videoId")
+        }
+        return try await call("songInfo:\(videoId)") {
+            async let nextFetch: Result<InnerTubeJSON, Error> = {
+                do {
+                    return .success(try await self.client.next(videoId: videoId))
+                } catch {
+                    return .failure(error)
+                }
+            }()
+            async let playerFetch: Result<InnerTubeJSON, Error> = {
+                do {
+                    return .success(try await self.client.player(videoId: videoId))
+                } catch {
+                    return .failure(error)
+                }
+            }()
+            let nextResult = await nextFetch
+            let playerResult = await playerFetch
+            if case .failure(let error) = nextResult, error is CancellationError { throw error }
+            if case .failure(let error) = playerResult, error is CancellationError { throw error }
+
+            let nextJSON = try? nextResult.get()
+            let playerJSON = try? playerResult.get()
+            if nextJSON == nil, playerJSON == nil {
+                if case .failure(let error) = nextResult, error is InnerTubeError { throw error }
+                if case .failure(let error) = playerResult, error is InnerTubeError { throw error }
+                if case .failure(let error) = nextResult { throw error }
+                if case .failure(let error) = playerResult { throw error }
+            }
+
+            var relatedJSON: InnerTubeJSON?
+            if let nextJSON, let endpoint = InnerTubeParser.relatedEndpoint(nextJSON) {
+                relatedJSON = try? await self.client.browse(endpoint.browseId, params: endpoint.params)
+            }
+            return InnerTubeParser.parseSongInfo(
+                videoId: videoId,
+                next: nextJSON,
+                player: playerJSON,
+                related: relatedJSON
+            )
+        }
+    }
+
     /// The artist and album pages a track links out to. Search rows carry them, but home cards and
     /// anything sitting in a queue often don't; a track's own watch queue entry always names both.
     public func trackLinks(videoId: String) async throws -> Song {

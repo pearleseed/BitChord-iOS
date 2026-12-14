@@ -199,6 +199,79 @@ final class SongActionsMenuTests: XCTestCase {
         try await tap("sleepTimer.off", L10n.turnOffTimer)
         XCTAssertNil(model.player.sleepTimer)
     }
+
+    func testSongInfoRowAppearsOnOnlineTracksAndStaysHiddenOffline() async throws {
+        await enableAccessibilityTree()
+        let stubClient = InnerTubeClient(session: OfflineSongInfoProtocol.session(), retryBaseDelay: .milliseconds(1))
+        let defaults = UserDefaults(suiteName: "bitchord.songactions.tests.\(UUID().uuidString)")!
+        var launch = AppLaunchOptions()
+        launch.restoresQueue = false
+        launch.integratesWithSystem = false
+        let model = AppModel(
+            settings: makeTestSettings(),
+            likeState: LikeState(),
+            searchHistory: SearchHistory(defaults: defaults),
+            network: NetworkMonitor(),
+            innerTube: stubClient,
+            audioCache: nil,
+            launch: launch
+        )
+        let store = CollectionsStore(service: FakeCollectionsService(), likeState: model.likeState)
+        CollectionsStore.install(store, for: model)
+        let engine = model.engine
+        addTeardownBlock { @MainActor in engine.shutdown() }
+
+        let online = CollectionsFixtures.song("online01", "Digital Love")
+        let onlineHost = await host(
+            SongActionsSheet(song: online), model: model, inNavigation: false, inScene: true, settle: 0.6)
+        let infoControl = await onlineHost.view.control(identifier: "songActions.songInfo", label: L10n.songInfo)
+        let infoButton = try XCTUnwrap(infoControl, "Song info row missing: \(onlineHost.view.renderedLabels)")
+        XCTAssertTrue(infoButton.accessibilityActivate())
+        await waitUntil("Song info panel is shown") {
+            onlineHost.view.renderedLabels.contains { $0.contains("42") }
+        }
+        XCTAssertTrue(onlineHost.view.renderedLabels.contains(L10n.songInfo))
+
+        var offline = CollectionsFixtures.song("offline01", "Local File")
+        offline.localUri = "file:///tmp/local.m4a"
+        let offlineHost = await host(
+            SongActionsSheet(song: offline), model: model, inNavigation: false, inScene: true, settle: 0.6)
+        XCTAssertFalse(offlineHost.view.renderedIdentifiers.contains("songActions.songInfo"))
+        XCTAssertFalse(offlineHost.view.renderedLabels.contains(L10n.songInfo))
+    }
+}
+
+private final class OfflineSongInfoProtocol: URLProtocol {
+    override static func canInit(with request: URLRequest) -> Bool { true }
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let body: Data
+        if request.url?.path == "/youtubei/v1/player" {
+            body = Data(
+                #"{"videoDetails":{"videoId":"online01","title":"Digital Love","author":"Daft Punk","viewCount":"42"}}"#
+                    .utf8)
+        } else {
+            body = Data(#"{}"#.utf8)
+        }
+        let response = HTTPURLResponse(
+            url: request.url ?? URL(string: "https://music.youtube.com")!,
+            statusCode: 200,
+            httpVersion: nil,
+            headerFields: ["Content-Type": "application/json"]
+        )!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: body)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+
+    static func session() -> URLSession {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [OfflineSongInfoProtocol.self]
+        return URLSession(configuration: config)
+    }
 }
 
 @MainActor

@@ -25,6 +25,7 @@ struct SongActionsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var pickingSleepTimer = false
     @State private var pickingLocalPlaylists = false
+    @State private var showingSongInfo = false
     @State private var localPlaylistID: String?
     @State private var links: Song?
     @State private var resolvingLinks = false
@@ -69,6 +70,12 @@ extension SongActionsSheet {
                             song: song, accent: palette.accentColor, divider: palette.dividerColor
                         ) {
                             pickingLocalPlaylists = false
+                        }
+                    } else if showingSongInfo {
+                        SongInfoPanel(
+                            song: song, accent: palette.accentColor, divider: palette.dividerColor
+                        ) {
+                            showingSongInfo = false
                         }
                     } else {
                         rows(palette: palette)
@@ -266,6 +273,14 @@ extension SongActionsSheet {
                 identifier: "songActions.lyricsOffset"
             ) {
                 model.router.present(.lyricsOffset)
+            }
+        }
+        if !isOffline, !song.videoId.isEmpty {
+            SheetActionRow(
+                symbol: "info.circle", label: L10n.songInfo, accent: palette.accentColor,
+                identifier: "songActions.songInfo"
+            ) {
+                showingSongInfo = true
             }
         }
         if !isOffline, !song.videoId.isEmpty, let url = DetailText.shareURL(videoId: song.videoId) {

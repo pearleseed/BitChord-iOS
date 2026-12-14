@@ -436,4 +436,48 @@ enum L10n {
     static var homeNothingVisible: String {
         tr("home_nothing_visible", fallback: "All Home shelves are hidden by your visibility settings.")
     }
+
+    static var songInfo: String {
+        tr("song_info", fallback: "Song info")
+    }
+
+    static var songInfoAlbum: String {
+        tr("song_info_album", fallback: "Album")
+    }
+
+    static var songInfoReleaseDate: String {
+        tr("song_info_release_date", fallback: "Release date")
+    }
+
+    static var songInfoViews: String {
+        tr("song_info_views", fallback: "Views")
+    }
+
+    static var songInfoLikes: String {
+        tr("song_info_likes", fallback: "Likes")
+    }
+
+    static var songInfoComments: String {
+        tr("song_info_comments", fallback: "Comments")
+    }
+
+    static var songInfoCredits: String {
+        tr("song_info_credits", fallback: "Credits")
+    }
+
+    static var songInfoUnavailable: String {
+        tr("song_info_unavailable", fallback: "—")
+    }
+
+    static var songInfoNoCredits: String {
+        tr("song_info_no_credits", fallback: "No credits available")
+    }
+
+    static var songInfoLoadFailed: String {
+        tr("song_info_load_failed", fallback: "Couldn’t load song info")
+    }
+
+    static var songInfoLoading: String {
+        tr("song_info_loading", fallback: "Loading song info…")
+    }
 }

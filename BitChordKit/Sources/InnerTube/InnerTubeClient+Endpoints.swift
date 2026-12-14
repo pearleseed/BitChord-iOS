@@ -83,6 +83,17 @@ extension InnerTubeClient {
             ]))
     }
 
+    /// Track metadata (`videoDetails` and `microformat`) for `videoId`.
+    public func player(videoId: String) async throws -> InnerTubeJSON {
+        try await postMusic(
+            "player",
+            body: InnerTubeJSONObject([
+                "videoId": .string(videoId),
+                "contentCheckOk": true,
+                "racyCheckOk": true
+            ]))
+    }
+
     /// Timed caption transcript, a last-resort lyrics source. `get_transcript` expects a tiny
     /// protobuf: field 1, length, video id.
     public func transcript(videoId: String) async throws -> InnerTubeJSON {
