@@ -44,6 +44,22 @@ def case_results(nodes):
     return cases, seconds
 
 
+def digests(cases):
+    def digest(names):
+        return hashlib.sha256("\n".join(sorted(names)).encode()).hexdigest()
+    return digest(cases), digest(key for key, outcome in cases.items() if outcome == "Skipped")
+
+
+def attempt_warning(cases, records):
+    missing = cases.keys() - records.keys()
+    if missing:
+        return f"Attempt log incomplete for {len(missing)} cases. Retry counts may be understated."
+    if records.keys() != cases.keys() or any(
+            records[key][-1] != result.lower() for key, result in cases.items()):
+        return "Attempt log inconsistent with result bundle. Inspect individual outcomes."
+    return ""
+
+
 def stage_summary(stages, lines):
     timings = {}
     for row in stages:
@@ -128,11 +144,15 @@ def main():
     cases, seconds = case_results(json.loads(data)["testNodes"])
     targets = Counter(key.split("/")[0] for key in cases)
     outcomes = Counter(cases.values())
-    digest = hashlib.sha256("\n".join(sorted(cases)).encode()).hexdigest()
+    digest, skipped = digests(cases)
+    warning = attempt_warning(cases, records)
+    if warning:
+        print(f"\n**{warning}**")
     print(f"\n{len(targets)} targets · {len(cases)} unique cases · "
           f"{outcomes['Skipped']} skipped · {outcomes['Failed']} failed · "
           f"{seconds:.2f}s summed case time")
     print(f"\nTest ID SHA-256 `{digest}`")
+    print(f"\nSkipped ID SHA-256 `{skipped}`")
     print("\n" + " · ".join(f"{name} {targets[name]}" for name in sorted(targets)))
     plan = json.loads(Path("App/BitChord.xctestplan").read_text())
     missing = {entry["target"]["name"] for entry in plan["testTargets"]} - targets.keys()

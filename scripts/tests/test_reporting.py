@@ -82,3 +82,20 @@ class ReportTests(unittest.TestCase):
                 "jobs": [{"startedAt": "2026-12-12T07:58:32Z", "completedAt": "0001-01-01T00:00:00Z",
                           "name": "Cancelled", "conclusion": "cancelled"}]}
         self.assertIn("Cancelled | cancelled | 25s | —", report.run_summary(data))
+
+    def test_same_count_skip_swap_changes_only_skip_digest(self):
+        cases = {"A/Clock/testOne": "Skipped", "A/Clock/testTwo": "Passed"}
+        swapped = {"A/Clock/testOne": "Passed", "A/Clock/testTwo": "Skipped"}
+        ids, skipped = report.digests(cases)
+        other_ids, other_skipped = report.digests(swapped)
+        self.assertEqual(ids, other_ids)
+        self.assertNotEqual(skipped, other_skipped)
+
+    def test_incomplete_attempt_log_is_explicit(self):
+        cases = {"A/Clock/testOne": "Skipped", "A/Clock/testTwo": "Passed"}
+        records = {"A/Clock/testTwo": ["failed", "passed"]}
+        self.assertIn("incomplete", report.attempt_warning(cases, records))
+        records["A/Clock/testOne"] = ["skipped"]
+        self.assertEqual(report.attempt_warning(cases, records), "")
+        records["A/Clock/testOne"] = ["passed"]
+        self.assertIn("inconsistent", report.attempt_warning(cases, records))

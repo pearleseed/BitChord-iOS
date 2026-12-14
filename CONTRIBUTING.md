@@ -89,7 +89,7 @@ Pull requests and pushes to main run one full job with serial startup. In **Acti
 
 **Compare** runs six full jobs on one revision, one at a time, with three trials per mode. Budget roughly 3–4 runner hours based on the December 2026 runs. Each summary identifies its trial. Later jobs' trigger-to-start times include earlier jobs, so compare runner time and the interval from the first build or boot step to the first suite. Separate package cache misses and failed or cancelled runs. Repeat unmatched trials individually.
 
-Keep the serial default unless overlap saves at least 90 seconds at the median to the first suite, with no increase in median runner time, skips, failures or retries. Require identical test ID digests and investigate any changed skips. Check the audio probe separately if it exceeds 60 seconds, and inspect install and launch logs if the test command takes over 90 seconds to reach its first suite.
+Keep the serial default unless overlap saves at least 90 seconds at the median to the first suite, with no increase in median runner time, skips, failures or retries. Require matching digests for all test IDs and for skipped IDs. Resolve incomplete or inconsistent attempt logs before comparing retries. Check the audio probe separately if it exceeds 60 seconds, and inspect install and launch logs if the test command takes over 90 seconds to reach its first suite.
 
 ## Code style
 

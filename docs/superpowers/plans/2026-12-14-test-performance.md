@@ -8,13 +8,55 @@
 
 **Tech stack** — XCTest, SwiftPM, Xcode, GitHub Actions and the existing zsh scripts.
 
-**Spec** — [Verification requirements](../../../CONTRIBUTING.md#build-and-test), [phase completion checklist](2026-12-12-feature-checklist.md#verification-and-completion) and the evidence and acceptance criteria below. This is a proposal. No test or workflow behavior has changed.
+**Spec** — [Verification requirements](../../../CONTRIBUTING.md#build-and-test), [phase completion checklist](2026-12-12-feature-checklist.md#verification-and-completion) and the evidence and acceptance criteria below. Tasks 1–3 are implemented locally on `codex/test-performance`. Hosted trials remain pending. Tasks 4–6 are proposals.
 
 ## What to do first
 
 1. **During development**, run one relevant host filter or group simulator selectors into one invocation. Confirm the requested tests ran. Reserve full regression for the documented checkpoints.
 2. **In CI**, measure startup separately and try booting the simulator during compilation. The combined audio and readiness step alone took almost as long as the build.
 3. **In XCTest**, investigate the failed audio assertions and accelerate the three quality-upgrade deadline cases. Keep real playback coverage. Benchmark fixture reuse before applying it elsewhere.
+
+## Implementation results · December 14, 2026
+
+The measured gain comes from sharing a build and test invocation across related selections. The full plan retains its original app and package coverage. Use the [focused commands and CI comparison instructions](../../../CONTRIBUTING.md#running-focused-tests) from the repository root.
+
+| Local pilot | Separate runs, seconds per pair | Batched runs, seconds | Median change | Matched test IDs |
+| --- | --- | --- | --- | ---: |
+| Mac · LyricClockTests and LyricsOffsetTests | 14.85, 11.63, 11.65 | 7.21, 6.55, 5.81 | 11.65s → 6.55s (44% less time) | 18 |
+| Simulator · HomeFeedTests and HomeVisibilityTests | 50.34, 36.76, 38.66 | 25.31, 25.13, 19.64 | 38.66s → 25.13s (35% less time) | 34 |
+
+Each row compares three warm pairs on Xcode 27.2. The batched command ran second, first, then second. Each union of separate IDs and outcomes matched the corresponding combined run, with no skips or failures. Mac timing uses the focused runner’s elapsed time and shared the machine with the simulator regression. Simulator timing uses shell wall time for `sim-test.sh` with one or two selectors on iPhone 18 Pro, iOS 27.2. These samples measure local iteration only.
+
+- **Selection checks** — A single Mac regression ran once and passed. A missing suite and 17 skipped live cases both returned exit 1 with live services disabled.
+- **Generic build** — Retained. Xcode produced separate `arm64-x86_64` and `arm64` manifests containing the same 19 targets. The selected device built an arm64 app. The different architectures rule out dropping the generic checkpoint, so a further timing comparison with an app edit cannot establish equivalence.
+- **Reporting** — The historical simulator report reproduced 79 IDs and 29.69s of case time. A read-only replay of the two archived Actions records yielded 1,805s and 2,459s runner time. The failed run’s formatted log includes an initial track-log assertion failure followed by a pass.
+- **Hosted comparison** — No push or Actions dispatch. PRs and main retain serial startup until the full-run criteria in task 3 are met. The `compare` input schedules all six trials with separate failure artifacts.
+
+### Local simulator startup experiment
+
+Six fresh iPhone 16 simulators on iOS 27.2 ran the same 12 passing HomeVisibilityTests, each after a warm generic arm64 build with three compile jobs. The order was serial, overlap, overlap, serial, serial, overlap. Each trial used the CI boot and readiness scripts with a local audio probe and the same test selector. Device cleanup was outside the timer.
+
+| Time in seconds | Serial samples | Overlap samples | Serial median | Overlap median |
+| --- | --- | --- | ---: | ---: |
+| Build | 4.92, 7.23, 8.23 | 15.97, 13.80, 20.36 | 7.23 | 15.97 |
+| Remaining readiness wait | 46.62, 36.62, 34.65 | 16.68, 23.41, 18.09 | 36.62 | 18.09 |
+| Start to first suite | 115.89, 96.00, 99.14 | 84.93, 91.04, 113.92 | 99.14 | 91.04 |
+| Start through test command | 120.32, 98.91, 103.28 | 87.75, 94.17, 119.47 | 103.28 | 94.17 |
+
+Overlap saved 8.09s (8.2%) to the first suite and 9.11s through test completion using unrounded medians. Build time increased with concurrent boot. The audio probe stayed below 1s and the post-readiness gap stayed below 74s. The sample ranges overlap. The local pilot uses a warm build and a focused suite, so only the hosted full-plan trials can support changing CI defaults.
+
+### Full regression and coverage
+
+| Local gate | Elapsed | Targets | Passed | Skipped | Failed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Mac · `scripts/kit-test.sh` | 306.40s | 18 | 3,157 | 62 | 0 |
+| iPhone 18 Pro · `scripts/sim-test.sh` | 833.67s | 19 | 4,119 | 66 | 1 |
+
+The full Mac selection and every outcome matched the earlier 3,219-case run. The two full runs above overlapped, so use them for correctness only. The simulator log and Xcode result matched on all 4,186 IDs and outcomes. Both playback cases flagged by historical CI passed. The original app, test sources, test plans and build scripts are unchanged from `b68d4bb`.
+
+**Open failure** — `SpotifyImportFlowTests.testPreviewAllowsAmbiguousSelectionAndCancellationWritesNothing` failed at `App/BitChordTests/Collections/SpotifyImportFlowTests.swift:111`. The preview loaded, but the second ambiguous candidate was absent from the accessibility lookup. All six cases passed on the same simulator when rerun via `scripts/focus_tests.py sim BitChordTests/SpotifyImportFlowTests`. The full invocation still exited 65. Root cause remains unconfirmed.
+
+The new summary extracted all 19 targets, one failed attempt, zero retries and 778.09s of case time from the full simulator result. All-ID digest `1a10feeb91ab79912ff77ebec2b99d07c1732ea806b41fb9428e0a486b83529b`. Skipped-ID digest `3b86b64a9f3dafcbdeb49d612de4e4d443caf2138c47d82bed68ef005e183805`. Compare only on the same revision and platform.
 
 ## Evidence from December 12–14, 2026
 
@@ -48,7 +90,7 @@ Job and step times come from Actions metadata. The first suite uses the timestam
 - **Mac, Xcode 27.2** — Three consecutive `scripts/kit-test.sh --filter LyricsTests` runs took 77.03s, 17.19s and 15.04s wall time. Reported builds took 52.67s, 1.23s and 1.09s. Each selected 301 tests with 19 skips and zero failures. The first used an existing build directory, rebuilt other modules and overlapped a separate 56-case simulator run. Treat it as a mixed-load sample. The second visited all 18 bundles, with 17 empty selections. Filtering reduces execution, but cannot guarantee a small build.
 - **Existing focused simulator result** — The December 14 09:37:59 iPhone 18 Pro, iOS 27.2 result contains 79 passes across six app suites. The result spans 58.52s and test cases sum to 29.69s. The remainder needs attribution. The preceding Xcode build log records a separate 46.05s build for testing. This sample represents a focused run only.
 - **Repeated builds** — [The phase checklist](2026-12-12-feature-checklist.md#verification-and-completion) runs `app-build.sh` then `sim-test.sh`. Both request `build-for-testing`, first generic, then device-specific. The latter applies selectors only to `test-without-building`. The build manifest records consecutive 157.16s and 46.05s testing builds. Different destinations and incremental work make the savings uncertain.
-- **Full simulator scope** — [PORTING.md](../../PORTING.md#verification) records 4,110 passes and 66 skips at `2ea9213`, then 79 focused passes after `73e7e72`. This analysis did not rerun the full simulator plan. CI results above predate local HEAD.
+- **Full simulator scope** — [PORTING.md](../../PORTING.md#verification) records 4,110 passes and 66 skips at `2ea9213`, then 79 focused passes after `73e7e72`. These historical numbers predate the full implementation check above.
 
 ## Global constraints
 
@@ -75,9 +117,9 @@ Job and step times come from Actions metadata. The first suite uses the timestam
 
 **Interface** — Record commit, runner, toolchain, device, selection, cache state, queue seconds, build seconds, boot request, audio probe, fallback, readiness wait, first suite, test seconds, job seconds, target counts, skips, failures and retries. Keep missing measurements explicit.
 
-- [ ] Reproduce the two CI runs above from Actions step times and XCTest summaries. Check that the failed job still shows the initial failure of the case that passed on retry. A build failure has no test duration.
-- [ ] Split the audio probe, fallback and boot wait in the timing output. Emit a short summary on success and failure. Keep raw results on failure for seven days. Preserve the original test exit status through formatting and reporting.
-- [ ] Verify with the local bundle below while available. Expect 79 cases and six suites. On another checkout, supply its own result path and expected selection. Sum numeric `durationInSeconds` on test cases only. In CI, compare unique identifiers and attempts separately, including skipped tests.
+- [x] Reproduce the two CI runs above from Actions step times and XCTest summaries. Check that the failed job still shows the initial failure of the case that passed on retry. A build failure has no test duration.
+- [x] Split the audio probe, fallback and boot wait in the timing output. Emit a short summary on success and failure. Keep raw results on failure for seven days. Preserve the original test exit status through formatting and reporting.
+- [x] Verify with the local bundle below while available. Expect 79 cases and six suites. On another checkout, supply its own result path and expected selection. Sum numeric `durationInSeconds` on test cases only. In CI, compare unique identifiers and attempts separately, including skipped tests.
 
 ```sh
 result=.derived/Logs/Test/Test-BitChord-2026.12.14_09-37-59-+0700.xcresult
@@ -85,7 +127,7 @@ xcrun xcresulttool get test-results summary --path "$result"
 xcrun xcresulttool get test-results tests --path "$result"
 ```
 
-- [ ] Compare at least three matched control and candidate runs for each pilot, alternating order on equivalent runners and identical source inputs except the proposed change. Separate warm and rebuild samples, failed jobs and cancellations. Use medians for pilots and report p90 only after 20 comparable runs. Record runner minutes alongside elapsed time.
+- [x] Compare at least three matched control and candidate runs for each local pilot, alternating order on equivalent runners and identical source inputs except the proposed change. Separate warm and rebuild samples, failed jobs and cancellations. Use medians for pilots and report p90 only after 20 comparable runs. Record runner minutes alongside elapsed time.
 
 ### Task 2 — Shorten the local edit loop
 
@@ -104,16 +146,16 @@ BITCHORD_SIM_NAME="iPhone 18 Pro" scripts/sim-test.sh \
   -only-testing:BitChordTests/HomeVisibilityTests
 ```
 
-- [ ] Check the single case, a nonexistent selector and a live-only selection with live services disabled. Expect one actual pass, no matches and skips respectively. Count only the first as verification. Group related filters for a feature. For a bug, demonstrate the failure before the fix and rerun the affected suite afterward.
-- [ ] Compare two separate app runs against the combined command. Expect the same union of test IDs, one build invocation and one simulator lock acquisition. Aim for at least 20% lower median wall time.
-- [ ] Compare `scripts/app-build.sh` followed by `scripts/sim-test.sh` with `scripts/sim-test.sh` alone on the same source, including an incremental app edit. Verify app, widget, share extension, test bundles, architecture and destination requirements. Remove the extra invocation from the checklist only if equivalent for that checkpoint. Keep the generic command for generic compile coverage. Preserve `scripts/kit-test.sh` and `scripts/lint.sh` at full regression.
+- [x] Check the single case, a nonexistent selector and a live-only selection with live services disabled. Expect one actual pass, no matches and skips respectively. Count only the first as verification. Group related filters for a feature. For a bug, demonstrate the failure before the fix and rerun the affected suite afterward.
+- [x] Compare two separate app runs against the combined command. Expect the same union of test IDs, one build invocation and one simulator lock acquisition. Aim for at least 20% lower median wall time.
+- [x] Check whether the generic and selected-device builds provide equivalent coverage. They differ in architecture, so retain both build paths plus the Mac and lint gates. The planned incremental-edit timing comparison was dropped after finding this mismatch.
 
 ### Task 3 — Overlap simulator startup with the CI build
 
 **File** — `.github/workflows/tests.yml`. Consume the stage timings from task 1 and keep the same `SIM_UDID` throughout.
 
-- [ ] Establish the serial control. Check both the existing-output and missing-output paths with a stubbed probe. A failed fallback must produce a clear setup error before playback starts.
-- [ ] Move the existing create-and-boot step before the generic build. Keep the audio probe, fallback and blocking `bootstatus` after the build. If fallback runs, verify that an output device is now present. Keep the same runtime and test command. This isolates the effect of boot overlap on the three-core runner.
+- [x] Establish the serial control. Check both the existing-output and missing-output paths with a stubbed probe. A failed fallback must produce a clear setup error before playback starts.
+- [x] Move the existing create-and-boot step before the generic build. Keep the audio probe, fallback and blocking `bootstatus` after the build. If fallback runs, verify that an output device is now present. Keep the same runtime and test command. This isolates the effect of boot overlap on the three-core runner.
 - [ ] Run the full workflow on a trial branch. Compare total job time, build slowdown, residual wait, time to first suite and test outcomes. Adopt if median time to first suite improves by at least 90s with no job-time or reliability regression. Otherwise restore serial order.
 - [ ] If the probe still exceeds 60s, benchmark it separately before changing it. If the first-suite gap remains over 90s, inspect install and launch timestamps in the Xcode test log. Attribute these costs independently before proposing runner or cache changes.
 
