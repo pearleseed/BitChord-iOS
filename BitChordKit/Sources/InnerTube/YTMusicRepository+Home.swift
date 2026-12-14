@@ -59,7 +59,7 @@ extension YTMusicRepository {
             items: recent.map {
                 ShelfItem(
                     title: $0.title, subtitle: $0.artist, thumbnailUrl: $0.thumbnailUrl, videoId: $0.videoId,
-                    browseId: nil)
+                    browseId: nil, isVideo: $0.isVideo)
             }
         )
     }

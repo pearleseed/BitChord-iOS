@@ -77,7 +77,7 @@ extension AlbumPlaylistScreen {
     /// playlist's artwork is a collage, and nobody publishes a clip for one. Runs again when the
     /// credit fills in with the tracks, keeping a clip already playing if that pass finds nothing.
     func loadCanvas(page: DetailPage) async {
-        guard canvasAllowed, page.type == .album else {
+        guard settings.showDetailArtwork, canvasAllowed, page.type == .album else {
             canvas = nil
             return
         }

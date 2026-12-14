@@ -27,6 +27,7 @@ final class InnerTubeStub: URLProtocol {
     /// What a request is answered with: a fixture file name, or an HTTP status to fail with.
     enum Answer {
         case fixture(String)
+        case data(Data)
         case status(Int)
     }
 
@@ -123,6 +124,15 @@ final class InnerTubeStub: URLProtocol {
             } catch {
                 client?.urlProtocol(self, didFailWithError: error)
             }
+        case .data(let data)?:
+            client?.urlProtocol(
+                self,
+                didReceive: HTTPURLResponse(
+                    url: url, statusCode: 200, httpVersion: nil,
+                    headerFields: ["Content-Type": "application/json"])!,
+                cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: data)
+            client?.urlProtocolDidFinishLoading(self)
         case .status(let status)?:
             client?.urlProtocol(
                 self, didReceive: HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!,
@@ -269,7 +279,7 @@ extension XCTestCase {
     @discardableResult
     func host<V: View>(
         _ view: V, app: AppModel, colorScheme: ColorScheme = .dark,
-        size: CGSize = CGSize(width: 393, height: 852),
+        size: CGSize = CGSize(width: 393, height: 852), inScene: Bool = false,
         timeout: TimeInterval = 5, until: @escaping @MainActor () -> Bool = { true }
     ) async -> UIHostingController<AnyView> {
         let root = AnyView(
@@ -283,7 +293,9 @@ extension XCTestCase {
                 .environment(\.colorScheme, colorScheme)
         )
         let controller = UIHostingController(rootView: root)
-        let window = UIWindow(frame: CGRect(origin: .zero, size: size))
+        let scene = inScene ? UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first : nil
+        let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow()
+        window.frame = CGRect(origin: .zero, size: size)
         window.rootViewController = controller
         window.makeKeyAndVisible()
         controller.view.setNeedsLayout()

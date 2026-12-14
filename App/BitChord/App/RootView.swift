@@ -67,6 +67,9 @@ struct AppShell: View {
                     .environment(\.locale, LanguageBundle.locale)
                     .environment(\.layoutDirection, LanguageBundle.layoutDirection)
                     .onOpenURL { url in model.open(url) }
+                    .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+                        if let url = activity.webpageURL { model.open(url) }
+                    }
             }
     }
 }

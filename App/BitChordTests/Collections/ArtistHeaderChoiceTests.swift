@@ -565,6 +565,45 @@ final class ArtistHeaderChoiceTests: XCTestCase {
         XCTAssertEqual(loader.activeBrowseId, "UC_2")
     }
 
+    func testArtistScreenRejectsNonHTTPSHeaderArtworkURL() async throws {
+        await enableAccessibilityTree()
+        let service = FakeCollectionsService()
+        service.artistPages[CollectionsFixtures.artistId] = CollectionsFixtures.artistPage
+        let (model, _, _) = makeCollectionsTestModel(self, service: service)
+        model.settings.showDetailArtwork = true
+        model.settings.artistSignatureEnabled = false
+
+        let insecureURLString = "http://insecure.example/logo.png"
+        let insecureURL = try XCTUnwrap(URL(string: insecureURLString))
+        let stubLogo = UIGraphicsImageRenderer(size: CGSize(width: 24, height: 24)).image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 24, height: 24))
+        }
+        ArtworkImageCache.shared.seedMemory(stubLogo, for: insecureURL, pixels: ArtworkSize.header)
+        addTeardownBlock {
+            ArtworkImageCache.shared.removeMemory(for: insecureURL, pixels: ArtworkSize.header)
+        }
+
+        let loader = ArtistHeaderLoader(
+            catalogueLookup: { _, _ in ArtistHeaderMedia(photoURL: nil, logoURL: insecureURLString) },
+            signatureLookup: { _, _, _ in nil }
+        )
+        let hosted = await host(
+            ArtistScreen(browseId: CollectionsFixtures.artistId, seed: nil, headerLoader: loader)
+                .environment(\.dynamicTypeSize, .large),
+            model: model,
+            inNavigation: false,
+            inScene: true,
+            settle: 0.6
+        )
+        await waitUntil("fallback artist title rendered") {
+            Self.allAccessibilityIdentifiers(in: hosted.view).contains("detail.title")
+        }
+        let ids = Self.allAccessibilityIdentifiers(in: hosted.view)
+        XCTAssertTrue(ids.contains("detail.title"))
+        XCTAssertFalse(ids.contains("detail.titleArtwork"))
+    }
+
     private func makeStubSession() -> URLSession {
         let configuration = BitChordHTTP.makeConfiguration()
         configuration.protocolClasses = [StubHeaderURLProtocol.self]

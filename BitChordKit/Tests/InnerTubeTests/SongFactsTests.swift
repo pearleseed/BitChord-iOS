@@ -429,4 +429,174 @@ final class SongFactsTests: XCTestCase {
         let retried = try await repository.songInfo(videoId: "track01abcd")
         XCTAssertEqual(retried.viewCount, 2_501)
     }
+
+    func testParseCountRejectsOverflowWithoutTrapping() {
+        XCTAssertNil(SongFacts.parseCount("99999999999999999999"))
+        XCTAssertNil(SongFacts.parseCount("10000000000000000000B"))
+        XCTAssertNil(SongFacts.parseCount("9223372036854776K"))
+        XCTAssertEqual(SongFacts.parseCount("1.5B"), 1_500_000_000)
+    }
+
+    func testPlaylistPanelBylineIgnoresNonMetricViewAndLikeTitles() {
+        let next = json(
+            #"""
+            {
+              "contents": {
+                "singleColumnMusicWatchNextResultsRenderer": {
+                  "tabbedRenderer": {
+                    "watchNextTabbedResultsRenderer": {
+                      "tabs": [
+                        {
+                          "tabRenderer": {
+                            "title": "Up next",
+                            "content": {
+                              "musicQueueRenderer": {
+                                "content": {
+                                  "playlistPanelRenderer": {
+                                    "contents": [
+                                      {
+                                        "playlistPanelVideoRenderer": {
+                                          "videoId": "oceanView02",
+                                          "title": {"runs": [{"text": "Sunset"}]},
+                                          "longBylineText": {
+                                            "runs": [
+                                              {"text": "Coastal Band"},
+                                              {"text": " • "},
+                                              {"text": "Ocean View 2"},
+                                              {"text": " • "},
+                                              {"text": "I Like It 3"},
+                                              {"text": " • "},
+                                              {"text": "2023"}
+                                            ]
+                                          }
+                                        }
+                                      }
+                                    ]
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+            """#)
+
+        let info = InnerTubeParser.parseSongInfo(videoId: "oceanView02", next: next, player: nil)
+        XCTAssertNil(info.viewCount)
+        XCTAssertNil(info.likeCount)
+        XCTAssertEqual(info.releaseDate, "2023")
+
+        let metricNext = json(
+            #"""
+            {
+              "contents": {
+                "singleColumnMusicWatchNextResultsRenderer": {
+                  "tabbedRenderer": {
+                    "watchNextTabbedResultsRenderer": {
+                      "tabs": [
+                        {
+                          "tabRenderer": {
+                            "title": "Up next",
+                            "content": {
+                              "musicQueueRenderer": {
+                                "content": {
+                                  "playlistPanelRenderer": {
+                                    "contents": [
+                                      {
+                                        "playlistPanelVideoRenderer": {
+                                          "videoId": "oceanView03",
+                                          "title": {"runs": [{"text": "Dawn"}]},
+                                          "longBylineText": {
+                                            "runs": [
+                                              {"text": "Coastal Band"},
+                                              {"text": " • "},
+                                              {"text": "12K views"},
+                                              {"text": " • "},
+                                              {"text": "456 likes"}
+                                            ]
+                                          }
+                                        }
+                                      }
+                                    ]
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+            """#)
+        let metricInfo = InnerTubeParser.parseSongInfo(videoId: "oceanView03", next: metricNext, player: nil)
+        XCTAssertEqual(metricInfo.viewCount, 12_000)
+        XCTAssertEqual(metricInfo.likeCount, 456)
+    }
+
+    func testRepositorySongInfoThrowsCancellationErrorWhenCancelled() async throws {
+        let stub = InnerTubeStub()
+        let client = stub.makeClient()
+        let repository = YTMusicRepository(client: client)
+
+        stub.on(
+            "next",
+            #"""
+            {
+              "contents": {
+                "singleColumnMusicWatchNextResultsRenderer": {
+                  "tabbedRenderer": {
+                    "watchNextTabbedResultsRenderer": {
+                      "tabs": [
+                        {
+                          "tabRenderer": {
+                            "title": "Related",
+                            "endpoint": {"browseEndpoint": {"browseId": "MPTRt_cancel"}}
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+            """#)
+        stub.on("player", #"{"videoDetails":{"videoId":"cancel00001","title":"Song","author":"Artist"}}"#)
+
+        let enteredRelated = expectation(description: "entered related browse")
+        let gate = DispatchSemaphore(value: 0)
+        stub.stub.register(
+            matching: { request in
+                request.url?.path() == "/youtubei/v1/browse"
+                    && InnerTubeStub.bodyField("browseId", of: request) == "MPTRt_cancel"
+            },
+            { _ in
+                enteredRelated.fulfill()
+                _ = gate.wait(timeout: .now() + 2)
+                return .json("{}")
+            })
+
+        let task = Task {
+            try await repository.songInfo(videoId: "cancel00001")
+        }
+        await fulfillment(of: [enteredRelated], timeout: 5)
+        task.cancel()
+        gate.signal()
+
+        do {
+            _ = try await task.value
+            XCTFail("expected CancellationError")
+        } catch is CancellationError {
+            // Expected.
+        } catch {
+            XCTFail("expected CancellationError, got \(error)")
+        }
+    }
 }

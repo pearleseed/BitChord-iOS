@@ -237,7 +237,7 @@ extension AlbumPlaylistScreen {
         .onGeometryChange(
             for: CGFloat.self, of: { $0.frame(in: .named("detail")).minY },
             action: { minY in
-                let threshold = settings.showDetailArtwork ? (artHeight - 40) : 44
+                let threshold = settings.showDetailArtwork ? (artHeight - 40) : (topInset + 44)
                 guard threshold > 0 else { return }
                 let now = -minY > threshold
                 if now != bar.scrolled { withAnimation(.smooth(duration: 0.2)) { bar.scrolled = now } }

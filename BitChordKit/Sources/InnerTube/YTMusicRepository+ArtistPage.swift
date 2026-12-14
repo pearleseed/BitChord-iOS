@@ -72,6 +72,7 @@ extension YTMusicRepository {
             }()
             let nextResult = await nextFetch
             let playerResult = await playerFetch
+            try Task.checkCancellation()
             if case .failure(let error) = nextResult, error is CancellationError { throw error }
             if case .failure(let error) = playerResult, error is CancellationError { throw error }
 
@@ -87,6 +88,7 @@ extension YTMusicRepository {
             var relatedJSON: InnerTubeJSON?
             if let nextJSON, let endpoint = InnerTubeParser.relatedEndpoint(nextJSON) {
                 relatedJSON = try? await self.client.browse(endpoint.browseId, params: endpoint.params)
+                try Task.checkCancellation()
             }
             return InnerTubeParser.parseSongInfo(
                 videoId: videoId,

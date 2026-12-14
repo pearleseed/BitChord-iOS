@@ -107,7 +107,9 @@ struct OnboardingView: View {
             })
             .environment(model)
             .environment(router)
+            .environment(settings)
             .preferredColorScheme(settings.themeMode.colorScheme)
+            .fontDesign(settings.appFont.fontDesign)
             .environment(\.locale, locale)
             .environment(\.layoutDirection, layoutDirection)
         }

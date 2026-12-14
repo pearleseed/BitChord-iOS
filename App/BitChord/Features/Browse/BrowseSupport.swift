@@ -133,7 +133,7 @@ extension ShelfItem {
         guard let videoId, !videoId.isEmpty else { return nil }
         return Song(
             videoId: videoId, title: title, artist: InnerTubeParser.artistFromSubtitle(subtitle),
-            thumbnailUrl: thumbnailUrl)
+            thumbnailUrl: thumbnailUrl, isVideo: isVideo)
     }
 
     /// The page a collection card opens, typed from its browse id (MainViewModel.browseTypeOf).

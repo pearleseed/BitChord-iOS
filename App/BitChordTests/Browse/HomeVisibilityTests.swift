@@ -278,4 +278,137 @@ final class HomeVisibilityTests: XCTestCase {
                 ShelfItem(title: "Sad Mix", subtitle: "Playlist", thumbnailUrl: nil, videoId: nil, browseId: "VL2")),
             .mood)
     }
+
+    func testRecentsHidesVideoItemsAndShelfSongPreservesIsVideo() {
+        let videoItem = ShelfItem(
+            title: "Music Video", subtitle: "Artist One", thumbnailUrl: nil, videoId: "vid1", browseId: nil,
+            isVideo: true)
+        let audioItem = ShelfItem(
+            title: "Audio Song", subtitle: "Artist Two", thumbnailUrl: nil, videoId: "aud1", browseId: nil,
+            isVideo: false)
+
+        XCTAssertEqual(videoItem.shelfSong?.isVideo, true)
+        XCTAssertEqual(audioItem.shelfSong?.isVideo, false)
+
+        let recentsShelf = HomeShelf(title: "Recents", items: [videoItem, audioItem])
+        let filtered = HomeVisibility.filterShelves(
+            [recentsShelf],
+            preferences: HomeVisibilityPreferences(
+                showRecents: true, showTopPicks: true, showMoods: true, hideVideos: true)
+        )
+        XCTAssertEqual(filtered.map(\.title), ["Recents"])
+        XCTAssertEqual(filtered.first?.items.compactMap(\.videoId), ["aud1"])
+    }
+
+    func testHomeScreenPagesPastFilteredEmptyFirstPageWithoutPrematureNothingVisible() async throws {
+        await enableAccessibilityTree()
+        let page1JSON = Data(
+            #"""
+            {
+              "contents": {
+                "singleColumnBrowseResultsRenderer": {
+                  "tabs": [
+                    {
+                      "tabRenderer": {
+                        "content": {
+                          "sectionListRenderer": {
+                            "contents": [
+                              {
+                                "musicCarouselShelfRenderer": {
+                                  "header": {
+                                    "musicCarouselShelfBasicHeaderRenderer": {
+                                      "title": {"runs": [{"text": "Feel good"}]}
+                                    }
+                                  },
+                                  "contents": [
+                                    {
+                                      "musicTwoRowItemRenderer": {
+                                        "title": {"runs": [{"text": "Hidden Mood Mix"}]},
+                                        "subtitle": {"runs": [{"text": "Playlist"}]},
+                                        "navigationEndpoint": {"browseEndpoint": {"browseId": "VLPLmood1"}}
+                                      }
+                                    }
+                                  ]
+                                }
+                              }
+                            ],
+                            "continuations": [
+                              {"nextContinuationData": {"continuation": "page2_token"}}
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+            """#.utf8)
+        let page2JSON = Data(
+            #"""
+            {
+              "continuationContents": {
+                "sectionListContinuation": {
+                  "contents": [
+                    {
+                      "musicCarouselShelfRenderer": {
+                        "header": {
+                          "musicCarouselShelfBasicHeaderRenderer": {
+                            "title": {"runs": [{"text": "Quick picks"}]}
+                          }
+                        },
+                        "contents": [
+                          {
+                            "musicTwoRowItemRenderer": {
+                              "title": {"runs": [{"text": "Page Two Track"}]},
+                              "subtitle": {"runs": [{"text": "Song • Daft Punk"}]},
+                              "navigationEndpoint": {"watchEndpoint": {"videoId": "p2track1"}}
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+            """#.utf8)
+        let emptyJSON = Data("{}".utf8)
+        let routes: [InnerTubeStub.Route] = [
+            InnerTubeStub.Route(
+                matches: { path, body in
+                    path.hasSuffix("/browse") && (body["continuation"] as? String) == "page2_token"
+                },
+                answer: .data(page2JSON)),
+            InnerTubeStub.Route(
+                matches: { path, body in
+                    path.hasSuffix("/browse") && (body["browseId"] as? String) == "FEmusic_home"
+                },
+                answer: .data(page1JSON)),
+            InnerTubeStub.Route(
+                matches: { path, body in
+                    path.hasSuffix("/browse")
+                        && ["FEmusic_new_releases", "FEmusic_explore"].contains(body["browseId"] as? String ?? "")
+                },
+                answer: .data(emptyJSON))
+        ]
+
+        let app = makeBrowseTestApp(repositoryRoutes: routes)
+        app.settings.homeShowRecents = false
+        app.settings.homeShowMoods = false
+        app.settings.homeShowTopPicks = true
+
+        let hosted = await host(HomeScreen(), app: app, inScene: true, timeout: 5) {
+            InnerTubeStub.requests.contains { $0 == "/youtubei/v1/browse " }
+        }
+        await waitUntil("page 2 shelf renders on HomeScreen") {
+            hosted.view.renderedLabels.contains("Quick picks")
+                && hosted.view.renderedLabels.contains { $0.contains("Page Two Track") }
+        }
+        XCTAssertFalse(
+            hosted.view.renderedLabels.contains { $0.contains(L10n.homeNothingVisible) },
+            "Unexpected empty message when continuation delivered visible shelves: \(hosted.view.renderedLabels)"
+        )
+        XCTAssertTrue(InnerTubeStub.requests.contains { $0 == "/youtubei/v1/browse " })
+    }
 }

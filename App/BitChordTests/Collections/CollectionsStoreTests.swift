@@ -348,6 +348,98 @@ final class AlbumPlaylistPageTests: XCTestCase {
         _ = await host(AlbumPlaylistScreen(browseId: CollectionsFixtures.albumId, seed: nil), model: model)
         XCTAssertEqual(service.albumCanvasRequests, [])
     }
+
+    func testAnAlbumHeaderSkipsCanvasLookupWhenDetailArtworkIsHidden() async {
+        let service = FakeCollectionsService()
+        service.songPages[CollectionsFixtures.albumId] = CollectionsFixtures.albumPage
+        let (model, _, _) = makeCollectionsTestModel(self, service: service)
+        model.settings.animatedCanvas = true
+        model.settings.showDetailArtwork = false
+
+        _ = await host(AlbumPlaylistScreen(browseId: CollectionsFixtures.albumId, seed: nil), model: model)
+        XCTAssertEqual(service.albumCanvasRequests, [])
+    }
+
+    func testCompactHeaderUsesTopInsetThresholdBeforeScrollingToNavigationTitle() async throws {
+        await enableAccessibilityTree()
+        let service = FakeCollectionsService()
+        var albumPage = CollectionsFixtures.albumPage
+        albumPage.songs = (1...40).map { CollectionsFixtures.song("x\($0)", "Song \($0)") }
+        service.songPages[CollectionsFixtures.albumId] = albumPage
+        service.artistPages[CollectionsFixtures.artistId] = CollectionsFixtures.artistPage
+
+        let (model, _, _) = makeCollectionsTestModel(self, service: service)
+        model.settings.showDetailArtwork = false
+        let harness = PlayerHarness(test: self)
+
+        func allViews(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap(allViews) }
+        func allIdentifiers(in root: UIView) -> Set<String> {
+            var found = Set<String>()
+            let selector = #selector(getter: UIView.accessibilityIdentifier)
+            func walk(_ element: Any) {
+                if let view = element as? UIView {
+                    if let id = view.accessibilityIdentifier, !id.isEmpty { found.insert(id) }
+                    view.subviews.forEach(walk)
+                }
+                if let object = element as? NSObject {
+                    if let id = (object as? UIAccessibilityIdentification)?.accessibilityIdentifier, !id.isEmpty {
+                        found.insert(id)
+                    } else if object.responds(to: selector),
+                        let id = object.perform(selector)?.takeUnretainedValue() as? String,
+                        !id.isEmpty
+                    {
+                        found.insert(id)
+                    }
+                    for child in object.accessibilityElements ?? [] { walk(child) }
+                }
+            }
+            walk(root)
+            return found
+        }
+
+        func verifyCompactScrollThreshold(
+            _ screen: some View, expectedTitle: String
+        ) async throws {
+            let host = await host(
+                screen, model: model, player: harness.player, inScene: true, settle: 0.8)
+            host.additionalSafeAreaInsets = UIEdgeInsets(top: 60, left: 0, bottom: 0, right: 0)
+            host.view.setNeedsLayout()
+            host.view.layoutIfNeeded()
+            try await Task.sleep(for: .milliseconds(300))
+
+            func barTitle() -> String {
+                allViews(host.view).compactMap { $0 as? UINavigationBar }.first?.topItem?.title ?? ""
+            }
+
+            let scroll = try XCTUnwrap(
+                allViews(host.view).compactMap { $0 as? UIScrollView }
+                    .max { $0.contentSize.height < $1.contentSize.height })
+            XCTAssertGreaterThan(host.view.safeAreaInsets.top, 44)
+            XCTAssertTrue(allIdentifiers(in: host.view).contains("detail.title"))
+            XCTAssertEqual(barTitle(), "", "compact header must not mark page scrolled at rest")
+
+            scroll.setContentOffset(CGPoint(x: 0, y: 1500), animated: false)
+            host.view.layoutIfNeeded()
+            await waitUntil("bar title appears after scrolling compact header") {
+                barTitle() == expectedTitle
+            }
+            XCTAssertEqual(barTitle(), expectedTitle)
+
+            scroll.setContentOffset(.zero, animated: false)
+            host.view.layoutIfNeeded()
+            await waitUntil("bar title clears after scrolling back to top") {
+                barTitle().isEmpty
+            }
+            XCTAssertEqual(barTitle(), "")
+        }
+
+        try await verifyCompactScrollThreshold(
+            AlbumPlaylistScreen(browseId: CollectionsFixtures.albumId, seed: nil),
+            expectedTitle: "Discovery")
+        try await verifyCompactScrollThreshold(
+            ArtistScreen(browseId: CollectionsFixtures.artistId, seed: nil),
+            expectedTitle: "Daft Punk")
+    }
 }
 
 @MainActor

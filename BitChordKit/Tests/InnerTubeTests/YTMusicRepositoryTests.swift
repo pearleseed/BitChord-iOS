@@ -173,6 +173,49 @@ extension YTMusicRepositoryTests {
         XCTAssertNil(none)
     }
 
+    func testRecentlyPlayedPreservesIsVideoForVideos() async throws {
+        try await signIn()
+        let body = #"""
+            {
+              "contents": [
+                {
+                  "musicResponsiveListItemRenderer": {
+                    "playlistItemData": {"videoId": "song0000001"},
+                    "thumbnail": {
+                      "musicThumbnailRenderer": {
+                        "thumbnail": {"thumbnails": [{"url": "https://example.com/sq.jpg", "width": 226, "height": 226}]}
+                      }
+                    },
+                    "flexColumns": [
+                      {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Audio Track"}]}}},
+                      {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Artist One"}]}}}
+                    ]
+                  }
+                },
+                {
+                  "musicResponsiveListItemRenderer": {
+                    "playlistItemData": {"videoId": "vid00000001"},
+                    "thumbnail": {
+                      "musicThumbnailRenderer": {
+                        "thumbnail": {"thumbnails": [{"url": "https://example.com/wide.jpg", "width": 320, "height": 180}]}
+                      }
+                    },
+                    "flexColumns": [
+                      {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Official Video"}]}}},
+                      {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Artist Two"}]}}}
+                    ]
+                  }
+                }
+              ]
+            }
+            """#
+        onBrowse("FEmusic_history", params: nil, body: body)
+        let recent = try await repository.homeRecentlyPlayed()
+        let shelf = try XCTUnwrap(recent)
+        XCTAssertEqual(shelf.items.map(\.videoId), ["song0000001", "vid00000001"])
+        XCTAssertEqual(shelf.items.map(\.isVideo), [false, true])
+    }
+
     func testSupplementsAreTheirOwnBrowseIds() async throws {
         XCTAssertEqual(YTMusicRepository.homeSupplementBrowseIds, ["FEmusic_new_releases", "FEmusic_explore"])
         try stub.onBrowse("FEmusic_new_releases", fixture: "new_releases.json")

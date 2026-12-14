@@ -22,6 +22,7 @@ struct HomeScreen: View {
     @State private var feed = HomeFeedModel()
     /// The shelves on screen (by `feedKey`), so paging only runs while the tail is in view.
     @State private var onScreen: Set<String> = []
+    @State private var attemptedContinuation: String?
     @State private var showingControls = false
 
     private var visibilityPreferences: HomeVisibilityPreferences {
@@ -73,7 +74,7 @@ struct HomeScreen: View {
                             BrowseMessage(message: message, actionTitle: L10n.retry) { reload() }
                         }
                         let visible = HomeVisibility.filterShelves(shelves, preferences: visibilityPreferences)
-                        if visible.isEmpty && !showRecentsSkeleton && !feed.loadingMore {
+                        if visible.isEmpty && !showRecentsSkeleton && !feed.loadingMore && feed.continuation == nil {
                             BrowseMessage(message: L10n.homeNothingVisible, actionTitle: L10n.homeControls) {
                                 showingControls = true
                             }
@@ -85,6 +86,7 @@ struct HomeScreen: View {
                 .padding(.bottom, 16)
             }
             .refreshable {
+                attemptedContinuation = nil
                 await feed.refresh(
                     model.repository, listener: model.accounts.listenerKey, signedIn: model.accounts.isSignedIn)
             }
@@ -145,15 +147,20 @@ struct HomeScreen: View {
                     .onDisappear { onScreen.remove(shelf.feedKey) }
                     .prefetchingShelfCovers(after: index, in: shelves)
             }
-            if feed.loadingMore {
+            if feed.loadingMore || (shelves.isEmpty && feed.continuation != nil) {
                 ShelfCardsSkeleton()
+                    .onAppear { loadMoreIfNearEnd() }
             }
         }
+        .onAppear { loadMoreIfNearEnd() }
+        .onChange(of: shelves.isEmpty) { _, empty in
+            if empty { loadMoreIfNearEnd() }
+        }
         .onChange(of: feed.loadingMore) { _, busy in
-            // A page that settled with the tail still on screen asks for the next one straight
-            // away (HomeScreen.kt restarts its check on `loadingMore`). Only with the tail in view:
-            // asking whenever a page settled would walk the whole feed with the reader at the top.
-            if !busy { loadMoreIfNearEnd() }
+            // A page that settled with the tail still on screen (or filtered to empty) asks for the
+            // next one straight away (HomeScreen.kt restarts its check on `loadingMore`). Skip if the
+            // same continuation token just failed so an offline error cannot spin.
+            if !busy, feed.continuation != attemptedContinuation { loadMoreIfNearEnd() }
         }
     }
 
@@ -178,17 +185,20 @@ struct HomeScreen: View {
         let listener = model.accounts.listenerKey
         let signedIn = model.accounts.isSignedIn
         onScreen.removeAll()
+        attemptedContinuation = nil
         // Unstructured, like Android's viewModelScope: leaving the tab mid-load must not cancel
         // the requests and strand the page on its skeleton.
         Task { await feed.load(catalog, listener: listener, signedIn: signedIn) }
     }
 
     /// HomeScreen.kt's paging check: nothing in flight (a continuation page or a first-page
-    /// request), a page left to ask for, and one of the last three shelves on screen.
+    /// request), a page left to ask for, and either everything filtered out or one of the last
+    /// three shelves on screen.
     private func loadMoreIfNearEnd() {
         let visible = feed.visibleShelves(preferences: visibilityPreferences)
-        guard !feed.loadingMore, feed.continuation != nil, !visible.isEmpty else { return }
-        guard visible.suffix(3).contains(where: { onScreen.contains($0.feedKey) }) else { return }
+        guard !feed.loadingMore, let token = feed.continuation else { return }
+        guard visible.isEmpty || visible.suffix(3).contains(where: { onScreen.contains($0.feedKey) }) else { return }
+        attemptedContinuation = token
         let catalog = model.repository
         Task { await feed.loadMore(catalog) }
     }

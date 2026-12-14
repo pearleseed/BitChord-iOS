@@ -85,7 +85,8 @@ public enum SongFacts {
                 default: multiplier = 1
                 }
                 let scaled = (value * multiplier).rounded()
-                if scaled >= 0, scaled <= Double(Int.max) { return Int(scaled) }
+                guard scaled >= 0, let integer = Int(exactly: scaled) else { return nil }
+                return integer
             }
         }
 
@@ -288,9 +289,9 @@ private struct SongInfoAccumulator {
             let trimmed = text.trimmedText
             if Self.yearPattern.matches(trimmed) {
                 preferDate(trimmed)
-            } else if trimmed.range(of: "view", options: .caseInsensitive) != nil {
+            } else if Self.viewCountBylinePattern.matches(trimmed) {
                 if fallbackViewCount == nil { fallbackViewCount = SongFacts.parseCount(trimmed) }
-            } else if trimmed.range(of: "like", options: .caseInsensitive) != nil {
+            } else if Self.likeCountBylinePattern.matches(trimmed) {
                 if fallbackLikeCount == nil { fallbackLikeCount = SongFacts.parseCount(trimmed) }
             }
         }
@@ -509,4 +510,12 @@ private struct SongInfoAccumulator {
     }
 
     private static let yearPattern = TextPattern(#"\d{4}"#)
+    private static let viewCountBylinePattern = TextPattern(
+        #"(?:no|\d[\d,\u00A0]*\.?\d*\s*[KMB]?)\s+views?"#,
+        caseInsensitive: true
+    )
+    private static let likeCountBylinePattern = TextPattern(
+        #"(?:no|\d[\d,\u00A0]*\.?\d*\s*[KMB]?)\s+likes?"#,
+        caseInsensitive: true
+    )
 }

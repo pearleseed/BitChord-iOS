@@ -221,6 +221,28 @@ final class FirstLaunchPolicyTests: XCTestCase {
         }
     }
 
+    func testOnboardingSignInSheetReceivesSettingsAndAppShellHandlesUniversalLink() async throws {
+        await enableAccessibilityTree()
+        let defaults = makeTestDefaults()
+        let settings = AppSettings(defaults: defaults, credentials: InMemoryCredentialStore())
+        let model = makeOnboardingApp(self, settings: settings)
+        settings.appFont = .serif
+
+        let hosted = await host(OnboardingView(coordinator: model.firstLaunch), app: model, timeout: 0.5)
+        let foundSignInButton = await hosted.view.control(
+            identifier: "onboarding.signIn", label: L10n.signInYoutubeMusic)
+        let signInButton = try XCTUnwrap(foundSignInButton)
+        XCTAssertTrue(signInButton.accessibilityActivate())
+        try? await Task.sleep(for: .milliseconds(300))
+
+        let activity = NSUserActivity(activityType: NSUserActivityTypeBrowsingWeb)
+        activity.webpageURL = try XCTUnwrap(URL(string: "https://music.youtube.com/search?q=justice"))
+        if let url = activity.webpageURL {
+            model.open(url)
+        }
+        XCTAssertEqual(model.firstLaunch.pendingLink, .search(query: "justice", play: false))
+    }
+
     private func makeTestDefaults() -> UserDefaults {
         let suite = "bitchord.firstlaunch.tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!

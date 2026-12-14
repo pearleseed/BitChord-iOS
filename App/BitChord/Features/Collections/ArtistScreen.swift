@@ -184,7 +184,7 @@ struct ArtistScreen: View {
         .onGeometryChange(
             for: CGFloat.self, of: { $0.frame(in: .named("artist")).minY },
             action: { minY in
-                let threshold = settings.showDetailArtwork ? (artHeight - 40) : 44
+                let threshold = settings.showDetailArtwork ? (artHeight - 40) : (topInset + 44)
                 guard threshold > 0 else { return }
                 let now = -minY > threshold
                 if now != scrolled { withAnimation(.smooth(duration: 0.2)) { scrolled = now } }
@@ -388,7 +388,7 @@ private struct ArtistHeaderTitleView: View {
     @State private var loadedURL: URL?
 
     private var targetURL: URL? {
-        artworkURLString.flatMap { ArtistHeaderChoice.validatedEndpointURL($0) ?? URL(string: $0) }
+        artworkURLString.flatMap { ArtistHeaderChoice.validatedEndpointURL($0) }
     }
 
     var body: some View {
