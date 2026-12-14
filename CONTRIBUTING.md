@@ -59,6 +59,18 @@ The UI tests in `BitChordUITests`, some of which need the network, are in a seco
 
 Every pull request runs the `Tests` workflow in `.github/workflows/tests.yml` on GitHub Actions. It builds the `BitChord` scheme and runs the `BitChord` test plan on an iPhone 16 simulator. It does not run the UI tests in `BitChordE2E`. On a failure, the run keeps the `.xcresult` bundle as an artifact for 7 days. Run the tests your change touches before you open a pull request, and say in the pull request which ones you ran. Do not introduce new failures. If a test was already failing before your change, say so.
 
+### Measuring test runs
+
+The Tests job summary shows the revision, runner, device, package checkout cache, simulator boot request, build, audio probe, optional fallback, remaining boot wait and test time. A dash means no measurement. First-suite latency uses the embedded XCTest timestamp. The case-time sum excludes suite totals. Use the test step for elapsed time. The summary separates retry attempts from unique cases and checks every target in `App/BitChord.xctestplan`. Compare the test ID digest on the same revision, then check skips and failures separately.
+
+After a completed run, include queue time and runner cleanup from the repository root with the GitHub CLI. Replace `RUN_ID` with the run number from its URL.
+
+```sh
+gh run view RUN_ID --json createdAt,updatedAt,jobs | python3 scripts/test_report.py --run
+```
+
+Run `python3 -m unittest discover -s scripts/tests` to check the reporting and simulator setup scripts without booting a device or changing the Mac's audio output.
+
 ## Code style
 
 The repository has an `.editorconfig` for indentation and line endings: 4 spaces in Swift, 2 in C++ and shell scripts, LF line endings. Run `scripts/lint.sh` with Xcode and SwiftLint installed. Pass `--format` to apply the Xcode formatter before checking the app, package and tests. To format just one file, run `xcrun swift-format format -i path/to/file.swift`.

@@ -1,0 +1,138 @@
+"""Summarize one offline XCTest run. Keep cases and individual attempts separate."""
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+from collections import Counter
+from datetime import datetime
+from pathlib import Path
+
+
+def attempts(lines):
+    # Capture raw XCTest output before xcbeautify buffers or reformats retries.
+    case = re.compile(r"^Test Case '-\[([^ ]+) ([^\]]+)\]' (passed|failed|skipped)\b")
+    records = {}
+    for line in lines:
+        match = case.match(line)
+        if match:
+            suite, method, outcome = match.groups()
+            identifier = suite.replace(".", "/") + "/" + method
+            records.setdefault(identifier, []).append(outcome)
+    return records
+
+
+def case_results(nodes):
+    cases = {}
+    seconds = 0.0
+
+    def visit(node, bundle):
+        nonlocal seconds
+        kind = node["nodeType"]
+        if kind.lower().endswith("test bundle"):
+            bundle = node["name"]
+        if kind == "Test Case":
+            identifier = node["nodeIdentifier"].removesuffix("()")
+            cases[f"{bundle}/{identifier}"] = node["result"]
+            seconds += node.get("durationInSeconds", 0)
+        for child in node.get("children", []):
+            visit(child, bundle)
+
+    for root in nodes:
+        visit(root, "")
+    return cases, seconds
+
+
+def stage_summary(stages, lines):
+    timings = {}
+    for row in stages:
+        name, start, end, status = row.split()
+        timings[name] = (int(start), int(end), status)
+    rows = ["| Stage | Elapsed | Exit |", "| --- | ---: | ---: |"]
+    for name in ("boot", "build", "audio", "fallback", "ready", "test"):
+        if name in timings:
+            start, end, status = timings[name]
+            rows.append(f"| {name} | {end-start}s | {status} |")
+        else:
+            rows.append(f"| {name} | — | — |")
+    first = "—"
+    if "test" in timings:
+        for line in lines:
+            match = re.match(r"Test Suite '.*?' started at (\d+-\d+-\d+ [\d:]+\.\d+)", line)
+            if match:
+                timestamp = datetime.fromisoformat(match[1]).timestamp()
+                first = f"{timestamp - timings['test'][0]:.1f}s"
+                break
+    rows.append(f"\nTime from test command to first suite (approximate) — {first}")
+    return "\n".join(rows)
+
+
+def read_lines(path):
+    return path.read_text(errors="replace").splitlines() if path.exists() else []
+
+
+def run_summary(run):
+    # Actions only knows runner cleanup and queue times after the job ends.
+    def delta(start, end):
+        def parse(value):
+            return datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return int((parse(end) - parse(start)).total_seconds())
+
+    rows = ["| Job | Result | From trigger to start | Runner |", "| --- | --- | ---: | ---: |"]
+    for job in run["jobs"]:
+        queue = delta(run["createdAt"], job["startedAt"])
+        elapsed = delta(job["startedAt"], job["completedAt"])
+        rows.append(f"| {job['name']} | {job['conclusion']} | {queue}s | {elapsed}s |")
+    rows.append(f"\nTrigger to verdict — {delta(run['createdAt'], run['updatedAt'])}s")
+    return "\n".join(rows)
+
+
+def main():
+    if sys.argv[1:] == ["--run"]:
+        print(run_summary(json.load(sys.stdin)))
+        return 0
+    directory = Path(os.environ["RUNNER_TEMP"])
+    lines = read_lines(directory / "xctest.log")
+    print("## BitChord · full offline plan")
+    for name in ("GITHUB_SHA", "RUNNER_OS", "RUNNER_ARCH", "DEVELOPER_DIR",
+                 "SIM_NAME", "SIM_UDID", "STARTUP", "PACKAGE_CACHE"):
+        print(f"- {name} `{os.getenv(name) or '—'}`")
+    print()
+    print(stage_summary(read_lines(directory / "stages.txt"), lines))
+    records = attempts(lines)
+    if records:
+        counts = Counter(result for results in records.values() for result in results)
+        print(f"\n{sum(counts.values())} completed attempts · {len(records)} unique IDs · "
+              f"{sum(counts.values())-len(records)} retries · {counts['failed']} failed attempts")
+        for name, outcomes in records.items():
+            if "failed" in outcomes or len(outcomes) > 1:
+                print(f"- `{name}` {' → '.join(outcomes)}")
+    else:
+        print("\nAttempt data unavailable.")
+
+    bundle = directory / "BitChord.xcresult"
+    if not bundle.exists():
+        print("\nNo result bundle available.")
+        return 1 if os.getenv("TEST_OUTCOME") == "success" else 0
+    data = subprocess.check_output(["xcrun", "xcresulttool", "get", "test-results",
+                                    "tests", "--path", str(bundle)])
+    cases, seconds = case_results(json.loads(data)["testNodes"])
+    targets = Counter(key.split("/")[0] for key in cases)
+    outcomes = Counter(cases.values())
+    digest = hashlib.sha256("\n".join(sorted(cases)).encode()).hexdigest()
+    print(f"\n{len(targets)} targets · {len(cases)} unique cases · "
+          f"{outcomes['Skipped']} skipped · {outcomes['Failed']} failed · "
+          f"{seconds:.2f}s summed case time")
+    print(f"\nTest ID SHA-256 `{digest}`")
+    print("\n" + " · ".join(f"{name} {targets[name]}" for name in sorted(targets)))
+    plan = json.loads(Path("App/BitChord.xctestplan").read_text())
+    missing = {entry["target"]["name"] for entry in plan["testTargets"]} - targets.keys()
+    if missing:
+        print("\nMissing test targets — " + ", ".join(sorted(missing)))
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

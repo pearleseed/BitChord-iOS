@@ -1,0 +1,50 @@
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import test_report as report
+
+
+class ReportTests(unittest.TestCase):
+    def test_retries_keep_the_initial_failure(self):
+        records = report.attempts([
+            "Test Case '-[A.Clock testStart]' started.",
+            "Test Case '-[A.Clock testStart]' failed (1.00 seconds).",
+            "Test Case '-[A.Clock testStart]' passed (0.01 seconds).",
+            "Test Case '-[B.Clock testStart]' skipped (0.01 seconds).",
+        ])
+        self.assertEqual(records, {"A/Clock/testStart": ["failed", "passed"],
+                                   "B/Clock/testStart": ["skipped"]})
+
+    def test_counts_only_cases_and_keeps_skips(self):
+        tree = [{"nodeType": "Unit test bundle", "name": "A", "durationInSeconds": 25,
+                 "children": [{"nodeType": "Test Suite", "name": "Clock", "children": [
+                     {"nodeType": "Test Case", "nodeIdentifier": "Clock/testStart()",
+                      "result": "Passed", "duration": "0,2s", "durationInSeconds": 0.2},
+                     {"nodeType": "Test Case", "nodeIdentifier": "Clock/testEnd()",
+                      "result": "Skipped"}]}]}]
+        cases, seconds = report.case_results(tree)
+        self.assertEqual(cases, {"A/Clock/testStart": "Passed", "A/Clock/testEnd": "Skipped"})
+        self.assertAlmostEqual(seconds, 0.2)
+
+    def test_build_failure_is_not_a_zero_second_test(self):
+        summary = report.stage_summary(["build 100 118 65"], [])
+        self.assertIn("build | 18s | 65", summary)
+        self.assertIn("test | — | —", summary)
+        self.assertNotIn("test | 0s", summary)
+
+    def test_first_suite_uses_embedded_timestamp(self):
+        import datetime
+        start = int(datetime.datetime(2026, 12, 14, 7, 30).timestamp())
+        lines = ["Test Suite 'All tests' started at 2026-12-14 07:30:05.600."]
+        self.assertIn("5.6s", report.stage_summary([f"test {start} {start+30} 0"], lines))
+
+    def test_queue_and_job_time_include_runner_cleanup(self):
+        data = {"createdAt": "2026-12-12T07:58:07Z", "updatedAt": "2026-12-12T08:28:38Z",
+                "jobs": [{"startedAt": "2026-12-12T07:58:32Z", "completedAt": "2026-12-12T08:28:37Z",
+                          "name": "Build and test", "conclusion": "success"}]}
+        result = report.run_summary(data)
+        self.assertIn("25s", result)
+        self.assertIn("1805s", result)
+        self.assertIn("1831s", result)

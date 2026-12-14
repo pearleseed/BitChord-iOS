@@ -1,9 +1,7 @@
 # Builds the BitChord scheme once, then runs its test plan (App/BitChord.xctestplan:
 # BitChordTests and every BitChordKit test target) on an iPhone 16 simulator.
 #
-# One job does both. The standard macOS runner has 3 cores, so the build dominates; splitting
-# the tests across jobs would add a runner start, an artifact download and a simulator boot per
-# job for a few minutes of tests each. A cold run should fit well inside timeout-minutes below.
+# Keep one full gate so every target uses the same build and audio-capable device.
 name: Tests
 
 on:
@@ -46,6 +44,7 @@ jobs:
           sysctl -n hw.ncpu
 
       - name: Cache Swift package checkouts
+        id: packages
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .spm
@@ -53,54 +52,30 @@ jobs:
           restore-keys: spm-${{ runner.os }}-
 
       - name: Build for testing
-        run: |
-          set -o pipefail
-          # shellcheck disable=SC2086 # XCB_FLAGS is a list of flags
-          xcodebuild build-for-testing $XCB_FLAGS \
-            -destination "generic/platform=iOS Simulator" \
-            -derivedDataPath .derived-ci -clonedSourcePackagesDirPath .spm \
-            -jobs "$(sysctl -n hw.ncpu)" ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
-            | xcbeautify --quiet --is-ci
+        run: bash scripts/ci-test.sh build
 
-      # The image ships no iPhone 16, so create one on the runtime that matches the selected Xcode.
       - name: Create and boot the simulator
-        run: |
-          VERSION=$(xcrun --sdk iphonesimulator --show-sdk-version)
-          RUNTIME="com.apple.CoreSimulator.SimRuntime.iOS-${VERSION//./-}"
-          UDID=$(xcrun simctl create "$SIM_NAME" com.apple.CoreSimulator.SimDeviceType.iPhone-16 "$RUNTIME")
-          echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
-          xcrun simctl boot "$UDID"
+        run: bash scripts/ci-test.sh boot
 
-      # Playback and Automix tests need a running audio clock. A virtual machine may have no
-      # output device; BlackHole provides one.
-      - name: Make sure there is an audio output
+      - name: Check audio output and install BlackHole if needed
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
           HOMEBREW_NO_INSTALL_CLEANUP: "1"
-        run: |
-          if system_profiler SPAudioDataType | grep -q "Default Output Device: Yes"; then
-            echo "output device present"
-          else
-            brew install --quiet blackhole-2ch switchaudio-osx
-            sudo killall coreaudiod
-            sleep 3
-            SwitchAudioSource -t output -s "BlackHole 2ch" || true
-          fi
-          xcrun simctl bootstatus "$SIM_UDID" -b > /dev/null
+        run: bash scripts/ci-test.sh audio
 
-      # Each test may take 60 s (180 s at most); a failed test is retried once.
+      - name: Wait for the simulator
+        run: bash scripts/ci-test.sh ready
+
       - name: Test
-        run: |
-          set -o pipefail
-          XCTESTRUN=$(find .derived-ci/Build/Products -maxdepth 1 -name 'BitChord_BitChord_*.xctestrun' | head -1)
-          xcodebuild test-without-building -xctestrun "$XCTESTRUN" \
-            -destination "id=$SIM_UDID" \
-            -resultBundlePath "$RUNNER_TEMP/BitChord.xcresult" \
-            -test-timeouts-enabled YES -default-test-execution-time-allowance 60 \
-            -maximum-test-execution-time-allowance 180 \
-            -retry-tests-on-failure -test-iterations 2 \
-            -collect-test-diagnostics never \
-            | xcbeautify --is-ci --renderer github-actions
+        id: tests
+        run: bash scripts/ci-test.sh test
+
+      - name: Summarize timings and coverage
+        if: always()
+        env:
+          TEST_OUTCOME: ${{ steps.tests.outcome }}
+          PACKAGE_CACHE: ${{ steps.packages.outputs.cache-hit }}
+        run: python3 scripts/test_report.py >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload test results
         if: failure()
