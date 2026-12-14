@@ -12,15 +12,15 @@ BitChord is a native SwiftUI music player for iOS 17+. It supports signed-out Yo
 
 ### Backlog
 
-The [21 phase plans](superpowers/plans/2026-12-12-feature-checklist.md#phase-roadmap) group the 50 tasks into updates of two or three tasks each. Phases 01–09 and T29 have implementation and automated test evidence below; T30 has offline verification evidence pending live Spotify OAuth credentials. **26 tasks remain open.** Continue with [onboarding and discovery](superpowers/plans/phases/11-onboarding-and-discovery.md). Run `python3 scripts/porting-progress.py` to count the boxes below by phase.
+The [21 phase plans](superpowers/plans/2026-12-12-feature-checklist.md#phase-roadmap) group the 50 tasks into updates of two or three tasks each. Phases 01–09, 11–12 and T29 have implementation and automated test evidence below; T30 has offline verification evidence pending live Spotify OAuth credentials. **21 tasks remain open.** Continue with [lyrics and sharing](superpowers/plans/phases/13-lyrics-and-sharing.md). Run `python3 scripts/porting-progress.py` to count the boxes below by phase.
 
 | Work | Open | What to do |
 | --- | ---: | --- |
 | [Existing integrations](#open-integrations) | 7 | Verify T01–T07 on the relevant device or account. Coordinate domain and signing changes early. |
 | [P0 · Privacy and source restrictions](#p0) | 0 | Party and provider policy tests passed. See the release checks below. |
 | [P1 · Reliability and large libraries](#p1-reliability) | 0 | Automated unit and simulator checks passed for T13–T22; live network/hardware checks remain in V1–V4. |
-| [P1 · Queue, library and discovery](#p1-library) | 2 | Complete live Spotify OAuth verification for T30 and implement Mixes/Home controls (T31). |
-| [P2 · Playback, artwork and sharing](#p2-player) | 11 | Extend player, Automix, lyrics and Replay behavior. |
+| [P1 · Queue, library and discovery](#p1-library) | 1 | Complete live Spotify OAuth verification for T30. |
+| [P2 · Playback, artwork and sharing](#p2-player) | 7 | Extend Automix, lyrics, Replay and presentation behavior. |
 | [P2 · Backup, files and devices](#p2-devices) | 6 | Add backup and file options. Assess format, Cast and watch support. |
 
 Use the [execution order and dependencies](superpowers/plans/2026-12-12-feature-checklist.md#execution-order) to pick a task. The IDs follow checklist order. An unchecked item records remaining work without implying that development has started.
@@ -82,6 +82,12 @@ The first full iOS simulator run had 3,843 passes, 68 skips and three failures. 
 **Phase 10 · December 13, 2026** — Local branch `codex/phases-06-10`. Focused runs for T29 and T30 passed (`SpotifyImportTests` 13/13, `InnerTubeTests` 304 passes / 11 live skips, `BitChordCoreTests` 157/157, `SpotifyLibraryClientTests` 3/3, simulator `SpotifyLibrarySessionTests` 10/10, `SpotifyImportFlowTests` 5/5, and 119 targeted `BitChordTests`), alongside `scripts/app-build.sh` and `scripts/lint.sh`. Live `open.spotify.com` HTML scraping, live YouTube playlist writes (`V3`) and live Spotify OAuth (`SPOTIFY_CLIENT_ID` unconfigured pending approved provider credentials) remain unverified.
 
 **Phases 06–10 full regression · December 13, 2026** — On `codex/phases-06-10` at `4f9b95f` after all Phase 06–10 commits and fix rounds: `scripts/lint.sh` passed (exit 0), `scripts/kit-test.sh` passed (3,138 passes, 64 skips, 0 failures across 3,202 executed tests), `scripts/app-build.sh` passed (exit 0), and `BITCHORD_SIM_NAME="iPhone 18 Pro" scripts/sim-test.sh` passed on iOS 27.2 (4,040 passes, 68 skips, 0 failures across 4,108 executed tests). After the final whole-branch review fix wave (`596f8ad`), `scripts/lint.sh`, `scripts/kit-build-ios.sh`, `scripts/app-build.sh`, `SourcesTests` (289 passes / 2 live skips), `DownloadsTests` (192 passes / 2 live skips), `PlaybackQueueTests` (294/294) and the 7 affected `BitChordTests` simulator suites (81/81) all passed.
+
+**Phase 11 · December 14, 2026** — Local branch `feature/phases-11-12` on iOS 27.2 (`iPhone 18 Pro`). Focused runs for T44 (`41fd2d5`, `a9cb699`) and T31 (`4a93523`, `d25b780`) passed (`QuickPreferenceTests` 1/1, `SearchHistoryTests` 9/9, `InnerTubeTests` 307 passes / 11 live skips, simulator `FirstLaunchPolicyTests` 11/11, `HomeVisibilityTests` 10/10, `HomeFeedTests` 22/22, `SearchTests` 25/25, `ProfileSwitchingTests` 9/9, `DeepLinkRoutingTests` 7/7, `SettingsSearchTests` 15/15, `LocalizationTests` 8/8), alongside `scripts/lint.sh`. Live `V2` swipe/tap UI gestures and signed-in Google switching remain release checks.
+
+**Phase 12 · December 14, 2026** — Local branch `feature/phases-11-12` on iOS 27.2 (`iPhone 18 Pro`). Focused runs for T32 (`dd2b488`), T43 (`f8b2b83`, `582d91d`) and T41 (`77816c4`) passed (`SongFactsTests` 5/5, `InnerTubeTests` 312 passes / 11 live skips, `QuickPreferenceTests` 1/1, `SettingsBackupTests` 11/11, simulator `SongInfoLoaderTests` 4/4, `SongActionsMenuTests` 4/4, `DownloadsScreenTests` 14/14, `ArtistHeaderChoiceTests` 10/10, `ArtistPageTests` 5/5, `PlayerPreferencesTests` / `NowPlayingScreenTests` / `LandscapeLayoutTests` / `SettingsSearchTests` / `SettingsThemeTests` / `AlbumPlaylistPageTests` / `LocalizationTests` 79/79), alongside `scripts/lint.sh`.
+
+**Phases 11–12 full regression · December 14, 2026** — On `feature/phases-11-12` at `77816c4` before the app-only Settings fix (`2ea9213`), `scripts/lint.sh`, `scripts/kit-test.sh` (3,150 passes, 65 skips, 0 failures across 3,215 executed tests in 18 targets), `scripts/kit-build-ios.sh` and `scripts/app-build.sh` all passed. After `2ea9213` (`Fix Settings search keyword overlap and review test height`), `BITCHORD_SIM_NAME="iPhone 18 Pro" scripts/sim-test.sh` passed on iOS 27.2 (4,110 passes, 66 skips, 0 failures across 4,176 executed tests in 19 targets) and `BitChordE2E` offline `SearchTypingUITests` passed (2/2). Interactive `V2` playback gestures and hardware `V6` blur/haptics checks remain release checks.
 
 **Updating this document**
 
@@ -1484,7 +1490,8 @@ Expose manifest quality options from `SourceRegistry.kt` in the iOS source edito
   - **Verified** · `f3886fd`, `ea6370b` · `SpotifyImportTests` (13/13), `InnerTubeTests` (304 passes, 11 live skips) and simulator `SpotifyImportFlowTests` (5/5) verified cookie-free public Spotify URL validation and paginated fetching (with partial-page resilience), order-preserving concurrent YouTube matching (preserving unparenthesized `"with"` titles), `.matched`/`.ambiguous`/`.unmatched` preview, atomic cancel, separate `ImportedCataloguePlaylistStore` persistence isolated from T26 offline files and Canvas cookies, and signed-in YouTube playlist saving.
 - [ ] [T30](superpowers/plans/2026-12-12-discovery.md#t30) · **Browse a connected Spotify library** · Feature
   - **Partially verified (offline)** · `208517d`, `4f9b95f` · `SpotifyLibraryClientTests` (3/3), `BitChordCoreTests` (157/157) and simulator `SpotifyLibrarySessionTests` (10/10) + 77/77 regression checks verified PKCE/token parsing, single-flight rotating refresh coalescing, `ASWebAuthenticationSession` lifetime/one-shot cancellation, separate per-profile Keychain storage (`spotifyLibraryToken`) isolated from Canvas `spotifySpdcToken`, Liked Songs/playlist pagination mapped through T29, disconnect/profile-switch purge keeping T29 imports and Canvas token intact, and `AccountScreen`/`LibraryScreen` wiring. Live Spotify OAuth remains gated behind unconfigured/approved `SPOTIFY_CLIENT_ID` provider credentials.
-- [ ] [T31](superpowers/plans/2026-12-12-discovery.md#t31) · **Add a Mixes destination and personalized Home controls** · Feature
+- [x] [T31](superpowers/plans/2026-12-12-discovery.md#t31) · **Add a Mixes destination and personalized Home controls** · Feature
+  - **Verified** · `4a93523`, `d25b780` · `QuickPreferenceTests` (1/1) and simulator `HomeVisibilityTests` (10/10), `HomeFeedTests` (22/22), `SearchTests` (25/25) and `SettingsSearchTests` (15/15) verified independent recents, top picks, moods and Home video toggles (preserving defaults on legacy backups and keeping Search video results intact), empty-shelf removal, `MixesScreen` named/personal/mood grouping with signed-out fallback, and `listenerKey` profile-switch resets.
 
 <details>
 <summary>Source comparison and acceptance criteria</summary>
@@ -1531,7 +1538,8 @@ Follow `SpotifyLibraryScreen.kt` and `SpotifyLibrary.kt` for Liked Songs and pla
 
 ### 7.4 P2 — Playback, artwork and sharing
 
-- [ ] [T32](superpowers/plans/2026-12-12-discovery.md#t32) · **Add song information and credits** · Feature
+- [x] [T32](superpowers/plans/2026-12-12-discovery.md#t32) · **Add song information and credits** · Feature
+  - **Verified** · `dd2b488` · `SongFactsTests` (5/5), `InnerTubeTests` (312 passes, 11 live skips) and simulator `SongInfoLoaderTests` (4/4), `SongActionsMenuTests` (4/4) and `DownloadsScreenTests` (14/14) verified on-demand video-ID song facts and grouped credits parsing, missing vs. zero metric labels (`"—"` vs. `"0"`), retry without queue mutation, stale-reply cancellation on item change, and keeping `NerdStats` separate.
 - [ ] [T33](superpowers/plans/2026-12-12-replay-and-backup.md#t33) · **Jump to the highlight** · Feature
 - [ ] [T34](superpowers/plans/2026-12-12-replay-and-backup.md#t34) · **Add the annual Replay experience** · Feature
 - [ ] [T35](superpowers/plans/2026-12-12-playback-and-lyrics.md#t35) · **Export synced lyric videos** · Feature
@@ -1541,11 +1549,14 @@ Follow `SpotifyLibraryScreen.kt` and `SpotifyLibrary.kt` for Liked Songs and pla
 - [ ] [T38](superpowers/plans/2026-12-12-playback-and-lyrics.md#t38) · **Evaluate beat-loop transitions** · Investigate
 - [ ] [T39](superpowers/plans/2026-12-12-playback-and-lyrics.md#t39) · **Show and control Automix transitions** · Feature
 - [ ] [T40](superpowers/plans/2026-12-12-playback-and-lyrics.md#t40) · **Evaluate on-demand analysis models** · Investigate
-- [ ] [T41](superpowers/plans/2026-12-12-discovery.md#t41) · **Add player presentation choices** · Feature
+- [x] [T41](superpowers/plans/2026-12-12-discovery.md#t41) · **Add player presentation choices** · Feature
+  - **Verified** · `77816c4`, `2ea9213` · `QuickPreferenceTests` (1/1), `SettingsBackupTests` (11/11) and simulator `PlayerPreferencesTests`, `NowPlayingScreenTests`, `LandscapeLayoutTests`, `SettingsSearchTests`, `SettingsReviewTests` and `AlbumPlaylistPageTests` verified all 8 presentation preferences (total vs. remaining time, lyrics preview, status bar, party shortcut with active-party preservation, simple layout, square video thumbnails, detail artwork, `AppFontChoice`) across backup round-trips, small screens, landscape rotation and largest supported text.
 - [x] [T42](superpowers/plans/2026-12-12-discovery.md#t42) · **Separate Spotify Canvas availability from priority** · Feature
   - **Verified** · `68ed508` · `CanvasEligibilityTests` and `CanvasPolicyTests` verified disabled Spotify never requested credentials or sent a request, preserved public artwork, and respected mobile data policy. Disabling during a cookie read prevented a web sign-in and a stale cache entry.
-- [ ] [T43](superpowers/plans/2026-12-12-discovery.md#t43) · **Enhance artist pages** · Feature
-- [ ] [T44](superpowers/plans/2026-12-12-discovery.md#t44) · **Improve first launch and recent searches** · Feature
+- [x] [T43](superpowers/plans/2026-12-12-discovery.md#t43) · **Enhance artist pages** · Feature
+  - **Verified** · `f8b2b83`, `582d91d`, `2ea9213` · `QuickPreferenceTests` (1/1) and simulator `ArtistHeaderChoiceTests` (10/10), `ArtistPageTests` (5/5) and `AppIconPickerTests` (5/5) verified catalogue photo and title-logo precedence, strictly opt-in HTTPS signature API lookup with RFC 3986 query encoding, stale-load cancellation across artist switches, and readable `detail.title` text fallback in offline, error and `.accessibility3` modes.
+- [x] [T44](superpowers/plans/2026-12-12-discovery.md#t44) · **Improve first launch and recent searches** · Feature
+  - **Verified** · `41fd2d5`, `a9cb699` · `QuickPreferenceTests` (1/1), `SearchHistoryTests` (9/9), simulator `FirstLaunchPolicyTests` (11/11), `SearchTests` (25/25), `ProfileSwitchingTests` (9/9), `DeepLinkRoutingTests` (7/7) and `SearchTypingUITests` (2/2) verified upgrade session retention, skippable onboarding with optional display name, pending link deferral and replay, and recent text search Edit focusing/populating without submitting or altering history until Search.
 
 <details>
 <summary>Source comparison and acceptance criteria</summary>
