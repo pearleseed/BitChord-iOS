@@ -81,6 +81,7 @@ struct RootTabView: View {
             .environment(\.layoutDirection, layoutDirection)
             // Light and Dark force the theme on presented screens too (Theme.kt).
             .preferredColorScheme(themed ? settings.themeMode.colorScheme : nil)
+            .fontDesign(settings.appFont.fontDesign)
     }
 
     #if DEBUG

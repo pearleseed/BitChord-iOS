@@ -52,12 +52,15 @@ struct ArtistScreen: View {
             thumbnailUrl: page.thumbnailUrl,
             songsReady: page.songs.value != nil,
             hasError: hasError,
+            showDetailArtwork: settings.showDetailArtwork,
             signatureEnabled: settings.artistSignatureEnabled,
             signatureAPIURL: settings.artistSignatureApiUrl
         )
         ArtworkPaletteReader(artwork: headerPhoto) { palette in
             GeometryReader { proxy in
-                content(page: page, palette: palette, headerPhoto: headerPhoto, size: proxy.size)
+                content(
+                    page: page, palette: palette, headerPhoto: headerPhoto, size: proxy.size,
+                    topInset: proxy.safeAreaInsets.top)
             }
             // Outside the scroll view, so the header's reading moves as the page scrolls.
             .coordinateSpace(name: "artist")
@@ -81,7 +84,7 @@ struct ArtistScreen: View {
             }
         }
         .task(id: headerQuery) {
-            guard headerQuery.songsReady, !headerQuery.hasError else {
+            guard headerQuery.showDetailArtwork, headerQuery.songsReady, !headerQuery.hasError else {
                 activeHeaderLoader.reset()
                 return
             }
@@ -99,7 +102,7 @@ struct ArtistScreen: View {
 
     @ViewBuilder
     private func content(
-        page: DetailPage, palette: ArtworkPalette, headerPhoto: String?, size: CGSize
+        page: DetailPage, palette: ArtworkPalette, headerPhoto: String?, size: CGSize, topInset: CGFloat
     ) -> some View {
         let artHeight = detailArtHeight(size: size, isArtist: true)
         let songs = page.songs.value ?? []
@@ -107,7 +110,7 @@ struct ArtistScreen: View {
             // The header outside the lazy stack, so its scroll reading survives it going out of
             // sight (see AlbumPlaylistScreen).
             VStack(spacing: 0) {
-                header(page: page, palette: palette, headerPhoto: headerPhoto, artHeight: artHeight)
+                header(page: page, palette: palette, headerPhoto: headerPhoto, artHeight: artHeight, topInset: topInset)
                 LazyVStack(spacing: 0) {
                     if page.subscriberCountText != nil || page.monthlyListenerCount != nil {
                         statsRow(page: page, palette: palette)
@@ -143,25 +146,37 @@ struct ArtistScreen: View {
     }
 
     private func header(
-        page: DetailPage, palette: ArtworkPalette, headerPhoto: String?, artHeight: CGFloat
+        page: DetailPage, palette: ArtworkPalette, headerPhoto: String?, artHeight: CGFloat, topInset: CGFloat
     ) -> some View {
         let resolvedArtwork =
-            (!dynamicTypeSize.isAccessibilitySize && page.songs.errorMessage == nil)
+            (settings.showDetailArtwork && !dynamicTypeSize.isAccessibilitySize && page.songs.errorMessage == nil)
             ? ArtistHeaderChoice.artwork(
                 logo: activeHeaderLoader.logoURL,
                 signature: activeHeaderLoader.signatureURL,
                 optedIn: settings.artistSignatureEnabled
             )
             : nil
-        return ZStack(alignment: .bottom) {
-            DetailArtworkHeaderBackground(
-                artwork: headerPhoto, palette: palette, artHeight: artHeight,
-                reduceBlur: settings.reduceDynamicBlur)
-            ArtistHeaderTitleView(
-                title: page.title,
-                artworkURLString: resolvedArtwork,
-                textColor: palette.onBackgroundColor
-            )
+        return Group {
+            if settings.showDetailArtwork {
+                ZStack(alignment: .bottom) {
+                    DetailArtworkHeaderBackground(
+                        artwork: headerPhoto, palette: palette, artHeight: artHeight,
+                        reduceBlur: settings.reduceDynamicBlur)
+                    ArtistHeaderTitleView(
+                        title: page.title,
+                        artworkURLString: resolvedArtwork,
+                        textColor: palette.onBackgroundColor
+                    )
+                }
+            } else {
+                ArtistHeaderTitleView(
+                    title: page.title,
+                    artworkURLString: nil,
+                    textColor: palette.onBackgroundColor
+                )
+                .frame(maxWidth: .infinity)
+                .padding(.top, topInset + 16)
+            }
         }
         // Where the header sits against the page: past the foot of the artwork, its title is under
         // the bar and the bar takes it (MainActivity's `detailScrolled`). Read as geometry rather
@@ -169,8 +184,9 @@ struct ArtistScreen: View {
         .onGeometryChange(
             for: CGFloat.self, of: { $0.frame(in: .named("artist")).minY },
             action: { minY in
-                guard artHeight > 0 else { return }
-                let now = -minY > artHeight - 40
+                let threshold = settings.showDetailArtwork ? (artHeight - 40) : 44
+                guard threshold > 0 else { return }
+                let now = -minY > threshold
                 if now != scrolled { withAnimation(.smooth(duration: 0.2)) { scrolled = now } }
             })
     }
@@ -355,6 +371,7 @@ private struct ArtistHeaderQuery: Equatable {
     let thumbnailUrl: String?
     let songsReady: Bool
     let hasError: Bool
+    let showDetailArtwork: Bool
     let signatureEnabled: Bool
     let signatureAPIURL: String
 }

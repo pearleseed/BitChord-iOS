@@ -155,6 +155,7 @@ struct PlayerActionRow: View {
     var repeatMode: RepeatMode
     var autoplayEnabled: Bool
     var party: PlayerPartyBadge
+    var showPartyShortcut = true
     var onToggleLyrics: () -> Void
     var onToggleQueue: () -> Void
     var onToggleShuffle: () -> Void
@@ -233,20 +234,26 @@ struct PlayerActionRow: View {
     }
 
     private var outputPill: some View {
-        Pill {
-            PillSegment(symbol: "headphones", highlighted: false, width: 64, label: L10n.audioOutput) {
+        let showsParty = PlayerPreferences.showsPartyShortcut(setting: showPartyShortcut, inParty: party.inParty)
+        return Pill {
+            PillSegment(
+                symbol: "headphones", highlighted: false, width: showsParty ? 64 : 76, label: L10n.audioOutput
+            ) {
                 Haptics.shared.play(.tap)
                 onOpenOutput()
             }
             .accessibilityIdentifier("nowPlaying.output")
-            PillDivider()
-            PillSegment(
-                symbol: "person.fill", highlighted: party.inParty, width: 64,
-                trailing: party.inParty ? "\(party.members)" : nil,
-                label: party.inParty ? L10n.listenTogetherOpenCount(party.members) : L10n.listenTogetherOpen
-            ) {
-                Haptics.shared.play(.tap)
-                onParty()
+            if showsParty {
+                PillDivider()
+                PillSegment(
+                    symbol: "person.fill", highlighted: party.inParty, width: 64,
+                    trailing: party.inParty ? "\(party.members)" : nil,
+                    label: party.inParty ? L10n.listenTogetherOpenCount(party.members) : L10n.listenTogetherOpen
+                ) {
+                    Haptics.shared.play(.tap)
+                    onParty()
+                }
+                .accessibilityIdentifier("nowPlaying.party")
             }
         }
     }

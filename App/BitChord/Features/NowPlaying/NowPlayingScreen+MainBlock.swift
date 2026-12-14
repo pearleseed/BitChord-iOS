@@ -14,10 +14,15 @@ extension PortraitPlayer {
 
     func mainBlock() -> some View {
         GeometryReader { geo in
-            let side = NowPlayingLayout.sleeveSide(width: geo.size.width, height: geo.size.height)
+            let sleeveSize = PlayerPreferences.sleeveSize(
+                availableWidth: geo.size.width,
+                availableHeight: geo.size.height,
+                isVideo: song.isVideo,
+                squareVideoThumbnails: settings.squareVideoThumbnails
+            )
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
-                sleeve(side: side)
+                sleeve(size: sleeveSize)
                 Spacer().frame(height: NowPlayingLayout.artTitleGap)
                 PlayerCredits(song: song, model: model)
                     .matchedGeometryEffect(id: "credits", in: namespace)
@@ -31,9 +36,9 @@ extension PortraitPlayer {
     }
 
     /// The card's place in the layout. The artwork itself is drawn by ``artworkOverlay``.
-    func sleeve(side: CGFloat) -> some View {
+    func sleeve(size: CGSize) -> some View {
         Color.clear
-            .frame(width: side, height: side)
+            .frame(width: size.width, height: size.height)
             .artworkSlot(.card)
             .onGeometryChange(
                 for: CGRect.self, of: { $0.frame(in: .named(Self.space)) },
@@ -41,7 +46,7 @@ extension PortraitPlayer {
                     if frame != sleeveFrame { sleeveFrame = frame }
                 }
             )
-            .overlay(alignment: .bottom) { skipHint(side: side) }
+            .overlay(alignment: .bottom) { skipHint(side: size.width) }
     }
 
     /// The cover as the player shows it: its own, or the mini player's until that is in memory.
@@ -84,7 +89,7 @@ extension PortraitPlayer {
                         )
                         .transition(.opacity)
                     }
-                    if main, settings.showNerdStats {
+                    if main, settings.showNerdStats, !settings.simplePlayerLayout {
                         PlayerNerdStatsOverlay(
                             statsLine: PlayerNerdStatsText.line(PlayerQuality.snapshot(player: player)),
                             automixLine: PlayerNerdStatsText.automixLine(

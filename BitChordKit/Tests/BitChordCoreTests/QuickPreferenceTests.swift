@@ -22,6 +22,14 @@ final class QuickPreferenceTests: XCTestCase {
         settings.homeHideVideos = true
         settings.artistSignatureEnabled = true
         settings.artistSignatureApiUrl = "https://signatures.example.com/api"
+        settings.showTotalTime = true
+        settings.showLyricsPreview = false
+        settings.hidePlayerStatusBar = true
+        settings.showPartyShortcut = false
+        settings.simplePlayerLayout = true
+        settings.squareVideoThumbnails = false
+        settings.showDetailArtwork = false
+        settings.appFont = .rounded
         let backup = reopen().exportPrefs()
         XCTAssertEqual(backup["show_cache_folder"], .bool(false))
         XCTAssertEqual(backup["disable_spotify_canvas"], .bool(true))
@@ -35,6 +43,14 @@ final class QuickPreferenceTests: XCTestCase {
         XCTAssertEqual(backup["home_hide_videos"], .bool(true))
         XCTAssertEqual(backup["artist_signature_enabled"], .bool(true))
         XCTAssertEqual(backup["artist_signature_api_url"], .string("https://signatures.example.com/api"))
+        XCTAssertEqual(backup["show_total_time"], .bool(true))
+        XCTAssertEqual(backup["show_lyrics_preview"], .bool(false))
+        XCTAssertEqual(backup["hide_player_status_bar"], .bool(true))
+        XCTAssertEqual(backup["show_party_shortcut"], .bool(false))
+        XCTAssertEqual(backup["simple_player_layout"], .bool(true))
+        XCTAssertEqual(backup["square_video_thumbnails"], .bool(false))
+        XCTAssertEqual(backup["show_detail_artwork"], .bool(false))
+        XCTAssertEqual(backup["app_font"], .string("ROUNDED"))
         XCTAssertNil(backup["onboarding_completed"])
         _ = settings.importPrefs(["prioritize_spotify_canvas": .bool(true)])
         XCTAssertTrue(settings.showCacheFolder)
@@ -49,6 +65,14 @@ final class QuickPreferenceTests: XCTestCase {
         XCTAssertFalse(settings.homeHideVideos)
         XCTAssertFalse(settings.artistSignatureEnabled)
         XCTAssertEqual(settings.artistSignatureApiUrl, "")
+        XCTAssertFalse(settings.showTotalTime)
+        XCTAssertTrue(settings.showLyricsPreview)
+        XCTAssertFalse(settings.hidePlayerStatusBar)
+        XCTAssertTrue(settings.showPartyShortcut)
+        XCTAssertFalse(settings.simplePlayerLayout)
+        XCTAssertTrue(settings.squareVideoThumbnails)
+        XCTAssertTrue(settings.showDetailArtwork)
+        XCTAssertEqual(settings.appFont, .system)
         XCTAssertTrue(settings.onboardingCompleted, "device-local completion survives importPrefs")
         _ = settings.importPrefs(backup)
         XCTAssertTrue(settings.disableSpotifyCanvas)
@@ -64,5 +88,13 @@ final class QuickPreferenceTests: XCTestCase {
         XCTAssertTrue(settings.homeHideVideos)
         XCTAssertTrue(settings.artistSignatureEnabled)
         XCTAssertEqual(settings.artistSignatureApiUrl, "https://signatures.example.com/api")
+        XCTAssertTrue(settings.showTotalTime)
+        XCTAssertFalse(settings.showLyricsPreview)
+        XCTAssertTrue(settings.hidePlayerStatusBar)
+        XCTAssertFalse(settings.showPartyShortcut)
+        XCTAssertTrue(settings.simplePlayerLayout)
+        XCTAssertFalse(settings.squareVideoThumbnails)
+        XCTAssertFalse(settings.showDetailArtwork)
+        XCTAssertEqual(settings.appFont, .rounded)
     }
 }

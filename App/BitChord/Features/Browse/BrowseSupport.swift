@@ -178,13 +178,21 @@ struct CroppedArtwork: View {
     let pixels: Int
     let width: CGFloat
     var height: CGFloat?
+    var isVideo = false
     var cornerRadius: CGFloat = AppTheme.artCorner
     var placeholderSymbol: String = AppSymbol.musicNote
 
+    @Environment(AppSettings.self) private var settings: AppSettings?
+
     var body: some View {
+        let resolvedHeight =
+            height
+            ?? (PlayerPreferences.usesWidescreenThumbnail(
+                isVideo: isVideo, squareVideoThumbnails: settings?.squareVideoThumbnails ?? true)
+                ? (width * 9 / 16).rounded() : width)
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         Color.clear
-            .frame(width: width, height: height ?? width)
+            .frame(width: width, height: resolvedHeight)
             .overlay { ArtworkImage(raw, pixels: pixels, cornerRadius: 0, placeholderSymbol: placeholderSymbol) }
             .clipShape(shape)
             .overlay(shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))

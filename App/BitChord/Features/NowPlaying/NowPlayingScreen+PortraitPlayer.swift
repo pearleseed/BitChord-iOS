@@ -80,7 +80,8 @@ extension PortraitPlayer {
                 .zIndex(2)
             VStack(spacing: 0) {
                 PlayerTopStrip(
-                    caption: settings.hideSongStatus ? nil : player.playingFrom?.caption,
+                    caption: (settings.hideSongStatus || settings.simplePlayerLayout)
+                        ? nil : player.playingFrom?.caption,
                     captionVisible: main,
                     onCaption: openPlaybackOrigin,
                     onClose: { router.nowPlaying.close() }
@@ -191,8 +192,10 @@ extension PortraitPlayer {
     /// The banner also stays once it has settled for this track, so a clip dropping out does not
     /// flip the screen between the banner and the sleeve (NowPlayingScreen.kt's `heroT`).
     private var heroMode: Bool {
-        model.hero.isHero(
-            fullBleedArtwork: settings.fullBleedArtwork,
+        let widescreenVideo = PlayerPreferences.usesWidescreenThumbnail(
+            isVideo: song.isVideo, squareVideoThumbnails: settings.squareVideoThumbnails)
+        return model.hero.isHero(
+            fullBleedArtwork: settings.fullBleedArtwork && !settings.simplePlayerLayout && !widescreenVideo,
             fillsWindow: NowPlayingLayout.fillsWindow(width: size.width),
             // The mini player's cover counts: the banner draws it until the player's own arrives.
             // A fresh player waiting on its own took a pull's first frame for a sleeve, flew the

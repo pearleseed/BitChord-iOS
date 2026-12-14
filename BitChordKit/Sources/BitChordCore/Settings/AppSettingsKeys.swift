@@ -62,6 +62,14 @@ extension AppSettings {
         case lastPlayerScreen = "last_player_screen"
         case artistSignatureEnabled = "artist_signature_enabled"
         case artistSignatureApiUrl = "artist_signature_api_url"
+        case showTotalTime = "show_total_time"
+        case showLyricsPreview = "show_lyrics_preview"
+        case hidePlayerStatusBar = "hide_player_status_bar"
+        case showPartyShortcut = "show_party_shortcut"
+        case simplePlayerLayout = "simple_player_layout"
+        case squareVideoThumbnails = "square_video_thumbnails"
+        case showDetailArtwork = "show_detail_artwork"
+        case appFont = "app_font"
 
         // Canvas
         case animatedCanvas = "animated_canvas"
@@ -162,7 +170,8 @@ extension AppSettings {
             case .audioQualityLegacy, .audioQualityWifi, .audioQualityCellular, .downloadQuality,
                 .directSourceStream, .automixPerformanceMode, .loudnessMode, .equalizerMode, .equalizerBands,
                 .themeMode,
-                .lastPlayerScreen, .artistSignatureApiUrl, .translationLanguage, .lyricsSources, .lyricsSourcesSeen,
+                .lastPlayerScreen, .artistSignatureApiUrl, .appFont, .translationLanguage, .lyricsSources,
+                .lyricsSourcesSeen,
                 .lyricsSourceOrder, .localMusicSort, .downloadedMusicSort, .librarySort,
                 .detailSongSorts, .localMusicViewType, .downloadedMusicViewType,
                 .homeRecentsViewType, .pinnedPlaylists, .searchHistory, .webdavUrl,

@@ -79,9 +79,11 @@ struct HomeShelfCard: View {
     let item: ShelfItem
 
     var body: some View {
+        let isVideo = HomeVisibility.isVideoItem(item)
         VStack(alignment: .leading, spacing: 0) {
             CroppedArtwork(
-                raw: item.thumbnailUrl, pixels: ArtworkSize.card, width: BrowseMetrics.shelfCardWidth, cornerRadius: 12)
+                raw: item.thumbnailUrl, pixels: ArtworkSize.card, width: BrowseMetrics.shelfCardWidth,
+                isVideo: isVideo, cornerRadius: 12)
             Text(item.title)
                 .font(BrowseFont.title)
                 .foregroundStyle(.primary)
@@ -251,8 +253,10 @@ private struct RecentTrackRow: View {
     var onMenu: ((ShelfItem) -> Void)?
 
     var body: some View {
+        let isVideo = HomeVisibility.isVideoItem(item)
         HStack(spacing: 12) {
-            CroppedArtwork(raw: item.thumbnailUrl, pixels: ArtworkSize.row, width: 48, cornerRadius: 7)
+            CroppedArtwork(
+                raw: item.thumbnailUrl, pixels: ArtworkSize.row, width: 48, isVideo: isVideo, cornerRadius: 7)
             VStack(alignment: .leading, spacing: 0) {
                 Text(item.title)
                     .font(BrowseFont.title)

@@ -52,6 +52,8 @@ enum SettingsRowID: String, CaseIterable, Hashable {
         spatialAudio, equalizer
     // Appearance
     case theme, reduceAnimation, reduceDynamicBlur, fullScreenCoverArt, legacyMeshGradient,
+        simplePlayerLayout, hidePlayerStatusBar, showLyricsPreview, squareVideoThumbnails, showDetailArtwork,
+        appFont,
         animatedCoverArt, animatedCoverCellular, spotifyCanvas, artistSignature, syncedLyrics, lyricsBlur,
         letterByLetterLyrics, lyricsSources, translationLanguage,
         homeShowRecents, homeShowTopPicks, homeShowMoods, homeHideVideos
@@ -60,7 +62,8 @@ enum SettingsRowID: String, CaseIterable, Hashable {
     // Your data
     case replay, workOutGenres, exportData, importData
     // Miscellaneous
-    case playNextOnSwipe, dontRepeatSongs, hideVolumeBar, showQueueHistory, hideSongStatus
+    case playNextOnSwipe, dontRepeatSongs, hideVolumeBar, showTotalTime, showPartyShortcut, showQueueHistory,
+        hideSongStatus
     // Language
     case appLanguage
     // Advanced
@@ -138,6 +141,14 @@ enum SettingsCatalog {
             row(.reduceDynamicBlur, L10n.reduceDynamicBlur, "blur", "performance"),
             row(.fullScreenCoverArt, L10n.fullScreenCoverArt, "artwork", "player"),
             row(.legacyMeshGradient, L10n.legacyMeshGradient, "background", "player"),
+            row(.simplePlayerLayout, L10n.simplePlayerLayout, "simple", "detailed", "minimal", "player", "layout"),
+            row(.hidePlayerStatusBar, L10n.hidePlayerStatusBar, "status bar", "fullscreen", "player"),
+            row(.showLyricsPreview, L10n.showLyricsPreview, "lyrics preview", "strip", "player"),
+            row(
+                .squareVideoThumbnails, L10n.squareVideoThumbnails, "square", "video", "thumbnails", "16:9",
+                "widescreen"),
+            row(.showDetailArtwork, L10n.showDetailArtwork, "header artwork", "detail artwork", "album", "artist"),
+            row(.appFont, L10n.appFont, L10n.appFontSubtitle, "font", "typeface", "rounded", "serif", "monospaced"),
             // Carries the keywords of the rows that only appear once it is on, so searching
             // "spotify" with animated covers off turns up the switch that brings that row back.
             row(
@@ -230,6 +241,10 @@ enum SettingsCatalog {
                     row(.playNextOnSwipe, L10n.playNextOnSwipe, "swipe", "queue"),
                     row(.dontRepeatSongs, L10n.dontRepeatSongs, "radio", "suggestions"),
                     row(.hideVolumeBar, L10n.hideVolumeBar, "volume", "player"),
+                    row(.showTotalTime, L10n.showTotalTime, "total", "remaining", "time", "duration", "player"),
+                    row(
+                        .showPartyShortcut, L10n.showPartyShortcut, "party shortcut", "listen together", "jam", "player"
+                    ),
                     row(.showQueueHistory, L10n.showQueueHistory, "player", "queue", "history", "previously played"),
                     row(.hideSongStatus, L10n.hideSongStatus, "player", "playing from", "played by")
                 ]),

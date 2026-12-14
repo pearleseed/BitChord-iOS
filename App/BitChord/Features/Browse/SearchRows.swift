@@ -90,7 +90,7 @@ struct TypeaheadSongRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            CroppedArtwork(raw: song.thumbnailUrl, pixels: ArtworkSize.row, width: 48)
+            CroppedArtwork(raw: song.thumbnailUrl, pixels: ArtworkSize.row, width: 48, isVideo: song.isVideo)
             VStack(alignment: .leading, spacing: 2) {
                 ExplicitSongTitle(song: song, font: BrowseFont.title)
                 Text(song.artist)
@@ -264,7 +264,9 @@ struct TopResultCard: View {
                 .foregroundStyle(.primary)
                 .accessibilityAddTraits(.isHeader)
             HStack(spacing: 14) {
-                CroppedArtwork(raw: song.thumbnailUrl, pixels: ArtworkSize.row, width: 72, cornerRadius: 10)
+                CroppedArtwork(
+                    raw: song.thumbnailUrl, pixels: ArtworkSize.row, width: 72, isVideo: song.isVideo,
+                    cornerRadius: 10)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(song.title)
                         .font(BrowseFont.titleLarge)

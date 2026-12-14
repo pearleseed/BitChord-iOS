@@ -46,7 +46,7 @@ struct LandscapePlayer: View {
                     }
                     VStack(spacing: 0) {
                         Spacer().frame(height: compact ? 10 : 22)
-                        PlayerActions(song: song, model: model)
+                        PlayerActions(song: song, model: model, simpleLayout: settings.simplePlayerLayout)
                     }
                     .padding(.horizontal, gutter)
                 }
@@ -210,7 +210,7 @@ struct LandscapePlayer: View {
                     .animation(
                         reduceMotion ? nil : .timingCurve(0.215, 0.61, 0.355, 1, duration: 0.5),
                         value: model.scrub.scrubbing)
-                    if settings.showNerdStats && !model.panes.panelOpen {
+                    if settings.showNerdStats && !settings.simplePlayerLayout && !model.panes.panelOpen {
                         PlayerNerdStatsOverlay(
                             statsLine: PlayerNerdStatsText.line(PlayerQuality.snapshot(player: player)),
                             automixLine: PlayerNerdStatsText.automixLine(
@@ -234,7 +234,7 @@ struct LandscapePlayer: View {
     /// it to hand spare height to.
     private func mainPane(compact: Bool) -> some View {
         VStack(alignment: .leading, spacing: compact ? 2 : 8) {
-            if !settings.hideSongStatus, let caption = player.playingFrom?.caption {
+            if !settings.hideSongStatus && !settings.simplePlayerLayout, let caption = player.playingFrom?.caption {
                 // Tappable, as LandscapeMainPane's `onOpenCaption`: back to where the music came from.
                 Button {
                     PlayerPlaybackOrigin.open(song: song, player: player, router: router, model: model)

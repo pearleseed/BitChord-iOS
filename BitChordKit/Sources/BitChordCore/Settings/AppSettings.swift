@@ -417,6 +417,46 @@ public final class AppSettings {
         didSet { write(.artistSignatureApiUrl, artistSignatureApiUrl) }
     }
 
+    /// Show total track length instead of remaining time on the player scrubber.
+    public var showTotalTime: Bool = false {
+        didSet { write(.showTotalTime, showTotalTime) }
+    }
+
+    /// Show the inline current lyric strip above the player scrubber.
+    public var showLyricsPreview: Bool = true {
+        didSet { write(.showLyricsPreview, showLyricsPreview) }
+    }
+
+    /// Hide the system status bar while the full player is open.
+    public var hidePlayerStatusBar: Bool = false {
+        didSet { write(.hidePlayerStatusBar, hidePlayerStatusBar) }
+    }
+
+    /// Keep the Listen Together shortcut inside the player's output pill even outside a party.
+    public var showPartyShortcut: Bool = true {
+        didSet { write(.showPartyShortcut, showPartyShortcut) }
+    }
+
+    /// Simplified player layout omitting optional overlays, badges, and secondary rows.
+    public var simplePlayerLayout: Bool = false {
+        didSet { write(.simplePlayerLayout, simplePlayerLayout) }
+    }
+
+    /// Crop 16:9 video thumbnails to squares; when false, videos render at 16:9.
+    public var squareVideoThumbnails: Bool = true {
+        didSet { write(.squareVideoThumbnails, squareVideoThumbnails) }
+    }
+
+    /// Display hero header artwork on album, playlist, and artist pages.
+    public var showDetailArtwork: Bool = true {
+        didSet { write(.showDetailArtwork, showDetailArtwork) }
+    }
+
+    /// App-wide font design choice.
+    public var appFont: AppFontChoice = .system {
+        didSet { write(.appFont, appFont.rawValue) }
+    }
+
     // MARK: Canvas
 
     /// A looping video behind the cover when one is published for the track.
@@ -1136,6 +1176,14 @@ public final class AppSettings {
         lastPlayerScreen = readEnum(.lastPlayerScreen, default: .main)
         artistSignatureEnabled = readBool(.artistSignatureEnabled, default: false)
         artistSignatureApiUrl = readString(.artistSignatureApiUrl) ?? ""
+        showTotalTime = readBool(.showTotalTime, default: false)
+        showLyricsPreview = readBool(.showLyricsPreview, default: true)
+        hidePlayerStatusBar = readBool(.hidePlayerStatusBar, default: false)
+        showPartyShortcut = readBool(.showPartyShortcut, default: true)
+        simplePlayerLayout = readBool(.simplePlayerLayout, default: false)
+        squareVideoThumbnails = readBool(.squareVideoThumbnails, default: true)
+        showDetailArtwork = readBool(.showDetailArtwork, default: true)
+        appFont = readEnum(.appFont, default: .system)
 
         animatedCanvas = readBool(.animatedCanvas, default: true)
         canvasOverCellular = readBool(.canvasOverCellular, default: false)

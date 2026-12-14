@@ -120,6 +120,7 @@ struct PlayerScrubberView: View {
     let scrub: PlayerScrub
     var loading = false
     var badge: PlaybackQualityBadge?
+    var showTotalTime = false
 
     @Environment(PlayerController.self) var player
 
@@ -127,6 +128,7 @@ struct PlayerScrubberView: View {
         let duration = max(player.duration, 0)
         let shown = scrub.shown(position: player.position, duration: duration)
         let labels = PlayerTime.labels(fraction: shown, duration: duration)
+        let trailing = PlayerPreferences.trailingLabel(duration: duration, fraction: shown, showTotal: showTotalTime)
         let window = scrub.scrubbing ? nil : player.engine.transitionWindow.map { $0.start...$0.end }
         VStack(spacing: 0) {
             PlayerThinSlider(
@@ -147,7 +149,7 @@ struct PlayerScrubberView: View {
                 HStack {
                     Text(labels.elapsed)
                     Spacer()
-                    Text(duration > 0 ? labels.remaining : "--:--")
+                    Text(trailing)
                 }
                 .font(.caption.weight(.medium).monospacedDigit())
                 .foregroundStyle(.white.opacity(0.55))
@@ -160,7 +162,7 @@ struct PlayerScrubberView: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(badge.map { "\(L10n.nowPlaying), \($0.playerLabel)" } ?? L10n.nowPlaying)
-        .accessibilityValue("\(labels.elapsed), \(labels.remaining)")
+        .accessibilityValue("\(labels.elapsed), \(trailing)")
         .accessibilityAdjustableAction { direction in
             let step: TimeInterval = 10
             let target = direction == .increment ? player.position + step : max(player.position - step, 0)

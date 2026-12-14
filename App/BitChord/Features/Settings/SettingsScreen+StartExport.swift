@@ -88,6 +88,18 @@ extension SettingsScreen {
             selected: settings.loudnessMode
         ) { settings.loudnessMode = $0 }
     }
+
+    var appFontSheet: some View {
+        SettingsChoiceSheet(
+            symbol: "textformat",
+            title: L10n.appFont,
+            subtitle: L10n.appFontSubtitle,
+            options: AppFontChoice.allCases.map {
+                SettingsChoice(value: $0, label: $0.settingsLabel, detail: $0.settingsDetail)
+            },
+            selected: settings.appFont
+        ) { settings.appFont = $0 }
+    }
 }
 
 /// Which ceiling the open quality sheet is editing.
@@ -139,6 +151,26 @@ extension ThemeMode {
         case .system: return L10n.system
         case .light: return L10n.light
         case .dark: return L10n.dark
+        }
+    }
+}
+
+extension AppFontChoice {
+    var settingsLabel: String {
+        switch self {
+        case .system: return L10n.appFontSystem
+        case .rounded: return L10n.appFontRounded
+        case .serif: return L10n.appFontSerif
+        case .monospaced: return L10n.appFontMonospaced
+        }
+    }
+
+    var settingsDetail: String {
+        switch self {
+        case .system: return L10n.appFontSystemDetail
+        case .rounded: return L10n.appFontRoundedDetail
+        case .serif: return L10n.appFontSerifDetail
+        case .monospaced: return L10n.appFontMonospacedDetail
         }
     }
 }

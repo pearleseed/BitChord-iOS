@@ -19,11 +19,18 @@ struct PlayerLyricStrip: View {
     @Environment(AppSettings.self) private var settings
 
     var body: some View {
+        let showsPreview = PlayerPreferences.showsLyricPreview(
+            syncedLyrics: settings.syncedLyrics,
+            showLyricsPreview: settings.showLyricsPreview,
+            simpleLayout: settings.simplePlayerLayout
+        )
         Group {
-            if settings.syncedLyrics {
+            if showsPreview {
                 content
+                    .accessibilityIdentifier("nowPlaying.lyricStrip")
             } else {
                 Color.clear
+                    .accessibilityHidden(true)
             }
         }
         .font(.headline)
@@ -34,7 +41,6 @@ struct PlayerLyricStrip: View {
         // The slider's touch target reaches above the drawn bar, so the strip reads as further
         // off it than it is; nudged down into that dead space (CurrentLyricStrip's offset).
         .offset(y: 6)
-        .accessibilityIdentifier("nowPlaying.lyricStrip")
     }
 
     @ViewBuilder

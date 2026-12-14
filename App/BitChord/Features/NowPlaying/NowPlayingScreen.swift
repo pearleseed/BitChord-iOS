@@ -59,6 +59,8 @@ struct NowPlayingScreen: View {
             .ignoresSafeArea()
         }
         .preferredColorScheme(.dark)
+        .statusBarHidden(settings.hidePlayerStatusBar)
+        .fontDesign(settings.appFont.fontDesign)
         // Capped where the fixed-height strips (caption, lyric line, credits) still hold their text;
         // the sheets presented from here are outside the cap and scale fully.
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
@@ -68,6 +70,7 @@ struct NowPlayingScreen: View {
         .accessibilityAction(.escape) { router.nowPlaying.close() }
         .sheet(item: $model.sheet) { sheet in
             sheetContent(sheet)
+                .fontDesign(settings.appFont.fontDesign)
         }
         .environment(model.lyrics)
         .environment(lyricsShare)

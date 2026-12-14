@@ -30,6 +30,7 @@ struct SettingsScreen: View {
     @State var pickingLoudnessMode = false
     @State var pickingDirectSourceStream = false
     @State var pickingLanguage = false
+    @State var pickingAppFont = false
     @State var openingSpotifyCanvas = false
     @State var editingArtistSignature = false
     // What the last export or import did, shown on the row that did it rather than as a toast: a
@@ -113,6 +114,7 @@ extension SettingsScreen {
         .sheet(isPresented: $pickingLoudnessMode) { loudnessModeSheet }
         .sheet(isPresented: $pickingDirectSourceStream) { directSourceStreamSheet }
         .sheet(isPresented: $editingArtistSignature) { SignatureApiEditorSheet() }
+        .sheet(isPresented: $pickingAppFont) { appFontSheet }
         .sheet(isPresented: $pickingLanguage) {
             AppLanguagePicker(selected: AppLanguage.current()) { language in
                 app.setLanguage(language.code)

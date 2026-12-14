@@ -134,6 +134,16 @@ public enum ThemeMode: String, Codable, Hashable, Sendable, CaseIterable, Identi
     }
 }
 
+/// App-wide typeface design choice.
+public enum AppFontChoice: String, CaseIterable, Codable, Hashable, Sendable, Identifiable {
+    case system = "SYSTEM"
+    case rounded = "ROUNDED"
+    case serif = "SERIF"
+    case monospaced = "MONOSPACED"
+
+    public var id: String { rawValue }
+}
+
 /// Which of the equaliser's two tabs drives the sound. One at a time: they are two descriptions of
 /// the same curve, and summing them would let a centred tone pad still alter what the sliders said.
 public enum EqualizerMode: String, Codable, Hashable, Sendable, CaseIterable {

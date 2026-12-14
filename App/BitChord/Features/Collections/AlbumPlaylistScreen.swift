@@ -88,7 +88,8 @@ extension AlbumPlaylistScreen {
         }
         .task(
             id: CanvasQuery(
-                type: page.type, title: page.title, credit: credit(of: page), enabled: canvasAllowed,
+                type: page.type, title: page.title, credit: credit(of: page),
+                enabled: canvasAllowed && settings.showDetailArtwork,
                 spotifyFirst: settings.prioritizeSpotifyCanvas, spotifyDisabled: settings.disableSpotifyCanvas)
         ) {
             await loadCanvas(page: page)
@@ -124,7 +125,7 @@ extension AlbumPlaylistScreen {
                 // back to hidden just as the header's own title had gone under it.
                 VStack(spacing: 0) {
                     header(
-                        page: page, palette: palette, artHeight: artHeight, songs: tracks.sorted,
+                        page: page, palette: palette, artHeight: artHeight, topInset: topInset, songs: tracks.sorted,
                         playtime: tracks.playtime
                     )
                     .id("header")
@@ -178,7 +179,8 @@ extension AlbumPlaylistScreen {
     }
 
     func header(
-        page: DetailPage, palette: ArtworkPalette, artHeight: CGFloat, songs: [Song], playtime: String?
+        page: DetailPage, palette: ArtworkPalette, artHeight: CGFloat, topInset: CGFloat, songs: [Song],
+        playtime: String?
     ) -> some View {
         let lines = DetailText.headerLines(
             subtitle: page.subtitle, type: page.type, trackCount: songs.count,
@@ -186,37 +188,48 @@ extension AlbumPlaylistScreen {
         // A browse card's subtitle sometimes omits the artist; the tracks know who it is.
         let credit = lines.credit.isEmpty ? (songs.first?.artist ?? "") : lines.credit
         let artist = songs.first
-        return ZStack(alignment: .bottom) {
-            DetailArtworkHeaderBackground(
-                artwork: page.thumbnailUrl, palette: palette, artHeight: artHeight,
-                reduceBlur: settings.reduceDynamicBlur, canvas: canvas)
-            VStack(spacing: 0) {
-                Text(page.title)
-                    .font(CollectionsType.headline)
-                    .foregroundStyle(palette.onBackgroundColor)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("detail.title")
-                if !credit.isEmpty {
-                    creditLine(credit, artist: artist, palette: palette)
-                        .padding(.top, 2)
-                }
-                if !lines.meta.isEmpty {
-                    Text(lines.meta)
-                        .font(CollectionsType.labelSmall)
-                        .tracking(0.7)
-                        .foregroundStyle(palette.onBackgroundVariantColor)
-                        .lineLimit(1)
-                        .padding(.top, 5)
-                }
-                if !songs.isEmpty {
-                    actionRow(page: page, songs: songs)
-                        .padding(.top, 14)
-                }
+        let titleBlock = VStack(spacing: 0) {
+            Text(page.title)
+                .font(CollectionsType.headline)
+                .foregroundStyle(palette.onBackgroundColor)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("detail.title")
+            if !credit.isEmpty {
+                creditLine(credit, artist: artist, palette: palette)
+                    .padding(.top, 2)
             }
-            .padding(.horizontal, CollectionsMetrics.headerGutter)
-            .padding(.bottom, 14)
+            if !lines.meta.isEmpty {
+                Text(lines.meta)
+                    .font(CollectionsType.labelSmall)
+                    .tracking(0.7)
+                    .foregroundStyle(palette.onBackgroundVariantColor)
+                    .lineLimit(1)
+                    .padding(.top, 5)
+            }
+            if !songs.isEmpty {
+                actionRow(page: page, songs: songs)
+                    .padding(.top, 14)
+            }
+        }
+        .padding(.horizontal, CollectionsMetrics.headerGutter)
+        .padding(.bottom, 14)
+
+        return Group {
+            if settings.showDetailArtwork {
+                ZStack(alignment: .bottom) {
+                    DetailArtworkHeaderBackground(
+                        artwork: page.thumbnailUrl, palette: palette, artHeight: artHeight,
+                        reduceBlur: settings.reduceDynamicBlur, canvas: canvas)
+                    titleBlock
+                }
+            } else {
+                titleBlock
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, topInset + 16)
+            }
         }
         // Where the header sits against the page: past the foot of the artwork, its title is under
         // the bar and the bar takes it (MainActivity's `detailScrolled`). Read as geometry rather
@@ -224,8 +237,9 @@ extension AlbumPlaylistScreen {
         .onGeometryChange(
             for: CGFloat.self, of: { $0.frame(in: .named("detail")).minY },
             action: { minY in
-                guard artHeight > 0 else { return }
-                let now = -minY > artHeight - 40
+                let threshold = settings.showDetailArtwork ? (artHeight - 40) : 44
+                guard threshold > 0 else { return }
+                let now = -minY > threshold
                 if now != bar.scrolled { withAnimation(.smooth(duration: 0.2)) { bar.scrolled = now } }
             })
     }

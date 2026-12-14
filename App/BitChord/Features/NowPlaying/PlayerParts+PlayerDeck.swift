@@ -24,21 +24,25 @@ struct PlayerDeck: View {
     @Environment(AppRouter.self) var router
 
     var body: some View {
+        let simple = settings.simplePlayerLayout
         VStack(spacing: 0) {
             if model.panes.lyricsOpen {
                 PlayerLyricsStatus(session: model.lyrics) { model.sheet = .lyricsProvider }
-            } else {
+            } else if !simple {
                 PlayerLyricStrip(session: model.lyrics) {
                     withAnimation(reduceMotion ? nil : NowPlayingMotion.collapse) { model.panes.openLyrics() }
                 }
             }
             PlayerScrubberView(
                 scrub: model.scrub, loading: player.isSwappingVersion,
-                badge: PlayerQuality.badge(player: player, app: app))
+                badge: simple ? nil : PlayerQuality.badge(player: player, app: app),
+                showTotalTime: settings.showTotalTime)
             Spacer().frame(height: (compact ? 0 : 8) + spread / 2)
             PlayerTransport(compact: compact)
             Spacer().frame(height: (compact ? 0 : 12) + spread / 2)
-            if settings.hideVolumeBar {
+            if simple {
+                EmptyView()
+            } else if settings.hideVolumeBar {
                 // The slot keeps its footprint: a display preference shouldn't move the controls.
                 Color.clear.frame(height: 32)
             } else {
@@ -46,7 +50,7 @@ struct PlayerDeck: View {
             }
             if showsActions {
                 Spacer().frame(height: 6)
-                PlayerActions(song: song, model: model)
+                PlayerActions(song: song, model: model, simpleLayout: simple)
             }
         }
     }
@@ -80,10 +84,12 @@ struct PlayerActions: View {
     @Environment(\.prefersReducedMotion) var reduceMotion
     let song: Song
     let model: NowPlayingModel
+    var simpleLayout = false
 
     @Environment(PlayerController.self) var player
     @Environment(AppModel.self) var app
     @Environment(AppRouter.self) var router
+    @Environment(AppSettings.self) var settings
 
     var body: some View {
         let output = AudioOutputStatus.shared.current
@@ -95,6 +101,7 @@ struct PlayerActions: View {
                 repeatMode: player.repeatMode,
                 autoplayEnabled: player.isAutoplayEnabled,
                 party: model.party,
+                showPartyShortcut: settings.showPartyShortcut,
                 onToggleLyrics: {
                     withAnimation(reduceMotion ? nil : NowPlayingMotion.collapse) { model.panes.toggleLyrics() }
                 },
@@ -107,16 +114,18 @@ struct PlayerActions: View {
                 onOpenOutput: { model.sheet = .output },
                 onParty: openListenTogether
             )
-            PlayerOutputCaption(
-                outputName: PlayerOutputLabel.activeName(of: output.outputs, accountName: accountName),
-                party: model.party,
-                shines: PlaybackQualityBadge.outputCaptionShines(
-                    stats: PlayerQuality.snapshot(player: player),
-                    output: output,
-                    inParty: model.party.inParty
-                ),
-                action: { if model.party.inParty { openListenTogether() } else { model.sheet = .output } }
-            )
+            if !simpleLayout {
+                PlayerOutputCaption(
+                    outputName: PlayerOutputLabel.activeName(of: output.outputs, accountName: accountName),
+                    party: model.party,
+                    shines: PlaybackQualityBadge.outputCaptionShines(
+                        stats: PlayerQuality.snapshot(player: player),
+                        output: output,
+                        inParty: model.party.inParty
+                    ),
+                    action: { if model.party.inParty { openListenTogether() } else { model.sheet = .output } }
+                )
+            }
         }
     }
 

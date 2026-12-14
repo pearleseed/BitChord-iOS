@@ -173,6 +173,31 @@ extension SettingsScreen {
             SettingsToggleRow(
                 symbol: "circle.hexagongrid.fill", title: L10n.legacyMeshGradient,
                 subtitle: L10n.legacyMeshGradientSubtitle, isOn: $settings.legacyMeshGradient)
+        case .simplePlayerLayout:
+            SettingsToggleRow(
+                symbol: "rectangle.compress.vertical", title: L10n.simplePlayerLayout,
+                subtitle: L10n.simplePlayerLayoutSubtitle, isOn: $settings.simplePlayerLayout)
+        case .hidePlayerStatusBar:
+            SettingsToggleRow(
+                symbol: "iphone.gen3", title: L10n.hidePlayerStatusBar,
+                subtitle: L10n.hidePlayerStatusBarSubtitle, isOn: $settings.hidePlayerStatusBar)
+        case .showLyricsPreview:
+            SettingsToggleRow(
+                symbol: "text.quote", title: L10n.showLyricsPreview,
+                subtitle: L10n.showLyricsPreviewSubtitle, isOn: $settings.showLyricsPreview)
+        case .squareVideoThumbnails:
+            SettingsToggleRow(
+                symbol: "square.resize", title: L10n.squareVideoThumbnails,
+                subtitle: L10n.squareVideoThumbnailsSubtitle, isOn: $settings.squareVideoThumbnails)
+        case .showDetailArtwork:
+            SettingsToggleRow(
+                symbol: "photo.on.rectangle.angled", title: L10n.showDetailArtwork,
+                subtitle: L10n.showDetailArtworkSubtitle, isOn: $settings.showDetailArtwork)
+        case .appFont:
+            SettingsRow(
+                symbol: "textformat", title: L10n.appFont,
+                subtitle: L10n.appFontSubtitle, value: settings.appFont.settingsLabel
+            ) { pickingAppFont = true }
         case .animatedCoverArt:
             SettingsToggleRow(
                 symbol: "play.square.stack", title: L10n.animatedCoverArt,
@@ -318,6 +343,14 @@ extension SettingsScreen {
             SettingsToggleRow(
                 symbol: "speaker.slash", title: L10n.hideVolumeBar,
                 subtitle: L10n.hideVolumeBarSubtitle, isOn: $settings.hideVolumeBar)
+        case .showTotalTime:
+            SettingsToggleRow(
+                symbol: "timer", title: L10n.showTotalTime,
+                subtitle: L10n.showTotalTimeSubtitle, isOn: $settings.showTotalTime)
+        case .showPartyShortcut:
+            SettingsToggleRow(
+                symbol: "person.2.fill", title: L10n.showPartyShortcut,
+                subtitle: L10n.showPartyShortcutSubtitle, isOn: $settings.showPartyShortcut)
         case .showQueueHistory:
             SettingsToggleRow(
                 symbol: "clock.arrow.circlepath", title: L10n.showQueueHistory,

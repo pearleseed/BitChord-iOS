@@ -525,4 +525,103 @@ enum L10n {
     static var artistSignatureClear: String {
         tr("artist_signature_clear", fallback: "Clear configuration")
     }
+
+    static var showTotalTime: String {
+        tr("show_total_time", fallback: "Show total duration")
+    }
+
+    static var showTotalTimeSubtitle: String {
+        tr("show_total_time_subtitle", fallback: "Show total track length instead of remaining time on the player")
+    }
+
+    static var showLyricsPreview: String {
+        tr("show_lyrics_preview", fallback: "Show lyrics preview")
+    }
+
+    static var showLyricsPreviewSubtitle: String {
+        tr("show_lyrics_preview_subtitle", fallback: "Display the current lyric line above the progress bar")
+    }
+
+    static var hidePlayerStatusBar: String {
+        tr("hide_player_status_bar", fallback: "Hide player status bar")
+    }
+
+    static var hidePlayerStatusBarSubtitle: String {
+        tr("hide_player_status_bar_subtitle", fallback: "Hide the status bar while the full-screen player is open")
+    }
+
+    static var showPartyShortcut: String {
+        tr("show_party_shortcut", fallback: "Show Listen Together shortcut")
+    }
+
+    static var showPartyShortcutSubtitle: String {
+        tr("show_party_shortcut_subtitle", fallback: "Keep the party shortcut beside the audio output button")
+    }
+
+    static var simplePlayerLayout: String {
+        tr("simple_player_layout", fallback: "Simple player layout")
+    }
+
+    static var simplePlayerLayoutSubtitle: String {
+        tr("simple_player_layout_subtitle", fallback: "Use a streamlined player with essential playback controls")
+    }
+
+    static var squareVideoThumbnails: String {
+        tr("square_video_thumbnails", fallback: "Square video thumbnails")
+    }
+
+    static var squareVideoThumbnailsSubtitle: String {
+        tr("square_video_thumbnails_subtitle", fallback: "Crop widescreen video thumbnails to square frames")
+    }
+
+    static var showDetailArtwork: String {
+        tr("show_detail_artwork", fallback: "Show header artwork")
+    }
+
+    static var showDetailArtworkSubtitle: String {
+        tr(
+            "show_detail_artwork_subtitle",
+            fallback: "Display hero artwork banners on album, playlist, and artist pages"
+        )
+    }
+
+    static var appFont: String {
+        tr("app_font", fallback: "App font")
+    }
+
+    static var appFontSubtitle: String {
+        tr("app_font_subtitle", fallback: "Choose the typeface used across the app")
+    }
+
+    static var appFontSystem: String {
+        tr("app_font_system", fallback: "System")
+    }
+
+    static var appFontSystemDetail: String {
+        tr("app_font_system_detail", fallback: "Standard iOS sans-serif typeface")
+    }
+
+    static var appFontRounded: String {
+        tr("app_font_rounded", fallback: "Rounded")
+    }
+
+    static var appFontRoundedDetail: String {
+        tr("app_font_rounded_detail", fallback: "Soft, rounded letterforms")
+    }
+
+    static var appFontSerif: String {
+        tr("app_font_serif", fallback: "Serif")
+    }
+
+    static var appFontSerifDetail: String {
+        tr("app_font_serif_detail", fallback: "Classic editorial serif typeface")
+    }
+
+    static var appFontMonospaced: String {
+        tr("app_font_monospaced", fallback: "Monospaced")
+    }
+
+    static var appFontMonospacedDetail: String {
+        tr("app_font_monospaced_detail", fallback: "Fixed-width technical typeface")
+    }
 }

@@ -45,6 +45,7 @@ struct AppShell: View {
             // Theme.kt: System follows the device; Light and Dark force it on every screen,
             // presented sheets included.
             .preferredColorScheme(model.settings.themeMode.colorScheme)
+            .fontDesign(model.settings.appFont.fontDesign)
             // The in-app language (LanguageBundle): number formats and right-to-left mirroring.
             .environment(\.locale, LanguageBundle.locale)
             .environment(\.layoutDirection, LanguageBundle.layoutDirection)
@@ -62,6 +63,7 @@ struct AppShell: View {
                     .environment(model.router)
                     .environment(model.settings)
                     .preferredColorScheme(model.settings.themeMode.colorScheme)
+                    .fontDesign(model.settings.appFont.fontDesign)
                     .environment(\.locale, LanguageBundle.locale)
                     .environment(\.layoutDirection, LanguageBundle.layoutDirection)
                     .onOpenURL { url in model.open(url) }

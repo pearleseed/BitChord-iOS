@@ -89,12 +89,17 @@ struct SongRow: View {
             }
             .frame(width: 28)
         } else {
+            let widescreen = PlayerPreferences.usesWidescreenThumbnail(
+                isVideo: song.isVideo, squareVideoThumbnails: player.settings.squareVideoThumbnails)
             ArtworkImage(song: song, pixels: ArtworkSize.row)
+                .frame(width: 48, height: widescreen ? 27 : 48)
                 .frame(width: 48, height: 48)
                 .overlay {
                     if isCurrent {
                         RoundedRectangle(cornerRadius: AppTheme.artCorner, style: .continuous).fill(
-                            .black.opacity(0.35))
+                            .black.opacity(0.35)
+                        )
+                        .frame(width: 48, height: widescreen ? 27 : 48)
                         Image(systemName: "waveform")
                             .foregroundStyle(.white)
                             .symbolEffect(.variableColor.iterative, isActive: player.isPlaying)
