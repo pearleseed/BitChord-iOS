@@ -15,14 +15,20 @@ func withDeadline<T: Sendable>(_ timeout: Duration, _ operation: @escaping @Send
     return await withTaskCancellationHandler {
         await withCheckedContinuation { (continuation: CheckedContinuation<T?, Never>) in
             gate.arm(continuation)
+            // Cancelled as soon as either side wins: a 20 s upgrade deadline otherwise leaves a
+            // sleeping task behind for the full 20 s after every call that finished early.
+            let timer = Task.detached {
+                guard (try? await Task.sleep(for: timeout)) != nil else { return }
+                gate.expire()
+            }
             let work = Task.detached {
                 let value = await operation()
                 gate.finish(value)
+                timer.cancel()
             }
-            gate.onDeadline = { work.cancel() }
-            Task.detached {
-                try? await Task.sleep(for: timeout)
-                gate.expire()
+            gate.onDeadline = {
+                work.cancel()
+                timer.cancel()
             }
         }
     } onCancel: {

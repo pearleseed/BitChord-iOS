@@ -91,6 +91,25 @@ final class PlaybackQualityBadgeTests: XCTestCase {
         }
     }
 
+    /// The source check walks the registry on every redraw of the player, so it runs only when the
+    /// badge could actually read "upgrading".
+    func testTheSourceCheckRunsOnlyWhileABetterCopyIsWaitedOn() {
+        var asked = 0
+        let source = { () -> Bool in
+            asked += 1
+            return true
+        }
+        _ = PlaybackQualityBadge.resolve(
+            isLoading: false, stillRacing: false, effectiveQuality: .lossless,
+            stats: stats("audio/flac", kbps: 1411, depth: 16), hasUpgradeSource: source())
+        XCTAssertEqual(asked, 0)
+        XCTAssertEqual(
+            PlaybackQualityBadge.resolve(
+                isLoading: false, stillRacing: true, effectiveQuality: .high, stats: nil, hasUpgradeSource: source()),
+            .upgrading(alreadyHighQuality: false))
+        XCTAssertEqual(asked, 1)
+    }
+
     func testDolbyAtmosAndHighQuality() {
         let atmos = PlaybackQualityBadge.resolve(
             isLoading: false, stillRacing: false, effectiveQuality: .lossless,
