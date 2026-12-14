@@ -88,6 +88,32 @@ final class SearchHistoryTests: XCTestCase {
         history.reload()
         XCTAssertEqual(history.recent.map(\.id), ["x"])
     }
+
+    func testQueryEntryUsesDeterministicLowercasedIdAndDecodesBackwardsCompatibly() throws {
+        let history = SearchHistory(defaults: makeEphemeralDefaults())
+        let first = SearchHistoryEntity(query: "  Daft Punk  ", timestamp: 10)
+        XCTAssertEqual(first.id, "query:daft punk")
+        XCTAssertEqual(first.title, "Daft Punk")
+        XCTAssertEqual(first.subtitle, "")
+        XCTAssertNil(first.artworkUrl)
+        XCTAssertEqual(first.entityType, .query)
+
+        history.record(first)
+        history.record(entity("t1", .track, at: 20))
+        history.record(SearchHistoryEntity(query: "daft punk", timestamp: 30))
+
+        XCTAssertEqual(history.recent.map(\.id), ["query:daft punk", "t1"])
+        XCTAssertEqual(history.recent.first?.title, "daft punk")
+        XCTAssertEqual(history.recent.first?.timestamp, 30)
+
+        let encoded = try JSONEncoder().encode(history.recent)
+        let reloaded = SearchHistory(defaults: makeEphemeralDefaults())
+        let defaults = makeEphemeralDefaults()
+        defaults.set(String(decoding: encoded, as: UTF8.self), forKey: "search_history")
+        let decoded = SearchHistory(defaults: defaults)
+        XCTAssertEqual(decoded.recent, history.recent)
+        XCTAssertTrue(reloaded.recent.isEmpty)
+    }
 }
 
 @MainActor

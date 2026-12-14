@@ -2,21 +2,23 @@ import Foundation
 
 // Ports data/model/SearchHistoryEntity.kt.
 
-/// An entity the user tapped in search results: a track, album, artist or playlist.
+/// An entity the user tapped in search results (track, album, artist, playlist) or a submitted
+/// text search query.
 ///
-/// Unlike raw query strings these carry the exact identity (id, artwork, type) of what was tapped,
-/// so recents render instantly with real cover art and tapping one navigates straight to that
-/// entity instead of re-running a text search.
+/// Unlike raw query strings, entity entries carry the exact identity (id, artwork, type) of what
+/// was tapped, so recents render instantly with real cover art and tapping one navigates straight
+/// to that entity instead of re-running a text search.
 ///
 /// The JSON shape matches Android's (`timestamp` is epoch milliseconds, `entityType` is
-/// `"TRACK"`/`"ALBUM"`/`"ARTIST"`/`"PLAYLIST"`), so a backup's `search_history` restores on
-/// either platform.
+/// `"TRACK"`/`"ALBUM"`/`"ARTIST"`/`"PLAYLIST"`/`"QUERY"`), so a backup's `search_history` restores
+/// on either platform.
 public struct SearchHistoryEntity: Codable, Hashable, Sendable, Identifiable {
     public enum EntityType: String, Codable, Hashable, Sendable, CaseIterable {
         case track = "TRACK"
         case album = "ALBUM"
         case artist = "ARTIST"
         case playlist = "PLAYLIST"
+        case query = "QUERY"
     }
 
     /// videoId for tracks, browseId for albums, artists and playlists.
@@ -44,6 +46,18 @@ public struct SearchHistoryEntity: Codable, Hashable, Sendable, Identifiable {
         self.artworkUrl = artworkUrl
         self.entityType = entityType
         self.timestamp = timestamp
+    }
+
+    public init(query: String, timestamp: Int64 = Int64(Date().timeIntervalSince1970 * 1_000)) {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.init(
+            id: "query:\(trimmed.lowercased())",
+            title: trimmed,
+            subtitle: "",
+            artworkUrl: nil,
+            entityType: .query,
+            timestamp: timestamp
+        )
     }
 
     public var date: Date { Date(timeIntervalSince1970: TimeInterval(timestamp) / 1_000) }

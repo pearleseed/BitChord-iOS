@@ -168,32 +168,57 @@ struct BrowseResultRow: View {
     }
 }
 
-/// `RecentSearchEntityRow`: what was tapped before, with a button to forget it.
+/// `RecentSearchEntityRow`: what was tapped or searched before, with edit (for queries) and
+/// remove actions.
 struct RecentSearchRow: View {
     let entity: SearchHistoryEntity
     let onTap: () -> Void
+    var onEdit: (() -> Void)?
     let onRemove: () -> Void
 
     var body: some View {
         HStack(spacing: 12) {
-            CroppedArtwork(
-                raw: entity.artworkUrl, pixels: ArtworkSize.row, width: 48,
-                cornerRadius: entity.entityType == .artist ? 24 : AppTheme.artCorner,
-                placeholderSymbol: entity.entityType == .artist ? AppSymbol.artist : AppSymbol.musicNote)
+            if entity.entityType == .query {
+                Image(systemName: AppSymbol.search)
+                    .font(.system(size: 18))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 48, height: 48)
+                    .accessibilityHidden(true)
+            } else {
+                CroppedArtwork(
+                    raw: entity.artworkUrl, pixels: ArtworkSize.row, width: 48,
+                    cornerRadius: entity.entityType == .artist ? 24 : AppTheme.artCorner,
+                    placeholderSymbol: entity.entityType == .artist ? AppSymbol.artist : AppSymbol.musicNote)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(entity.title)
                     .font(BrowseFont.title)
                     .foregroundStyle(.primary)
                     .lineLimit(1)
-                Text(
-                    entity.subtitle.trimmingCharacters(in: .whitespaces).isEmpty
-                        ? Self.typeLabel(entity.entityType) : entity.subtitle
-                )
-                .font(BrowseFont.body)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+                if entity.entityType != .query {
+                    Text(
+                        entity.subtitle.trimmingCharacters(in: .whitespaces).isEmpty
+                            ? Self.typeLabel(entity.entityType) : entity.subtitle
+                    )
+                    .font(BrowseFont.body)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            if entity.entityType == .query, let onEdit {
+                Button(action: onEdit) {
+                    Image(systemName: "arrow.up.left")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .flipsForRightToLeftLayoutDirection(true)
+                        .frame(width: 40, height: 40)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L10n.recentSearchEdit(entity.title))
+                .accessibilityIdentifier("search.recent.edit")
+            }
             Button(action: onRemove) {
                 Image(systemName: AppSymbol.close)
                     .font(.system(size: 14, weight: .semibold))
@@ -220,6 +245,7 @@ struct RecentSearchRow: View {
         case .album: return L10n.album
         case .artist: return L10n.artist
         case .playlist: return L10n.playlist
+        case .query: return L10n.search
         }
     }
 }

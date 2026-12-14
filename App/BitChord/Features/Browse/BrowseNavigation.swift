@@ -81,6 +81,10 @@ struct BrowseNavigator {
                         thumbnailUrl: entity.artworkUrl,
                         type: BrowseType.of(browseId: entity.id, fallback: fallback)
                     )))
+        case .query:
+            router.selectedTab = .search
+            router.paths[.search] = []
+            router.pendingSearch = AppRouter.PendingSearch(query: entity.title, play: false)
         }
     }
 }

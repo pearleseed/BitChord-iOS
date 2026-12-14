@@ -345,6 +345,68 @@ extension SearchTests {
             SearchScreen().environment(\.dynamicTypeSize, .accessibility2), app: app, colorScheme: .light, timeout: 0.5)
     }
 
+    func testSubmittingAndSuggestionRecordRecentQueriesAndEditFillsWithoutSubmitting() async throws {
+        let suite = "bitchord.search.edit.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        let history = SearchHistory(defaults: defaults)
+        let catalog = ScriptedCatalog()
+        catalog.suggestionsAnswer = { input in ["\(input) alive"] }
+        catalog.searchAnswer = { query, _ in .init(rows: [track(query)], continuation: nil) }
+        let search = SearchModel(
+            catalog: catalog, history: history, suggestDelay: .milliseconds(5), typeaheadDelay: .milliseconds(10))
+
+        search.onQueryChange("daft")
+        search.submit()
+        await waitUntil("submitted search") { search.results?.value != nil }
+        XCTAssertEqual(history.recent.map(\.id), ["query:daft"])
+        XCTAssertEqual(history.recent.first?.entityType, .query)
+
+        search.searchFor("justice")
+        await waitUntil("suggestion search") { search.results?.value?.first?.song?.videoId == "justice" }
+        XCTAssertEqual(history.recent.map(\.title), ["justice", "daft"])
+
+        let stamp = try XCTUnwrap(history.recent.last?.timestamp)
+        let searchCountBeforeEdit = catalog.calls.filter { $0.hasPrefix("search:") }.count
+        search.editQuery("daft")
+        XCTAssertEqual(search.query, "daft")
+        XCTAssertTrue(search.isSuggesting)
+        XCTAssertNil(search.results)
+        XCTAssertEqual(catalog.calls.filter { $0.hasPrefix("search:") }.count, searchCountBeforeEdit)
+        XCTAssertEqual(history.recent.map(\.title), ["justice", "daft"])
+        XCTAssertEqual(history.recent.last?.timestamp, stamp)
+
+        await waitUntil("suggestions for edited query") { search.visibleSuggestions == ["daft alive"] }
+        XCTAssertEqual(catalog.calls.filter { $0.hasPrefix("search:") }.count, searchCountBeforeEdit)
+
+        let navigator = BrowseNavigator(player: PlayerHarness(test: self).player, router: AppRouter(), history: history)
+        navigator.openRecent(try XCTUnwrap(history.recent.last))
+        XCTAssertEqual(navigator.router.selectedTab, .search)
+        XCTAssertEqual(navigator.router.pendingSearch, AppRouter.PendingSearch(query: "daft", play: false))
+        XCTAssertEqual(history.recent.last?.timestamp, stamp)
+    }
+
+    func testRecentTextSearchRowEditPopulatesFieldWithoutSubmitting() async throws {
+        await enableAccessibilityTree()
+        let app = makeBrowseTestApp()
+        let queryEntry = SearchHistoryEntity(query: "daft punk", timestamp: 42)
+        app.searchHistory.record(queryEntry)
+        let search = SearchModel(catalog: app.repository, history: app.searchHistory)
+        let hosted = await host(SearchScreen(search: search), app: app, timeout: 0.5)
+
+        let editButton = await hosted.view.control(
+            identifier: "search.recent.edit", label: L10n.recentSearchEdit("daft punk"))
+        XCTAssertNotNil(editButton)
+        let removeButton = await hosted.view.control(
+            identifier: "search.recent.remove", label: L10n.recentSearchRemove("daft punk"))
+        XCTAssertNotNil(removeButton)
+        XCTAssertTrue(try XCTUnwrap(editButton).accessibilityActivate())
+
+        await waitUntil("edit populates field") { search.query == "daft punk" && search.isSuggesting }
+        XCTAssertNil(search.results)
+        XCTAssertEqual(app.searchHistory.recent, [queryEntry])
+    }
+
     // MARK: - Direct source search
 
     func testOnlySubmittedSongsQueriesFanOutToEligibleSourcesNeverTypeaheadOrOtherFilters() async throws {

@@ -35,6 +35,7 @@ final class SearchModel {
     private(set) var scrollResetTrigger = 0
 
     @ObservationIgnored var catalog: BrowseCatalog?
+    @ObservationIgnored var history: SearchHistory?
     @ObservationIgnored private var sourceRegistry: SourceRegistry?
     @ObservationIgnored private var qualityCeiling: PlaybackQualityCeiling?
     @ObservationIgnored private var streamRequest: (@Sendable () -> StreamRequest)?
@@ -149,6 +150,7 @@ final class SearchModel {
 
     init(
         catalog: BrowseCatalog? = nil,
+        history: SearchHistory? = nil,
         sourceRegistry: SourceRegistry? = nil,
         qualityCeiling: PlaybackQualityCeiling? = nil,
         streamRequest: (@Sendable () -> StreamRequest)? = nil,
@@ -158,6 +160,7 @@ final class SearchModel {
         typeaheadDelay: Duration = SearchModel.typeaheadDebounce
     ) {
         self.catalog = catalog
+        self.history = history
         self.suggestDelay = suggestDelay
         self.typeaheadDelay = typeaheadDelay
         self.sourceSearch = SourceSearchSession(timeout: sourceTimeout, limit: sourceLimit)
@@ -173,9 +176,11 @@ final class SearchModel {
     func configure(
         catalog: BrowseCatalog,
         sourceRegistry: SourceRegistry,
-        qualityCeiling: PlaybackQualityCeiling
+        qualityCeiling: PlaybackQualityCeiling,
+        history: SearchHistory? = nil
     ) {
         if self.catalog == nil { self.catalog = catalog }
+        if self.history == nil, let history { self.history = history }
         if self.sourceRegistry == nil && self.qualityCeiling == nil {
             configureSources(registry: sourceRegistry, qualityCeiling: qualityCeiling, streamRequest: nil)
         }
@@ -248,7 +253,9 @@ final class SearchModel {
 
     /// The Search key: runs what's in the field.
     func submit() {
-        guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        history?.record(SearchHistoryEntity(query: trimmed))
         searchSubmitted = true
         suggestions = []
         typeahead = []
@@ -257,18 +264,54 @@ final class SearchModel {
 
     /// A term picked from a list (a suggestion): as deliberate as submitting, so it searches now.
     func searchFor(_ term: String) {
+        let trimmed = term.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty {
+            history?.record(SearchHistoryEntity(query: trimmed))
+        }
+        performSearch(term)
+    }
+
+    /// A search handed over from outside the screen (a link, Siri, or re-running a recent text
+    /// search): whatever pill was up before doesn't narrow it, and recents aren't re-bumped.
+    func searchFromOutside(_ term: String) {
+        filter = .all
+        performSearch(term)
+    }
+
+    /// Fills the field from a recent text search and returns to typing/suggestions without
+    /// submitting a search or modifying `SearchHistory`.
+    func editQuery(_ term: String) {
+        let trimmed = term.trimmingCharacters(in: .whitespacesAndNewlines)
+        query = term
+        searchSubmitted = false
+        typeahead = []
+        results = nil
+        resultsAreFinal = false
+        newestRequestId += 1
+        session = nil
+        loadingMore = false
+        catalogOutcome = .idle
+        youTubeRows = []
+        previewRows = nil
+        sourceSections = []
+        sourceSearch.cancel()
+        scrollResetTrigger += 1
+        suggestTask?.cancel()
+        typeaheadTask?.cancel()
+        guard !trimmed.isEmpty else {
+            suggestions = []
+            return
+        }
+        suggestions = [term]
+        requestCompletions(for: term)
+    }
+
+    private func performSearch(_ term: String) {
         query = term
         searchSubmitted = true
         suggestions = []
         typeahead = []
         runSearch()
-    }
-
-    /// A search handed over from outside the screen (a link, Siri): whatever pill was up before
-    /// doesn't narrow it. One request, for the unfiltered query.
-    func searchFromOutside(_ term: String) {
-        filter = .all
-        searchFor(term)
     }
 
     func onFilterChange(_ value: SearchFilter) {

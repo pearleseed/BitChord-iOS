@@ -76,7 +76,8 @@ struct SearchScreen: View {
             search.configure(
                 catalog: model.repository,
                 sourceRegistry: model.sourceRegistry,
-                qualityCeiling: model.qualityCeiling)
+                qualityCeiling: model.qualityCeiling,
+                history: history)
             #if DEBUG
                 if let text = BrowseDebugLaunch.take("typing:") { search.onQueryChange(text) }
             #endif
@@ -182,11 +183,16 @@ struct SearchScreen: View {
             .padding(.horizontal, BrowseMetrics.gutter)
             .padding(.vertical, 10)
             ForEach(history.recent) { entity in
-                RecentSearchRow(entity: entity) {
-                    openHistory(entity)
-                } onRemove: {
-                    history.remove(id: entity.id)
-                }
+                RecentSearchRow(
+                    entity: entity,
+                    onTap: {
+                        openHistory(entity)
+                    },
+                    onEdit: entity.entityType == .query ? { editHistory(entity) } : nil,
+                    onRemove: {
+                        history.remove(id: entity.id)
+                    }
+                )
             }
         }
     }
@@ -281,14 +287,23 @@ struct SearchScreen: View {
 
     private func openBrowse(_ item: BrowseItem) { BrowseNavigator(app: model).openSearchHit(item) }
 
-    private func openHistory(_ entity: SearchHistoryEntity) { BrowseNavigator(app: model).openRecent(entity) }
+    private func openHistory(_ entity: SearchHistoryEntity) {
+        if entity.entityType == .query { fieldFocused = false }
+        BrowseNavigator(app: model).openRecent(entity)
+    }
+
+    private func editHistory(_ entity: SearchHistoryEntity) {
+        search.editQuery(entity.title)
+        fieldFocused = true
+    }
 
     /// A search handed over by a deep link or Siri: run it, and play the best match if asked.
     private func consumePendingSearch() {
         search.configure(
             catalog: model.repository,
             sourceRegistry: model.sourceRegistry,
-            qualityCeiling: model.qualityCeiling)
+            qualityCeiling: model.qualityCeiling,
+            history: history)
         guard let pending = model.router.pendingSearch else { return }
         model.router.pendingSearch = nil
         fieldFocused = false
