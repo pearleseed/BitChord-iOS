@@ -43,6 +43,26 @@ final class HomeFeedModel {
     /// Whether the feed was loaded for `listener` (nil = signed out).
     func isLoaded(for listener: String?) -> Bool { loadedFor == .some(listener) }
 
+    /// Shelves filtered by the active Home visibility preferences (empty shelves dropped).
+    func visibleShelves(preferences: HomeVisibilityPreferences) -> [HomeShelf] {
+        guard let shelves = state.value else { return [] }
+        return HomeVisibility.filterShelves(shelves, preferences: preferences)
+    }
+
+    /// Clears the loaded Home state (e.g. when resetting across profile transitions).
+    func reset() {
+        generation += 1
+        loadedFor = nil
+        continuation = nil
+        pagingMore = false
+        pendingShelves = 0
+        recentlyPlayedLoading = false
+        refreshing = false
+        loadError = nil
+        seenTitles.removeAll()
+        state = .loading
+    }
+
     /// Loads the first page, keeping any shelves already available for this listener.
     func load(_ catalog: BrowseCatalog, listener: String?, signedIn: Bool) async {
         let previous = isLoaded(for: listener) ? state.value : nil

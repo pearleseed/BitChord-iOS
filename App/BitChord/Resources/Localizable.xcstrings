@@ -115674,6 +115674,182 @@
           }
         }
       }
+    },
+    "home_controls" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Customize Home"
+          }
+        }
+      }
+    },
+    "home_controls_title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home visibility"
+          }
+        }
+      }
+    },
+    "home_hide_videos" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide videos on Home"
+          }
+        }
+      }
+    },
+    "home_hide_videos_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide music videos and video shelves on Home without affecting Search"
+          }
+        }
+      }
+    },
+    "home_nothing_visible" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All Home shelves are hidden by your visibility settings."
+          }
+        }
+      }
+    },
+    "home_show_moods" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Moods"
+          }
+        }
+      }
+    },
+    "home_show_moods_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Display mood and vibe shelves on Home"
+          }
+        }
+      }
+    },
+    "home_show_recents" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Recents"
+          }
+        }
+      }
+    },
+    "home_show_recents_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Display recently played tracks at the top of Home"
+          }
+        }
+      }
+    },
+    "home_show_top_picks" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Top Picks"
+          }
+        }
+      }
+    },
+    "home_show_top_picks_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Display Quick picks and Top picks shelves on Home"
+          }
+        }
+      }
+    },
+    "mixes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mixes"
+          }
+        }
+      }
+    },
+    "mixes_empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No mixes available right now"
+          }
+        }
+      }
+    },
+    "mixes_mood" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mood mixes"
+          }
+        }
+      }
+    },
+    "mixes_named" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Named mixes"
+          }
+        }
+      }
+    },
+    "mixes_personal" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personal mixes"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

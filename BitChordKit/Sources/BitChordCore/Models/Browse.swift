@@ -151,13 +151,36 @@ public struct ShelfItem: Codable, Hashable, Sendable {
     public var thumbnailUrl: String?
     public var videoId: String?
     public var browseId: String?
+    public var isVideo: Bool = false
 
-    public init(title: String, subtitle: String, thumbnailUrl: String?, videoId: String?, browseId: String?) {
+    public init(
+        title: String,
+        subtitle: String,
+        thumbnailUrl: String?,
+        videoId: String?,
+        browseId: String?,
+        isVideo: Bool = false
+    ) {
         self.title = title
         self.subtitle = subtitle
         self.thumbnailUrl = thumbnailUrl
         self.videoId = videoId
         self.browseId = browseId
+        self.isVideo = isVideo
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case title, subtitle, thumbnailUrl, videoId, browseId, isVideo
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        title = try container.decode(String.self, forKey: .title)
+        subtitle = try container.decode(String.self, forKey: .subtitle)
+        thumbnailUrl = try container.decodeIfPresent(String.self, forKey: .thumbnailUrl)
+        videoId = try container.decodeIfPresent(String.self, forKey: .videoId)
+        browseId = try container.decodeIfPresent(String.self, forKey: .browseId)
+        isVideo = try container.decodeIfPresent(Bool.self, forKey: .isVideo) ?? false
     }
 }
 

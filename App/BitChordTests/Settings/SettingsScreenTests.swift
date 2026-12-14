@@ -113,6 +113,21 @@ final class SettingsSearchTests: XCTestCase {
         }
     }
 
+    func testHomeVisibilitySettingsAreSearchable() {
+        XCTAssertTrue(
+            ids(SettingsCatalog.groups(visibility: .init(), search: SettingsSearch("recents")))
+                .contains(.homeShowRecents))
+        XCTAssertTrue(
+            ids(SettingsCatalog.groups(visibility: .init(), search: SettingsSearch("top picks")))
+                .contains(.homeShowTopPicks))
+        XCTAssertTrue(
+            ids(SettingsCatalog.groups(visibility: .init(), search: SettingsSearch("moods")))
+                .contains(.homeShowMoods))
+        XCTAssertTrue(
+            ids(SettingsCatalog.groups(visibility: .init(), search: SettingsSearch("hide videos")))
+                .contains(.homeHideVideos))
+    }
+
     func testTheScreenRendersFilteredAndUnfiltered() {
         let settings = makeSettingsTestSettings()
         let app = makeSettingsTestApp(settings: settings)

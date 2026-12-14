@@ -16,6 +16,10 @@ final class QuickPreferenceTests: XCTestCase {
         settings.autoSyncSavedPlaylists = true
         settings.onboardingCompleted = true
         settings.onboardingDisplayName = "Maya"
+        settings.homeShowRecents = false
+        settings.homeShowTopPicks = false
+        settings.homeShowMoods = false
+        settings.homeHideVideos = true
         let backup = reopen().exportPrefs()
         XCTAssertEqual(backup["show_cache_folder"], .bool(false))
         XCTAssertEqual(backup["disable_spotify_canvas"], .bool(true))
@@ -23,6 +27,10 @@ final class QuickPreferenceTests: XCTestCase {
         XCTAssertEqual(backup["auto_download_liked_songs"], .bool(true))
         XCTAssertEqual(backup["auto_sync_saved_playlists"], .bool(true))
         XCTAssertEqual(backup["onboarding_display_name"], .string("Maya"))
+        XCTAssertEqual(backup["home_show_recents"], .bool(false))
+        XCTAssertEqual(backup["home_show_top_picks"], .bool(false))
+        XCTAssertEqual(backup["home_show_moods"], .bool(false))
+        XCTAssertEqual(backup["home_hide_videos"], .bool(true))
         XCTAssertNil(backup["onboarding_completed"])
         _ = settings.importPrefs(["prioritize_spotify_canvas": .bool(true)])
         XCTAssertTrue(settings.showCacheFolder)
@@ -31,6 +39,10 @@ final class QuickPreferenceTests: XCTestCase {
         XCTAssertFalse(settings.autoDownloadLikedSongs)
         XCTAssertFalse(settings.autoSyncSavedPlaylists)
         XCTAssertEqual(settings.onboardingDisplayName, "")
+        XCTAssertTrue(settings.homeShowRecents)
+        XCTAssertTrue(settings.homeShowTopPicks)
+        XCTAssertTrue(settings.homeShowMoods)
+        XCTAssertFalse(settings.homeHideVideos)
         XCTAssertTrue(settings.onboardingCompleted, "device-local completion survives importPrefs")
         _ = settings.importPrefs(backup)
         XCTAssertTrue(settings.disableSpotifyCanvas)
@@ -40,5 +52,9 @@ final class QuickPreferenceTests: XCTestCase {
         XCTAssertTrue(settings.autoDownloadLikedSongs)
         XCTAssertTrue(settings.autoSyncSavedPlaylists)
         XCTAssertEqual(settings.onboardingDisplayName, "Maya")
+        XCTAssertFalse(settings.homeShowRecents)
+        XCTAssertFalse(settings.homeShowTopPicks)
+        XCTAssertFalse(settings.homeShowMoods)
+        XCTAssertTrue(settings.homeHideVideos)
     }
 }

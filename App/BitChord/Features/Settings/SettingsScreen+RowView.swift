@@ -224,6 +224,22 @@ extension SettingsScreen {
             ) {
                 router.present(.translationLanguage)
             }
+        case .homeShowRecents:
+            SettingsToggleRow(
+                symbol: AppSymbol.clock, title: L10n.homeShowRecents,
+                subtitle: L10n.homeShowRecentsSubtitle, isOn: $settings.homeShowRecents)
+        case .homeShowTopPicks:
+            SettingsToggleRow(
+                symbol: AppSymbol.replay, title: L10n.homeShowTopPicks,
+                subtitle: L10n.homeShowTopPicksSubtitle, isOn: $settings.homeShowTopPicks)
+        case .homeShowMoods:
+            SettingsToggleRow(
+                symbol: AppSymbol.gridView, title: L10n.homeShowMoods,
+                subtitle: L10n.homeShowMoodsSubtitle, isOn: $settings.homeShowMoods)
+        case .homeHideVideos:
+            SettingsToggleRow(
+                symbol: "video.slash", title: L10n.homeHideVideos,
+                subtitle: L10n.homeHideVideosSubtitle, isOn: $settings.homeHideVideos)
 
         case .showCacheFolder:
             SettingsToggleRow(

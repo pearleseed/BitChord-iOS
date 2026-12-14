@@ -531,6 +531,26 @@ public final class AppSettings {
         didSet { write(.homeRecentsViewType, homeRecentsViewType.rawValue) }
     }
 
+    /// Show the Recents shelf on Home.
+    public var homeShowRecents: Bool = true {
+        didSet { write(.homeShowRecents, homeShowRecents) }
+    }
+
+    /// Show Top Picks shelves on Home.
+    public var homeShowTopPicks: Bool = true {
+        didSet { write(.homeShowTopPicks, homeShowTopPicks) }
+    }
+
+    /// Show mood shelves on Home.
+    public var homeShowMoods: Bool = true {
+        didSet { write(.homeShowMoods, homeShowMoods) }
+    }
+
+    /// Hide video items and video shelves from Home (Search remains unaffected).
+    public var homeHideVideos: Bool = false {
+        didSet { write(.homeHideVideos, homeHideVideos) }
+    }
+
     /// Library "Show all" grid ordering.
     public var librarySort: LibrarySort = .default {
         didSet { write(.librarySort, librarySort.rawValue) }
@@ -1125,6 +1145,10 @@ public final class AppSettings {
         localMusicViewType = readEnum(.localMusicViewType, default: .list)
         downloadedMusicViewType = readEnum(.downloadedMusicViewType, default: .list)
         homeRecentsViewType = readEnum(.homeRecentsViewType, default: .list)
+        homeShowRecents = readBool(.homeShowRecents, default: true)
+        homeShowTopPicks = readBool(.homeShowTopPicks, default: true)
+        homeShowMoods = readBool(.homeShowMoods, default: true)
+        homeHideVideos = readBool(.homeHideVideos, default: false)
         librarySort = readEnum(.librarySort, default: .default)
         detailSongSorts = readDetailSongSorts()
         pinnedPlaylists = (readString(.pinnedPlaylists) ?? "")

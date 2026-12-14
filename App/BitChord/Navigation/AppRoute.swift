@@ -71,6 +71,7 @@ enum AppRoute: Hashable {
     case playlist(browseId: String, seed: BrowseItem?)
     case artist(browseId: String, seed: BrowseItem?)
     case moodGenre(MoodGenre)
+    case mixes
     case history
     /// Offline backup: every song already whole on this device.
     case offlineBackup

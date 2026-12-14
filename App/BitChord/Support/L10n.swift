@@ -370,4 +370,70 @@ enum L10n {
     static var onboardingSkip: String {
         tr("onboarding_skip", fallback: "Skip")
     }
+
+    static var mixes: String {
+        tr("mixes", fallback: "Mixes")
+    }
+
+    static var mixesNamed: String {
+        tr("mixes_named", fallback: "Named mixes")
+    }
+
+    static var mixesPersonal: String {
+        tr("mixes_personal", fallback: "Personal mixes")
+    }
+
+    static var mixesMood: String {
+        tr("mixes_mood", fallback: "Mood mixes")
+    }
+
+    static var mixesEmpty: String {
+        tr("mixes_empty", fallback: "No mixes available right now")
+    }
+
+    static var homeControls: String {
+        tr("home_controls", fallback: "Customize Home")
+    }
+
+    static var homeControlsTitle: String {
+        tr("home_controls_title", fallback: "Home visibility")
+    }
+
+    static var homeShowRecents: String {
+        tr("home_show_recents", fallback: "Show Recents")
+    }
+
+    static var homeShowRecentsSubtitle: String {
+        tr("home_show_recents_subtitle", fallback: "Display recently played tracks at the top of Home")
+    }
+
+    static var homeShowTopPicks: String {
+        tr("home_show_top_picks", fallback: "Show Top Picks")
+    }
+
+    static var homeShowTopPicksSubtitle: String {
+        tr("home_show_top_picks_subtitle", fallback: "Display Quick picks and Top picks shelves on Home")
+    }
+
+    static var homeShowMoods: String {
+        tr("home_show_moods", fallback: "Show Moods")
+    }
+
+    static var homeShowMoodsSubtitle: String {
+        tr("home_show_moods_subtitle", fallback: "Display mood and vibe shelves on Home")
+    }
+
+    static var homeHideVideos: String {
+        tr("home_hide_videos", fallback: "Hide videos on Home")
+    }
+
+    static var homeHideVideosSubtitle: String {
+        tr(
+            "home_hide_videos_subtitle",
+            fallback: "Hide music videos and video shelves on Home without affecting Search")
+    }
+
+    static var homeNothingVisible: String {
+        tr("home_nothing_visible", fallback: "All Home shelves are hidden by your visibility settings.")
+    }
 }

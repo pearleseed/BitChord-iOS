@@ -323,3 +323,98 @@ extension ShelfItem {
         return page.type != .artist
     }
 }
+
+/// Top-of-Home action pills for opening the Mixes destination and customizing Home visibility.
+struct HomeQuickAccessRow: View {
+    let onOpenMixes: () -> Void
+    let onOpenControls: () -> Void
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                Button(action: onOpenMixes) {
+                    Label(L10n.mixes, systemImage: "square.stack.3d.up")
+                        .font(BrowseFont.label)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(Color(.secondarySystemBackground), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("home.mixes")
+
+                Button(action: onOpenControls) {
+                    Label(L10n.homeControls, systemImage: "slider.horizontal.3")
+                        .font(BrowseFont.label)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(Color(.secondarySystemBackground), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("home.controls")
+            }
+            .padding(.horizontal, BrowseMetrics.gutter)
+            .padding(.vertical, 6)
+        }
+    }
+}
+
+/// Compact sheet allowing the listener to toggle Home shelf visibility directly from Home.
+struct HomeVisibilitySheet: View {
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        @Bindable var settings = settings
+        NavigationStack {
+            List {
+                Toggle(isOn: $settings.homeShowRecents) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L10n.homeShowRecents)
+                        Text(L10n.homeShowRecentsSubtitle)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityIdentifier("home.toggle.recents")
+
+                Toggle(isOn: $settings.homeShowTopPicks) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L10n.homeShowTopPicks)
+                        Text(L10n.homeShowTopPicksSubtitle)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityIdentifier("home.toggle.topPicks")
+
+                Toggle(isOn: $settings.homeShowMoods) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L10n.homeShowMoods)
+                        Text(L10n.homeShowMoodsSubtitle)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityIdentifier("home.toggle.moods")
+
+                Toggle(isOn: $settings.homeHideVideos) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L10n.homeHideVideos)
+                        Text(L10n.homeHideVideosSubtitle)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityIdentifier("home.toggle.hideVideos")
+            }
+            .navigationTitle(L10n.homeControlsTitle)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.done) { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+}

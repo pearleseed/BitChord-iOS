@@ -22,9 +22,15 @@ struct HomeScreen: View {
     @State private var feed = HomeFeedModel()
     /// The shelves on screen (by `feedKey`), so paging only runs while the tail is in view.
     @State private var onScreen: Set<String> = []
+    @State private var showingControls = false
+
+    private var visibilityPreferences: HomeVisibilityPreferences {
+        HomeVisibilityPreferences(settings: settings)
+    }
 
     var body: some View {
         let state = feed.state
+        let showRecentsSkeleton = feed.recentlyPlayedLoading && settings.homeShowRecents
         GeometryReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
@@ -32,6 +38,10 @@ struct HomeScreen: View {
                         SignInBanner { model.router.present(.googleSignIn) }
                             .padding(.bottom, 8)
                     }
+                    HomeQuickAccessRow(
+                        onOpenMixes: { model.router.open(.mixes) },
+                        onOpenControls: { showingControls = true }
+                    )
                     // Each state gets a container of its own. The shell's version switched states
                     // inside one LazyVStack, skeletons as `ForEach(0..<4, id: \.self)` and shelves as
                     // `ForEach(…, id: \.offset)`: the same ids, so the lazy stack kept the skeleton
@@ -39,7 +49,7 @@ struct HomeScreen: View {
                     switch state {
                     case .loading:
                         VStack(alignment: .leading, spacing: 0) {
-                            if feed.recentlyPlayedLoading {
+                            if showRecentsSkeleton {
                                 RecentsSkeleton(
                                     listLayout: settings.homeRecentsViewType == .list, width: proxy.size.width)
                                 // Recents owns the leading layout while it loads, so the feed
@@ -62,7 +72,14 @@ struct HomeScreen: View {
                         if let message = feed.loadError {
                             BrowseMessage(message: message, actionTitle: L10n.retry) { reload() }
                         }
-                        shelfList(shelves, width: proxy.size.width)
+                        let visible = HomeVisibility.filterShelves(shelves, preferences: visibilityPreferences)
+                        if visible.isEmpty && !showRecentsSkeleton && !feed.loadingMore {
+                            BrowseMessage(message: L10n.homeNothingVisible, actionTitle: L10n.homeControls) {
+                                showingControls = true
+                            }
+                        } else {
+                            shelfList(visible, width: proxy.size.width)
+                        }
                     }
                 }
                 .padding(.bottom, 16)
@@ -71,6 +88,10 @@ struct HomeScreen: View {
                 await feed.refresh(
                     model.repository, listener: model.accounts.listenerKey, signedIn: model.accounts.isSignedIn)
             }
+        }
+        .sheet(isPresented: $showingControls) {
+            HomeVisibilitySheet()
+                .environment(settings)
         }
         .navigationTitle(L10n.listenNow)
         .navigationBarTitleDisplayMode(.large)
@@ -108,7 +129,7 @@ struct HomeScreen: View {
 
     private func shelfList(_ shelves: [HomeShelf], width: CGFloat) -> some View {
         LazyVStack(alignment: .leading, spacing: 0) {
-            if feed.recentlyPlayedLoading {
+            if feed.recentlyPlayedLoading && settings.homeShowRecents {
                 RecentsSkeleton(listLayout: settings.homeRecentsViewType == .list, width: width)
             }
             // Keyed by position and title, like HomeScreen.kt's `shelf.title + index`.
@@ -141,7 +162,7 @@ struct HomeScreen: View {
         let open: (ShelfItem) -> Void = { item in openItem(item, shelfTitle: shelf.title) }
         if index == 0 && shelf.title.caseInsensitiveCompare(Self.recentsTitle) == .orderedSame {
             RecentShelf(shelf: shelf, width: width, onOpen: open, onMenu: openMenu)
-        } else if index == 0 && !feed.recentlyPlayedLoading {
+        } else if index == 0 && !(feed.recentlyPlayedLoading && settings.homeShowRecents) {
             // The loading skeleton already owns the hero slot until Recents lands.
             HeroShelf(shelf: shelf, width: width, onOpen: open, onMenu: openMenu)
         } else {
@@ -165,8 +186,9 @@ struct HomeScreen: View {
     /// HomeScreen.kt's paging check: nothing in flight (a continuation page or a first-page
     /// request), a page left to ask for, and one of the last three shelves on screen.
     private func loadMoreIfNearEnd() {
-        guard !feed.loadingMore, feed.continuation != nil, let shelves = feed.state.value else { return }
-        guard shelves.suffix(3).contains(where: { onScreen.contains($0.feedKey) }) else { return }
+        let visible = feed.visibleShelves(preferences: visibilityPreferences)
+        guard !feed.loadingMore, feed.continuation != nil, !visible.isEmpty else { return }
+        guard visible.suffix(3).contains(where: { onScreen.contains($0.feedKey) }) else { return }
         let catalog = model.repository
         Task { await feed.loadMore(catalog) }
     }

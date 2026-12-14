@@ -191,6 +191,8 @@ struct RouteDestination: View {
             ArtistScreen(browseId: browseId, seed: seed)
         case .moodGenre(let moodGenre):
             MoodGenreScreen(moodGenre: moodGenre)
+        case .mixes:
+            MixesScreen()
         case .history:
             HistoryScreen()
         case .offlineBackup:

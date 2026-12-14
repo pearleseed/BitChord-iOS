@@ -90,6 +90,10 @@ extension AppSettings {
         case localMusicViewType = "local_music_view_type"
         case downloadedMusicViewType = "downloaded_music_view_type"
         case homeRecentsViewType = "home_recents_view_type"
+        case homeShowRecents = "home_show_recents"
+        case homeShowTopPicks = "home_show_top_picks"
+        case homeShowMoods = "home_show_moods"
+        case homeHideVideos = "home_hide_videos"
         case pinnedPlaylists = "pinned_playlists"
         case searchHistory = "search_history"
 

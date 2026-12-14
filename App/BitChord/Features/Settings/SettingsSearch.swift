@@ -53,7 +53,8 @@ enum SettingsRowID: String, CaseIterable, Hashable {
     // Appearance
     case theme, reduceAnimation, reduceDynamicBlur, fullScreenCoverArt, legacyMeshGradient,
         animatedCoverArt, animatedCoverCellular, spotifyCanvas, syncedLyrics, lyricsBlur,
-        letterByLetterLyrics, lyricsSources, translationLanguage
+        letterByLetterLyrics, lyricsSources, translationLanguage,
+        homeShowRecents, homeShowTopPicks, homeShowMoods, homeHideVideos
     // Storage
     case showCacheFolder, songCacheLimit, clearSongCache, clearImageCache
     // Your data
@@ -160,6 +161,12 @@ enum SettingsCatalog {
                 row(.translationLanguage, L10n.translationLanguage, "lyrics", "translate")
             ]
         }
+        appearance += [
+            row(.homeShowRecents, L10n.homeShowRecents, "home", "recents", "recently played"),
+            row(.homeShowTopPicks, L10n.homeShowTopPicks, "home", "top picks", "quick picks", "picks"),
+            row(.homeShowMoods, L10n.homeShowMoods, "home", "moods", "genres", "vibes"),
+            row(.homeHideVideos, L10n.homeHideVideos, "home", "hide videos", "videos", "music video")
+        ]
 
         return [
             SettingsGroupSpec(
