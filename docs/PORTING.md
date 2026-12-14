@@ -1543,7 +1543,7 @@ Follow `SpotifyLibraryScreen.kt` and `SpotifyLibrary.kt` for Liked Songs and pla
 - [ ] [T33](superpowers/plans/2026-12-12-replay-and-backup.md#t33) · **Jump to the highlight** · Feature
 - [ ] [T34](superpowers/plans/2026-12-12-replay-and-backup.md#t34) · **Add the annual Replay experience** · Feature
 - [ ] [T35](superpowers/plans/2026-12-12-playback-and-lyrics.md#t35) · **Export synced lyric videos** · Feature
-- [ ] [T36](superpowers/plans/2026-12-12-playback-and-lyrics.md#t36) · **Improve lyrics coverage** · Investigate
+- [x] [T36](superpowers/plans/2026-12-12-playback-and-lyrics.md#t36) · **Improve lyrics coverage** · Investigate
 - [x] [T37](superpowers/plans/2026-12-12-playback-and-lyrics.md#t37) · **Offer a timed sleep fade** · Feature
   - **Verified** · `a0c48a8` · `TimedFadeTests` and `SleepTimerEngineTests` verified the final 30 seconds, both decks, interruption, cancellation, restart and expiry with normal gain restored. End-of-track behavior is unchanged.
 - [ ] [T38](superpowers/plans/2026-12-12-playback-and-lyrics.md#t38) · **Evaluate beat-loop transitions** · Investigate
@@ -1578,6 +1578,8 @@ Build on `ReplayStories.swift` and `ReplayPoster.swift` using `ReplayYearModel.k
 `LyricsShareSheet.swift` already exports images and portrait stories. Adapt `LyricsShareVideo.kt` and `AndroidLyricsShareSheet.kt` for timed MP4, motion artwork or gradient, and a logo toggle. Test nonadjacent lines, missing artwork, silent fallback and cancellation. Preserve existing provider restrictions on sharing and keep image export for untimed lyrics.
 
 **T36 · Improve lyrics coverage**
+
+Verified with LyricsCoverageTests (2 passed). The Get Lucky BiniLyrics hit points to the same lrc.red ISRC document as LrcRed.kt. It added no text or timing on this fixture. Kept the existing sources and order. A synthetic syllable upgrade was detected, and the saved result retained word timing offline.
 
 Compare `LrcRed.kt` against `AppleCatalogueProviders.swift` before adding a separate provider. Check whether redirected BiniLyrics requests yield the same results. Test provider ordering, enhanced timing and offline fallback with saved fixtures. Add a distinct option only if it improves coverage.
 
