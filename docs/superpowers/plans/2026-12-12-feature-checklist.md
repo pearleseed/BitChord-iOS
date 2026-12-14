@@ -158,7 +158,9 @@ The notes in §2 identify tests that stop at a model, stub or renderer. Run thes
 
 ## Verification and completion
 
-Run from the repository root. Use the focused commands in each plan first. For the full regression pass run these individually and require successful exits with the expected tests actually executed.
+Run from the repository root. Use the focused commands in each plan first. Batch related checks with the [focused runner](../../../CONTRIBUTING.md#running-focused-tests). Record matches, passes, skips and failures for each selection. A typo or skipped-only selection leaves that behavior unverified.
+
+Run these individually for full regression and require successful exits with the expected tests actually executed. Keep the generic app build because it can compile additional simulator architectures beyond the selected device.
 
 ```sh
 scripts/kit-test.sh

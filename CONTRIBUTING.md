@@ -59,6 +59,18 @@ The UI tests in `BitChordUITests`, some of which need the network, are in a seco
 
 Every pull request runs the `Tests` workflow in `.github/workflows/tests.yml` on GitHub Actions. It builds the `BitChord` scheme and runs the `BitChord` test plan on an iPhone 16 simulator. It does not run the UI tests in `BitChordE2E`. On a failure, the run keeps the `.xcresult` bundle as an artifact for 7 days. Run the tests your change touches before you open a pull request, and say in the pull request which ones you ran. Do not introduce new failures. If a test was already failing before your change, say so.
 
+### Running focused tests
+
+After an edit, pass one or more exact `Target[/Suite[/test]]` names to the focused runner. It batches them into one invocation of the existing kit or simulator script. The simulator still builds first and takes the usual device lock. Use `BITCHORD_SIM_NAME` for a different installed simulator.
+
+```sh
+scripts/focus_tests.py kit LyricsTests/LyricClockTests/testASeekWaitsForThePlayerToMoveAgain
+scripts/focus_tests.py kit LyricsTests/LyricClockTests LyricsTests/LyricsOffsetTests
+scripts/focus_tests.py sim BitChordTests/HomeFeedTests BitChordTests/HomeVisibilityTests
+```
+
+For a fix, reproduce the bug with a failing case first, then rerun its suite. For a feature, group related suites. Check the names and counts in the summary. Each selector needs at least one passing case. Failures, empty selections and skipped-only selections return a nonzero exit. A skipped case still needs its own verification. Use the original scripts for regex filters or additional flags. Keep the full regression checks at phase completion.
+
 ### Measuring test runs
 
 The Tests job summary shows the revision, runner, device, package checkout cache, simulator boot request, build, audio probe, optional fallback, remaining boot wait and test time. A dash means no measurement. First-suite latency uses the embedded XCTest timestamp. The case-time sum excludes suite totals. Use the test step for elapsed time. The summary separates retry attempts from unique cases and checks every target in `App/BitChord.xctestplan`. Compare the test ID digest on the same revision, then check skips and failures separately.
