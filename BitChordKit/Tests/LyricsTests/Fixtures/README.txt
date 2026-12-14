@@ -30,3 +30,9 @@ Constructed (the live service was unreachable from this network):
                                                        github.com/maxrave-dev/lyrics-frontend src/data/openapi.json:
                                                        {"success": true, "data": [...]}), rich sync HTML-escaped
                                                        the way the Android comments describe
+
+2026-12-14: lrcred-search-get-lucky.json (first two results).
+GET https://lrc.red/api/v1?track=Get%20Lucky&artist=Daft%20Punk&duration=248
+The corresponding lyrics-api.binimum.org/ query redirected (307) to that URL.
+Both full search bodies had SHA-1 90931f544853d429e7b88994471331a8cebf4e81.
+Replay both resolved document URLs against the same dated TTML snapshot above.

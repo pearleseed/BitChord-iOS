@@ -12,9 +12,15 @@ final class LyricsCoverageTests: XCTestCase {
     func testDirectDocumentMatchesBiniAndOfflineTiming() async throws {
         let search = try Fixture.data("binilyrics-search-get-lucky.json")
         let document = try Fixture.data("binilyrics-USQX91300809.ttml")
-        let direct = TTMLLyrics.parse(String(decoding: document, as: UTF8.self))
+        let candidate = try XCTUnwrap(BiniLyricsProvider.firstHit(Fixture.text("lrcred-search-get-lucky.json")))
+        XCTAssertEqual(candidate.isrc, "USQX91300809")
+        let recording = try XCTUnwrap(candidate.isrc)
+        let directURL = "https://lrc.red/s/\(recording).ttml"
+        XCTAssertEqual(candidate.lyricsURL, directURL)
+        let direct = TTMLLyrics.parse(try Fixture.text("binilyrics-\(recording).ttml"))
         let (session, id) = StubURLProtocol.session { request in
-            request.url?.host == "lrc.red" ? .ok(document) : .ok(search)
+            if request.url?.host == "lyrics-api.binimum.org" { return .ok(search) }
+            return request.url?.absoluteString == directURL ? .ok(document) : .status(404)
         }
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -34,7 +40,7 @@ final class LyricsCoverageTests: XCTestCase {
         }
         let online = await lookup(BiniLyricsProvider(session: session), direct)
         XCTAssertEqual(online?.source, .biniLyrics)
-        XCTAssertEqual(StubURLProtocol.requests(id).last?.url?.host, "lrc.red")
+        XCTAssertEqual(StubURLProtocol.requests(id).last?.url?.absoluteString, directURL)
         let lines = try XCTUnwrap(online?.lines)
         XCTAssertTrue(lines.contains { !$0.words.isEmpty })
         XCTAssertFalse(LyricsCoverage.addsCoverage(existing: lines, candidate: direct))
@@ -44,6 +50,7 @@ final class LyricsCoverageTests: XCTestCase {
         var enhanced = wordSynced("new")
         enhanced[0].words[0].syllables = [.init(startMs: 1000, endMs: 1200, text: "new")]
         XCTAssertTrue(LyricsCoverage.addsCoverage(existing: wordSynced("new"), candidate: enhanced))
+        XCTAssertFalse(LyricsCoverage.addsCoverage(existing: enhanced, candidate: wordSynced("new")))
         let fallback = await lookup(FakeLyricsProvider(lines: nil), enhanced)
         XCTAssertEqual(fallback?.lines, enhanced)
         XCTAssertEqual(LyricsOffset.adjustedPosition(positionMs: 1300, offsetMs: 300), enhanced[0].timeMs)

@@ -1,0 +1,26 @@
+{
+  "results": [
+    {
+      "album_name": "Get Lucky (feat. Pharrell Williams) [Radio Edit] - Single",
+      "artist_name": "Daft Punk",
+      "duration": 248,
+      "id": "USQX91300809",
+      "isrc": "USQX91300809",
+      "lyricsUrl": "https://lrc.red/s/USQX91300809.ttml",
+      "timing_type": "word",
+      "track_name": "Get Lucky (feat. Pharrell Williams & Nile Rodgers) [Radio Edit]"
+    },
+    {
+      "album_name": "Random Access Memories",
+      "artist_name": "Daft Punk, Pharrell Williams, Nile Rodgers",
+      "duration": 370,
+      "id": "USQX91300108",
+      "isrc": "USQX91300108",
+      "lyricsUrl": "https://lrc.red/s/USQX91300108.ttml",
+      "timing_type": "word",
+      "track_name": "Get Lucky"
+    }
+  ],
+  "source": "HIT-LRC-RED",
+  "total": 20
+}

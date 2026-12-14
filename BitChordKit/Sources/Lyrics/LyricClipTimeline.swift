@@ -21,7 +21,14 @@ public struct LyricClipTimeline: Sendable {
             let start = max(0, line.timeMs + shift)
             // A bare LRC stamp lasts until the next cue. Give the final open line four seconds.
             let next = lines.dropFirst(index + 1).first { $0.timeMs > line.timeMs }?.timeMs
-            let end = line.endMs > line.timeMs ? line.endMs : (next ?? (line.timeMs + 4000))
+            // Enhanced LRC can omit the closing stamp, leaving the last word open.
+            let openWord = line.words.last.map { $0.endMs <= $0.startMs } ?? false
+            let end: Int
+            if openWord || line.endMs <= line.timeMs {
+                end = max(line.endMs, line.sungUntilMs ?? next ?? (max(line.timeMs, line.endMs) + 4000))
+            } else {
+                end = line.endMs
+            }
             guard end <= Int(Int32.max) else { return nil }
             let stop = min(end + shift, durationMs > 0 ? durationMs : Int.max)
             guard stop > start else { return nil }

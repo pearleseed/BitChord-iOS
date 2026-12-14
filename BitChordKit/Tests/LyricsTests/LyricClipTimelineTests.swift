@@ -13,6 +13,12 @@ final class LyricClipTimelineTests: XCTestCase {
         XCTAssertNil(LyricClipTimeline.trackTimeMs(outputMs: -1, ranges: ranges))
     }
 
+    func testOpenFinalWordPlaysUntilNextStamp() throws {
+        let parsed = LRCFormat.parse("[00:01.00]<00:01.00>hello <00:02.00>world\n[00:03.00]next")
+        let clip = try XCTUnwrap(LyricClipTimeline(lines: parsed, picks: [0], source: .lrcLib))
+        XCTAssertEqual(clip.ranges, [1000..<3000])
+    }
+
     func testMergeAndRebase() throws {
         let clip = try XCTUnwrap(
             LyricClipTimeline(
