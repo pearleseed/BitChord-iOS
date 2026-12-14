@@ -117,13 +117,55 @@ enum HomeVisibility {
 
     static func isMoodsShelf(_ shelf: HomeShelf) -> Bool {
         let normalized = shelf.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return moodShelfTerms.contains { normalized.contains($0) }
+        return containsWholeTerm(normalized, in: moodShelfTerms)
     }
 
     static func isVideoShelf(_ shelf: HomeShelf) -> Bool {
         let normalized = shelf.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if videoShelfExact.contains(normalized) { return true }
-        return videoShelfTerms.contains { normalized.contains($0) }
+        return containsWholeTerm(normalized, in: videoShelfTerms)
+    }
+
+    /// Matches whole words/phrases so short terms like "sad" or "mood" don't match substrings
+    /// inside unrelated words like "Sade", "Ambassadors", or "Moody".
+    static func containsWholeTerm(_ text: String, in terms: [String]) -> Bool {
+        terms.contains { containsWholeTerm(text, term: $0) }
+    }
+
+    private static func containsWholeTerm(_ text: String, term: String) -> Bool {
+        var searchStart = text.startIndex
+        while searchStart < text.endIndex,
+            let range = text.range(of: term, range: searchStart..<text.endIndex)
+        {
+            let validStart =
+                range.lowerBound == text.startIndex
+                || !isWordCharacter(text[text.index(before: range.lowerBound)], matching: term.first)
+            let validEnd =
+                range.upperBound == text.endIndex
+                || !isWordCharacter(text[range.upperBound], matching: term.last)
+            if validStart && validEnd { return true }
+            searchStart = range.upperBound
+        }
+        return false
+    }
+
+    private static func isWordCharacter(_ character: Character, matching edge: Character?) -> Bool {
+        guard let edge, edge.isLetter || edge.isNumber else { return false }
+        guard !isCJK(edge) else { return false }
+        return character.isLetter || character.isNumber
+    }
+
+    private static func isCJK(_ character: Character) -> Bool {
+        character.unicodeScalars.contains { scalar in
+            switch scalar.value {
+            case 0x3040...0x30FF, // Hiragana & Katakana
+                0x4E00...0x9FFF, // CJK Unified Ideographs
+                0x3400...0x4DBF: // CJK Extension A
+                return true
+            default:
+                return false
+            }
+        }
     }
 
     static func isVideoItem(_ item: ShelfItem) -> Bool {
@@ -248,16 +290,16 @@ enum MixesCatalog {
     static func classifyShelf(_ shelf: HomeShelf) -> MixesGroup {
         let normalized = shelf.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if HomeVisibility.isMoodsShelf(shelf) { return .mood }
-        if personalShelfTerms.contains(where: { normalized.contains($0) }) { return .personal }
+        if HomeVisibility.containsWholeTerm(normalized, in: personalShelfTerms) { return .personal }
         return .named
     }
 
     static func classifyItem(_ item: ShelfItem) -> MixesGroup {
         let normalized = item.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if personalItemTerms.contains(where: { normalized.contains($0) }) || normalized.hasPrefix("my ") {
+        if HomeVisibility.containsWholeTerm(normalized, in: personalItemTerms) || normalized.hasPrefix("my ") {
             return .personal
         }
-        if moodItemTerms.contains(where: { normalized.contains($0) }) {
+        if HomeVisibility.containsWholeTerm(normalized, in: moodItemTerms) {
             return .mood
         }
         return .named
@@ -266,7 +308,7 @@ enum MixesCatalog {
     private static func fallbackMoodTiles(from moodSections: [MoodGenreSection]) -> [MoodGenre] {
         guard !moodSections.isEmpty else { return [] }
         if let moods = moodSections.first(where: {
-            $0.title.localizedCaseInsensitiveContains("mood")
+            HomeVisibility.containsWholeTerm($0.title.lowercased(), in: ["mood", "moods"])
         }) {
             return moods.items
         }

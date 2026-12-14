@@ -245,4 +245,37 @@ final class HomeVisibilityTests: XCTestCase {
             InnerTubeStub.requests.contains { $0.contains("FEmusic_moods_and_genres") }
         }
     }
+
+    func testMoodSubstringMatchingIgnoresUnrelatedWords() {
+        let shelves = [
+            shelf("Similar to Sade", ["sade1"]),
+            shelf("Ambassadors", ["amb1"]),
+            shelf("Similar to Moody Blues", ["mb1"]),
+            shelf("Shortstack", ["st1"]),
+            shelf("Sad songs", ["sad1"])
+        ]
+
+        let filtered = HomeVisibility.filterShelves(
+            shelves,
+            preferences: HomeVisibilityPreferences(
+                showRecents: true, showTopPicks: true, showMoods: false, hideVideos: true)
+        )
+        XCTAssertEqual(
+            filtered.map(\.title),
+            ["Similar to Sade", "Ambassadors", "Similar to Moody Blues", "Shortstack"])
+
+        XCTAssertEqual(MixesCatalog.classifyShelf(shelf("Similar to Sade", ["sade1"])), .named)
+        XCTAssertEqual(MixesCatalog.classifyShelf(shelf("Ambassadors", ["amb1"])), .named)
+        XCTAssertEqual(MixesCatalog.classifyShelf(shelf("Similar to Moody Blues", ["mb1"])), .named)
+        XCTAssertEqual(MixesCatalog.classifyShelf(shelf("Sad songs", ["sad1"])), .mood)
+
+        XCTAssertEqual(
+            MixesCatalog.classifyItem(
+                ShelfItem(title: "Sade Radio", subtitle: "Playlist", thumbnailUrl: nil, videoId: nil, browseId: "VL1")),
+            .named)
+        XCTAssertEqual(
+            MixesCatalog.classifyItem(
+                ShelfItem(title: "Sad Mix", subtitle: "Playlist", thumbnailUrl: nil, videoId: nil, browseId: "VL2")),
+            .mood)
+    }
 }
