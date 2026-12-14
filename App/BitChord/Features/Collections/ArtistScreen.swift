@@ -383,7 +383,7 @@ private struct ArtistHeaderTitleView: View {
                     .frame(maxWidth: 280, maxHeight: 84)
                     .accessibilityLabel(title)
                     .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("detail.title")
+                    .accessibilityIdentifier("detail.titleArtwork")
             } else {
                 Text(title)
                     .font(CollectionsType.display)

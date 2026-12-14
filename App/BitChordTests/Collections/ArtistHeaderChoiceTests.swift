@@ -141,7 +141,7 @@ final class ArtistHeaderChoiceTests: XCTestCase {
         )
         XCTAssertNil(ArtistHeaderChoice.photo(primary: nil, catalogueFallback: ""))
 
-        // Primary photo present -> catalogue lookup is skipped.
+        // Primary photo + existing logo present -> catalogue lookup is skipped.
         var catalogueLookups = 0
         let skipLoader = ArtistHeaderLoader(
             catalogueLookup: { _, _ in
@@ -157,6 +157,7 @@ final class ArtistHeaderChoiceTests: XCTestCase {
             browseId: "UC1",
             artistName: "Daft Punk",
             existingPhotoURL: "https://yt.example/primary.jpg",
+            existingLogoURL: "https://yt.example/logo.png",
             signatureOptedIn: false,
             signatureAPIURL: ""
         )
@@ -165,6 +166,44 @@ final class ArtistHeaderChoiceTests: XCTestCase {
             ArtistHeaderChoice.photo(
                 primary: "https://yt.example/primary.jpg", catalogueFallback: skipLoader.cataloguePhotoURL),
             "https://yt.example/primary.jpg"
+        )
+
+        // Primary photo present, logo missing -> catalogue lookup still runs to check for a title
+        // logo, keeps primary photo, and suppresses opted-in signature API when a logo is found.
+        var logoLookupCount = 0
+        var signatureLookupCount = 0
+        let logoCheckLoader = ArtistHeaderLoader(
+            catalogueLookup: { _, _ in
+                logoLookupCount += 1
+                return ArtistHeaderMedia(
+                    photoURL: "https://apple.example/fallback.jpg",
+                    logoURL: "https://apple.example/title-logo.png"
+                )
+            },
+            signatureLookup: { _, _, _ in
+                signatureLookupCount += 1
+                return "https://signatures.example.com/sig.png"
+            }
+        )
+        await logoCheckLoader.load(
+            browseId: "UC1",
+            artistName: "Daft Punk",
+            existingPhotoURL: "https://yt.example/primary.jpg",
+            existingLogoURL: nil,
+            signatureOptedIn: true,
+            signatureAPIURL: "https://signatures.example.com/api"
+        )
+        XCTAssertEqual(logoLookupCount, 1)
+        XCTAssertEqual(signatureLookupCount, 0)
+        XCTAssertEqual(
+            ArtistHeaderChoice.photo(
+                primary: "https://yt.example/primary.jpg", catalogueFallback: logoCheckLoader.cataloguePhotoURL),
+            "https://yt.example/primary.jpg"
+        )
+        XCTAssertEqual(
+            ArtistHeaderChoice.artwork(
+                logo: logoCheckLoader.logoURL, signature: logoCheckLoader.signatureURL, optedIn: true),
+            "https://apple.example/title-logo.png"
         )
 
         // Primary photo missing -> Apple catalogue lookup resolves photo (and logo if present).
@@ -333,37 +372,71 @@ final class ArtistHeaderChoiceTests: XCTestCase {
         XCTAssertNotNil(titleElement)
         XCTAssertTrue(titleElement?.accessibilityTraits.contains(.header) == true)
 
-        // Accessibility size + rotation keeps readable title even when logo/signature URLs exist.
+        // Accessibility size + rotation keeps readable title while normal size renders the artwork.
         let onlineService = FakeCollectionsService()
         onlineService.artistPages[CollectionsFixtures.artistId] = CollectionsFixtures.artistPage
         let (onlineModel, _, _) = makeCollectionsTestModel(self, service: onlineService)
         onlineModel.settings.artistSignatureEnabled = true
         onlineModel.settings.artistSignatureApiUrl = "https://signatures.example.com/api"
 
-        let loader = ArtistHeaderLoader(
+        let logoURLString = "https://apple.example/daft-logo.png"
+        let logoURL = try XCTUnwrap(URL(string: logoURLString))
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 24, height: 24))
+        let stubLogo = renderer.image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 24, height: 24))
+        }
+        ArtworkImageCache.shared.seedMemory(stubLogo, for: logoURL, pixels: ArtworkSize.header)
+        addTeardownBlock {
+            ArtworkImageCache.shared.removeMemory(for: logoURL, pixels: ArtworkSize.header)
+        }
+
+        let normalLoader = ArtistHeaderLoader(
             catalogueLookup: { _, _ in
-                ArtistHeaderMedia(
-                    photoURL: nil,
-                    logoURL: "https://apple.example/daft-logo.png"
-                )
+                ArtistHeaderMedia(photoURL: nil, logoURL: logoURLString)
             },
             signatureLookup: { _, _, _ in "https://signatures.example.com/daft.png" }
         )
+        let normalView = ArtistScreen(
+            browseId: CollectionsFixtures.artistId,
+            seed: nil,
+            headerLoader: normalLoader
+        )
+        .environment(\.dynamicTypeSize, .large)
+        let normalHost = await host(normalView, model: onlineModel, inNavigation: false, inScene: true, settle: 0.6)
+        await waitUntil("header artwork identifier rendered at normal size") {
+            Self.allAccessibilityIdentifiers(in: normalHost.view).contains("detail.titleArtwork")
+        }
+        let normalIds = Self.allAccessibilityIdentifiers(in: normalHost.view)
+        XCTAssertTrue(normalIds.contains("detail.titleArtwork"), "Expected artwork at .large, got: \(normalIds)")
+        XCTAssertFalse(normalIds.contains("detail.title"), "Text fallback should hide while artwork is displayed")
 
+        let a11yLoader = ArtistHeaderLoader(
+            catalogueLookup: { _, _ in
+                ArtistHeaderMedia(photoURL: nil, logoURL: logoURLString)
+            },
+            signatureLookup: { _, _, _ in "https://signatures.example.com/daft.png" }
+        )
         let a11yView = ArtistScreen(
             browseId: CollectionsFixtures.artistId,
             seed: nil,
-            headerLoader: loader
+            headerLoader: a11yLoader
         )
         .environment(\.dynamicTypeSize, .accessibility3)
 
         let a11yHost = await host(a11yView, model: onlineModel, inNavigation: false, inScene: true, settle: 0.6)
+        await waitUntil("readable artist title rendered at accessibility3") {
+            a11yHost.view.renderedLabels.contains("Daft Punk")
+                && Self.allAccessibilityIdentifiers(in: a11yHost.view).contains("detail.title")
+        }
+        let a11yIds = Self.allAccessibilityIdentifiers(in: a11yHost.view)
         XCTAssertTrue(
             a11yHost.view.renderedLabels.contains("Daft Punk"),
             "Readable artist title missing in accessibility mode: \(a11yHost.view.renderedLabels)"
         )
+        XCTAssertTrue(a11yIds.contains("detail.title"), "Expected readable Text fallback, got: \(a11yIds)")
         XCTAssertFalse(
-            a11yHost.view.renderedIdentifiers.contains("artist.headerArtwork"),
+            a11yIds.contains("detail.titleArtwork"),
             "Logo/signature artwork should yield to readable text at accessibility sizes"
         )
 
@@ -372,6 +445,32 @@ final class ArtistHeaderChoiceTests: XCTestCase {
         a11yHost.view.setNeedsLayout()
         a11yHost.view.layoutIfNeeded()
         XCTAssertGreaterThan(a11yHost.view.bounds.width, a11yHost.view.bounds.height)
+    }
+
+    func testSignatureRequestURLPercentEncodesReservedCharactersInTemplate() throws {
+        let queryTemplate = try XCTUnwrap(URL(string: "https://signatures.example.com/artist?name={artist}&fmt=png"))
+        let simonURL = try XCTUnwrap(
+            ArtistHeaderLoader.signatureRequestURL(endpoint: queryTemplate, artistName: "Simon & Garfunkel")
+        )
+        XCTAssertTrue(
+            simonURL.absoluteString.contains("name=Simon%20%26%20Garfunkel&fmt=png"),
+            "Unexpected query template encoding: \(simonURL.absoluteString)"
+        )
+        let simonItems = URLComponents(url: simonURL, resolvingAgainstBaseURL: false)?.queryItems
+        XCTAssertEqual(simonItems?.first(where: { $0.name == "name" })?.value, "Simon & Garfunkel")
+        XCTAssertEqual(simonItems?.first(where: { $0.name == "fmt" })?.value, "png")
+
+        let pathTemplate = try XCTUnwrap(URL(string: "https://signatures.example.com/v1/{artist}/signature"))
+        let acdcURL = try XCTUnwrap(
+            ArtistHeaderLoader.signatureRequestURL(endpoint: pathTemplate, artistName: "AC/DC")
+        )
+        XCTAssertEqual(acdcURL.absoluteString, "https://signatures.example.com/v1/AC%2FDC/signature")
+
+        let encodedTemplate = try XCTUnwrap(URL(string: "https://signatures.example.com/v1/%7Bartist%7D/logo"))
+        let questionURL = try XCTUnwrap(
+            ArtistHeaderLoader.signatureRequestURL(endpoint: encodedTemplate, artistName: "Q?uestion+1")
+        )
+        XCTAssertEqual(questionURL.absoluteString, "https://signatures.example.com/v1/Q%3Fuestion%2B1/logo")
     }
 
     func testSignatureAPIURLValidationAndClear() {
@@ -470,6 +569,30 @@ final class ArtistHeaderChoiceTests: XCTestCase {
         let configuration = BitChordHTTP.makeConfiguration()
         configuration.protocolClasses = [StubHeaderURLProtocol.self]
         return URLSession(configuration: configuration)
+    }
+
+    private static func allAccessibilityIdentifiers(in root: UIView) -> Set<String> {
+        var found = Set<String>()
+        let selector = #selector(getter: UIView.accessibilityIdentifier)
+        func walk(_ element: Any) {
+            if let view = element as? UIView {
+                if let id = view.accessibilityIdentifier, !id.isEmpty { found.insert(id) }
+                view.subviews.forEach(walk)
+            }
+            if let object = element as? NSObject {
+                if let id = (object as? UIAccessibilityIdentification)?.accessibilityIdentifier, !id.isEmpty {
+                    found.insert(id)
+                } else if object.responds(to: selector),
+                    let id = object.perform(selector)?.takeUnretainedValue() as? String,
+                    !id.isEmpty
+                {
+                    found.insert(id)
+                }
+                for child in object.accessibilityElements ?? [] { walk(child) }
+            }
+        }
+        walk(root)
+        return found
     }
 }
 

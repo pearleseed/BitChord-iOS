@@ -80,6 +80,14 @@ final class ArtworkImageCache: @unchecked Sendable {
         memory.object(forKey: Self.memoryKey(url, pixels))
     }
 
+    func seedMemory(_ image: UIImage, for url: URL, pixels: Int? = nil) {
+        remember(image, forKey: Self.memoryKey(url, pixels))
+    }
+
+    func removeMemory(for url: URL, pixels: Int? = nil) {
+        memory.removeObject(forKey: Self.memoryKey(url, pixels))
+    }
+
     /// The cover's disk copy decoded here and now, for the one frame that can't wait for a task:
     /// a thumbnail-sized read, so a few milliseconds, and nil for anything not already on disk.
     /// Tried once per cover: a hit is kept in memory and a miss is remembered, so a body pass that

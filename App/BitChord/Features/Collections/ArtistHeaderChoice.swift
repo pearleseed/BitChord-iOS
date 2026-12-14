@@ -117,7 +117,8 @@ final class ArtistHeaderLoader {
             return
         }
 
-        let needsCatalogueLookup = ArtistHeaderChoice.trimmedNonEmpty(existingPhotoURL) == nil
+        let needsCatalogueLookup =
+            ArtistHeaderChoice.trimmedNonEmpty(existingPhotoURL) == nil || initialLogo == nil
         let validEndpoint = signatureOptedIn ? ArtistHeaderChoice.validatedEndpointURL(signatureAPIURL) : nil
         let needsSignatureInitially = initialLogo == nil && validEndpoint != nil
 
@@ -346,9 +347,13 @@ final class ArtistHeaderLoader {
         }
     }
 
-    private nonisolated static func signatureRequestURL(endpoint: URL, artistName: String) -> URL? {
+    private nonisolated static let templateAllowed = CharacterSet(
+        charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
+    )
+
+    nonisolated static func signatureRequestURL(endpoint: URL, artistName: String) -> URL? {
         let raw = endpoint.absoluteString
-        let encodedArtist = artistName.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? artistName
+        let encodedArtist = artistName.addingPercentEncoding(withAllowedCharacters: templateAllowed) ?? artistName
         if raw.contains("{artist}") {
             return ArtistHeaderChoice.validatedEndpointURL(
                 raw.replacingOccurrences(of: "{artist}", with: encodedArtist))
