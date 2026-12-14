@@ -31,7 +31,8 @@ struct NowPlayingScreen: View {
     /// than a stand-in's loading state.
     @State var model = NowPlayingModel(
         restoring: AppSettings.shared.lastPlayerScreen,
-        lyrics: AppModel.current?.currentLyrics)
+        lyrics: AppModel.current?.currentLyrics,
+        initialArtworkURL: PlayerArtworkLoader.url(for: AppModel.current?.player.currentSong))
     /// The pick mode and the card it makes. Shared with the lyrics panel through the environment so
     /// the rows, the bar under them and the deck that stands down all read one state.
     @State var lyricsShare = LyricsShareController()

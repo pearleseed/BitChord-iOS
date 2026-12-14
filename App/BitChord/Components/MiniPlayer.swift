@@ -31,10 +31,18 @@ enum MiniPlayerSwipe: Hashable {
     }
 }
 
+/// How `MiniPlayer` presents itself: either embedded inside iOS 26+ `TabView.tabViewBottomAccessory`
+/// or as a standalone floating capsule above the tab bar.
+enum MiniPlayerStyle: Hashable {
+    case floating
+    case tabBarAccessory
+}
+
 /// The mini player. Shown by the tab shell only while something is loaded.
 struct MiniPlayer: View {
     @Environment(\.prefersReducedMotion) private var reduceMotion
     let tab: AppTab
+    var style: MiniPlayerStyle = .floating
 
     @Environment(PlayerController.self) private var player
     @Environment(AppRouter.self) private var router
@@ -45,27 +53,48 @@ struct MiniPlayer: View {
     @State private var lift: CGFloat = 0
     @State private var axis: PlayerDockMotion.MiniAxis?
     @State private var slop: (y: CGFloat, began: Date)?
+    @State private var lastArtRect: CGRect = .zero
     /// True while the drag is alive. SwiftUI resets it even when the system cancels the drag and
     /// `onEnded` never runs.
     @GestureState private var dragging = false
 
     var body: some View {
         if let song = player.currentSong {
-            content(song)
+            if style == .tabBarAccessory {
+                if #available(iOS 26.0, *) {
+                    MiniPlayerAccessoryHost { isInline in
+                        content(song, isInline: isInline)
+                    }
+                } else {
+                    content(song, isInline: false)
+                }
+            } else {
+                content(song, isInline: false)
+            }
         }
     }
 
-    private func content(_ song: Song) -> some View {
-        let shape = Capsule(style: .continuous)
-        return HStack(spacing: 10) {
-            ArtworkImage(song: song, pixels: ArtworkSize.row)
-                .frame(width: 40, height: 40)
-                .opacity(router.nowPlaying.coversMiniArt ? 0 : 1)
+    private func content(_ song: Song, isInline: Bool) -> some View {
+        let artSize: CGFloat = style == .tabBarAccessory ? (isInline ? 28 : 34) : 40
+        let artCorner: CGFloat = style == .tabBarAccessory ? 6 : AppTheme.artCorner
+
+        let row = HStack(spacing: style == .tabBarAccessory ? 8 : 10) {
+            ArtworkImage(song: song, pixels: ArtworkSize.row, cornerRadius: artCorner)
+                .frame(width: artSize, height: artSize)
+                .modifier(MiniArtCoverVisibility())
                 .onGeometryChange(
                     for: CGRect.self, of: { $0.frame(in: .global) },
                     action: { rect in
-                        router.nowPlaying.reportMiniArt(MiniArt(rect: rect, corner: AppTheme.artCorner), on: tab)
-                    })
+                        // Ignore pull-up lift rubber-banding so the dock landing rect doesn't jitter at 120 Hz.
+                        guard lift == 0 else { return }
+                        lastArtRect = rect
+                        router.nowPlaying.reportMiniArt(MiniArt(rect: rect, corner: artCorner), on: tab)
+                    }
+                )
+                .onChange(of: tab) { _, newTab in
+                    guard !lastArtRect.isEmpty else { return }
+                    router.nowPlaying.reportMiniArt(MiniArt(rect: lastArtRect, corner: artCorner), on: newTab)
+                }
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 4) {
                     Text(song.title)
@@ -76,84 +105,80 @@ struct MiniPlayer: View {
                         Image(systemName: AppSymbol.explicit).font(.caption2).foregroundStyle(.secondary)
                     }
                 }
-                Text(song.artist)
-                    .font(AppTheme.Typeface.bodySmall)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .accessibilityIdentifier("miniPlayer.artist")
+                if !isInline {
+                    Text(song.artist)
+                        .font(AppTheme.Typeface.bodySmall)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .accessibilityIdentifier("miniPlayer.artist")
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .offset(x: reduceMotion ? 0 : dragOffset * 0.35)
 
-            playPauseButton
-            Button {
-                Haptics.shared.play(.skipNext)
-                player.next()
-            } label: {
-                Image(systemName: AppSymbol.next)
-                    .font(.system(size: 22, weight: .semibold))
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+            MiniPlayerTransport(style: style, isInline: isInline)
+        }
+
+        return styledBar(row, isInline: isInline)
+            .onTapGesture {
+                // Deliberately silent (Android): the sheet rising is its own confirmation.
+                router.nowPlaying.open()
             }
-            .buttonStyle(.plain)
-            .disabled(player.controlsLocked)
-            .opacity(player.controlsLocked ? 0.3 : 1)
-            .accessibilityLabel(L10n.widgetNext)
-            .accessibilityIdentifier("miniPlayer.next")
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .background {
-            if settings.reduceDynamicBlur {
-                shape.fill(Color(.secondarySystemBackground))
-            } else {
-                shape.fill(.regularMaterial)
+            .gesture(drag)
+            .onChange(of: dragging) { _, now in
+                guard !now, let cancelled = axis else { return }
+                cancelDrag(cancelled)
             }
-        }
-        .overlay(alignment: .bottom) {
-            MiniPlayerProgress()
-                .padding(.horizontal, 22)
-                .padding(.bottom, 1)
-        }
-        .overlay(shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
-        .clipShape(shape)
-        .contentShape(shape)
-        .onTapGesture {
-            // Deliberately silent (Android): the sheet rising is its own confirmation.
-            router.nowPlaying.open()
-        }
-        .gesture(drag)
-        .onChange(of: dragging) { _, now in
-            guard !now, let cancelled = axis else { return }
-            cancelDrag(cancelled)
-        }
-        .offset(y: reduceMotion ? 0 : -lift)
-        .padding(.horizontal, AppTheme.gutter)
-        .frame(maxWidth: AppTheme.floatingBarMaxWidth)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("miniPlayer")
-        .accessibilityAction(named: Text(L10n.nowPlaying)) { router.nowPlaying.open() }
+            .offset(y: reduceMotion ? 0 : -lift)
+            .modifier(FloatingOuterLayout(enabled: style == .floating))
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("miniPlayer")
+            .accessibilityAction(named: Text(L10n.nowPlaying)) { router.nowPlaying.open() }
     }
 
     @ViewBuilder
-    private var playPauseButton: some View {
-        if player.isBuffering && player.playWhenReady {
-            ProgressView()
-                .frame(width: 44, height: 44)
-                .accessibilityIdentifier("miniPlayer.loading")
+    private func styledBar<BarContent: View>(_ row: BarContent, isInline: Bool) -> some View {
+        if style == .tabBarAccessory {
+            row
+                .padding(.leading, isInline ? 10 : 12)
+                .padding(.trailing, isInline ? 6 : 8)
+                .padding(.vertical, 4)
+                .overlay(alignment: .bottom) {
+                    if !isInline {
+                        MiniPlayerProgress()
+                            .padding(.horizontal, 18)
+                            .padding(.bottom, 1)
+                    }
+                }
+                .contentShape(Rectangle())
         } else {
-            Button {
-                Haptics.shared.play(player.playWhenReady ? .pause : .resume)
-                player.togglePlayPause()
-            } label: {
-                Image(systemName: player.playWhenReady ? AppSymbol.pause : AppSymbol.play)
-                    .font(.system(size: 24, weight: .semibold))
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+            let shape = Capsule(style: .continuous)
+            let padded =
+                row
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .overlay(alignment: .bottom) {
+                    MiniPlayerProgress()
+                        .padding(.horizontal, 22)
+                        .padding(.bottom, 1)
+                }
+            if #available(iOS 26.0, *), !settings.reduceDynamicBlur {
+                padded
+                    .glassEffect(.regular.interactive(), in: shape)
+                    .contentShape(shape)
+            } else {
+                padded
+                    .background {
+                        if settings.reduceDynamicBlur {
+                            shape.fill(Color(.secondarySystemBackground))
+                        } else {
+                            shape.fill(.regularMaterial)
+                        }
+                    }
+                    .overlay(shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+                    .clipShape(shape)
+                    .contentShape(shape)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(player.playWhenReady ? L10n.pause : L10n.play)
-            .accessibilityIdentifier("miniPlayer.playPause")
         }
     }
 
@@ -276,5 +301,95 @@ private struct MiniPlayerProgress: View {
         .accessibilityIdentifier("miniPlayer.progress")
         .accessibilityLabel(L10n.nowPlaying)
         .accessibilityValue(String(format: "%.1f", position))
+    }
+}
+
+@available(iOS 26.0, *)
+private struct MiniPlayerAccessoryHost<Content: View>: View {
+    @Environment(\.tabViewBottomAccessoryPlacement) private var placement
+    let content: (Bool) -> Content
+
+    var body: some View {
+        content(placement == .inline)
+    }
+}
+
+private struct MiniArtCoverVisibility: ViewModifier {
+    @Environment(AppRouter.self) private var router
+
+    func body(content: Content) -> some View {
+        content.opacity(router.nowPlaying.coversMiniArt ? 0 : 1)
+    }
+}
+
+private struct MiniPlayerTransport: View {
+    let style: MiniPlayerStyle
+    let isInline: Bool
+    @Environment(PlayerController.self) private var player
+
+    var body: some View {
+        HStack(spacing: style == .tabBarAccessory ? 8 : 10) {
+            playPauseButton
+            if !isInline {
+                nextButton
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var playPauseButton: some View {
+        let buttonWidth: CGFloat = style == .tabBarAccessory ? 36 : 44
+        let iconSize: CGFloat = style == .tabBarAccessory ? 19 : 24
+        if player.isBuffering && player.playWhenReady {
+            ProgressView()
+                .frame(width: buttonWidth, height: 44)
+                .accessibilityIdentifier("miniPlayer.loading")
+        } else {
+            Button {
+                Haptics.shared.play(player.playWhenReady ? .pause : .resume)
+                player.togglePlayPause()
+            } label: {
+                Image(systemName: player.playWhenReady ? AppSymbol.pause : AppSymbol.play)
+                    .font(.system(size: iconSize, weight: .semibold))
+                    .frame(width: buttonWidth, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(player.playWhenReady ? L10n.pause : L10n.play)
+            .accessibilityIdentifier("miniPlayer.playPause")
+        }
+    }
+
+    private var nextButton: some View {
+        let buttonWidth: CGFloat = style == .tabBarAccessory ? 36 : 44
+        let iconSize: CGFloat = style == .tabBarAccessory ? 18 : 22
+        return Button {
+            Haptics.shared.play(.skipNext)
+            player.next()
+        } label: {
+            Image(systemName: AppSymbol.next)
+                .font(.system(size: iconSize, weight: .semibold))
+                .frame(width: buttonWidth, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(player.controlsLocked)
+        .opacity(player.controlsLocked ? 0.3 : 1)
+        .accessibilityLabel(L10n.widgetNext)
+        .accessibilityIdentifier("miniPlayer.next")
+    }
+}
+
+private struct FloatingOuterLayout: ViewModifier {
+    let enabled: Bool
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content
+                .padding(.horizontal, AppTheme.gutter)
+                .frame(maxWidth: AppTheme.floatingBarMaxWidth)
+        } else {
+            content
+        }
     }
 }

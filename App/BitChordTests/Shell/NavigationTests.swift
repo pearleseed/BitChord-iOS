@@ -212,6 +212,20 @@ final class TabNavigationTests: XCTestCase {
             XCTAssertEqual(AppRoute.browse(folder.browseId), .folder(folder), "\(folder.browseId) carries its folder")
         }
     }
+
+    func testSettingsHidesBottomChromeAtAndAboveSettings() {
+        let album = AppRoute.album(browseId: "MPREb_1", seed: nil)
+
+        XCTAssertFalse(TabStack.hidesBottomChrome(for: []))
+        XCTAssertFalse(TabStack.hidesBottomChrome(for: [album]))
+        XCTAssertFalse(TabStack.hidesBottomChrome(for: [.replay]))
+        XCTAssertFalse(TabStack.hidesBottomChrome(for: [.listenTogether]))
+
+        XCTAssertTrue(TabStack.hidesBottomChrome(for: [.settings]))
+        XCTAssertTrue(TabStack.hidesBottomChrome(for: [album, .settings]))
+        XCTAssertTrue(TabStack.hidesBottomChrome(for: [.settings, .account, .discord]))
+        XCTAssertTrue(TabStack.hidesBottomChrome(for: [.settings, .replay]))
+    }
 }
 
 /// The mini player (PORTING.md "Mini player"): swipe left plays the next song.
@@ -293,6 +307,49 @@ final class MiniPlayerTests: XCTestCase {
 
         XCTAssertGreaterThan(mini.height, 0, "the mini player has no frame: \(mini)")
         XCTAssertLessThanOrEqual(mini.maxY, bar.minY + 1, "the mini player \(mini) overlaps the tab bar \(bar)")
+    }
+
+    func testOpeningSettingsHidesMiniPlayerAndTabBarAndPoppingRestoresThem() async throws {
+        let shell = try await shellWithMiniPlayer()
+        let window = try XCTUnwrap(shell.host.view.window)
+        let tabBar = try XCTUnwrap(shell.host.view.allSubviews.compactMap { $0 as? UITabBar }.first, "no tab bar")
+
+        func isTabBarVisible() -> Bool {
+            guard tabBar.window != nil, !tabBar.isHidden, tabBar.alpha > 0.01 else { return false }
+            let frame = tabBar.convert(tabBar.bounds, to: window)
+            return !frame.isEmpty && frame.intersects(window.bounds)
+        }
+
+        XCTAssertTrue(isTabBarVisible(), "tab bar should be visible on the root tab")
+
+        shell.router.open(.settings)
+        await waitUntil("mini player and tab bar hide in Settings") {
+            shell.host.view.accessibilityParent(ofLabel: L10n.widgetNext) == nil && !isTabBarVisible()
+        }
+
+        shell.router.open(.account)
+        await waitUntil("mini player and tab bar stay hidden in Settings sub-screens") {
+            shell.host.view.accessibilityParent(ofLabel: L10n.widgetNext) == nil && !isTabBarVisible()
+        }
+
+        shell.router.popToRoot()
+        await waitUntil("mini player and tab bar return after leaving Settings") {
+            shell.host.view.accessibilityParent(ofLabel: L10n.widgetNext) != nil && isTabBarVisible()
+        }
+    }
+
+    func testSwitchingTabsUpdatesMiniArtForTheSelectedTab() async throws {
+        let shell = try await shellWithMiniPlayer()
+        await waitUntil("miniArt is recorded for Home") {
+            guard let art = shell.router.nowPlaying.miniArt[.home] else { return false }
+            return !art.rect.isEmpty
+        }
+
+        shell.router.select(.library)
+        await waitUntil("miniArt is recorded for Library after switching tabs") {
+            guard let art = shell.router.nowPlaying.miniArt[.library] else { return false }
+            return !art.rect.isEmpty
+        }
     }
 }
 

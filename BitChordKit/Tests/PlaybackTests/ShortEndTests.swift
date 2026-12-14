@@ -207,6 +207,23 @@ final class ShortEndTests: EngineTestCase {
         XCTAssertNotNil(testHarness.engine.lastError, "the failure shows")
     }
 
+    func testArrivingCopiesHaveIndependentGates() async throws {
+        let payload = Data([0, 1, 2])
+        let first = GatedSource(data: payload, gate: 1, knownDuration: 12)
+        let second = GatedSource(data: payload, gate: 1, knownDuration: 12)
+        first.openGate()
+        second.fail(with: URLError(.notConnectedToInternet))
+
+        let tail = try await first.read(1..<3)
+        XCTAssertEqual(tail, Data([1, 2]))
+        do {
+            _ = try await second.read(1..<3)
+            XCTFail("the second copy must keep its own failure")
+        } catch {
+            XCTAssertEqual((error as? URLError)?.code, .notConnectedToInternet)
+        }
+    }
+
     func testAFetchOnALinkThatBringsNothingGivesUpAtItsLimit() async throws {
         let source = GatedSource(data: Data(count: 100_000), gate: 0, knownDuration: 4)
         let asset = try makeCache().makeAsset(for: AudioCacheKey(rawValue: "hung"), source: source)

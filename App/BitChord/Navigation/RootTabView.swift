@@ -21,11 +21,13 @@ struct RootTabView: View {
         @Bindable var router = router
         TabView(selection: tabSelection) {
             ForEach(AppTab.allCases) { tab in
-                TabStack(tab: tab)
+                TabStack(tab: tab, hostsMiniPlayer: !usesNativeTabAccessory)
+                    .toolbar(TabStack.hidesBottomChrome(for: router.path(for: tab)) ? .hidden : .visible, for: .tabBar)
                     .tabItem { Label(tab.title, systemImage: tab.symbol) }
                     .tag(tab)
             }
         }
+        .modifier(NativeMiniPlayerAccessory(isEnabled: showsNativeMiniPlayer, tab: router.selectedTab))
         .sheet(item: $router.sheet) { sheet in
             presented(SheetDestination(sheet: sheet))
         }
@@ -115,26 +117,58 @@ struct RootTabView: View {
             }
         )
     }
+
+    private var usesNativeTabAccessory: Bool {
+        if #available(iOS 26.1, *) { return true }
+        return false
+    }
+
+    private var showsNativeMiniPlayer: Bool {
+        player.currentSong != nil && !TabStack.hidesBottomChrome(for: router.path(for: router.selectedTab))
+    }
+}
+
+private struct NativeMiniPlayerAccessory: ViewModifier {
+    let isEnabled: Bool
+    let tab: AppTab
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.1, *) {
+            content
+                .tabViewBottomAccessory(isEnabled: isEnabled) {
+                    MiniPlayer(tab: tab, style: .tabBarAccessory)
+                }
+                .tabBarMinimizeBehavior(.onScrollDown)
+        } else {
+            content
+        }
+    }
 }
 
 /// One tab: its root screen in a NavigationStack over the router's path for it, with the mini
 /// player and the queue notice inset above the tab bar so every page scrolls clear of them.
 struct TabStack: View {
     let tab: AppTab
+    var hostsMiniPlayer: Bool = true
     @Environment(AppRouter.self) private var router
 
     var body: some View {
+        let path = router.path(for: tab)
         NavigationStack(path: pathBinding) {
             root
-                .appTopBar(TopBarPlacement(tab: tab, route: nil, path: router.path(for: tab)))
+                .appTopBar(TopBarPlacement(tab: tab, route: nil, path: path))
                 .navigationDestination(for: AppRoute.self) { route in
                     RouteDestination(route: route)
-                        .appTopBar(TopBarPlacement(tab: tab, route: route, path: router.path(for: tab)))
+                        .appTopBar(TopBarPlacement(tab: tab, route: route, path: path))
                 }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            BottomAccessory(tab: tab)
+            BottomAccessory(tab: tab, showsMiniPlayer: hostsMiniPlayer && !Self.hidesBottomChrome(for: path))
         }
+    }
+
+    static func hidesBottomChrome(for path: [AppRoute]) -> Bool {
+        path.contains(.settings)
     }
 
     private var pathBinding: Binding<[AppRoute]> {
@@ -156,7 +190,12 @@ struct TabStack: View {
 private struct BottomAccessory: View {
     @Environment(\.prefersReducedMotion) private var reduceMotion
     let tab: AppTab
+    let showsMiniPlayer: Bool
     @Environment(PlayerController.self) private var player
+
+    private var hasMiniPlayer: Bool {
+        showsMiniPlayer && player.currentSong != nil
+    }
 
     var body: some View {
         VStack(spacing: 8) {
@@ -169,14 +208,14 @@ private struct BottomAccessory: View {
                         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { player.notice = nil }
                     }
             }
-            if player.currentSong != nil {
+            if hasMiniPlayer {
                 MiniPlayer(tab: tab)
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .padding(.bottom, player.currentSong == nil && player.notice == nil ? 0 : 8)
+        .padding(.bottom, !hasMiniPlayer && player.notice == nil ? 0 : 8)
         .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.3), value: player.notice?.id)
-        .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.3), value: player.currentSong == nil)
+        .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.3), value: hasMiniPlayer)
     }
 }
 

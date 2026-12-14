@@ -51,11 +51,16 @@ final class PlayerControllerWiringTests: XCTestCase {
     /// looks up, so a slow start left no timing in the log at all.
     func testTheTrackLogTimesResolutionAndFirstAudio() async throws {
         let harness = PlayerHarness(test: self)
-        let song = try harness.song("timedStart1")
+        let song = try harness.song(String(UUID().uuidString.prefix(11)))
 
         harness.player.play([song], startAt: 0)
         await waitUntil("the engine plays") { harness.engine.isPlaying }
 
+        // The playing flag can precede readyToPlay, which gates the first-audio log.
+        // Match this play only, even on repeated runs in the same process.
+        await waitUntil("this track logs first audio") {
+            TrackLog.shared.heldLines.contains { $0.track == song.videoId && $0.text.contains("first audio for ") }
+        }
         let pasted = TrackLog.shared.forTrack(song)
         XCTAssertTrue(pasted.contains("resolved '\(song.title)' in "), pasted)
         XCTAssertTrue(pasted.contains("first audio for "), pasted)

@@ -51,7 +51,7 @@ final class NowPlayingModel {
     }
     let scrub = PlayerScrub()
     let canvas = PlayerCanvasModel()
-    let artwork = PlayerArtworkLoader()
+    let artwork: PlayerArtworkLoader
     /// The full-bleed banner's sticky bit, per track. ``PlayerHeroState``.
     var hero = PlayerHeroState()
     let mesh: ArtworkMeshModel
@@ -85,10 +85,12 @@ final class NowPlayingModel {
 
     init(
         restoring screen: LastPlayerScreen = .main, lyrics: CurrentTrackLyrics? = nil,
-        palettes: ArtworkPaletteCache = .shared
+        palettes: ArtworkPaletteCache = .shared,
+        initialArtworkURL: URL? = nil
     ) {
         panes = PlayerPaneState(restoring: screen)
         currentLyrics = lyrics
+        artwork = PlayerArtworkLoader(initialURL: initialArtworkURL)
         mesh = ArtworkMeshModel(cache: palettes)
         legacyPalette = MeshPaletteModel(cache: palettes)
         tint = ArtworkTintModel(cache: palettes)

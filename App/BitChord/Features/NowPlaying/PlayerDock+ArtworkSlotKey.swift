@@ -11,12 +11,17 @@ struct DockFade: ViewModifier {
     let cutsEdge: Bool
     @Environment(AppRouter.self) private var router
 
+    @ViewBuilder
     func body(content: Content) -> some View {
         let frame = router.dockFrame
-        // Always masked, so the content keeps its identity as the sheet starts and stops moving.
-        content
-            .opacity(frame.fade)
-            .mask { EdgeMask(edge: cutsEdge ? frame.edge : 0, sheetTop: frame.stageOffset) }
+        // Always masked when cutsEdge is true, so the content keeps its identity as the sheet starts and stops moving.
+        if cutsEdge {
+            content
+                .opacity(frame.fade)
+                .mask { EdgeMask(edge: frame.edge, sheetTop: frame.stageOffset) }
+        } else {
+            content.opacity(frame.fade)
+        }
     }
 }
 

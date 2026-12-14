@@ -116,12 +116,31 @@ struct PlayerArtworkBlurBackdrop: View {
     @State private var image: CGImage?
     @State private var shownURL: URL?
 
+    private static let cgImageCache: NSCache<NSString, CGImage> = {
+        let cache = NSCache<NSString, CGImage>()
+        cache.countLimit = 8
+        return cache
+    }()
+
+    private static func cacheKey(for url: URL, palettes: ArtworkPaletteCache) -> NSString {
+        "\(ObjectIdentifier(palettes))|\(url.absoluteString)" as NSString
+    }
+
+    private static func cachedCGImage(for url: URL, palettes: ArtworkPaletteCache) -> CGImage? {
+        guard let pixels = palettes.cachedBlurredArtwork(for: url) else { return nil }
+        let key = cacheKey(for: url, palettes: palettes)
+        if let hit = cgImageCache.object(forKey: key) { return hit }
+        guard let made = pixels.makeCGImage() else { return nil }
+        cgImageCache.setObject(made, forKey: key)
+        return made
+    }
+
     /// Starts on the cached blur when there is one, so a player reopened on the lyrics or the queue
     /// paints it on its first frame rather than the floor colour until the task runs.
     init(url: URL?, palettes: ArtworkPaletteCache) {
         self.url = url
         self.palettes = palettes
-        let cached = url.flatMap(palettes.cachedBlurredArtwork(for:))?.makeCGImage()
+        let cached = url.flatMap { Self.cachedCGImage(for: $0, palettes: palettes) }
         _image = State(initialValue: cached)
         _shownURL = State(initialValue: cached == nil ? nil : url)
     }
@@ -153,7 +172,7 @@ struct PlayerArtworkBlurBackdrop: View {
                     shownURL = nil
                     return
                 }
-                if let cached = palettes.cachedBlurredArtwork(for: url)?.makeCGImage() {
+                if let cached = Self.cachedCGImage(for: url, palettes: palettes) {
                     image = cached
                     shownURL = url
                     return
@@ -161,6 +180,7 @@ struct PlayerArtworkBlurBackdrop: View {
                 guard let pixels = await palettes.blurredArtwork(for: url, artPixels: ArtworkSize.player),
                     !Task.isCancelled, let made = pixels.makeCGImage()
                 else { return }
+                Self.cgImageCache.setObject(made, forKey: Self.cacheKey(for: url, palettes: palettes))
                 image = made
                 shownURL = url
             }

@@ -137,6 +137,9 @@ final class EdgeBlurView: UIVisualEffectView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
         fadeMask.frame = bounds
         gradient.frame = bounds
     }

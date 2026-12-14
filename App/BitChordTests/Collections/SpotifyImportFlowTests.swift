@@ -81,6 +81,8 @@ final class SpotifyImportFlowTests: XCTestCase {
             settle: 0.4
         )
 
+        // Reproduce a compact viewport where the second row starts offscreen.
+        host.view.frame.size.height = 480
         importModel.linkInput = "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M"
         await waitUntil("preview button enables") {
             guard
@@ -103,6 +105,23 @@ final class SpotifyImportFlowTests: XCTestCase {
         // Matched row starts selected; ambiguous & unmatched start unselected.
         XCTAssertEqual(importModel.preview?.confirmedVideoIDs, ["yt1"])
 
+        // The preview uses a LazyVStack. Bring the second row into the accessibility tree
+        // before activating it, even if the keyboard or a compact window reduced the viewport.
+        await waitUntil("the ambiguous candidate scrolls into view") {
+            if !host.view.accessibleControls(
+                identifier: "spotify.candidate.1.1", label: "Midnight City (Live) · M83 · 4:12"
+            ).isEmpty {
+                return true
+            }
+            host.view.layoutIfNeeded()
+            guard
+                let scroll = host.view.allSubviews.compactMap({ $0 as? UIScrollView })
+                    .first(where: { $0.contentSize.height > $0.bounds.height })
+            else { return false }
+            let bottom = scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom
+            scroll.setContentOffset(CGPoint(x: 0, y: bottom), animated: false)
+            return false
+        }
         // Select second candidate for the ambiguous row via accessibility tap.
         let ambigControl = await host.view.control(
             identifier: "spotify.candidate.1.1",

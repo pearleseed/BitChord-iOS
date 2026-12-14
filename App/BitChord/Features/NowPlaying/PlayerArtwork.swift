@@ -36,11 +36,16 @@ final class PlayerArtworkLoader {
     @ObservationIgnored private let retryDelay: TimeInterval
 
     init(
+        initialURL: URL? = nil,
         retryDelay: TimeInterval = PlayerArtworkLoader.retryDelay,
         fetch: @escaping Fetch = { await ArtworkImageCache.shared.image(for: $0) }
     ) {
         self.retryDelay = retryDelay
         self.fetch = fetch
+        if let initialURL, let cached = ArtworkImageCache.shared.memoryImage(for: initialURL) {
+            self.url = initialURL
+            self.image = cached
+        }
     }
 
     /// The cover for `song` at the player's size (the widget and the lock screen ask for the same
@@ -73,7 +78,7 @@ final class PlayerArtworkLoader {
         }
         guard let url else { return }
         if let cached = ArtworkImageCache.shared.memoryImage(for: url) {
-            image = cached
+            if image !== cached { image = cached }
             return
         }
         while !Task.isCancelled {
@@ -123,6 +128,14 @@ final class PlayerArtworkWarmer {
     static func neighbours(in state: PlaybackQueueState) -> [Song] {
         [state.previousIndex, state.nextIndex].compactMap {
             $0.flatMap { state.songs.indices.contains($0) ? state.songs[$0] : nil }
+        }
+    }
+
+    /// Current track first so tapping the mini player finds it warm, followed by unique neighbours.
+    static func targets(in state: PlaybackQueueState) -> [Song] {
+        var seen = Set<String>()
+        return ([state.currentSong].compactMap { $0 } + neighbours(in: state)).filter {
+            seen.insert($0.videoId).inserted
         }
     }
 

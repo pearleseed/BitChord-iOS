@@ -16,12 +16,14 @@ final class SkipSilenceEngineTests: EngineTestCase {
         testHarness.engine.load(item, playWhenReady: true)
         await waitUntil("playing") { testHarness.engine.isPlaying }
         // A fifth of the gap is kept (Media3's retention), half of it before the cut: 1.8 s.
-        XCTAssertGreaterThanOrEqual(testHarness.engine.position, 1.7)
-        XCTAssertLessThan(testHarness.engine.position, 2.3)
+        let start = testHarness.engine.position
+        XCTAssertGreaterThanOrEqual(start, 1.7)
+        XCTAssertLessThan(start, 2.3)
         // The processor never saw the silent part being played from 0:00.
         let processor = try XCTUnwrap(testHarness.processors[testHarness.engine.activeDeckID])
-        await waitUntil("frames") { !processor.framePositions.isEmpty }
-        let first = Double(processor.framePositions[0]) / ToneFile.sampleRate
+        guard await waitUntil("frames", { !processor.framePositions.isEmpty }) else { return }
+        let first = Double(try XCTUnwrap(processor.framePositions.first)) / ToneFile.sampleRate
+        print("Silent intro playback position \(start)s, first processed frame \(first)s")
         XCTAssertGreaterThan(first, 1.4, "opened past the intro, not played into it and jumped")
     }
 

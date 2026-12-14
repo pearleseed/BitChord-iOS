@@ -47,7 +47,9 @@ extension PortraitPlayer {
     var body: some View {
         let main = model.panes.pane == .main
         let moving = router.nowPlaying.isMoving
-        let hero = router.nowPlaying.isBanner(live: heroMode)
+        let cover = artworkImage
+        let heroLive = isHeroMode(artworkImage: cover)
+        let hero = router.nowPlaying.isBanner(live: heroLive)
         let bannerHeight = sleeveFrame == .zero ? 0 : sleeveFrame.maxY + NowPlayingLayout.artTitleGap / 2
         let spread = self.spread
         let deckShown = model.panes.deckShown(picking: lyricsShare?.picking ?? false)
@@ -56,7 +58,7 @@ extension PortraitPlayer {
                 .dockFade()
             if hero, bannerHeight > 0 {
                 PlayerHeroBanner(
-                    image: artworkImage,
+                    image: cover,
                     canvas: main ? model.canvas.canvas : nil,
                     isPlaying: player.isPlaying,
                     pausedForTransition: moving,
@@ -75,64 +77,64 @@ extension PortraitPlayer {
                 // layer survives the flip.
                 .zIndex(router.nowPlaying.bannerOverPlayer ? 3 : 1)
             }
-            topScrim(main: main)
-                .dockFade()
-                .zIndex(2)
-            VStack(spacing: 0) {
-                PlayerTopStrip(
-                    caption: (settings.hideSongStatus || settings.simplePlayerLayout)
-                        ? nil : player.playingFrom?.caption,
-                    captionVisible: main,
-                    onCaption: openPlaybackOrigin,
-                    onClose: { router.nowPlaying.close() }
-                )
-                .gesture(dismissDrag)
-                Group {
-                    if main {
-                        mainBlock()
-                    } else {
-                        panelBlock
+            ZStack(alignment: .top) {
+                topScrim(main: main)
+                VStack(spacing: 0) {
+                    PlayerTopStrip(
+                        caption: (settings.hideSongStatus || settings.simplePlayerLayout)
+                            ? nil : player.playingFrom?.caption,
+                        captionVisible: main,
+                        onCaption: openPlaybackOrigin,
+                        onClose: { router.nowPlaying.close() }
+                    )
+                    .gesture(dismissDrag)
+                    Group {
+                        if main {
+                            mainBlock()
+                        } else {
+                            panelBlock
+                        }
+                    }
+                    .frame(maxWidth: NowPlayingLayout.maxWidth)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.horizontal, NowPlayingLayout.gutter)
+                    // Away while the lyrics are being read (``PlayerPaneState/deckShown(picking:)``).
+                    // A pick owns the screen: the transport is hidden for as long as it is on, and a
+                    // scroll that would reveal it is refused (see the panel's lower-half tap), so
+                    // nothing brings the player back under somebody choosing lines.
+                    if deckShown || deckMounted {
+                        PlayerDeck(song: song, model: model, spread: spread)
+                            .frame(maxWidth: NowPlayingLayout.maxWidth)
+                            .padding(.horizontal, NowPlayingLayout.gutter)
+                            .padding(.top, 8)
+                            .onGeometryChange(
+                                for: CGFloat.self, of: { $0.size.height },
+                                action: { height in
+                                    let base = (height - spread).rounded()
+                                    if abs(base - deckBase) > 0.5 { deckBase = base }
+                                }
+                            )
+                            // Back on the artwork with the deck away, it arrives at its full height and
+                            // fades up instead: the sleeve sizes itself against the deck's room, and
+                            // sliding the deck up under it squeezed the artwork over the whole trip.
+                            // Slower than the slide, and linear: eased, it was nearly up within a few
+                            // frames and read as simply being there (Android's PLAYER_DECK_FADE_IN_MS).
+                            // Leaving, it stays in the layout until it has no height left, as Android's
+                            // does. Removed at the start, it stopped taking room at once: the lyrics
+                            // grew down under a deck still on screen.
+                            .modifier(PlayerDeckReveal(reveal: deckShown ? 1 : 0))
+                            .animation(NowPlayingMotion.collapse, value: deckShown)
+                            .transition(
+                                .asymmetric(
+                                    insertion: main
+                                        ? AnyTransition.opacity.animation(.linear(duration: 0.7)) : .playerDeckSlide,
+                                    removal: .identity
+                                ))
                     }
                 }
-                .frame(maxWidth: NowPlayingLayout.maxWidth)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.horizontal, NowPlayingLayout.gutter)
-                // Away while the lyrics are being read (``PlayerPaneState/deckShown(picking:)``).
-                // A pick owns the screen: the transport is hidden for as long as it is on, and a
-                // scroll that would reveal it is refused (see the panel's lower-half tap), so
-                // nothing brings the player back under somebody choosing lines.
-                if deckShown || deckMounted {
-                    PlayerDeck(song: song, model: model, spread: spread)
-                        .frame(maxWidth: NowPlayingLayout.maxWidth)
-                        .padding(.horizontal, NowPlayingLayout.gutter)
-                        .padding(.top, 8)
-                        .onGeometryChange(
-                            for: CGFloat.self, of: { $0.size.height },
-                            action: { height in
-                                let base = (height - spread).rounded()
-                                if abs(base - deckBase) > 0.5 { deckBase = base }
-                            }
-                        )
-                        // Back on the artwork with the deck away, it arrives at its full height and
-                        // fades up instead: the sleeve sizes itself against the deck's room, and
-                        // sliding the deck up under it squeezed the artwork over the whole trip.
-                        // Slower than the slide, and linear: eased, it was nearly up within a few
-                        // frames and read as simply being there (Android's PLAYER_DECK_FADE_IN_MS).
-                        // Leaving, it stays in the layout until it has no height left, as Android's
-                        // does. Removed at the start, it stopped taking room at once: the lyrics
-                        // grew down under a deck still on screen.
-                        .modifier(PlayerDeckReveal(reveal: deckShown ? 1 : 0))
-                        .animation(NowPlayingMotion.collapse, value: deckShown)
-                        .transition(
-                            .asymmetric(
-                                insertion: main
-                                    ? AnyTransition.opacity.animation(.linear(duration: 0.7)) : .playerDeckSlide,
-                                removal: .identity
-                            ))
-                }
+                .padding(.top, insets.top)
+                .padding(.bottom, max(insets.bottom, 12) + 4)
             }
-            .padding(.top, insets.top)
-            .padding(.bottom, max(insets.bottom, 12) + 4)
             .dockFade()
             .zIndex(2)
             // On the backdrop, under the banner and the artwork overlay: the artwork stays sharp, and
@@ -143,9 +145,9 @@ extension PortraitPlayer {
         .coordinateSpace(.named(Self.space))
         // The one real artwork, drawn over the faded player and placed by the dock.
         .overlayPreferenceValue(ArtworkSlotKey.self) { slots in
-            artworkOverlay(slots, main: main, hero: hero)
+            artworkOverlay(slots, main: main, hero: hero, cover: cover)
         }
-        .onChange(of: heroMode, initial: true) { _, now in
+        .onChange(of: heroLive, initial: true) { _, now in
             router.nowPlaying.reportBanner(now)
         }
         // A trip starting locks in the layout on screen at that moment.
@@ -192,6 +194,10 @@ extension PortraitPlayer {
     /// The banner also stays once it has settled for this track, so a clip dropping out does not
     /// flip the screen between the banner and the sleeve (NowPlayingScreen.kt's `heroT`).
     private var heroMode: Bool {
+        isHeroMode(artworkImage: artworkImage)
+    }
+
+    private func isHeroMode(artworkImage: UIImage?) -> Bool {
         let widescreenVideo = PlayerPreferences.usesWidescreenThumbnail(
             isVideo: song.isVideo, squareVideoThumbnails: settings.squareVideoThumbnails)
         return model.hero.isHero(

@@ -56,12 +56,12 @@ extension PortraitPlayer {
 
     /// The sleeve (the card, or the thumb over a panel), once, above the player and outside its
     /// fade, and the stats on its foot. The banner is the sleeve's stand-in on the main pane.
-    func artworkOverlay(_ slots: [ArtworkSlot], main: Bool, hero: Bool) -> some View {
+    func artworkOverlay(_ slots: [ArtworkSlot], main: Bool, hero: Bool, cover: UIImage?) -> some View {
         let surface: ArtworkSurface = main ? .card : .thumb
         return GeometryReader { proxy in
             if let slot = slots.last(where: { $0.surface == surface }) {
                 let rect = proxy[slot.bounds]
-                let image = artworkImage
+                let image = cover
                 let pose =
                     main && !hero
                     ? ArtworkPose(

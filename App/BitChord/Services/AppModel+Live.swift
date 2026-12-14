@@ -173,14 +173,14 @@ extension AppModel {
         // And the lock screen's animated cover is resolved on the same trigger, for the
         // `MPMediaItemAnimatedArtwork` the engine publishes.
         currentCanvas.follow(app: self)
-        // The covers a skip lands on are warmed while this track plays.
+        // The playing cover and the neighbours a skip lands on are warmed while this track plays.
         trackers.append(
             ChangeTracker.track(
                 { [player] in
-                    PlayerArtworkWarmer.neighbours(in: player.queueState).map(\.videoId)
+                    PlayerArtworkWarmer.targets(in: player.queueState).map(\.videoId)
                 },
                 apply: { [player, artworkWarmer] _ in
-                    artworkWarmer.schedule(PlayerArtworkWarmer.neighbours(in: player.queueState))
+                    artworkWarmer.schedule(PlayerArtworkWarmer.targets(in: player.queueState))
                 }))
 
         let observers: [PlaybackEventObserver] = [

@@ -1,6 +1,7 @@
 import BitChordCore
 import PlaybackQueue
 import Theming
+import UIKit
 import XCTest
 
 @testable import BitChord
@@ -49,5 +50,33 @@ final class PlayerArtworkWarmerTests: XCTestCase {
             XCTAssertEqual(CoverServer.requests(for: other), 0)
         }
         XCTAssertEqual(CoverServer.requests(for: try XCTUnwrap(PlayerArtworkLoader.url(for: later))), 0)
+    }
+
+    func testTargetsPutCurrentTrackFirstBeforeUniqueNeighbours() {
+        let songs = ["a", "b", "c", "d"].map(song)
+        let state = PlaybackQueueState(songs: songs, currentIndex: 1)
+        XCTAssertEqual(PlayerArtworkWarmer.targets(in: state).map(\.videoId), ["b", "a", "c"])
+
+        // When repeat wraps on a 2-song queue, current + previous/next still deduplicate cleanly.
+        let twoSongs = ["x", "y"].map(song)
+        let wrappedTwo = PlaybackQueueState(songs: twoSongs, currentIndex: 0, repeatMode: .all)
+        XCTAssertEqual(PlayerArtworkWarmer.targets(in: wrappedTwo).map(\.videoId), ["x", "y"])
+
+        XCTAssertTrue(PlayerArtworkWarmer.targets(in: PlaybackQueueState()).isEmpty)
+    }
+
+    func testPlayerArtworkLoaderHydratesSynchronouslyFromMemoryCache() throws {
+        let url = try XCTUnwrap(URL(string: "https://covers.test/\(UUID().uuidString)/hydrate.png"))
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { context in
+            UIColor.systemPink.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        }
+        ArtworkImageCache.shared.seedMemory(image, for: url)
+        defer { ArtworkImageCache.shared.removeMemory(for: url) }
+
+        let loader = PlayerArtworkLoader(initialURL: url)
+        XCTAssertTrue(loader.loaded)
+        XCTAssertTrue(loader.image === image)
+        XCTAssertEqual(loader.url, url)
     }
 }
