@@ -31,6 +31,7 @@ struct SettingsScreen: View {
     @State var pickingDirectSourceStream = false
     @State var pickingLanguage = false
     @State var openingSpotifyCanvas = false
+    @State var editingArtistSignature = false
     // What the last export or import did, shown on the row that did it rather than as a toast: a
     // backup is the one action here whose outcome nobody can check by looking at the app
     // afterwards. Held per direction, or an import's result reports itself under "Export".
@@ -111,6 +112,7 @@ extension SettingsScreen {
         .sheet(isPresented: $pickingAutomixPerformance) { automixPerformanceSheet }
         .sheet(isPresented: $pickingLoudnessMode) { loudnessModeSheet }
         .sheet(isPresented: $pickingDirectSourceStream) { directSourceStreamSheet }
+        .sheet(isPresented: $editingArtistSignature) { SignatureApiEditorSheet() }
         .sheet(isPresented: $pickingLanguage) {
             AppLanguagePicker(selected: AppLanguage.current()) { language in
                 app.setLanguage(language.code)

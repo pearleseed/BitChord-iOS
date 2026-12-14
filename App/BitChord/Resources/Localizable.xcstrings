@@ -115961,6 +115961,105 @@
         }
       }
     },
+    "artist_signature" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Artist signatures"
+          }
+        }
+      }
+    },
+    "artist_signature_api_footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Requests are only sent over HTTPS when you opt in and no catalogue logo is found."
+          }
+        }
+      }
+    },
+    "artist_signature_api_placeholder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "https://signatures.example.com/artist"
+          }
+        }
+      }
+    },
+    "artist_signature_api_url" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signature API URL"
+          }
+        }
+      }
+    },
+    "artist_signature_clear" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear configuration"
+          }
+        }
+      }
+    },
+    "artist_signature_enable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enable signature artwork"
+          }
+        }
+      }
+    },
+    "artist_signature_enable_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask your configured endpoint only when an artist has no catalogue logo"
+          }
+        }
+      }
+    },
+    "artist_signature_invalid_url" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter a valid https:// URL with a host name."
+          }
+        }
+      }
+    },
+    "artist_signature_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fetch artist signature artwork from a custom HTTPS service when no title logo is available"
+          }
+        }
+      }
+    },
     "song_info_views" : {
       "extractionState" : "manual",
       "localizations" : {

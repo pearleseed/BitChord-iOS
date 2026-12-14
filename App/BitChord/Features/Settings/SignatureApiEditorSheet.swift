@@ -1,0 +1,140 @@
+import BitChordCore
+import SwiftUI
+
+/// Validation and persistence state for the artist signature API editor.
+struct SignatureApiEditorState: Equatable {
+    var enabled: Bool
+    var urlText: String
+
+    @MainActor
+    init(settings: AppSettings) {
+        enabled = settings.artistSignatureEnabled
+        urlText = settings.artistSignatureApiUrl
+    }
+
+    var trimmedURL: String {
+        urlText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var validationError: String? {
+        if enabled {
+            return ArtistHeaderChoice.validatedEndpointURL(trimmedURL) == nil
+                ? L10n.artistSignatureInvalidUrl
+                : nil
+        }
+        if !trimmedURL.isEmpty && ArtistHeaderChoice.validatedEndpointURL(trimmedURL) == nil {
+            return L10n.artistSignatureInvalidUrl
+        }
+        return nil
+    }
+
+    var canSave: Bool {
+        validationError == nil
+    }
+
+    @MainActor
+    @discardableResult
+    func save(to settings: AppSettings) -> Bool {
+        guard canSave else { return false }
+        settings.artistSignatureEnabled = enabled
+        settings.artistSignatureApiUrl = trimmedURL
+        return true
+    }
+
+    @MainActor
+    mutating func clear(in settings: AppSettings) {
+        enabled = false
+        urlText = ""
+        settings.artistSignatureEnabled = false
+        settings.artistSignatureApiUrl = ""
+    }
+}
+
+/// Configures the opt-in HTTPS endpoint used to fetch artist signature artwork when no catalogue
+/// title logo is available (ports `ui/screens/SignatureApiEditor.kt`).
+struct SignatureApiEditorSheet: View {
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.dismiss) private var dismiss
+    @State private var editor = SignatureApiEditorState(enabled: false, urlText: "")
+    @State private var loaded = false
+
+    private var canClear: Bool {
+        editor.enabled || !editor.trimmedURL.isEmpty
+            || settings.artistSignatureEnabled || !settings.artistSignatureApiUrl.isEmpty
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    SettingsToggleRow(
+                        title: L10n.artistSignatureEnable,
+                        subtitle: L10n.artistSignatureEnableSubtitle,
+                        isOn: $editor.enabled
+                    )
+                    .accessibilityIdentifier("signatureEditor.toggle")
+                }
+
+                Section {
+                    TextField(L10n.artistSignatureApiPlaceholder, text: $editor.urlText)
+                        .keyboardType(.URL)
+                        .textContentType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.done)
+                        .onSubmit { saveAndDismiss() }
+                        .accessibilityIdentifier("signatureEditor.url")
+                } header: {
+                    Text(L10n.artistSignatureApiUrl)
+                } footer: {
+                    if let error = editor.validationError {
+                        Text(error)
+                            .foregroundStyle(.red)
+                    } else {
+                        Text(L10n.artistSignatureApiFooter)
+                    }
+                }
+
+                if canClear {
+                    Section {
+                        Button(L10n.artistSignatureClear, role: .destructive) {
+                            editor.clear(in: settings)
+                            dismiss()
+                        }
+                        .accessibilityIdentifier("signatureEditor.clear")
+                    }
+                }
+            }
+            .navigationTitle(L10n.artistSignature)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.cancel) { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.save) { saveAndDismiss() }
+                        .disabled(!editor.canSave)
+                        .accessibilityIdentifier("signatureEditor.save")
+                }
+            }
+            .onAppear {
+                guard !loaded else { return }
+                loaded = true
+                editor = SignatureApiEditorState(settings: settings)
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func saveAndDismiss() {
+        guard editor.save(to: settings) else { return }
+        dismiss()
+    }
+}
+
+extension SignatureApiEditorState {
+    fileprivate init(enabled: Bool, urlText: String) {
+        self.enabled = enabled
+        self.urlText = urlText
+    }
+}

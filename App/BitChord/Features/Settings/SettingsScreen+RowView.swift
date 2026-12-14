@@ -194,6 +194,18 @@ extension SettingsScreen {
             }
             .buttonStyle(SettingsRowButtonStyle())
             .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 10, trailing: 16))
+        case .artistSignature:
+            let active =
+                settings.artistSignatureEnabled
+                && ArtistHeaderChoice.validatedEndpointURL(settings.artistSignatureApiUrl) != nil
+            SettingsRow(
+                symbol: "signature",
+                title: L10n.artistSignature,
+                subtitle: L10n.artistSignatureSubtitle,
+                value: active ? L10n.enabled : L10n.off
+            ) {
+                editingArtistSignature = true
+            }
         case .syncedLyrics:
             SettingsToggleRow(
                 symbol: "text.alignleft", title: L10n.syncedLyrics,

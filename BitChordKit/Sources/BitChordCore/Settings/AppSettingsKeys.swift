@@ -60,6 +60,8 @@ extension AppSettings {
         case fullBleedArtwork = "full_bleed_artwork"
         case legacyMeshGradient = "legacy_mesh_gradient"
         case lastPlayerScreen = "last_player_screen"
+        case artistSignatureEnabled = "artist_signature_enabled"
+        case artistSignatureApiUrl = "artist_signature_api_url"
 
         // Canvas
         case animatedCanvas = "animated_canvas"
@@ -160,7 +162,7 @@ extension AppSettings {
             case .audioQualityLegacy, .audioQualityWifi, .audioQualityCellular, .downloadQuality,
                 .directSourceStream, .automixPerformanceMode, .loudnessMode, .equalizerMode, .equalizerBands,
                 .themeMode,
-                .lastPlayerScreen, .translationLanguage, .lyricsSources, .lyricsSourcesSeen,
+                .lastPlayerScreen, .artistSignatureApiUrl, .translationLanguage, .lyricsSources, .lyricsSourcesSeen,
                 .lyricsSourceOrder, .localMusicSort, .downloadedMusicSort, .librarySort,
                 .detailSongSorts, .localMusicViewType, .downloadedMusicViewType,
                 .homeRecentsViewType, .pinnedPlaylists, .searchHistory, .webdavUrl,

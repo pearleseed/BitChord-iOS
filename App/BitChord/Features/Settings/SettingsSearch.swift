@@ -52,7 +52,7 @@ enum SettingsRowID: String, CaseIterable, Hashable {
         spatialAudio, equalizer
     // Appearance
     case theme, reduceAnimation, reduceDynamicBlur, fullScreenCoverArt, legacyMeshGradient,
-        animatedCoverArt, animatedCoverCellular, spotifyCanvas, syncedLyrics, lyricsBlur,
+        animatedCoverArt, animatedCoverCellular, spotifyCanvas, artistSignature, syncedLyrics, lyricsBlur,
         letterByLetterLyrics, lyricsSources, translationLanguage,
         homeShowRecents, homeShowTopPicks, homeShowMoods, homeHideVideos
     // Storage
@@ -152,6 +152,10 @@ enum SettingsCatalog {
                     sub: true)
             ]
         }
+        appearance.append(
+            row(
+                .artistSignature, L10n.artistSignature, L10n.artistSignatureSubtitle, "artist", "signature", "logo",
+                "header", "artwork"))
         appearance.append(row(.syncedLyrics, L10n.syncedLyrics, "lyrics", "translation", "lrclib", "musixmatch"))
         if visibilityState.syncedLyrics {
             appearance += [

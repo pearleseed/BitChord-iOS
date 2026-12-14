@@ -126,6 +126,9 @@ final class SettingsSearchTests: XCTestCase {
         XCTAssertTrue(
             ids(SettingsCatalog.groups(visibility: .init(), search: SettingsSearch("hide videos")))
                 .contains(.homeHideVideos))
+        XCTAssertTrue(
+            ids(SettingsCatalog.groups(visibility: .init(), search: SettingsSearch("signature")))
+                .contains(.artistSignature))
     }
 
     func testTheScreenRendersFilteredAndUnfiltered() {

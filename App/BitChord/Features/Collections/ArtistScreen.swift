@@ -14,15 +14,19 @@ import Theming
 struct ArtistScreen: View {
     let browseId: String
     let seed: BrowseItem?
+    var headerLoader: ArtistHeaderLoader?
 
     @Environment(AppModel.self) private var model
     @Environment(PlayerController.self) private var player
     @Environment(AppSettings.self) private var settings
-    @State private var opened = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var ownedHeaderLoader = ArtistHeaderLoader()
+    @State private var openedBrowseId: String?
     @State private var scrolled = false
     @State private var activeShelf: HomeShelf?
 
     private var store: CollectionsStore { CollectionsStore.shared(for: model) }
+    private var activeHeaderLoader: ArtistHeaderLoader { headerLoader ?? ownedHeaderLoader }
 
     private var page: DetailPage {
         store.page(browseId)
@@ -34,9 +38,26 @@ struct ArtistScreen: View {
 
     var body: some View {
         let page = page
-        ArtworkPaletteReader(artwork: page.thumbnailUrl) { palette in
+        let hasError = page.songs.errorMessage != nil
+        let headerPhoto =
+            hasError
+            ? page.thumbnailUrl
+            : ArtistHeaderChoice.photo(
+                primary: page.thumbnailUrl,
+                catalogueFallback: activeHeaderLoader.cataloguePhotoURL
+            )
+        let headerQuery = ArtistHeaderQuery(
+            browseId: browseId,
+            title: page.title,
+            thumbnailUrl: page.thumbnailUrl,
+            songsReady: page.songs.value != nil,
+            hasError: hasError,
+            signatureEnabled: settings.artistSignatureEnabled,
+            signatureAPIURL: settings.artistSignatureApiUrl
+        )
+        ArtworkPaletteReader(artwork: headerPhoto) { palette in
             GeometryReader { proxy in
-                content(page: page, palette: palette, size: proxy.size)
+                content(page: page, palette: palette, headerPhoto: headerPhoto, size: proxy.size)
             }
             // Outside the scroll view, so the header's reading moves as the page scrolls.
             .coordinateSpace(name: "artist")
@@ -49,24 +70,44 @@ struct ArtistScreen: View {
         .navigationTitle(scrolled ? page.title : "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(scrolled ? .visible : .hidden, for: .navigationBar)
-        .task {
-            guard !opened else { return }
-            opened = true
-            await store.openPage(browseId, seed: seed, type: .artist)
+        .task(id: browseId) {
+            if openedBrowseId != browseId {
+                scrolled = false
+                activeHeaderLoader.reset()
+                await store.openPage(browseId, seed: seed, type: .artist)
+                if !Task.isCancelled {
+                    openedBrowseId = browseId
+                }
+            }
+        }
+        .task(id: headerQuery) {
+            guard headerQuery.songsReady, !headerQuery.hasError else {
+                activeHeaderLoader.reset()
+                return
+            }
+            await activeHeaderLoader.load(
+                browseId: browseId,
+                artistName: page.title,
+                existingPhotoURL: page.thumbnailUrl,
+                signatureOptedIn: settings.artistSignatureEnabled,
+                signatureAPIURL: settings.artistSignatureApiUrl
+            )
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen.artist")
     }
 
     @ViewBuilder
-    private func content(page: DetailPage, palette: ArtworkPalette, size: CGSize) -> some View {
+    private func content(
+        page: DetailPage, palette: ArtworkPalette, headerPhoto: String?, size: CGSize
+    ) -> some View {
         let artHeight = detailArtHeight(size: size, isArtist: true)
         let songs = page.songs.value ?? []
         ScrollView {
             // The header outside the lazy stack, so its scroll reading survives it going out of
             // sight (see AlbumPlaylistScreen).
             VStack(spacing: 0) {
-                header(page: page, palette: palette, artHeight: artHeight)
+                header(page: page, palette: palette, headerPhoto: headerPhoto, artHeight: artHeight)
                 LazyVStack(spacing: 0) {
                     if page.subscriberCountText != nil || page.monthlyListenerCount != nil {
                         statsRow(page: page, palette: palette)
@@ -101,24 +142,26 @@ struct ArtistScreen: View {
         .ignoresSafeArea(edges: .top)
     }
 
-    private func header(page: DetailPage, palette: ArtworkPalette, artHeight: CGFloat) -> some View {
-        ZStack(alignment: .bottom) {
+    private func header(
+        page: DetailPage, palette: ArtworkPalette, headerPhoto: String?, artHeight: CGFloat
+    ) -> some View {
+        let resolvedArtwork =
+            (!dynamicTypeSize.isAccessibilitySize && page.songs.errorMessage == nil)
+            ? ArtistHeaderChoice.artwork(
+                logo: activeHeaderLoader.logoURL,
+                signature: activeHeaderLoader.signatureURL,
+                optedIn: settings.artistSignatureEnabled
+            )
+            : nil
+        return ZStack(alignment: .bottom) {
             DetailArtworkHeaderBackground(
-                artwork: page.thumbnailUrl, palette: palette, artHeight: artHeight,
+                artwork: headerPhoto, palette: palette, artHeight: artHeight,
                 reduceBlur: settings.reduceDynamicBlur)
-            Text(page.title)
-                .font(CollectionsType.display)
-                .foregroundStyle(palette.onBackgroundColor)
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .minimumScaleFactor(0.7)
-                .padding(.horizontal, CollectionsMetrics.headerGutter)
-                .padding(.top, 14)
-                // Half the top inset: the chips (or the actions) sit closer under the name than the
-                // name sits under the photo.
-                .padding(.bottom, 7)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("detail.title")
+            ArtistHeaderTitleView(
+                title: page.title,
+                artworkURLString: resolvedArtwork,
+                textColor: palette.onBackgroundColor
+            )
         }
         // Where the header sits against the page: past the foot of the artwork, its title is under
         // the bar and the bar takes it (MainActivity's `detailScrolled`). Read as geometry rather
@@ -303,5 +346,77 @@ struct ArtistShelfGridPage: View {
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen.artistShelf")
+    }
+}
+
+private struct ArtistHeaderQuery: Equatable {
+    let browseId: String
+    let title: String
+    let thumbnailUrl: String?
+    let songsReady: Bool
+    let hasError: Bool
+    let signatureEnabled: Bool
+    let signatureAPIURL: String
+}
+
+/// Renders an optional catalogue logo or opt-in signature image over the header wash, always
+/// falling back to the readable artist name while loading, on decode failure, or in accessibility
+/// / offline modes.
+private struct ArtistHeaderTitleView: View {
+    let title: String
+    let artworkURLString: String?
+    let textColor: Color
+
+    @State private var loadedImage: UIImage?
+    @State private var loadedURL: URL?
+
+    private var targetURL: URL? {
+        artworkURLString.flatMap { ArtistHeaderChoice.validatedEndpointURL($0) ?? URL(string: $0) }
+    }
+
+    var body: some View {
+        Group {
+            if let image = currentImage {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: 280, maxHeight: 84)
+                    .accessibilityLabel(title)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("detail.title")
+            } else {
+                Text(title)
+                    .font(CollectionsType.display)
+                    .foregroundStyle(textColor)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.7)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("detail.title")
+            }
+        }
+        .padding(.horizontal, CollectionsMetrics.headerGutter)
+        .padding(.top, 14)
+        // Half the top inset: the chips (or the actions) sit closer under the name than the
+        // name sits under the photo.
+        .padding(.bottom, 7)
+        .task(id: targetURL) {
+            guard let url = targetURL else {
+                loadedImage = nil
+                loadedURL = nil
+                return
+            }
+            if loadedURL == url, loadedImage != nil { return }
+            let fetched = await ArtworkImageCache.shared.image(for: url, pixels: ArtworkSize.header)
+            guard !Task.isCancelled else { return }
+            loadedImage = fetched
+            loadedURL = fetched == nil ? nil : url
+        }
+    }
+
+    private var currentImage: UIImage? {
+        guard let url = targetURL else { return nil }
+        if let loadedImage, loadedURL == url { return loadedImage }
+        return ArtworkImageCache.shared.memoryImage(for: url, pixels: ArtworkSize.header)
     }
 }

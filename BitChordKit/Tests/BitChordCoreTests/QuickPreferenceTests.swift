@@ -20,6 +20,8 @@ final class QuickPreferenceTests: XCTestCase {
         settings.homeShowTopPicks = false
         settings.homeShowMoods = false
         settings.homeHideVideos = true
+        settings.artistSignatureEnabled = true
+        settings.artistSignatureApiUrl = "https://signatures.example.com/api"
         let backup = reopen().exportPrefs()
         XCTAssertEqual(backup["show_cache_folder"], .bool(false))
         XCTAssertEqual(backup["disable_spotify_canvas"], .bool(true))
@@ -31,6 +33,8 @@ final class QuickPreferenceTests: XCTestCase {
         XCTAssertEqual(backup["home_show_top_picks"], .bool(false))
         XCTAssertEqual(backup["home_show_moods"], .bool(false))
         XCTAssertEqual(backup["home_hide_videos"], .bool(true))
+        XCTAssertEqual(backup["artist_signature_enabled"], .bool(true))
+        XCTAssertEqual(backup["artist_signature_api_url"], .string("https://signatures.example.com/api"))
         XCTAssertNil(backup["onboarding_completed"])
         _ = settings.importPrefs(["prioritize_spotify_canvas": .bool(true)])
         XCTAssertTrue(settings.showCacheFolder)
@@ -43,6 +47,8 @@ final class QuickPreferenceTests: XCTestCase {
         XCTAssertTrue(settings.homeShowTopPicks)
         XCTAssertTrue(settings.homeShowMoods)
         XCTAssertFalse(settings.homeHideVideos)
+        XCTAssertFalse(settings.artistSignatureEnabled)
+        XCTAssertEqual(settings.artistSignatureApiUrl, "")
         XCTAssertTrue(settings.onboardingCompleted, "device-local completion survives importPrefs")
         _ = settings.importPrefs(backup)
         XCTAssertTrue(settings.disableSpotifyCanvas)
@@ -56,5 +62,7 @@ final class QuickPreferenceTests: XCTestCase {
         XCTAssertFalse(settings.homeShowTopPicks)
         XCTAssertFalse(settings.homeShowMoods)
         XCTAssertTrue(settings.homeHideVideos)
+        XCTAssertTrue(settings.artistSignatureEnabled)
+        XCTAssertEqual(settings.artistSignatureApiUrl, "https://signatures.example.com/api")
     }
 }

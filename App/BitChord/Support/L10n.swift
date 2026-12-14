@@ -480,4 +480,49 @@ enum L10n {
     static var songInfoLoading: String {
         tr("song_info_loading", fallback: "Loading song info…")
     }
+
+    static var artistSignature: String {
+        tr("artist_signature", fallback: "Artist signatures")
+    }
+
+    static var artistSignatureSubtitle: String {
+        tr(
+            "artist_signature_subtitle",
+            fallback: "Fetch artist signature artwork from a custom HTTPS service when no title logo is available"
+        )
+    }
+
+    static var artistSignatureEnable: String {
+        tr("artist_signature_enable", fallback: "Enable signature artwork")
+    }
+
+    static var artistSignatureEnableSubtitle: String {
+        tr(
+            "artist_signature_enable_subtitle",
+            fallback: "Ask your configured endpoint only when an artist has no catalogue logo"
+        )
+    }
+
+    static var artistSignatureApiUrl: String {
+        tr("artist_signature_api_url", fallback: "Signature API URL")
+    }
+
+    static var artistSignatureApiPlaceholder: String {
+        tr("artist_signature_api_placeholder", fallback: "https://signatures.example.com/artist")
+    }
+
+    static var artistSignatureApiFooter: String {
+        tr(
+            "artist_signature_api_footer",
+            fallback: "Requests are only sent over HTTPS when you opt in and no catalogue logo is found."
+        )
+    }
+
+    static var artistSignatureInvalidUrl: String {
+        tr("artist_signature_invalid_url", fallback: "Enter a valid https:// URL with a host name.")
+    }
+
+    static var artistSignatureClear: String {
+        tr("artist_signature_clear", fallback: "Clear configuration")
+    }
 }

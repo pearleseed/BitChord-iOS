@@ -406,6 +406,17 @@ public final class AppSettings {
         didSet { write(.lastPlayerScreen, lastPlayerScreen.rawValue) }
     }
 
+    /// Whether the artist page may query a user-configured signature service when no title logo is
+    /// available. Off by default (strictly opt-in).
+    public var artistSignatureEnabled: Bool = false {
+        didSet { write(.artistSignatureEnabled, artistSignatureEnabled) }
+    }
+
+    /// HTTPS endpoint URL for optional artist signature artwork; empty means unconfigured.
+    public var artistSignatureApiUrl: String = "" {
+        didSet { write(.artistSignatureApiUrl, artistSignatureApiUrl) }
+    }
+
     // MARK: Canvas
 
     /// A looping video behind the cover when one is published for the track.
@@ -1123,6 +1134,8 @@ public final class AppSettings {
         fullBleedArtwork = readBool(.fullBleedArtwork, default: true)
         legacyMeshGradient = readBool(.legacyMeshGradient, default: false)
         lastPlayerScreen = readEnum(.lastPlayerScreen, default: .main)
+        artistSignatureEnabled = readBool(.artistSignatureEnabled, default: false)
+        artistSignatureApiUrl = readString(.artistSignatureApiUrl) ?? ""
 
         animatedCanvas = readBool(.animatedCanvas, default: true)
         canvasOverCellular = readBool(.canvasOverCellular, default: false)
