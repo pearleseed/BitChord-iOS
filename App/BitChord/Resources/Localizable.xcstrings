@@ -52892,6 +52892,61 @@
         }
       }
     },
+    "lyrics_share_video" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share video"
+          }
+        }
+      }
+    },
+    "lyrics_video_logo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show BitChord logo"
+          }
+        }
+      }
+    },
+    "lyrics_video_audio" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Include imported audio"
+          }
+        }
+      }
+    },
+    "lyrics_video_options" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video options"
+          }
+        }
+      }
+    },
+    "lyrics_video_failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t create video. You can still share the image."
+          }
+        }
+      }
+    },
     "lyrics_share_story" : {
       "extractionState" : "manual",
       "localizations" : {

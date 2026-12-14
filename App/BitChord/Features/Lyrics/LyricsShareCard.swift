@@ -110,6 +110,8 @@ enum LyricsShareCard {
         var request: LyricsShareRequest
         var story: Bool
         var cover: UIImage?
+        var logo = true
+        var outputMs: Int?
     }
 
     /// Loads the sleeve the card carries, then draws the card off the main thread.
@@ -133,7 +135,13 @@ enum LyricsShareCard {
         // built down from that number. A chorus comes out a strip barely taller than its own text
         // instead of a 9:16 sheet with a paragraph floating in the middle of it, and the size comes
         // down only as far as the ladder goes — past that the frame gives rather than the type does.
-        let plan = fittest(content.request.lines)
+        var lines = content.request.lines
+        if let time = content.outputMs, let clip = content.request.clip {
+            for (cue, index) in zip(clip.highlights, lines.indices.filter({ !lines[$0].isGap })) {
+                lines[index].dimmed = !cue.contains(time)
+            }
+        }
+        let plan = fittest(lines)
         let cardHeight = layout.cardHeight(contentHeight: plan.content, story: content.story)
 
         let format = UIGraphicsImageRendererFormat()
@@ -148,16 +156,18 @@ enum LyricsShareCard {
             // The mark alone, at the top right — the same one the Replay carries, so two of these
             // cards still read as one family. Nothing else goes above the passage: the picture is
             // the verse, not a caption for it.
-            let brandFont = ReplayPoster.heading(46)
-            let brand = layout.brand
-            ReplayPoster.text(
-                brand, x: layout.width - layout.margin, baseline: layout.headerBaseline,
-                font: brandFont, color: ReplayPoster.white(0xE6), alignRight: true)
-            ReplayPoster.drawLogo(
-                right: layout.width - layout.margin - ReplayPoster.measure(brand, font: brandFont) - layout.logoGap,
-                baseline: layout.headerBaseline
-            )
+            if content.logo {
+                let brandFont = ReplayPoster.heading(46)
+                let brand = layout.brand
+                ReplayPoster.text(
+                    brand, x: layout.width - layout.margin, baseline: layout.headerBaseline,
+                    font: brandFont, color: ReplayPoster.white(0xE6), alignRight: true)
+                ReplayPoster.drawLogo(
+                    right: layout.width - layout.margin - ReplayPoster.measure(brand, font: brandFont) - layout.logoGap,
+                    baseline: layout.headerBaseline
+                )
 
+            }
             // ── The passage ───────────────────────────────────────────────────────────────────
             // Every row that exists is drawn: the frame below is measured from wherever these rows
             // end, so there is never room to be short of and nothing that has to be cut to make it.
@@ -274,7 +284,8 @@ enum LyricsShareCard {
                 }
                 rows.append(
                     Row(
-                        text: text, font: font, color: color, tracking: tracking,
+                        text: text, font: font, color: line.dimmed ? color.withAlphaComponent(0.38) : color,
+                        tracking: tracking,
                         height: height, gapBefore: gap))
                 firstOfLine = false
             }

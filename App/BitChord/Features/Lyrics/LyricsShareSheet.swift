@@ -78,13 +78,19 @@ final class LyricsShareModel {
 struct LyricsShareSheet: View {
     let request: LyricsShareRequest
     @State private var model: LyricsShareModel
+    @State private var logo = true
+    @State private var audio = false
+    @State private var rendering = false
+    @State private var movie: LyricsMovie?
+    @State private var movieFailed = false
 
     init(request: LyricsShareRequest, saver: @escaping ReplayPhotoSaver = ReplayPhotos.live) {
         self.request = request
         _model = State(
             initialValue: LyricsShareModel(
                 draw: { story in
-                    await LyricsShareCard.render(request: request, story: story)
+                    guard request.source?.allowsExport != false else { return nil }
+                    return await LyricsShareCard.render(request: request, story: story)
                 }, saver: saver))
     }
 
@@ -107,7 +113,7 @@ struct LyricsShareSheet: View {
             ShareActionButton(
                 title: model.storyLabel,
                 symbol: model.story ? "rectangle" : "rectangle.portrait",
-                accent: false, enabled: model.canToggleStory
+                accent: false, enabled: model.canToggleStory && !rendering
             ) {
                 Haptics.shared.play(.tap)
                 Task { await model.toggleStory() }
@@ -115,6 +121,10 @@ struct LyricsShareSheet: View {
             .frame(maxWidth: .infinity)
             .padding(.top, 14)
             .accessibilityIdentifier("lyricsShare.story")
+
+            if request.clip != nil && request.source?.allowsExport != false {
+                videoControls
+            }
 
             if model.failed {
                 Text(L10n.couldntDrawPicture)
@@ -156,6 +166,20 @@ struct LyricsShareSheet: View {
         .padding(.top, 28)
         .padding(.bottom, 20)
         .task { await model.render() }
+        .task(id: rendering) {
+            guard rendering else { return }
+            do {
+                let result = try await LyricsMovie.make(request, story: model.story, logo: logo, audio: audio)
+                try Task.checkCancellation()
+                movie = result
+            } catch {
+                if !Task.isCancelled { movieFailed = true }
+            }
+            if !Task.isCancelled { rendering = false }
+        }
+        .sheet(item: $movie) { item in
+            LyricsMovieActivity(movie: item)
+        }
         // Android's sheet wraps its column; a large detent left half the screen empty under the
         // buttons.
         .fittedSheet()
@@ -200,4 +224,50 @@ struct LyricsShareSheet: View {
             }
         }
     }
+}
+
+extension LyricsShareSheet {
+    @ViewBuilder private var videoControls: some View {
+        HStack {
+            if rendering {
+                ProgressView()
+                Button(L10n.cancel) { rendering = false }
+            } else {
+                Button {
+                    movieFailed = false
+                    rendering = true
+                } label: {
+                    Label(L10n.tr("lyrics_share_video"), systemImage: "video")
+                        .font(.headline)
+                }
+                .disabled(!model.canShare)
+                .accessibilityIdentifier("lyricsShare.video")
+                Menu {
+                    Toggle(L10n.tr("lyrics_video_logo"), isOn: $logo)
+                    if request.importedAudio != nil {
+                        Toggle(L10n.tr("lyrics_video_audio"), isOn: $audio)
+                    }
+                } label: {
+                    Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44)
+                }
+                .accessibilityLabel(L10n.tr("lyrics_video_options"))
+            }
+        }
+        .frame(minHeight: 44)
+        if movieFailed {
+            Text(L10n.tr("lyrics_video_failed")).foregroundStyle(.red)
+        }
+    }
+}
+
+private struct LyricsMovieActivity: UIViewControllerRepresentable {
+    let movie: LyricsMovie
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        let controller = UIActivityViewController(activityItems: [movie.url], applicationActivities: nil)
+        controller.completionWithItemsHandler = { [movie] _, _, _, _ in movie.remove() }
+        return controller
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }

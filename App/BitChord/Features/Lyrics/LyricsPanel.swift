@@ -74,7 +74,8 @@ struct LyricsPanel: View {
             share?.configure(
                 song: player?.currentSong, trackKey: trackKey, lines: session?.lines ?? [],
                 subLines: translation.subLines,
-                artworkUrl: player?.currentSong?.thumbnailUrl, source: session?.source)
+                artworkUrl: player?.currentSong?.thumbnailUrl, source: session?.source,
+                offsetMs: settings.lyricsOffsetMs)
         }
         // `onDisappear` stops the display link; coming back with nothing else changed (a cover
         // dismissed over the player) has to start it again rather than wait for the next report,
@@ -119,13 +120,14 @@ struct LyricsPanel: View {
         var lines: [LyricLine]
         var subLines: [LyricLine]?
         var artworkUrl: String?
+        var offsetMs: Int
     }
 
     private var shareKey: ShareKey {
         ShareKey(
             song: player?.currentSong, source: session?.source, lines: session?.lines ?? [],
             subLines: translation.subLines,
-            artworkUrl: player?.currentSong?.thumbnailUrl)
+            artworkUrl: player?.currentSong?.thumbnailUrl, offsetMs: settings.lyricsOffsetMs)
     }
 
     private var ownLookupKey: String {

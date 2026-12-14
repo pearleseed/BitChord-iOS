@@ -89,6 +89,8 @@ The first full iOS simulator run had 3,843 passes, 68 skips and three failures. 
 
 **Phases 11–12 full regression · December 14, 2026** — On `feature/phases-11-12` at `77816c4` before the app-only Settings fix (`2ea9213`), `scripts/lint.sh`, `scripts/kit-test.sh` (3,150 passes, 65 skips, 0 failures across 3,215 executed tests in 18 targets), `scripts/kit-build-ios.sh` and `scripts/app-build.sh` all passed. After `2ea9213` (`Fix Settings search keyword overlap and review test height`), `BITCHORD_SIM_NAME="iPhone 18 Pro" scripts/sim-test.sh` passed on iOS 27.2 (4,110 passes, 66 skips, 0 failures across 4,176 executed tests in 19 targets) and `BitChordE2E` offline `SearchTypingUITests` passed (2/2). After the final whole-branch review fix wave (`73e7e72`), `scripts/lint.sh`, `scripts/kit-test.sh --filter "InnerTubeTests|SongFactsTests"` (305 passes, 11 live skips, 0 failures across 316 executed tests), `scripts/kit-build-ios.sh`, `scripts/app-build.sh` and the 6 affected `BitChordTests` simulator suites (`HomeVisibilityTests`, `HomeFeedTests`, `AlbumPlaylistPageTests`, `ArtistHeaderChoiceTests`, `PlayerPreferencesTests`, `FirstLaunchPolicyTests`: 79/79) all passed. Interactive `V2` playback gestures and hardware `V6` blur/haptics checks remain release checks.
 
+**Phase 13 · December 14, 2026** — On `phase-13-lyrics-and-sharing`, T36 passed both LyricsCoverageTests. The saved BiniLyrics search and direct LrcRed route resolve to the same Get Lucky document. T35 passed all three LyricClipTimelineTests and 120 focused app tests on BitChord QA (iOS 27.2), including five-second nonadjacent MP4 export with imported audio, missing artwork and audio, restricted lyrics and cancellation cleanup. Lint passed. V4 and V6 have automated coverage for provider timeout, translation, romanization, artwork, Replay and backup. Live services, hardware, real Photos permissions and external share destinations still need interactive checks.
+
 **Updating this document**
 
 1. Use the checkbox in §2 for T01–T07 or §7 for T08–T50. Track implementation steps in the linked plan. When starting work, add the owner or PR beside the checkbox if available.
@@ -1542,7 +1544,7 @@ Follow `SpotifyLibraryScreen.kt` and `SpotifyLibrary.kt` for Liked Songs and pla
   - **Verified** · `dd2b488` · `SongFactsTests` (5/5), `InnerTubeTests` (312 passes, 11 live skips) and simulator `SongInfoLoaderTests` (4/4), `SongActionsMenuTests` (4/4) and `DownloadsScreenTests` (14/14) verified on-demand video-ID song facts and grouped credits parsing, missing vs. zero metric labels (`"—"` vs. `"0"`), retry without queue mutation, stale-reply cancellation on item change, and keeping `NerdStats` separate.
 - [ ] [T33](superpowers/plans/2026-12-12-replay-and-backup.md#t33) · **Jump to the highlight** · Feature
 - [ ] [T34](superpowers/plans/2026-12-12-replay-and-backup.md#t34) · **Add the annual Replay experience** · Feature
-- [ ] [T35](superpowers/plans/2026-12-12-playback-and-lyrics.md#t35) · **Export synced lyric videos** · Feature
+- [x] [T35](superpowers/plans/2026-12-12-playback-and-lyrics.md#t35) · **Export synced lyric videos** · Feature
 - [x] [T36](superpowers/plans/2026-12-12-playback-and-lyrics.md#t36) · **Improve lyrics coverage** · Investigate
 - [x] [T37](superpowers/plans/2026-12-12-playback-and-lyrics.md#t37) · **Offer a timed sleep fade** · Feature
   - **Verified** · `a0c48a8` · `TimedFadeTests` and `SleepTimerEngineTests` verified the final 30 seconds, both decks, interruption, cancellation, restart and expiry with normal gain restored. End-of-track behavior is unchanged.
@@ -1574,6 +1576,8 @@ Follow `BestPart.kt` and `AndroidPlayerHost.kt` for an optional artwork button u
 Build on `ReplayStories.swift` and `ReplayPoster.swift` using `ReplayYearModel.kt`, `ReplayYearAudio.kt` and `ReplayYearShareSheet.kt`. Add busiest-day and time-of-day slides, representative song clips and a shareable year summary. Check sparse years, unavailable clips, interruption and restoration of the original queue.
 
 **T35 · Export synced lyric videos**
+
+Implemented MP4 sharing with line highlights, card and story layouts, a gradient, optional logo and opt-in audio from local imports. Untimed lyrics retain image sharing. Spicy Lyrics remains display-only.
 
 `LyricsShareSheet.swift` already exports images and portrait stories. Adapt `LyricsShareVideo.kt` and `AndroidLyricsShareSheet.kt` for timed MP4, motion artwork or gradient, and a logo toggle. Test nonadjacent lines, missing artwork, silent fallback and cancellation. Preserve existing provider restrictions on sharing and keep image export for untimed lyrics.
 

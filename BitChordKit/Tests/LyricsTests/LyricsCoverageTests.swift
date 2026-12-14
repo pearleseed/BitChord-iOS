@@ -24,8 +24,9 @@ final class LyricsCoverageTests: XCTestCase {
             for source in LyricsSource.allCases { providers[source] = FakeLyricsProvider(lines: nil) }
             providers[.biniLyrics] = first
             providers[.betterLyrics] = FakeLyricsProvider(lines: second)
-            let repo = LyricsRepository(session: session, overrides: providers, identifier: NoID(),
-                                        store: LyricsDiskStore(directory: directory))
+            let repo = LyricsRepository(
+                session: session, overrides: providers, identifier: NoID(),
+                store: LyricsDiskStore(directory: directory))
             var prefs = LyricsPreferences()
             prefs.enabledSources = [.biniLyrics, .betterLyrics]
             prefs.sourceOrder = [.biniLyrics, .betterLyrics]

@@ -1,4 +1,5 @@
 import BitChordCore
+import Downloads
 import Lyrics
 import Observation
 import SwiftUI
@@ -21,6 +22,7 @@ struct LyricsShareLine: Equatable, Sendable {
     var text: String
     var subText: String?
     var isGap = false
+    var dimmed = false
 }
 
 /// Everything the card renderer needs, gathered once by the panel.
@@ -31,6 +33,15 @@ struct LyricsShareRequest: Identifiable, Sendable {
     /// The resolved sleeve — remote URL or local file, whatever the player found.
     var artworkUrl: String?
     var lines: [LyricsShareLine]
+    var source: LyricsSource?
+    var clip: LyricClipTimeline?
+
+    var importedAudio: URL? {
+        guard LocalMusicImporter.isImportedID(song.videoId), let uri = song.localUri,
+            let url = URL(string: uri), url.isFileURL
+        else { return nil }
+        return url
+    }
 }
 
 /// How much text one card is allowed to hold: the picked words, in characters.
@@ -98,6 +109,8 @@ final class LyricsShareController {
     @ObservationIgnored private var lines: [LyricLine] = []
     @ObservationIgnored private var subLines: [LyricLine]?
     @ObservationIgnored private var artworkUrl: String?
+    @ObservationIgnored private var source: LyricsSource?
+    @ObservationIgnored private var offsetMs = 0
     @ObservationIgnored private var allowsExport = true
 
     /// The panel's lines, index for index with the picks. The picks index into `lines`, and the
@@ -106,10 +119,12 @@ final class LyricsShareController {
     /// `LaunchedEffect(song.videoId, lines)`).
     func configure(
         song: Song?, trackKey: String, lines: [LyricLine], subLines: [LyricLine]?, artworkUrl: String?,
-        source: LyricsSource? = nil
+        source: LyricsSource? = nil, offsetMs: Int = 0
     ) {
         let allowsExport = source?.allowsExport != false
         let changed = trackKey != self.trackKey || lines != self.lines || allowsExport != self.allowsExport
+        self.source = source
+        self.offsetMs = offsetMs
         self.song = song
         self.trackKey = trackKey
         self.lines = allowsExport ? lines : []
@@ -212,7 +227,10 @@ final class LyricsShareController {
         // worth sending, so it is simply left alone rather than putting an empty card on screen to
         // be dismissed.
         if picked.contains(where: { !$0.isGap }) {
-            request = LyricsShareRequest(song: song, artworkUrl: artworkUrl, lines: picked)
+            let clip = LyricClipTimeline(
+                lines: lines, picks: chosen, source: source,
+                offsetMs: offsetMs, durationMs: song.durationMillis)
+            request = LyricsShareRequest(song: song, artworkUrl: artworkUrl, lines: picked, source: source, clip: clip)
         }
         cancel()
     }
