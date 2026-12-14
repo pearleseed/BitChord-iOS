@@ -27,6 +27,14 @@ extension AppModel {
 
     /// The live app: shared settings, the Keychain, the shared InnerTube client, the disk cache.
     static func live(launch: AppLaunchOptions = .current) -> AppModel {
+        let playbackDirectory = launch.restoresQueue ? JSONFileStore.applicationSupport("Playback").directory : nil
+        // Evaluate upgrade vs clean install before AppSettings.shared and VersionUpdateWipe
+        // write first-launch defaults keys.
+        let existingInstallAtLaunch = FirstLaunchPolicy.isExistingInstall(
+            defaults: .standard,
+            hasStoredAccounts: !YouTubeAuthStore().sessions.isEmpty,
+            hasPlaybackQueue: FirstLaunchPolicy.hasSavedPlaybackQueue(in: playbackDirectory)
+        )
         // Before anything that logs: the file opens with the build and the device, or stays off.
         DiagnosticLog.shared.setEnabled(AppSettings.shared.keepDiagnosticLog, header: DiagnosticLog.launchHeader())
         // First, before any cache opens: the first launch of a new build drops what the old one
@@ -54,7 +62,8 @@ extension AppModel {
             innerTube: .shared,
             audioCache: cache,
             launch: launch,
-            playbackDirectory: launch.restoresQueue ? JSONFileStore.applicationSupport("Playback").directory : nil
+            playbackDirectory: playbackDirectory,
+            existingInstall: existingInstallAtLaunch
         )
         current = model
         return model
@@ -268,6 +277,11 @@ extension AppModel {
     }
 
     func handle(_ link: DeepLink) {
+        if firstLaunch.deferIfNeeded(link) { return }
+        deliver(link)
+    }
+
+    func deliver(_ link: DeepLink) {
         let repository = self.repository
         router.handle(link, player: player) { videoId in
             try? await repository.trackLinks(videoId: videoId)

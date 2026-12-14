@@ -35,6 +35,8 @@ struct AppLaunchOptions: Hashable {
     var integratesWithSystem = true
     /// A UI test run: start from an empty queue so what the test plays is what it sees.
     var isUITest = false
+    /// Allow onboarding in UI tests only when `-showOnboarding` is explicitly passed.
+    var showsOnboardingInUITest = false
 
     static let standard = AppLaunchOptions()
 
@@ -44,6 +46,7 @@ struct AppLaunchOptions: Hashable {
         if ProcessInfo.processInfo.arguments.contains("-uitesting") {
             options.isUITest = true
             options.restoresQueue = false
+            options.showsOnboardingInUITest = ProcessInfo.processInfo.arguments.contains("-showOnboarding")
         }
         return options
     }

@@ -340,4 +340,34 @@ enum L10n {
     static var spotifyPlayMatched: String {
         tr("spotify_play_matched", fallback: "Play matched")
     }
+
+    static var onboardingWelcomeTitle: String {
+        tr("onboarding_welcome_title", fallback: "Welcome to BitChord")
+    }
+
+    static var onboardingWelcomeSubtitle: String {
+        tr("onboarding_welcome_subtitle", fallback: "Stream music your way, with or without an account.")
+    }
+
+    static var onboardingNameLabel: String {
+        tr("onboarding_name_label", fallback: "Your name (optional)")
+    }
+
+    static var onboardingNamePlaceholder: String {
+        tr("onboarding_name_placeholder", fallback: "Display name")
+    }
+
+    static var onboardingSignInHint: String {
+        tr(
+            "onboarding_sign_in_hint",
+            fallback: "Sync your library, liked songs, and playlists, or skip and start listening right away.")
+    }
+
+    static var onboardingContinue: String {
+        tr("onboarding_continue", fallback: "Continue to music")
+    }
+
+    static var onboardingSkip: String {
+        tr("onboarding_skip", fallback: "Skip")
+    }
 }

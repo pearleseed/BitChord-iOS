@@ -42,6 +42,7 @@ final class AppModel {
     let likeState: LikeState
     let searchHistory: SearchHistory
     let router: AppRouter
+    let firstLaunch: FirstLaunchCoordinator
     let player: PlayerController
     let accounts: YouTubeAccountManager
     let playbackDirectory: URL?
@@ -325,7 +326,8 @@ final class AppModel {
         importedCataloguePlaylists: ImportedCataloguePlaylistStore? = nil,
         spotifyLibrary: SpotifyLibrarySession? = nil,
         now: @escaping @Sendable () -> Date = { Date() },
-        syncRemote: (any SavedListRemoteProviding)? = nil
+        syncRemote: (any SavedListRemoteProviding)? = nil,
+        existingInstall: Bool? = nil
     ) {
         self.settings = settings
         self.likeState = likeState
@@ -343,6 +345,15 @@ final class AppModel {
         self.syncRemote = syncRemote
         palettes = .shared
         router = AppRouter()
+        firstLaunch = FirstLaunchCoordinator(
+            settings: settings,
+            defaults: settings.storageDefaults,
+            existingInstall: existingInstall,
+            hasStoredAccounts: !authStore.sessions.isEmpty,
+            hasPlaybackQueue: FirstLaunchPolicy.hasSavedPlaybackQueue(in: playbackDirectory),
+            suppressOnboarding: launch.isUITest && !launch.showsOnboardingInUITest,
+            forceSetup: launch.isUITest && launch.showsOnboardingInUITest
+        )
 
         let repository = YTMusicRepository(client: innerTube, likeState: likeState)
         self.repository = repository
@@ -514,6 +525,9 @@ final class AppModel {
         accounts.onIdentityChange = { [weak self] _ in
             self?.installListener()
             Task { [weak self] in await self?.streamResolver.onSessionChanged() }
+        }
+        firstLaunch.onDeliverLink = { [weak self] link in
+            self?.deliver(link)
         }
     }
 

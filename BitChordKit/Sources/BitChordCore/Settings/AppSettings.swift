@@ -794,9 +794,24 @@ public final class AppSettings {
         didSet { write(.discordButton2Visible, discordButton2Visible) }
     }
 
+    /// The underlying `UserDefaults` backing this settings instance.
+    public var storageDefaults: UserDefaults { defaults }
+
     /// The notice about what connecting an account does has been read.
     public var discordInfoDismissed: Bool = false {
         didSet { write(.discordInfoDismissed, discordInfoDismissed) }
+    }
+
+    // MARK: Onboarding
+
+    /// Whether first-launch onboarding has been completed or skipped on this device.
+    public var onboardingCompleted: Bool = false {
+        didSet { write(.onboardingCompleted, onboardingCompleted) }
+    }
+
+    /// Optional display name entered during first-launch onboarding.
+    public var onboardingDisplayName: String = "" {
+        didSet { write(.onboardingDisplayName, onboardingDisplayName) }
     }
 
     // MARK: Init
@@ -973,6 +988,11 @@ public final class AppSettings {
     /// never among them (they aren't in `UserDefaults`).
     nonisolated public static var backupKeys: [String] {
         Key.allCases.filter { !$0.isDeviceLocal }.map(\.rawValue)
+    }
+
+    /// Every `UserDefaults` key owned by `AppSettings`, including device-local keys.
+    nonisolated public static var allStorageKeys: [String] {
+        Key.allCases.map(\.rawValue)
     }
 
     /// Every stored setting, typed, for an export (Replay's Backup writes these under
@@ -1153,6 +1173,9 @@ public final class AppSettings {
         discordButton2Text = readString(.discordButton2Text) ?? ""
         discordButton2Visible = readBool(.discordButton2Visible, default: true)
         discordInfoDismissed = readBool(.discordInfoDismissed, default: false)
+
+        onboardingCompleted = readBool(.onboardingCompleted, default: false)
+        onboardingDisplayName = readString(.onboardingDisplayName) ?? ""
     }
 
     /// A ceiling saved when there was only one applies to both connections: someone who picked Low

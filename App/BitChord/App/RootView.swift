@@ -32,6 +32,7 @@ struct AppShell: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
+        @Bindable var firstLaunch = model.firstLaunch
         RootTabView()
             .id(model.languageRevision)
             .environment(model)
@@ -55,6 +56,16 @@ struct AppShell: View {
                 model.scenePhaseChanged(phase)
             }
             .task { model.start() }
+            .fullScreenCover(isPresented: $firstLaunch.isPresented) {
+                OnboardingView(coordinator: model.firstLaunch)
+                    .environment(model)
+                    .environment(model.router)
+                    .environment(model.settings)
+                    .preferredColorScheme(model.settings.themeMode.colorScheme)
+                    .environment(\.locale, LanguageBundle.locale)
+                    .environment(\.layoutDirection, LanguageBundle.layoutDirection)
+                    .onOpenURL { url in model.open(url) }
+            }
     }
 }
 

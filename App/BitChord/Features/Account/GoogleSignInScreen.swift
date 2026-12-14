@@ -20,12 +20,15 @@ struct GoogleSignInScreen: View {
     @Environment(\.dismiss) private var dismiss
     @State private var session: GoogleSignInModel
     private let startsLoading: Bool
+    private let onSignedIn: (() -> Void)?
 
     /// - Parameters:
     ///   - startsLoading: false keeps the page from loading (tests draw the screen offline).
     ///   - session: tests pass one over a controller they can watch; nil makes the screen's own.
-    init(startsLoading: Bool = true, session: GoogleSignInModel? = nil) {
+    ///   - onSignedIn: optional hook invoked after sign-in succeeds and before dismissing.
+    init(startsLoading: Bool = true, session: GoogleSignInModel? = nil, onSignedIn: (() -> Void)? = nil) {
         self.startsLoading = startsLoading
+        self.onSignedIn = onSignedIn
         _session = State(initialValue: session ?? GoogleSignInModel())
     }
 
@@ -97,6 +100,7 @@ struct GoogleSignInScreen: View {
         guard accepted else { return }
         Haptics.shared.play(.toggleOn)
         GoogleSignInModel.landAfterSignIn(router)
+        onSignedIn?()
         dismiss()
     }
 }
