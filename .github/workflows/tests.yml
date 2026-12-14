@@ -9,12 +9,18 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      startup:
+        description: Simulator startup (compare runs six full jobs sequentially)
+        type: choice
+        default: serial
+        options: [serial, overlap, compare]
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.startup || 'gate' }}
   cancel-in-progress: true
 
 env:
@@ -28,7 +34,17 @@ env:
 
 jobs:
   test:
-    name: Build and test
+    name: ${{ inputs.startup == 'compare' && format('Build and test ({0})', matrix.trial) || 'Build and test' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        trial: >-
+          ${{ fromJSON(inputs.startup == 'compare' &&
+            '["serial-1","overlap-1","overlap-2","serial-2","serial-3","overlap-3"]' ||
+            (inputs.startup == 'overlap' && '["overlap"]' || '["serial"]')) }}
+    env:
+      STARTUP: ${{ startsWith(matrix.trial, 'overlap') && 'overlap' || 'serial' }}
     runs-on: xcode-27
     timeout-minutes: 120
     steps:
@@ -51,10 +67,16 @@ jobs:
           key: spm-${{ runner.os }}-${{ hashFiles('BitChordKit/Package.resolved', 'BitChord.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
           restore-keys: spm-${{ runner.os }}-
 
+      # Only overlap the boot request. Audio and readiness still gate the test command.
+      - name: Start the simulator before building
+        if: env.STARTUP == 'overlap'
+        run: bash scripts/ci-test.sh boot
+
       - name: Build for testing
         run: bash scripts/ci-test.sh build
 
-      - name: Create and boot the simulator
+      - name: Start the simulator after building
+        if: env.STARTUP == 'serial'
         run: bash scripts/ci-test.sh boot
 
       - name: Check audio output and install BlackHole if needed
@@ -74,14 +96,15 @@ jobs:
         if: always()
         env:
           TEST_OUTCOME: ${{ steps.tests.outcome }}
-          PACKAGE_CACHE: ${{ steps.packages.outputs.cache-hit }}
+          PACKAGE_CACHE: ${{ steps.packages.outputs.cache-hit || (steps.packages.outcome == 'success' && 'miss' || steps.packages.outcome) }}
+          TRIAL: ${{ matrix.trial }}
         run: python3 scripts/test_report.py >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload test results
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: xcresult
+          name: xcresult-${{ matrix.trial }}
           path: ${{ runner.temp }}/*.xcresult
           if-no-files-found: ignore
           retention-days: 7

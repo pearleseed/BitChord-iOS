@@ -57,14 +57,19 @@ def stage_summary(stages, lines):
         else:
             rows.append(f"| {name} | — | — |")
     first = "—"
+    startup = "—"
     if "test" in timings:
         for line in lines:
             match = re.match(r"Test Suite '.*?' started at (\d+-\d+-\d+ [\d:]+\.\d+)", line)
             if match:
                 timestamp = datetime.fromisoformat(match[1]).timestamp()
                 first = f"{timestamp - timings['test'][0]:.1f}s"
+                if "build" in timings and "boot" in timings:
+                    start = min(timings["boot"][0], timings["build"][0])
+                    startup = f"{timestamp - start:.1f}s"
                 break
     rows.append(f"\nTime from test command to first suite (approximate) — {first}")
+    rows.append(f"\nTime from start of build or boot to first suite (approximate) — {startup}")
     return "\n".join(rows)
 
 
@@ -77,14 +82,17 @@ def run_summary(run):
     def delta(start, end):
         def parse(value):
             return datetime.fromisoformat(value.replace("Z", "+00:00"))
-        return int((parse(end) - parse(start)).total_seconds())
+        if not start or not end or start.startswith("0001-") or end.startswith("0001-"):
+            return "—"
+        seconds = int((parse(end) - parse(start)).total_seconds())
+        return f"{seconds}s" if seconds >= 0 else "—"
 
     rows = ["| Job | Result | From trigger to start | Runner |", "| --- | --- | ---: | ---: |"]
     for job in run["jobs"]:
         queue = delta(run["createdAt"], job["startedAt"])
         elapsed = delta(job["startedAt"], job["completedAt"])
-        rows.append(f"| {job['name']} | {job['conclusion']} | {queue}s | {elapsed}s |")
-    rows.append(f"\nTrigger to verdict — {delta(run['createdAt'], run['updatedAt'])}s")
+        rows.append(f"| {job['name']} | {job['conclusion']} | {queue} | {elapsed} |")
+    rows.append(f"\nTrigger to verdict — {delta(run['createdAt'], run['updatedAt'])}")
     return "\n".join(rows)
 
 
@@ -96,7 +104,7 @@ def main():
     lines = read_lines(directory / "xctest.log")
     print("## BitChord · full offline plan")
     for name in ("GITHUB_SHA", "RUNNER_OS", "RUNNER_ARCH", "DEVELOPER_DIR",
-                 "SIM_NAME", "SIM_UDID", "STARTUP", "PACKAGE_CACHE"):
+                 "SIM_NAME", "SIM_UDID", "TRIAL", "PACKAGE_CACHE"):
         print(f"- {name} `{os.getenv(name) or '—'}`")
     print()
     print(stage_summary(read_lines(directory / "stages.txt"), lines))

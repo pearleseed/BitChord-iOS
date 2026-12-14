@@ -83,6 +83,14 @@ gh run view RUN_ID --json createdAt,updatedAt,jobs | python3 scripts/test_report
 
 Run `python3 -m unittest discover -s scripts/tests` to check the reporting and simulator setup scripts without booting a device or changing the Mac's audio output.
 
+### Comparing simulator startup
+
+Pull requests and pushes to main run one full job with serial startup. In **Actions → Tests → Run workflow**, choose the branch containing the trial and set **startup** to `serial`, `overlap` or `compare`. Overlap requests boot before the build. Both modes check audio and wait for the same device before testing.
+
+**Compare** runs six full jobs on one revision, one at a time, with three trials per mode. Budget roughly 3–4 runner hours based on the December 2026 runs. Each summary identifies its trial. Later jobs' trigger-to-start times include earlier jobs, so compare runner time and the interval from the first build or boot step to the first suite. Separate package cache misses and failed or cancelled runs. Repeat unmatched trials individually.
+
+Keep the serial default unless overlap saves at least 90 seconds at the median to the first suite, with no increase in median runner time, skips, failures or retries. Require identical test ID digests and investigate any changed skips. Check the audio probe separately if it exceeds 60 seconds, and inspect install and launch logs if the test command takes over 90 seconds to reach its first suite.
+
 ## Code style
 
 The repository has an `.editorconfig` for indentation and line endings: 4 spaces in Swift, 2 in C++ and shell scripts, LF line endings. Run `scripts/lint.sh` with Xcode and SwiftLint installed. Pass `--format` to apply the Xcode formatter before checking the app, package and tests. To format just one file, run `xcrun swift-format format -i path/to/file.swift`.

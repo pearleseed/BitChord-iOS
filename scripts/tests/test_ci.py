@@ -48,3 +48,35 @@ class CIStageTests(unittest.TestCase):
     def test_wait_uses_selected_device(self):
         self.assertEqual(self.run_stage("ready").returncode, 0)
         self.assertIn("bootstatus test-device -b", (self.root / "calls").read_text())
+
+    def test_only_full_plan_runs_and_test_exit_survives_both_pipes(self):
+        products = self.root / ".derived-ci/Build/Products"
+        products.mkdir(parents=True)
+        (products / "BitChord_BitChord_iphonesimulator.xctestrun").touch()
+        (products / "BitChord_BitChordE2E_iphonesimulator.xctestrun").touch()
+        self.stub("xcodebuild", 'echo "$*" > "$RUNNER_TEMP/args"; echo "first attempt"; exit 65')
+        self.stub("xcbeautify", "cat")
+        result = subprocess.run(["bash", Path("scripts/ci-test.sh").resolve(), "test"],
+                                env=self.env, cwd=self.root, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 65)
+        args = (self.root / "args").read_text()
+        self.assertIn("BitChord_BitChord_iphonesimulator.xctestrun", args)
+        self.assertIn("-retry-tests-on-failure -test-iterations 2", args)
+        self.assertNotIn("E2E", args)
+        self.assertNotIn("-only-testing", args)
+        self.assertNotIn("-skip-testing", args)
+        self.assertIn("first attempt", (self.root / "xctest.log").read_text())
+
+    def test_both_startup_orders_share_the_same_full_test_step(self):
+        workflow = Path(".github/workflows/tests.yml").read_text()
+        self.assertIn("default: serial", workflow)
+        self.assertIn("max-parallel: 1", workflow)
+        self.assertIn("fail-fast: false", workflow)
+        before, after = workflow.split("run: bash scripts/ci-test.sh build")
+        self.assertIn("if: env.STARTUP == 'overlap'", before)
+        self.assertIn("if: env.STARTUP == 'serial'", after)
+        self.assertEqual(before.count("run: bash scripts/ci-test.sh boot"), 1)
+        self.assertEqual(after.count("run: bash scripts/ci-test.sh boot"), 1)
+        self.assertEqual(workflow.count("run: bash scripts/ci-test.sh test"), 1)
+        self.assertLess(after.index("ci-test.sh audio"), after.index("ci-test.sh ready"))
+        self.assertLess(after.index("ci-test.sh ready"), after.index("ci-test.sh test"))

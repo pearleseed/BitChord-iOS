@@ -48,3 +48,37 @@ class ReportTests(unittest.TestCase):
         self.assertIn("25s", result)
         self.assertIn("1805s", result)
         self.assertIn("1831s", result)
+
+    def test_comparison_includes_early_boot_time(self):
+        import datetime
+        start = int(datetime.datetime(2026, 12, 14, 7, 30).timestamp())
+        lines = ["Test Suite 'All tests' started at 2026-12-14 07:30:25.600."]
+        stages = [f"boot {start} {start+2} 0", f"build {start+2} {start+17} 0",
+                  f"test {start+20} {start+40} 0"]
+        self.assertIn("25.6s", report.stage_summary(stages, lines))
+
+    def test_incomplete_bundle_cannot_pass_full_gate(self):
+        import contextlib
+        import io
+        import json
+        import tempfile
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, "BitChord.xcresult").mkdir()
+            nodes = [{"nodeType": "Unit test bundle", "name": "BitChordTests", "children": [
+                {"nodeType": "Test Case", "nodeIdentifier": "Example/testA()", "result": "Passed"}
+            ]}]
+            output = io.StringIO()
+            with patch.dict(report.os.environ, RUNNER_TEMP=directory, TEST_OUTCOME="success"), \
+                    patch.object(report.subprocess, "check_output", return_value=json.dumps({"testNodes": nodes})), \
+                    patch.object(report.sys, "argv", ["test_report.py"]), contextlib.redirect_stdout(output):
+                self.assertEqual(report.main(), 1)
+            self.assertIn("Missing test targets", output.getvalue())
+            self.assertIn("LyricsTests", output.getvalue())
+
+    def test_cancelled_job_does_not_emit_negative_runner_time(self):
+        data = {"createdAt": "2026-12-12T07:58:07Z", "updatedAt": "2026-12-12T08:28:38Z",
+                "jobs": [{"startedAt": "2026-12-12T07:58:32Z", "completedAt": "0001-01-01T00:00:00Z",
+                          "name": "Cancelled", "conclusion": "cancelled"}]}
+        self.assertIn("Cancelled | cancelled | 25s | —", report.run_summary(data))
