@@ -59,6 +59,20 @@ The UI tests in `BitChordUITests`, some of which need the network, are in a seco
 
 Every pull request runs the `Tests` workflow in `.github/workflows/tests.yml` on GitHub Actions. It builds the `BitChord` scheme and runs the `BitChord` test plan on an iPhone 16 simulator. It does not run the UI tests in `BitChordE2E`. On a failure, the run keeps the `.xcresult` bundle as an artifact for 7 days. Run the tests your change touches before you open a pull request, and say in the pull request which ones you ran. Do not introduce new failures. If a test was already failing before your change, say so.
 
+### Reusing a local simulator
+
+For repeated runs, choose a dedicated simulator from `xcrun simctl list devices available`. Set `BITCHORD_WARM_SIM_UDID` to its identifier in your shell. This overrides `BITCHORD_SIM_NAME` for both the build and the test. The runner waits for the usual device lock, boots that device if needed and leaves it running between invocations. The first run still pays for boot. The normal build and test plan remain in place.
+
+```sh
+export BITCHORD_WARM_SIM_UDID="REPLACE_WITH_SIMULATOR_UDID"
+scripts/sim-test.sh
+# Run further full or focused checks in this shell. When done with this device
+xcrun simctl shutdown "$BITCHORD_WARM_SIM_UDID"
+unset BITCHORD_WARM_SIM_UDID
+```
+
+Leave the variable unset for Xcode's default device lifecycle. A booted simulator consumes resources even between runs.
+
 ### Running focused tests
 
 After an edit, pass one or more exact `Target[/Suite[/test]]` names to the focused runner. It batches them into one invocation of the existing kit or simulator script. The simulator still builds first and takes the usual device lock. Use `BITCHORD_SIM_NAME` for a different installed simulator.

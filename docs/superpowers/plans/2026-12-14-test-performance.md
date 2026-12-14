@@ -94,6 +94,36 @@ The 20 focused repetitions gave medians of 12.85s for fast delivery, 16.82s for 
 
 **Fixture reuse decision** — The four 12s AAC encodes took 0.131/0.102/0.072/0.089s on the simulator and 2.201/0.104/0.086/0.115s on Mac. Reuse still pays for the first encode. Even eliminating the remaining three would save only 0.264s of 60.38s and 0.305s of 62.22s respectively, below 0.5% on both. Stop at the profiling gate. Keep independent generation and the new gate-isolation test. The ten simulator cases passed in 60.20s. All 15 Mac analyzer checks passed in 12.49s, led by whole-file analysis with both models at 3.47s. No model, DSP or playback checks were removed.
 
+### Local end-to-end follow-up
+
+The previous 13.66s increase was concentrated before the first suite. Subtracting Xcode's elapsed interval from its completion timestamp puts the first suite 7.59s into the earlier operation and 54.62s into the later one. The simulator's installation log shows the placeholder install rose from 0.36s to 14.85s, including 12.53s of preflight and patch work on the later run. The time from the app process appearing to the first suite also rose from 6.42s to 19.70s. These intervals are parts of startup. The log does not isolate every cause of launch latency.
+
+| Xcode operation phase | Earlier | Later | Change |
+| --- | ---: | ---: | ---: |
+| Before first suite | 7.59s | 54.62s | +47.03s |
+| Sum of cases | 778.09s | 756.34s | −21.75s |
+| Other time between first and last suite timestamps | 23.71s | 24.40s | +0.69s |
+| After last suite | 12.88s | 0.58s | −12.30s |
+| Total | 822.27s | 835.94s | +13.66s |
+
+**Local changes** — The app tests repeatedly generate the same 44.1 kHz AAC sine. Reuse its immutable encoded bytes by frame count with an 8 MiB limit per test process. Each call writes its own file. WAV, patterned audio, the gated playback fixtures and production code are unchanged. A new test overwrites one file, reopens other copies and checks duration and codec. This differs from the four inexpensive fragmented encodes in task 6. In a local Swift probe, two tones each at 8, 10, 12, 20, 30 and 120 seconds took 8.04/4.58/5.13s originally and 2.20/0.006/0.005s with reuse. The last two batches reused the same process.
+
+The fresh baseline caught a race in the cached-track test. A lossy upgrade under a lossless request triggers another search after the swap. Hold the manual answer, verify exactly two searches, release it, verify the swap and require the third search. This test and the fixture regression each passed 20 consecutive attempts. The attempt parser now also recognizes a complete XCTest result after a partial simulator diagnostic, observed in the cold run.
+
+**Full local measurements** — On the same iPhone 18 Pro simulator with Xcode and iOS 27.2, run the default offline plan with an incremental build, no retries, three build jobs and a fresh result bundle. Time the entire command through exit. Use the build-to-lock boundary, first embedded XCTest timestamp, Xcode elapsed interval and summed result-bundle case durations for attribution. The Xcode operation includes startup and case time. The columns overlap.
+
+| Local run | Build | Build end to first suite | Cases | Xcode operation | Command to exit |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original at `fa7b00e`, shut down | 8.03s | 54.50s | 761.30s | 850.76s | 863.90s |
+| Updated, shut down | 9.10s | 47.79s | 736.53s | 804.51s | 820.28s |
+| Updated, already booted | 24.38s | 16.07s | 714.79s | 747.23s | 778.57s |
+
+The updated runs took 43.62s (5.0%) and 85.33s (9.9%) less wall time than the fresh baseline. Its single failure added diagnostic work, with 15.33s after the last suite versus under a second in the passing operations. Against the prior **passing** operation of 835.94s, the updated operations saved 31.43s (3.8%) and 88.71s (10.6%). Only the fresh measurements include build and command teardown. Each row is one observation. Machine load changed across runs, especially during the warm build. The warm row excludes the initial boot, which a preceding single-test invocation paid for. Use [the local runner instructions](../../../CONTRIBUTING.md#reusing-a-local-simulator) for repeated checks.
+
+Two additional runs of the same single fixture test with the device booted took 18.68s and 11.08s end to end, including 8.10s and 5.30s from build completion to first suite. After shutdown, the same selection took 46.96s and 41.83s, including 36.53s and 32.93s to first suite. These sequential probes measure startup sensitivity only.
+
+Both updated full runs executed all 19 targets with 4,132 passes, 66 skips, zero failures and zero retries. The raw logs matched Xcode's results for all 4,198 tests. Every earlier passing-run test retained its outcome and the skip digest was unchanged. The only new ID was `BitChordTests/TestAudioTests/testRepeatedTonesHaveIndependentFilesAndRespectDurationAndFormat`. The separate UI plan was outside this benchmark and live-service checks remained disabled.
+
 ## Evidence from December 12–14, 2026
 
 ### GitHub Actions

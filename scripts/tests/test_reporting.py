@@ -7,6 +7,13 @@ import test_report as report
 
 
 class ReportTests(unittest.TestCase):
+    def test_attempt_after_interleaved_simulator_output(self):
+        records = report.attempts([
+            "), NSLocalizedDescriptiTest Case '-[A.Clock testStart]' passed (0.000 seconds).",
+            "Debug: Test Case '-[A.Clock testOther]' passed unexpectedly",
+        ])
+        self.assertEqual(records, {"A/Clock/testStart": ["passed"]})
+
     def test_retries_keep_the_initial_failure(self):
         records = report.attempts([
             "Test Case '-[A.Clock testStart]' started.",

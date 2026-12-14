@@ -94,11 +94,18 @@ extension QualityUpgradeWiringTests {
             sourceConfigId: "lossy-addon")
         search.answer(song.title, with: lossy)
 
+        // Count the automatic and manual searches before the lossy win can
+        // trigger the controller's follow-up search for a lossless copy.
+        search.hold()
         let playing = try XCTUnwrap(harness.player.currentSong)
         XCTAssertEqual(upgrades.requestByHand(for: playing, playing: harness.player.currentStream), .searching)
+        await waitUntil("the press searches again") { search.searchedTitles.count >= 2 }
+        XCTAssertEqual(search.searchedTitles, [song.title, song.title])
+        search.release()
 
         await waitUntil("the 320 kbps copy swaps in", timeout: 20) { self.upgradeAsked(harness) }
-        XCTAssertEqual(search.searchedTitles, [song.title, song.title])
+        await waitUntil("the lossy win triggers a lossless search") { search.searchedTitles.count >= 3 }
+        XCTAssertEqual(search.searchedTitles, [song.title, song.title, song.title])
     }
 
     /// The same track reached by advancing the queue: a gapless advance does not go through the

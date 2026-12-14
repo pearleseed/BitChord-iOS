@@ -12,11 +12,13 @@ from pathlib import Path
 
 def attempts(lines):
     # Capture raw XCTest output before xcbeautify buffers or reformats retries.
-    case = re.compile(r"^Test Case '-\[([^ ]+) ([^\]]+)\]' (passed|failed|skipped)\b")
+    # Simulator stderr can end mid-line just before a complete XCTest result.
+    case = re.compile(r"Test Case '-\[([^ ]+) ([^\]]+)\]' (passed|failed|skipped)\b")
     records = {}
     for line in lines:
-        match = case.match(line)
-        if match:
+        for match in case.finditer(line):
+            if match.start() and not re.match(r" \([\d.,]+ seconds\)\.", line[match.end():]):
+                continue
             suite, method, outcome = match.groups()
             identifier = suite.replace(".", "/") + "/" + method
             records.setdefault(identifier, []).append(outcome)

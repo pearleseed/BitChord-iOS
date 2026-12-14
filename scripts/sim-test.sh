@@ -10,8 +10,16 @@ set -euo pipefail
 export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
 cd "$(dirname "$0")/.."
 DEST="platform=iOS Simulator,name=${BITCHORD_SIM_NAME:-iPhone 16}"
+runner=()
+# Opt in for repeated local runs. An explicit UDID pins the build, boot and test
+# to one simulator, including when several runtimes have the same device name.
+if [[ -n "${BITCHORD_WARM_SIM_UDID:-}" ]]; then
+  DEST="platform=iOS Simulator,id=$BITCHORD_WARM_SIM_UDID"
+  # Let lockf cover boot as well as testing. A failed boot must stop the run.
+  runner=(/bin/zsh -fc 'xcrun simctl bootstatus "$BITCHORD_WARM_SIM_UDID" -b && exec "$@"' warm-sim)
+fi
 LOCK="${BITCHORD_SIM_LOCK:-${TMPDIR:-/tmp}/bitchord-sim.lock}"
 xcodebuild build-for-testing -workspace BitChord.xcworkspace -scheme BitChord \
   -destination "$DEST" -derivedDataPath .derived -jobs "${JOBS:-3}" -quiet
-lockf -t 3600 "$LOCK" xcodebuild test-without-building -workspace BitChord.xcworkspace \
+lockf -t 3600 "$LOCK" "${runner[@]}" xcodebuild test-without-building -workspace BitChord.xcworkspace \
   -scheme BitChord -destination "$DEST" -derivedDataPath .derived -jobs "${JOBS:-3}" "$@"

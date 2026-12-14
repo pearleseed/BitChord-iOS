@@ -6,6 +6,7 @@ import Playback
 import PlaybackPolicy
 import PlaybackQueue
 import XCTest
+import os
 
 @testable import BitChord
 
@@ -39,6 +40,10 @@ func makeTemporaryDirectory(_ test: XCTestCase) -> URL {
 /// Audio files the engine can really play: a quiet sine, as 16-bit PCM WAV (lossless) or AAC in
 /// M4A (lossy).
 enum TestAudio {
+    // Only the fixed AAC sine is reusable. Keep a bounded set of encoded bytes,
+    // never a URL into a test's directory or a mutable player/cache object.
+    private static let aac = OSAllocatedUnfairLock(initialState: [AVAudioFrameCount: Data]())
+
     enum Format {
         case wav
         case m4a
@@ -51,6 +56,24 @@ enum TestAudio {
     {
         let sampleRate = 44_100.0
         let url = directory.appending(path: "\(name).\(format == .wav ? "wav" : "m4a")")
+        let frames = AVAudioFrameCount(seconds * sampleRate)
+        if format == .m4a, let bytes = aac.withLock({ $0[frames] }) {
+            try bytes.write(to: url)
+            return url
+        }
+        try writeTone(to: url, frames: frames, sampleRate: sampleRate, format: format)
+        if format == .m4a {
+            let bytes = try Data(contentsOf: url)
+            aac.withLock { cache in
+                if cache.values.reduce(0, { $0 + $1.count }) + bytes.count <= 8 * 1_024 * 1_024 {
+                    cache[frames] = bytes
+                }
+            }
+        }
+        return url
+    }
+
+    private static func writeTone(to url: URL, frames: AVAudioFrameCount, sampleRate: Double, format: Format) throws {
         let settings: [String: Any]
         switch format {
         case .wav:
@@ -66,7 +89,6 @@ enum TestAudio {
         }
         let file = try AVAudioFile(
             forWriting: url, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
-        let frames = AVAudioFrameCount(seconds * sampleRate)
         let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: frames)!
         buffer.frameLength = frames
         for channel in 0..<Int(file.processingFormat.channelCount) {
@@ -76,7 +98,6 @@ enum TestAudio {
             }
         }
         try file.write(from: buffer)
-        return url
     }
 }
 
