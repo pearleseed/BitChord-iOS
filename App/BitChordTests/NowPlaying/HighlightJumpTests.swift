@@ -123,8 +123,57 @@ final class HighlightJumpTests: XCTestCase {
         XCTAssertEqual(clampedLow, 0)
         XCTAssertEqual(sought.last, 0)
 
-        // Zero duration clamps to 0 (never past duration).
-        XCTAssertEqual(NowPlayingModel.clampedHighlightSeconds(ms: 45_000, duration: 0), 0)
+        // Unknown (zero) duration preserves the highlight timestamp instead of rewinding to 0;
+        // negative highlight timestamps still clamp to 0.
+        XCTAssertEqual(NowPlayingModel.clampedHighlightSeconds(ms: 45_000, duration: 0), 45)
+        XCTAssertEqual(NowPlayingModel.clampedHighlightSeconds(ms: -5_000, duration: 0), 0)
+    }
+
+    func testZeroDurationTrackDoesNotRewindToZeroOnBestPartTap() async {
+        let zeroDurationSong = Song(videoId: "5NV6Rdv1a3I", title: "Unknown Length", artist: "Artist")
+        XCTAssertEqual(zeroDurationSong.durationMillis, 0)
+
+        let model = NowPlayingModel()
+        await model.loadHighlight(
+            for: zeroDurationSong, showBestPart: true, currentTrackID: { zeroDurationSong.videoId },
+            lookup: { _ in 62_500 })
+
+        var sought: [TimeInterval] = []
+        let target = model.jumpToHighlight(
+            for: zeroDurationSong, duration: 0, showBestPart: true, seek: { sought.append($0) })
+        XCTAssertEqual(target, 62.5)
+        XCTAssertEqual(sought, [62.5])
+
+        let harness = PlayerHarness(test: self)
+        XCTAssertEqual(harness.player.duration, 0)
+        let playerTarget = model.jumpToHighlight(
+            for: zeroDurationSong, player: harness.player, showBestPart: true)
+        XCTAssertEqual(playerTarget, 62.5)
+    }
+
+    func testLocalPathTrackSkipsYouTubeHeatmapFetch() async throws {
+        let dir = try makeTempDirectory()
+        let fileURL = dir.appending(path: "local-track.m4a")
+        try Data("stub".utf8).write(to: fileURL)
+
+        var localSong = makeYouTubeSong(id: "5NV6Rdv1a3I")
+        localSong.localUri = nil
+        localSong.localPath = fileURL.path(percentEncoded: false)
+
+        let fetches = HighlightFetchCounter()
+        let peakedData = try makeHeatmapJSON(bumpRange: 40...50)
+        let service = ReplayHighlights(
+            directory: nil,
+            fetchWebNext: { _ in
+                fetches.increment()
+                return peakedData
+            },
+            fetchSyncedCues: { _, _ in [] }
+        )
+
+        let reliable = await service.reliableStartMs(for: localSong)
+        XCTAssertNil(reliable)
+        XCTAssertEqual(fetches.value, 0, "localPath tracks must not query YouTube heatmaps")
     }
 
     func testLateLookupResultForPreviousTrackIsRejectedAndCannotSeekNextTrack() async {

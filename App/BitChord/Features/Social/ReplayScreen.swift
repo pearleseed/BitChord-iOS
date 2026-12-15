@@ -118,10 +118,13 @@ struct ReplayPage: View {
                 year: launch.year,
                 highlights: app.replayHighlights,
                 mainPlayer: player,
-                clipPlayer: YearClipPlayer(resolver: YearClipPlayer.liveResolver(sources: player.sources))
-            ) {
-                yearStory = nil
-            }
+                makeClipPlayer: {
+                    YearClipPlayer(resolver: YearClipPlayer.liveResolver(sources: player.sources))
+                },
+                onClose: {
+                    yearStory = nil
+                }
+            )
         }
         .sheet(item: $share) { request in
             if let summary = model.shownSummary {

@@ -119,6 +119,12 @@ final class ReplayYearStoryPlayer {
         if let firstSong {
             let firstTask = Task { await locator.start(for: firstSong) }
             let winner: HighlightStart? = await raceFirstHighlight(firstTask, timeout: buildTimeout)
+            guard !Task.isCancelled else {
+                firstTask.cancel()
+                cancelHighlightLoading()
+                building = false
+                return
+            }
             if let winner {
                 highlights[firstSong.videoId] = winner
             } else {
@@ -222,7 +228,7 @@ final class ReplayYearStoryPlayer {
     ) -> Bool {
         let fromTrailing = layoutDirection == .rightToLeft ? point.x : size.width - point.x
         // Close + mute sit in the top-trailing corner; share sits in the bottom-trailing corner.
-        let onTopButtons = fromTrailing <= 120 && point.y <= 64
+        let onTopButtons = fromTrailing <= 120 && point.y <= 80
         let onShare = fromTrailing <= 76 && point.y >= size.height - 76
         return onTopButtons || onShare
     }
@@ -233,10 +239,11 @@ struct ReplayYearStories: View {
     let year: ReplayYear
     let highlights: ReplayHighlights?
     let mainPlayer: PlayerController?
+    let makeClipPlayer: () -> YearClipPlayer
     let photoSaver: ReplayPhotoSaver
     let onClose: () -> Void
 
-    @State private var clipPlayer: YearClipPlayer
+    @State private var clipPlayer: YearClipPlayer?
     @State private var story: ReplayYearStoryPlayer
     @State private var shareSlide: YearSlide?
     @State private var pressStarted: Date?
@@ -249,6 +256,23 @@ struct ReplayYearStories: View {
         year: ReplayYear,
         highlights: ReplayHighlights? = nil,
         mainPlayer: PlayerController? = nil,
+        makeClipPlayer: @escaping () -> YearClipPlayer,
+        photoSaver: @escaping ReplayPhotoSaver = ReplayPhotos.live,
+        onClose: @escaping () -> Void
+    ) {
+        self.year = year
+        self.highlights = highlights
+        self.mainPlayer = mainPlayer
+        self.makeClipPlayer = makeClipPlayer
+        self.photoSaver = photoSaver
+        self.onClose = onClose
+        _story = State(initialValue: ReplayYearStoryPlayer(year: year))
+    }
+
+    init(
+        year: ReplayYear,
+        highlights: ReplayHighlights? = nil,
+        mainPlayer: PlayerController? = nil,
         clipPlayer: YearClipPlayer,
         photoSaver: @escaping ReplayPhotoSaver = ReplayPhotos.live,
         onClose: @escaping () -> Void
@@ -256,6 +280,7 @@ struct ReplayYearStories: View {
         self.year = year
         self.highlights = highlights
         self.mainPlayer = mainPlayer
+        self.makeClipPlayer = { clipPlayer }
         self.photoSaver = photoSaver
         self.onClose = onClose
         _clipPlayer = State(initialValue: clipPlayer)
@@ -283,28 +308,31 @@ struct ReplayYearStories: View {
         }
         .statusBarHidden(true)
         .task {
+            let player = clipPlayer ?? makeClipPlayer()
+            clipPlayer = player
             story.suspended = voiceOver || scenePhase != .active
-            clipPlayer.setHeld(story.isClipHeld)
-            clipPlayer.setMuted(story.muted)
-            clipPlayer.beginStory(with: mainPlayer)
+            player.setHeld(story.isClipHeld)
+            player.setMuted(story.muted)
+            player.beginStory(with: mainPlayer)
             if let highlights {
                 await story.startLoadingHighlights(using: highlights)
             }
+            guard !Task.isCancelled else { return }
             playCurrentSlideClip()
             await runClock()
         }
         .onDisappear {
             story.cancelHighlightLoading()
-            clipPlayer.endStory(with: mainPlayer)
+            clipPlayer?.endStory(with: mainPlayer)
         }
         .onChange(of: story.current) { _, _ in
             playCurrentSlideClip()
         }
         .onChange(of: story.muted) { _, muted in
-            clipPlayer.setMuted(muted)
+            clipPlayer?.setMuted(muted)
         }
         .onChange(of: story.isClipHeld) { _, isHeld in
-            clipPlayer.setHeld(isHeld)
+            clipPlayer?.setHeld(isHeld)
         }
         .onChange(of: shareSlide != nil) { _, presenting in
             story.paused = presenting
@@ -405,7 +433,7 @@ struct ReplayYearStories: View {
 
     private func playCurrentSlideClip() {
         guard !story.building else { return }
-        clipPlayer.play(
+        clipPlayer?.play(
             song: story.currentSong,
             slide: story.slide,
             highlightStartMs: story.currentHighlightStartMs)
@@ -439,6 +467,7 @@ struct ReplayYearStories: View {
     private func storyGesture(in size: CGSize) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
+                guard !story.building else { return }
                 if ReplayYearStoryPlayer.isOnControl(value.startLocation, in: size, layoutDirection: layoutDirection) {
                     return
                 }
@@ -452,6 +481,7 @@ struct ReplayYearStories: View {
                     pressStarted = nil
                     story.held = false
                 }
+                guard !story.building else { return }
                 if ReplayYearStoryPlayer.isOnControl(value.startLocation, in: size, layoutDirection: layoutDirection) {
                     return
                 }

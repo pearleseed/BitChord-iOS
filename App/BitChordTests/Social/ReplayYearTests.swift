@@ -3,6 +3,7 @@ import BitChordCore
 import ListenTogether
 import PlaybackQueue
 import Replay
+import Sources
 import SwiftUI
 import XCTest
 
@@ -79,6 +80,11 @@ final class ReplayYearTests: XCTestCase {
         XCTAssertEqual(story.slide, .opener)
         story.tap(atX: 50, width: 393, layoutDirection: .rightToLeft)
         XCTAssertEqual(story.slide, .minutes)
+
+        // Top button hit guard covers full button bounds (y up to 80 pt).
+        let frameSize = CGSize(width: 393, height: 700)
+        XCTAssertTrue(ReplayYearStoryPlayer.isOnControl(CGPoint(x: 340, y: 70), in: frameSize))
+        XCTAssertFalse(ReplayYearStoryPlayer.isOnControl(CGPoint(x: 340, y: 90), in: frameSize))
 
         // Load highlights via ReplayHighlights (offline fallback works deterministically).
         let locator = ReplayHighlights(
@@ -451,6 +457,225 @@ final class ReplayYearTests: XCTestCase {
             XCTAssertEqual(app.player.songs.map(\.videoId), ["party99"])
             XCTAssertTrue(app.player.playWhenReady)
         }
+
+        // 4. Restoring the stashed personal queue after leaving a party supersedes annual story restoration.
+        do {
+            let stash = PartyPersonalQueueStash(store: JSONFileStore(directory: makeTemporaryDirectory(self)))
+            let harness = PlayerHarness(test: self, partyStash: stash)
+            let personal = [
+                Song(videoId: "pers1", title: "Personal One", artist: "Me"),
+                Song(videoId: "pers2", title: "Personal Two", artist: "Me")
+            ]
+            harness.player.play(personal, startAt: 0)
+            XCTAssertTrue(harness.queue.stashPersonalQueueForParty(positionMs: 0, isPlaying: true))
+            harness.queue.setItems(
+                [Song(videoId: "party1", title: "Party Track", artist: "Host")], startIndex: 0, playback: .play)
+
+            let clipPlayer = YearClipPlayer { _ in nil }
+            clipPlayer.beginStory(with: harness.player)
+            XCTAssertFalse(clipPlayer.guardState.supersededByNewPlayback)
+
+            let adapter = PartyQueueStashAdapter(queue: harness.queue, player: harness.player)
+            await adapter.clearStash()
+            XCTAssertTrue(clipPlayer.guardState.supersededByNewPlayback)
+            XCTAssertEqual(harness.player.songs.map(\.videoId), ["pers1", "pers2"])
+
+            clipPlayer.endStory(with: harness.player)
+            XCTAssertEqual(harness.player.songs.map(\.videoId), ["pers1", "pers2"])
+        }
+    }
+
+    func testAudioInterruptionSnapshotsRemainingClipDuration() async {
+        let clipPlayer = YearClipPlayer { _ in
+            YearClipAsset(url: URL(fileURLWithPath: "/tmp/clip-interrupt.m4a"), durationMs: 20_000)
+        }
+        clipPlayer.beginStory(with: nil)
+
+        let load = clipPlayer.play(
+            song: Song(videoId: "int1", title: "Interrupt Track", artist: "Artist", durationText: "0:20"),
+            slide: .opener,
+            highlightStartMs: 5_000)
+        await load?.value
+        XCTAssertTrue(clipPlayer.isClipPlaying)
+
+        clipPlayer.handleAudioInterruption(began: true)
+        XCTAssertFalse(clipPlayer.isClipPlaying)
+        let remainingAfterInterrupt = clipPlayer.remainingClipDurationMs
+        XCTAssertGreaterThan(remainingAfterInterrupt, 0)
+
+        try? await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(
+            clipPlayer.remainingClipDurationMs, remainingAfterInterrupt,
+            "remaining clip duration must stay frozen during audio interruption")
+
+        clipPlayer.endStory(with: nil)
+    }
+
+    func testCancellingStartLoadingHighlightsDuringBuildDoesNotLeakBackgroundTask() async throws {
+        let songs = (1...12).map { idx in
+            ReplayRankedSong(
+                song: Song(
+                    videoId: String(format: "ytCan%06d", idx),
+                    title: "Track \(idx)",
+                    artist: "Artist \(idx)",
+                    durationText: "3:20"),
+                ms: Int64(200_000 * (13 - idx)),
+                plays: 13 - idx)
+        }
+        let summary = ReplaySummary(
+            period: .thisYear,
+            label: "2026",
+            totalMs: songs.reduce(0) { $0 + $1.milliseconds },
+            totalPlays: songs.reduce(0) { $0 + $1.plays },
+            songs: songs,
+            artists: songs.map { ReplayRankedEntry(title: $0.song.artist, ms: $0.milliseconds, plays: $0.plays) },
+            albums: [],
+            genres: [],
+            hourOfDay: Array(repeating: 60_000, count: 24),
+            busiestDay: "2026-07-04",
+            busiestDayMs: 600_000,
+            distinctSongs: songs.count,
+            distinctArtists: songs.count,
+            distinctAlbums: 0,
+            since: "2026-01")
+        let year = ReplayYear(
+            year: 2026,
+            summary: summary,
+            dayMs: ["2026-07-04": 600_000],
+            monthTops: [],
+            busiestDaySong: songs[5].song)
+        _ = try XCTUnwrap(year.slides.first.flatMap { year.clips[$0] })
+
+        let firstGate = AsyncClipGate()
+        let locator = ReplayHighlights(
+            directory: nil,
+            fetchWebNext: { _ in Data() },
+            fetchSyncedCues: { _, _ in
+                await firstGate.wait()
+                return []
+            })
+
+        let story = ReplayYearStoryPlayer(year: year, defaults: nil)
+        let loadTask = Task {
+            await story.startLoadingHighlights(using: locator, buildTimeout: .seconds(5))
+        }
+        await firstGate.waitUntilParked()
+        XCTAssertTrue(story.building)
+
+        loadTask.cancel()
+        await loadTask.value
+        XCTAssertFalse(story.building)
+
+        await firstGate.release()
+        try? await Task.sleep(for: .milliseconds(80))
+        XCTAssertTrue(
+            story.highlights.isEmpty, "cancelled build must not leave an uncancelled background highlight task")
+    }
+
+    func testStreamAssetPreservesHeadersMimeAndCustomHlsLoader() {
+        let directStream = ResolvedStream(
+            url: URL(string: "https://example.com/audio")!,
+            origin: .youtube,
+            mimeType: "audio/mp4; codecs=\"mp4a.40.2\"",
+            headers: ["User-Agent": "BitChordTest"])
+        let directAsset = YearClipPlayer.streamAsset(for: directStream)
+        XCTAssertEqual(directAsset.url, directStream.url)
+        XCTAssertNil(directAsset.resourceLoader.delegate)
+
+        let hlsStream = ResolvedStream(
+            url: URL(string: "bitchord-hls://dash/track1.m3u8")!,
+            origin: .addon,
+            headers: ["Referer": "https://example.com"])
+        let hlsAsset = YearClipPlayer.streamAsset(for: hlsStream)
+        XCTAssertEqual(hlsAsset.url, hlsStream.url)
+        XCTAssertTrue(hlsAsset.resourceLoader.delegate === SourcePlaylistLoader.shared)
+    }
+
+    func testLazyClipPlayerFactoryIsNotInvokedDuringViewInit() {
+        var buildCount = 0
+        let year = sampleSparseYear()
+        _ = ReplayYearStories(
+            year: year,
+            makeClipPlayer: {
+                buildCount += 1
+                return YearClipPlayer { _ in nil }
+            },
+            onClose: {})
+        XCTAssertEqual(buildCount, 0, "ReplayYearStories must defer YearClipPlayer allocation until presentation")
+    }
+
+    func testTwelveMonthYearPreservesAllTwelveMonthsAndHeatmapRespectsCalendarMonthLengths() async {
+        let songs = (1...12).map { month in
+            ReplayRankedSong(
+                song: Song(
+                    videoId: String(format: "month%06d", month),
+                    title: "Month \(month) Track",
+                    artist: "Artist \(month)",
+                    durationText: "3:00"),
+                ms: Int64(300_000 * (13 - month)),
+                plays: 13 - month)
+        }
+        let monthTops = (1...12).map { month in
+            ReplayMonthTop(month: ReplayMonth(year: 2026, month: month), song: songs[month - 1])
+        }
+        let summary = ReplaySummary(
+            period: .thisYear,
+            label: "2026",
+            totalMs: songs.reduce(0) { $0 + $1.milliseconds },
+            totalPlays: songs.reduce(0) { $0 + $1.plays },
+            songs: songs,
+            artists: songs.map { ReplayRankedEntry(title: $0.song.artist, ms: $0.milliseconds, plays: $0.plays) },
+            albums: [],
+            genres: [],
+            hourOfDay: Array(repeating: 60_000, count: 24),
+            busiestDay: "2026-07-04",
+            busiestDayMs: 600_000,
+            distinctSongs: 12,
+            distinctArtists: 12,
+            distinctAlbums: 0,
+            since: "2026-01")
+        let year = ReplayYear(
+            year: 2026,
+            summary: summary,
+            dayMs: ["2026-07-04": 600_000],
+            monthTops: monthTops,
+            busiestDaySong: songs[6].song)
+
+        let posterLines = ReplayYearPoster.slideBodyLines(year: year, slide: .months)
+        XCTAssertEqual(posterLines.count, 12)
+        XCTAssertTrue(posterLines[6].contains("Month 7 Track"))
+        XCTAssertTrue(posterLines[11].contains("Month 12 Track"))
+
+        let poster = await ReplayYearPoster.render(year: year, slide: .months, loader: { _ in nil })
+        XCTAssertEqual(poster.size, CGSize(width: 1080, height: 1920))
+
+        let app = makeSocialApp()
+        assertSocialRendered(
+            hostSocial(ReplayYearSlideView(year: year, slide: .months).socialEnvironment(app)))
+
+        // Calendar month lengths: non-leap vs leap February, 30-day and 31-day months.
+        XCTAssertEqual(YearHeatmapGrid.daysInMonth(2, year: 2025), 28)
+        XCTAssertEqual(YearHeatmapGrid.daysInMonth(2, year: 2024), 29)
+        XCTAssertEqual(YearHeatmapGrid.daysInMonth(4, year: 2026), 30)
+        XCTAssertEqual(YearHeatmapGrid.daysInMonth(12, year: 2026), 31)
+    }
+
+    func testRepeatedBeginStoryRemovesPriorObservers() {
+        let app1 = makeSocialApp()
+        let app2 = makeSocialApp()
+        let clipPlayer = YearClipPlayer { _ in nil }
+
+        clipPlayer.beginStory(with: app1.player)
+        clipPlayer.beginStory(with: app2.player)
+
+        app1.player.noteUserPlaybackCommand()
+        XCTAssertFalse(
+            clipPlayer.guardState.supersededByNewPlayback,
+            "observer from the first beginStory must be removed before registering the second")
+
+        app2.player.noteUserPlaybackCommand()
+        XCTAssertTrue(clipPlayer.guardState.supersededByNewPlayback)
+        clipPlayer.endStory(with: app2.player)
     }
 
     // MARK: - Annual poster rendering & sharing (Photos granted/denied, share sheet)
@@ -589,11 +814,22 @@ final class ReplayYearTests: XCTestCase {
 private actor AsyncClipGate {
     private var released = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
+    private var parkedWaiters: [CheckedContinuation<Void, Never>] = []
 
     func wait() async {
         if released { return }
         await withCheckedContinuation { continuation in
             waiters.append(continuation)
+            let pending = parkedWaiters
+            parkedWaiters.removeAll()
+            for waiter in pending { waiter.resume() }
+        }
+    }
+
+    func waitUntilParked() async {
+        if !waiters.isEmpty || released { return }
+        await withCheckedContinuation { continuation in
+            parkedWaiters.append(continuation)
         }
     }
 
@@ -604,5 +840,8 @@ private actor AsyncClipGate {
         for continuation in pending {
             continuation.resume()
         }
+        let parked = parkedWaiters
+        parkedWaiters.removeAll()
+        for waiter in parked { waiter.resume() }
     }
 }

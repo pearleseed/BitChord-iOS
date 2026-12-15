@@ -67,7 +67,7 @@ final class ListenTogetherWiringTests: XCTestCase {
                 files: JSONFileStore(directory: makeTemporaryDirectory(self)), defaultServer: "http://127.0.0.1:9"))
         let sync = PartySyncCoordinator(
             client: client, bridge: PartyPlaybackBridge(player: harness.player),
-            stash: PartyQueueStashAdapter(queue: harness.queue))
+            stash: PartyQueueStashAdapter(queue: harness.queue, player: harness.player))
         let session = ListenTogetherSession(client: client, sync: sync, player: harness.player)
 
         await session.apply(partyState())
@@ -110,7 +110,7 @@ final class ListenTogetherWiringTests: XCTestCase {
             client: client,
             sync: PartySyncCoordinator(
                 client: client, bridge: PartyPlaybackBridge(player: harness.player),
-                stash: PartyQueueStashAdapter(queue: harness.queue)),
+                stash: PartyQueueStashAdapter(queue: harness.queue, player: harness.player)),
             player: harness.player)
 
         let join = Task { await session.apply(partyState()) }
@@ -145,6 +145,37 @@ final class ListenTogetherWiringTests: XCTestCase {
         XCTAssertEqual(harness.player.playedBy?(song), "Host")
         await session.apply(PartySessionState())
         XCTAssertNil(harness.player.playedBy?(song))
+    }
+
+    func testLeavingPartyRestoresPersonalQueueAndSupersedesAnnualStoryRestoration() async throws {
+        let stash = PartyPersonalQueueStash(store: JSONFileStore(directory: makeTemporaryDirectory(self)))
+        let harness = PlayerHarness(test: self, partyStash: stash)
+        let songs = try (1...2).map { try harness.song("personal000\($0)") }
+        harness.player.play(songs, startAt: 1)
+        await waitUntil("playing") { harness.engine.isPlaying }
+        let client = PartyClient(
+            store: PartyServerStore(
+                files: JSONFileStore(directory: makeTemporaryDirectory(self)), defaultServer: "http://127.0.0.1:9"))
+        let sync = PartySyncCoordinator(
+            client: client, bridge: PartyPlaybackBridge(player: harness.player),
+            stash: PartyQueueStashAdapter(queue: harness.queue, player: harness.player))
+        let session = ListenTogetherSession(client: client, sync: sync, player: harness.player)
+
+        await session.apply(partyState())
+        harness.queue.setItems(
+            [Song(videoId: "partyTrack0", title: "Zero", artist: "A")], startIndex: 0, playback: .play)
+
+        let clipPlayer = YearClipPlayer { _ in nil }
+        clipPlayer.beginStory(with: harness.player)
+        XCTAssertFalse(clipPlayer.guardState.supersededByNewPlayback)
+
+        await session.apply(PartySessionState())
+        XCTAssertTrue(clipPlayer.guardState.supersededByNewPlayback)
+        XCTAssertEqual(harness.player.songs.map(\.videoId), songs.map(\.videoId))
+
+        clipPlayer.endStory(with: harness.player)
+        XCTAssertEqual(harness.player.songs.map(\.videoId), songs.map(\.videoId))
+        XCTAssertEqual(harness.player.currentSong?.videoId, songs[1].videoId)
     }
 }
 

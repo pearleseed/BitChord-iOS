@@ -66,13 +66,16 @@ actor ReplayHighlights {
             clock: clock,
             fetchWebNext: { videoId in try await innerTube.webNext(videoId: videoId) },
             fetchSyncedCues: { song, durationMs in
-                let (syncedEnabled, preferences) = await MainActor.run {
-                    (settings.syncedLyrics, LyricsPreferences(settings: settings))
+                let (syncedEnabled, preferences, localURL) = await MainActor.run {
+                    (
+                        settings.syncedLyrics,
+                        LyricsPreferences(settings: settings),
+                        PlaybackSourceFactory.localFileURL(of: song)
+                    )
                 }
                 guard syncedEnabled else { return [] }
-                if let localUri = song.localUri,
-                    let url = URL(string: localUri), url.isFileURL,
-                    let embedded = await EmbeddedLyrics.lyrics(forFileAt: url),
+                if let localURL,
+                    let embedded = await EmbeddedLyrics.lyrics(forFileAt: localURL),
                     Self.isSynced(embedded)
                 {
                     return Self.cues(from: embedded)
@@ -167,7 +170,8 @@ actor ReplayHighlights {
     private func heatmap(for song: Song) async -> HighlightHeatmap? {
         guard !Task.isCancelled else { return nil }
         let id = song.videoId
-        guard song.localUri == nil, Self.isYouTubeId(id) else { return nil }
+        guard Self.isYouTubeId(id) else { return nil }
+        guard await PlaybackSourceFactory.localFileURL(of: song) == nil, !Task.isCancelled else { return nil }
 
         let nowMs = Int64(clock().timeIntervalSince1970 * 1_000)
         if let kept = stored[id] {

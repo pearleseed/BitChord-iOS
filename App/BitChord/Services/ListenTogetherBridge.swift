@@ -111,10 +111,12 @@ final class PartyPlaybackBridge: PartyPlayerBridge, @unchecked Sendable {
 /// reaches it through the queue controller so the restart snapshot stays consistent.
 final class PartyQueueStashAdapter: PartyQueueStashing, @unchecked Sendable {
     private weak var queue: PlaybackQueueController?
+    private weak var player: PlayerController?
 
     @MainActor
-    init(queue: PlaybackQueueController) {
+    init(queue: PlaybackQueueController, player: PlayerController? = nil) {
         self.queue = queue
+        self.player = player
     }
 
     func stash(songs: [Song], index: Int, positionMs: Int64, isPlaying: Bool) async {
@@ -130,7 +132,9 @@ final class PartyQueueStashAdapter: PartyQueueStashing, @unchecked Sendable {
         await MainActor.run {
             guard let queue else { return }
             queue.party = .solo
-            _ = queue.restorePersonalQueueAfterParty()
+            if queue.restorePersonalQueueAfterParty() {
+                player?.noteUserPlaybackCommand()
+            }
         }
     }
 }

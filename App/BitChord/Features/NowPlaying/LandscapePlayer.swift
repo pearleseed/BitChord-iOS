@@ -235,14 +235,8 @@ struct LandscapePlayer: View {
                             .allowsHitTesting(false)
                             .overlay(alignment: .bottomTrailing) {
                                 PlayerHighlightButton {
-                                    let effectiveDuration =
-                                        player.duration > 0 ? player.duration : Double(song.durationMillis) / 1_000.0
-                                    if model.jumpToHighlight(
-                                        for: song, duration: effectiveDuration, showBestPart: settings.showBestPart,
-                                        seek: { player.seek(to: $0) }
-                                    ) != nil {
-                                        Haptics.shared.play(.select)
-                                    }
+                                    model.jumpToHighlight(
+                                        for: song, player: player, showBestPart: settings.showBestPart)
                                 }
                                 .padding(.trailing, 10)
                                 .padding(.bottom, settings.showNerdStats ? 32 : 10)

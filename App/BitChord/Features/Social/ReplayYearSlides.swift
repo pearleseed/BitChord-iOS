@@ -46,10 +46,19 @@ enum ReplayYearText {
         return (L10n.replayYearMinutesDaysStart, value, L10n.replayYearMinutesDaysEnd)
     }
 
+    private static let shortMonthsLock = NSLock()
+    nonisolated(unsafe) private static var shortMonthsByLocale: [String: [String]] = [:]
+
     static func shortMonth(_ month: ReplayMonth) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = ReplayText.locale
-        let symbols = formatter.shortMonthSymbols ?? []
+        let locale = ReplayText.locale
+        let symbols: [String] = shortMonthsLock.withLock {
+            if let cached = shortMonthsByLocale[locale.identifier] { return cached }
+            let formatter = DateFormatter()
+            formatter.locale = locale
+            let resolved = formatter.shortMonthSymbols ?? []
+            shortMonthsByLocale[locale.identifier] = resolved
+            return resolved
+        }
         let idx = month.month - 1
         return symbols.indices.contains(idx) ? symbols[idx] : String(format: "%02d", month.month)
     }
@@ -390,30 +399,58 @@ struct ReplayYearSlideView: View {
     }
 
     private var monthsSlide: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        let items = Array(year.monthTops.prefix(12))
+        return VStack(alignment: .leading, spacing: 14) {
             Text(L10n.replayYearMonths)
                 .font(.title2.weight(.heavy))
                 .foregroundStyle(.white)
             Spacer(minLength: 0)
-            VStack(spacing: 10) {
-                ForEach(Array(year.monthTops.prefix(6).enumerated()), id: \.offset) { _, item in
-                    HStack(spacing: 12) {
-                        Text(ReplayYearText.shortMonth(item.month).uppercased(with: ReplayText.locale))
-                            .font(.caption.weight(.black))
-                            .foregroundStyle(accent)
-                            .frame(width: 40, alignment: .leading)
-                        cover(url: item.song.song.thumbnailUrl, fallbackText: item.song.song.title, size: 42)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(item.song.song.title)
-                                .font(.subheadline.weight(.bold))
-                                .foregroundStyle(.white)
-                                .lineLimit(1)
-                            Text(item.song.song.artist)
-                                .font(.caption)
-                                .foregroundStyle(.white.opacity(0.72))
-                                .lineLimit(1)
+            if items.count > 6 {
+                LazyVGrid(
+                    columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)],
+                    spacing: 10
+                ) {
+                    ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                        HStack(spacing: 8) {
+                            cover(url: item.song.song.thumbnailUrl, fallbackText: item.song.song.title, size: 32)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(ReplayYearText.shortMonth(item.month).uppercased(with: ReplayText.locale))
+                                    .font(.caption2.weight(.black))
+                                    .foregroundStyle(accent)
+                                Text(item.song.song.title)
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(.white)
+                                    .lineLimit(1)
+                                Text(item.song.song.artist)
+                                    .font(.caption2)
+                                    .foregroundStyle(.white.opacity(0.72))
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 0)
                         }
-                        Spacer(minLength: 0)
+                    }
+                }
+            } else {
+                VStack(spacing: 10) {
+                    ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                        HStack(spacing: 12) {
+                            Text(ReplayYearText.shortMonth(item.month).uppercased(with: ReplayText.locale))
+                                .font(.caption.weight(.black))
+                                .foregroundStyle(accent)
+                                .frame(width: 40, alignment: .leading)
+                            cover(url: item.song.song.thumbnailUrl, fallbackText: item.song.song.title, size: 42)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.song.song.title)
+                                    .font(.subheadline.weight(.bold))
+                                    .foregroundStyle(.white)
+                                    .lineLimit(1)
+                                Text(item.song.song.artist)
+                                    .font(.caption)
+                                    .foregroundStyle(.white.opacity(0.72))
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 0)
+                        }
                     }
                 }
             }
@@ -547,6 +584,19 @@ struct YearHeatmapGrid: View {
     let highlightDay: String?
     let accent: Color
 
+    private static let gregorianCalendar = Calendar(identifier: .gregorian)
+
+    static func daysInMonth(_ month: Int, year: Int) -> Int {
+        var components = DateComponents()
+        components.year = year
+        components.month = month
+        components.day = 1
+        guard let date = gregorianCalendar.date(from: components),
+            let range = gregorianCalendar.range(of: .day, in: .month, for: date)
+        else { return 0 }
+        return range.count
+    }
+
     var body: some View {
         Canvas { context, size in
             let maxMs = max(Int64(1), dayMs.values.max() ?? 1)
@@ -558,7 +608,9 @@ struct YearHeatmapGrid: View {
             let side = min(cellW, cellH)
 
             for month in 1...rows {
-                for day in 1...cols {
+                let days = Self.daysInMonth(month, year: year)
+                guard days > 0 else { continue }
+                for day in 1...days {
                     let key = String(format: "%04d-%02d-%02d", year, month, day)
                     let value = dayMs[key] ?? 0
                     let x = CGFloat(day - 1) * (side + gap)

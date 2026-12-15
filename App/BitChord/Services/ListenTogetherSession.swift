@@ -182,7 +182,9 @@ final class ListenTogetherSession {
             // Out of the party first, so the returning queue becomes the restart snapshot again.
             queue?.party = .solo
             player?.isInParty = false
-            _ = queue?.restorePersonalQueueAfterParty()
+            if queue?.restorePersonalQueueAfterParty() == true {
+                player?.noteUserPlaybackCommand()
+            }
         } else if current != nil {
             if previous != current {
                 // Switched straight from one party to another.

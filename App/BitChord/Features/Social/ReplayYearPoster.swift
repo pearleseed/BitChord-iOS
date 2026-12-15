@@ -81,16 +81,46 @@ enum ReplayYearPoster {
             }
 
             let lines = slideBodyLines(year: year, slide: slide)
-            for (idx, line) in lines.enumerated() {
-                let isHero = idx == 0
-                y = drawText(
-                    line,
-                    at: CGPoint(x: margin, y: y),
-                    font: .systemFont(ofSize: isHero ? 56 : 42, weight: isHero ? .bold : .semibold),
-                    color: isHero ? accent : UIColor.white.withAlphaComponent(0.92),
-                    maxWidth: contentWidth)
-                y += isHero ? 26 : 18
-                if y > height - 180 { break }
+            if slide == .months, lines.count > 6 {
+                let gap: CGFloat = 36
+                let columnWidth = (contentWidth - gap) / 2
+                let rowFont = UIFont.systemFont(ofSize: 34, weight: .semibold)
+                let rowColor = UIColor.white.withAlphaComponent(0.92)
+                for rowStart in stride(from: 0, to: lines.count, by: 2) {
+                    let leftBottom = drawText(
+                        lines[rowStart],
+                        at: CGPoint(x: margin, y: y),
+                        font: rowFont,
+                        color: rowStart == 0 ? accent : rowColor,
+                        maxWidth: columnWidth,
+                        maxHeight: 110)
+                    let rightBottom: CGFloat
+                    if rowStart + 1 < lines.count {
+                        rightBottom = drawText(
+                            lines[rowStart + 1],
+                            at: CGPoint(x: margin + columnWidth + gap, y: y),
+                            font: rowFont,
+                            color: rowColor,
+                            maxWidth: columnWidth,
+                            maxHeight: 110)
+                    } else {
+                        rightBottom = leftBottom
+                    }
+                    y = max(leftBottom, rightBottom) + 22
+                    if y > height - 180 { break }
+                }
+            } else {
+                for (idx, line) in lines.enumerated() {
+                    let isHero = idx == 0
+                    y = drawText(
+                        line,
+                        at: CGPoint(x: margin, y: y),
+                        font: .systemFont(ofSize: isHero ? 56 : 42, weight: isHero ? .bold : .semibold),
+                        color: isHero ? accent : UIColor.white.withAlphaComponent(0.92),
+                        maxWidth: contentWidth)
+                    y += isHero ? 26 : 18
+                    if y > height - 180 { break }
+                }
             }
 
             // Footer wordmark
@@ -109,7 +139,8 @@ enum ReplayYearPoster {
         at origin: CGPoint,
         font: UIFont,
         color: UIColor,
-        maxWidth: CGFloat
+        maxWidth: CGFloat,
+        maxHeight: CGFloat = 600
     ) -> CGFloat {
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byWordWrapping
@@ -120,11 +151,12 @@ enum ReplayYearPoster {
         ]
         let attributed = NSAttributedString(string: text, attributes: attrs)
         let bounds = attributed.boundingRect(
-            with: CGSize(width: maxWidth, height: 600),
+            with: CGSize(width: maxWidth, height: maxHeight),
             options: [.usesLineFragmentOrigin, .usesFontLeading],
             context: nil)
-        attributed.draw(in: CGRect(x: origin.x, y: origin.y, width: maxWidth, height: ceil(bounds.height)))
-        return origin.y + ceil(bounds.height)
+        let drawnHeight = min(ceil(bounds.height), maxHeight)
+        attributed.draw(in: CGRect(x: origin.x, y: origin.y, width: maxWidth, height: drawnHeight))
+        return origin.y + drawnHeight
     }
 
     private static func slideHeading(year: ReplayYear, slide: YearSlide) -> String {
@@ -158,7 +190,7 @@ enum ReplayYearPoster {
         }
     }
 
-    private static func slideBodyLines(year: ReplayYear, slide: YearSlide) -> [String] {
+    static func slideBodyLines(year: ReplayYear, slide: YearSlide) -> [String] {
         let summary = year.summary
         switch slide {
         case .opener:
@@ -199,7 +231,7 @@ enum ReplayYearPoster {
         case .albums:
             return summary.albums.prefix(4).enumerated().map { "\($0.offset + 1). \($0.element.title)" }
         case .months:
-            return year.monthTops.prefix(6).map {
+            return year.monthTops.prefix(12).map {
                 "\(ReplayYearText.shortMonth($0.month)): \($0.song.song.title)"
             }
         case .discovery:

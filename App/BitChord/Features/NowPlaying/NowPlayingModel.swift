@@ -275,11 +275,12 @@ final class NowPlayingModel {
     }
 
     /// Clamps a highlight timestamp in ms into `[0, duration]` seconds so seeking can never go
-    /// negative or past the end of the track.
+    /// negative or past the end of the track. When `duration` is unknown (`<= 0` or non-finite),
+    /// preserves the non-negative highlight timestamp instead of rewinding to `0`.
     nonisolated static func clampedHighlightSeconds(ms: Int64, duration: TimeInterval) -> TimeInterval {
-        let seconds = Double(ms) / 1_000.0
-        let ceiling = duration.isFinite && duration > 0 ? duration : 0
-        return min(max(seconds, 0), ceiling)
+        let seconds = max(0, Double(ms) / 1_000.0)
+        guard duration.isFinite, duration > 0 else { return seconds }
+        return min(seconds, duration)
     }
 
     /// Drops the current highlight and invalidates any in-flight lookup so late responses cannot
@@ -318,8 +319,8 @@ final class NowPlayingModel {
         highlightMs = found
     }
 
-    /// Seeks to the verified highlight for `song`, clamped to `[0, duration]`. Returns the clamped
-    /// seek target when a seek was dispatched, or `nil` when refused.
+    /// Seeks to the verified highlight for `song`, clamped to `[0, duration]` when `duration > 0`.
+    /// Returns the seek target when a seek was dispatched, or `nil` when refused.
     @discardableResult
     func jumpToHighlight(
         for song: Song?,
@@ -330,6 +331,19 @@ final class NowPlayingModel {
         guard let ms = highlightStartMs(for: song?.videoId, showBestPart: showBestPart) else { return nil }
         let target = Self.clampedHighlightSeconds(ms: ms, duration: duration)
         seek(target)
+        return target
+    }
+
+    /// Shared Best Part tap handler for portrait and landscape Now Playing surfaces.
+    @discardableResult
+    func jumpToHighlight(for song: Song, player: PlayerController, showBestPart: Bool) -> TimeInterval? {
+        let effectiveDuration = player.duration > 0 ? player.duration : Double(song.durationMillis) / 1_000.0
+        guard
+            let target = jumpToHighlight(
+                for: song, duration: effectiveDuration, showBestPart: showBestPart,
+                seek: { player.seek(to: $0) })
+        else { return nil }
+        Haptics.shared.play(.select)
         return target
     }
 

@@ -4,6 +4,7 @@ import BitChordCore
 import Foundation
 import PlaybackPolicy
 import Replay
+import Sources
 
 // Ports Android's ui/replay/year/ReplayYearAudio.kt with strict isolation from main playback:
 // - Uses two private AVPlayer instances for clip crossfades (never touches PlayerController,
@@ -51,7 +52,7 @@ final class YearClipPlayer {
     private var clipPlayStartedAt: ContinuousClock.Instant?
     private var playbackCommandObserverId: UUID?
     private weak var observedMainPlayer: PlayerController?
-    private var interruptionObserver: NSObjectProtocol?
+    nonisolated(unsafe) private var interruptionObserver: NSObjectProtocol?
 
     private(set) var guardState = YearStoryPlaybackGuard()
     private(set) var activeVideoId: String?
@@ -72,6 +73,25 @@ final class YearClipPlayer {
         self.deckB = AVPlayer()
         self.deckA.automaticallyWaitsToMinimizeStalling = true
         self.deckB.automaticallyWaitsToMinimizeStalling = true
+    }
+
+    deinit {
+        if let token = interruptionObserver {
+            NotificationCenter.default.removeObserver(token)
+        }
+    }
+
+    /// Builds an AVURLAsset for an online stream preserving headers, MIME type, and custom
+    /// `bitchord-hls://` playlist loading (mirroring `PlaybackSourceFactory`).
+    nonisolated static func streamAsset(for stream: ResolvedStream) -> AVURLAsset {
+        if SourcePlaylistLoader.handles(stream.url) {
+            var options: [String: Any] = [:]
+            if !stream.headers.isEmpty { options["AVURLAssetHTTPHeaderFieldsKey"] = stream.headers }
+            let asset = AVURLAsset(url: stream.url, options: options)
+            SourcePlaylistLoader.shared.attach(to: asset)
+            return asset
+        }
+        return PlaybackSourceFactory.plainAsset(for: stream)
     }
 
     /// Standard live clip resolver backed by local files, downloads, audio cache, or a read-only
@@ -108,13 +128,14 @@ final class YearClipPlayer {
             guard let stream = try? await resolver.resolveStream(for: song, request: request) else {
                 return nil
             }
-            return YearClipAsset(url: stream.url, durationMs: durationMs)
+            return YearClipAsset(asset: Self.streamAsset(for: stream), durationMs: durationMs)
         }
     }
 
     /// Begins an annual story session: captures prior main playback without mutating the queue,
     /// pauses main playback if it was playing, and subscribes to user playback & audio interruptions.
     func beginStory(with mainPlayer: PlayerController?) {
+        removeObservers(from: mainPlayer)
         let snapshot = mainPlayer?.captureAnnualStorySnapshot()
         let shouldPauseMain = guardState.beginStory(snapshot: snapshot)
         if shouldPauseMain {
@@ -217,10 +238,9 @@ final class YearClipPlayer {
     func handleAudioInterruption(began: Bool) {
         guardState.noteAudioInterruption(began: began)
         if began {
-            cancelClipTasks()
-            activeDeck.pause()
-            standbyDeck.pause()
-            isClipPlaying = false
+            loadTask?.cancel()
+            loadTask = nil
+            pauseActiveClipPlayback()
         }
     }
 
@@ -229,8 +249,17 @@ final class YearClipPlayer {
     func endStory(with mainPlayer: PlayerController?) {
         cancelClipTasks()
         stopBothDecks()
+        removeObservers(from: mainPlayer)
+        if let snapshot = guardState.endStory() {
+            mainPlayer?.restoreAnnualStorySnapshot(snapshot)
+        }
+    }
+
+    // MARK: - Private
+
+    private func removeObservers(from mainPlayer: PlayerController?) {
         if let id = playbackCommandObserverId {
-            (mainPlayer ?? observedMainPlayer)?.removeUserPlaybackCommandObserver(id)
+            (observedMainPlayer ?? mainPlayer)?.removeUserPlaybackCommandObserver(id)
             playbackCommandObserverId = nil
         }
         observedMainPlayer = nil
@@ -238,12 +267,7 @@ final class YearClipPlayer {
             NotificationCenter.default.removeObserver(token)
             interruptionObserver = nil
         }
-        if let snapshot = guardState.endStory() {
-            mainPlayer?.restoreAnnualStorySnapshot(snapshot)
-        }
     }
-
-    // MARK: - Private
 
     private var activeDeck: AVPlayer { activeIsA ? deckA : deckB }
     private var standbyDeck: AVPlayer { activeIsA ? deckB : deckA }

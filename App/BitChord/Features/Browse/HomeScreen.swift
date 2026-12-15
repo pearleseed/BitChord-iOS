@@ -104,10 +104,13 @@ struct HomeScreen: View {
                     year: annualReplayYear,
                     highlights: model.replayHighlights,
                     mainPlayer: model.player,
-                    clipPlayer: YearClipPlayer(resolver: YearClipPlayer.liveResolver(sources: model.player.sources))
-                ) {
-                    presentingAnnualReplay = false
-                }
+                    makeClipPlayer: {
+                        YearClipPlayer(resolver: YearClipPlayer.liveResolver(sources: model.player.sources))
+                    },
+                    onClose: {
+                        presentingAnnualReplay = false
+                    }
+                )
             }
         }
         .toolbar {

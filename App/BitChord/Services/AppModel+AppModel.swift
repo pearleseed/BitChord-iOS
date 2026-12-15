@@ -281,7 +281,7 @@ final class AppModel {
     @ObservationIgnored private(set) lazy var partySync = PartySyncCoordinator(
         client: party,
         bridge: partyBridge,
-        stash: PartyQueueStashAdapter(queue: queue)
+        stash: PartyQueueStashAdapter(queue: queue, player: player)
     )
     /// Listen Together for the Social screens: create/join/leave, members, host controls. Starting
     /// and stopping ``partySync``, the queue's party context and the personal-queue stash follow
