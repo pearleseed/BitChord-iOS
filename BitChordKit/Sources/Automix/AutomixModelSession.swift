@@ -90,6 +90,7 @@ final class AutomixModelSession: @unchecked Sendable {
 
     private var model: MLModel?
     private var activeUnits: MLComputeUnits?
+    private var unavailable = false
 
     init(
         modelURL: URL?,
@@ -148,6 +149,10 @@ final class AutomixModelSession: @unchecked Sendable {
     /// Whether there is a compiled model directory to open. Checked before preparing spectrograms.
     var isConfigured: Bool {
         guard let modelURL else { return false }
+        lock.lock()
+        let knownUnavailable = unavailable
+        lock.unlock()
+        if knownUnavailable { return false }
         return FileManager.default.fileExists(atPath: modelURL.path)
     }
 
@@ -159,6 +164,7 @@ final class AutomixModelSession: @unchecked Sendable {
         lock.lock()
         model = nil
         activeUnits = nil
+        unavailable = false
         lock.unlock()
     }
 
@@ -168,11 +174,16 @@ final class AutomixModelSession: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         if let model, let activeUnits { return (model, activeUnits) }
-        guard let modelURL else { return nil }
+        if unavailable { return nil }
+        guard let modelURL else {
+            unavailable = true
+            return nil
+        }
         let available = FileManager.default.fileExists(atPath: modelURL.path)
         let digestMatches =
             expectedSHA256.map { AnalysisModelPolicy.verifyDigest(at: modelURL, expectedSHA256: $0) } ?? true
         guard AnalysisModelPolicy.canAnalyze(available: available, digestMatches: digestMatches) else {
+            unavailable = true
             Self.logger.warning(
                 """
                 Model \(modelURL.lastPathComponent, privacy: .public) skipped:\
@@ -197,6 +208,7 @@ final class AutomixModelSession: @unchecked Sendable {
                 )
             }
         }
+        unavailable = true
         return nil
     }
 

@@ -171,6 +171,87 @@ final class AnalysisModelPolicyTests: XCTestCase {
         XCTAssertTrue(leftovers.isEmpty, "failed staging artifacts must be cleaned up")
     }
 
+    func testAtomicUpgradeReplacesInstalledBundleCleanly() async throws {
+        let v1Source = try makeMockBundle(named: "BeatV1.mlmodelc", weights: Data(repeating: 0x10, count: 1024))
+        let v2Source = try makeMockBundle(
+            named: "BeatV2.mlmodelc", weights: Data(repeating: 0x20, count: 2048), metadata: "{\"v\":2}")
+        let v1Digest = try AnalysisModelPolicy.sha256Hex(of: v1Source)
+        let v2Digest = try AnalysisModelPolicy.sha256Hex(of: v2Source)
+        XCTAssertNotEqual(v1Digest, v2Digest)
+
+        let v1Descriptor = AnalysisModelDescriptor(asset: .beatThis, expectedSHA256: v1Digest)
+        let v2Descriptor = AnalysisModelDescriptor(asset: .beatThis, expectedSHA256: v2Digest)
+        let store = AnalysisModelStore(
+            storageDirectory: directory.appendingPathComponent("atomic-upgrade", isDirectory: true))
+
+        let firstURL = try await store.install(v1Descriptor) { stagingURL, _ in
+            try FileManager.default.copyItem(at: v1Source, to: stagingURL)
+        }
+        XCTAssertTrue(AnalysisModelPolicy.verifyDigest(at: firstURL, expectedSHA256: v1Digest))
+
+        // Install v2 over existing v1 -> exercises FileManager.replaceItemAt.
+        let upgradedURL = try await store.install(v2Descriptor) { stagingURL, report in
+            report(0.5)
+            try FileManager.default.copyItem(at: v2Source, to: stagingURL)
+            report(0.95)
+        }
+
+        XCTAssertEqual(upgradedURL, store.installedURL(for: .beatThis))
+        XCTAssertEqual(store.state(for: .beatThis), .installed(upgradedURL))
+        XCTAssertTrue(AnalysisModelPolicy.verifyDigest(at: upgradedURL, expectedSHA256: v2Digest))
+        XCTAssertFalse(AnalysisModelPolicy.verifyDigest(at: upgradedURL, expectedSHA256: v1Digest))
+        XCTAssertEqual(store.resolvedURL(for: v2Descriptor, fallbackBundled: false), upgradedURL)
+
+        let stagingLeftovers = try FileManager.default.contentsOfDirectory(
+            at: store.stagingDirectory, includingPropertiesForKeys: nil)
+        XCTAssertTrue(stagingLeftovers.isEmpty, "staging directory is clean after atomic replace")
+    }
+
+    func testInstallCancellationPropagatesWithoutRetryAndRestoresPriorState() async throws {
+        let v1Source = try makeMockBundle(named: "CancelV1.mlmodelc", weights: Data(repeating: 0x55, count: 1024))
+        let v1Digest = try AnalysisModelPolicy.sha256Hex(of: v1Source)
+        let v1Descriptor = AnalysisModelDescriptor(asset: .beatThis, expectedSHA256: v1Digest)
+        let store = AnalysisModelStore(
+            storageDirectory: directory.appendingPathComponent("cancel", isDirectory: true))
+
+        // 1. Fresh install cancelled during fetch must not retry and must restore `.idle`.
+        let freshAttempts = AttemptCounter()
+        do {
+            _ = try await store.install(v1Descriptor, maxAttempts: 3) { stagingURL, _ in
+                _ = freshAttempts.next()
+                try FileManager.default.createDirectory(at: stagingURL, withIntermediateDirectories: true)
+                throw CancellationError()
+            }
+            XCTFail("Expected CancellationError")
+        } catch is CancellationError {
+            // Expected.
+        }
+        XCTAssertEqual(freshAttempts.value, 1, "CancellationError must not trigger retries")
+        XCTAssertEqual(store.state(for: .beatThis), .idle)
+        XCTAssertTrue(
+            try FileManager.default.contentsOfDirectory(at: store.stagingDirectory, includingPropertiesForKeys: nil)
+                .isEmpty)
+
+        // 2. Upgrade cancelled over an existing valid install must restore `.installed(v1URL)` without retrying.
+        let installedURL = try await store.install(v1Descriptor) { stagingURL, _ in
+            try FileManager.default.copyItem(at: v1Source, to: stagingURL)
+        }
+        let upgradeAttempts = AttemptCounter()
+        let v2Descriptor = AnalysisModelDescriptor(asset: .beatThis, expectedSHA256: String(repeating: "c", count: 64))
+        do {
+            _ = try await store.install(v2Descriptor, maxAttempts: 3) { _, _ in
+                _ = upgradeAttempts.next()
+                throw CancellationError()
+            }
+            XCTFail("Expected CancellationError")
+        } catch is CancellationError {
+            // Expected.
+        }
+        XCTAssertEqual(upgradeAttempts.value, 1, "cancelled upgrade must not retry")
+        XCTAssertEqual(store.state(for: .beatThis), .installed(installedURL))
+        XCTAssertTrue(AnalysisModelPolicy.verifyDigest(at: installedURL, expectedSHA256: v1Digest))
+    }
+
     func testDeleteWhileIdleRespectsBusyGuard() async throws {
         let source = try makeMockBundle(named: "DeleteBeat.mlmodelc", weights: Data(repeating: 0x33, count: 1024))
         let digest = try AnalysisModelPolicy.sha256Hex(of: source)
@@ -249,12 +330,21 @@ final class AnalysisModelPolicyTests: XCTestCase {
 
         let corruptBeatTracker = BeatTracker(modelURL: corruptBeat, budget: { .efficient })
         let corruptVocalTracker = VocalTracker(modelURL: corruptVocals, budget: { .efficient })
+        XCTAssertTrue(corruptBeatTracker.isConfigured)
+        XCTAssertTrue(corruptVocalTracker.isConfigured)
         XCTAssertFalse(corruptBeatTracker.isAvailable)
         XCTAssertFalse(corruptVocalTracker.isAvailable)
+        // Failed load is cached so subsequent calls skip resampling/spectrogram/hashing until release().
+        XCTAssertFalse(corruptBeatTracker.isConfigured)
+        XCTAssertFalse(corruptVocalTracker.isConfigured)
         let drumSamples = SyntheticAudio.drumTrack(bpm: 120, seconds: 12, sampleRate: MelSpectrogram.sampleRate)
         XCTAssertNil(corruptBeatTracker.track(drumSamples))
         let shortStereo = [Float](repeating: 0.01, count: Int(5 * 44_100))
         XCTAssertNil(corruptVocalTracker.track(left: shortStereo, right: shortStereo, sampleRate: 44_100))
+        corruptBeatTracker.release()
+        corruptVocalTracker.release()
+        XCTAssertTrue(corruptBeatTracker.isConfigured, "release() clears cached unavailability")
+        XCTAssertTrue(corruptVocalTracker.isConfigured)
 
         // 2. Real bundled model with wrong expected SHA-256 must be rejected before Core ML loads it.
         let wrongDigest = String(repeating: "0", count: 64)
@@ -262,14 +352,23 @@ final class AnalysisModelPolicyTests: XCTestCase {
             modelURL: AnalysisModelAsset.beatThis.bundledURL, expectedSHA256: wrongDigest, budget: { .efficient })
         let mismatchedVocals = VocalTracker(
             modelURL: AnalysisModelAsset.vocals.bundledURL, expectedSHA256: wrongDigest, budget: { .efficient })
+        XCTAssertTrue(mismatchedBeat.isConfigured)
+        XCTAssertTrue(mismatchedVocals.isConfigured)
         XCTAssertFalse(mismatchedBeat.isAvailable)
         XCTAssertFalse(mismatchedVocals.isAvailable)
+        XCTAssertFalse(mismatchedBeat.isConfigured, "digest failure short-circuits future spectrogram & hash work")
+        XCTAssertFalse(mismatchedVocals.isConfigured)
         XCTAssertNil(mismatchedBeat.track(drumSamples))
         XCTAssertNil(mismatchedVocals.track(left: shortStereo, right: shortStereo, sampleRate: 44_100))
+        mismatchedBeat.release()
+        mismatchedVocals.release()
+        XCTAssertTrue(mismatchedBeat.isConfigured)
+        XCTAssertTrue(mismatchedVocals.isConfigured)
 
-        // 3. TrackAnalyzer with corrupt models degrades safely without crashing or blocking.
+        // 3. TrackAnalyzer with corrupt models degrades safely without crashing or blocking, and
+        // produces a valid TrackAnalysis that TransitionPlanner handles cleanly.
         let audioURL = directory.appendingPathComponent("degrade.wav")
-        let samples = SyntheticAudio.drumTrack(bpm: 120, seconds: 30, sampleRate: 22_050)
+        let samples = SyntheticAudio.drumTrack(bpm: 120, seconds: 50, sampleRate: 22_050)
         try SyntheticAudio.write([samples, samples], sampleRate: 22_050, to: audioURL)
 
         let analyzer = TrackAnalyzer(
@@ -283,10 +382,33 @@ final class AnalysisModelPolicyTests: XCTestCase {
             expectedBeatSHA256: wrongDigest,
             expectedVocalSHA256: wrongDigest
         )
-        analyzer.request(trackId: "corrupt-models-track", uri: audioURL, durationSeconds: 30)
+        analyzer.request(trackId: "corrupt-models-track", uri: audioURL, durationSeconds: 50)
         await analyzer.waitUntilIdle()
         XCTAssertEqual(analyzer.state(of: "corrupt-models-track"), .analysed)
         XCTAssertFalse(analyzer.isAnalysing("corrupt-models-track"))
+
+        let degraded = analyzer.analysis(for: "corrupt-models-track")
+        XCTAssertTrue(degraded.isUsable, "DSP pass still produces a valid analysis when Core ML models are rejected")
+        XCTAssertEqual(degraded.bpm, 120, accuracy: 2.5)
+
+        // Pairing the degraded analysis with an unanalysed incoming track yields a plain equal-power crossfade.
+        let outgoingInfo = TransitionTrackInfo(id: "corrupt-models-track", durationMs: 50_000, title: "A", artist: "B")
+        let incomingInfo = TransitionTrackInfo(id: "unanalysed-next", durationMs: 60_000, title: "C", artist: "D")
+        let fallbackPlan = TransitionPlanner.plan(
+            analysis: degraded,
+            nextAnalysis: TrackAnalysis(trackId: "unanalysed-next"),
+            currentTrack: outgoingInfo,
+            nextTrack: incomingInfo,
+            currentTime: 10,
+            duration: 50,
+            fadeSeconds: 6,
+            mode: .smart
+        )
+        XCTAssertFalse(fallbackPlan.blocked)
+        XCTAssertEqual(fallbackPlan.transitionStyle, .equalPower)
+        XCTAssertFalse(fallbackPlan.isRealMix)
+        XCTAssertEqual(fallbackPlan.incomingCueTime, 0)
+        XCTAssertEqual(fallbackPlan.incomingPlaybackRate, 1)
         analyzer.release()
     }
 }

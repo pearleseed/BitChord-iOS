@@ -85,9 +85,16 @@ final class AutomixTransitionPlanner: TransitionPlanning {
         var nextCurveCount: Int
     }
 
+    /// Production model-availability gate using ``AnalysisModelPolicy`` over the bundled models.
+    static func bundledModelsAvailable() -> Bool {
+        AnalysisModelAsset.allCases.allSatisfy { asset in
+            AnalysisModelPolicy.canAnalyze(available: asset.bundledURL != nil, digestMatches: true)
+        }
+    }
+
     init(
         isStopped: @escaping @MainActor () -> Bool = { false },
-        canAnalyzeModels: @escaping @MainActor () -> Bool = { true },
+        canAnalyzeModels: @escaping @MainActor () -> Bool = AutomixTransitionPlanner.bundledModelsAvailable,
         analyzer: @escaping @MainActor () -> AutomixAnalysisProviding
     ) {
         self.isStopped = isStopped

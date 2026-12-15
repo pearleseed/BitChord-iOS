@@ -269,13 +269,25 @@ public final class AnalysisModelStore: @unchecked Sendable {
         onProgress: (@Sendable (Double) -> Void)? = nil,
         fetch: @Sendable (_ stagingURL: URL, _ reportProgress: @Sendable (Double) -> Void) async throws -> Void
     ) async throws -> URL {
+        try Task.checkCancellation()
         let attempts = max(1, maxAttempts)
         let expected = descriptor.expectedSHA256.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let destination = installedURL(for: descriptor.asset)
+        let priorState: AnalysisModelState =
+            fileManager.fileExists(atPath: destination.path) ? .installed(destination) : .idle
+
         try fileManager.createDirectory(at: stagingDirectory, withIntermediateDirectories: true)
         try fileManager.createDirectory(at: installedDirectory, withIntermediateDirectories: true)
 
         var lastError: Error = AnalysisModelError.invalidBundle
         for attempt in 1...attempts {
+            do {
+                try Task.checkCancellation()
+            } catch {
+                setState(priorState, for: descriptor.asset)
+                throw error
+            }
+
             let stagingURL = stagingDirectory.appendingPathComponent(
                 "\(descriptor.asset.bundleName).\(UUID().uuidString).tmp",
                 isDirectory: true
@@ -295,6 +307,7 @@ public final class AnalysisModelStore: @unchecked Sendable {
                     setState(.downloading(progress: clamped), for: descriptor.asset)
                     onProgress?(clamped)
                 }
+                try Task.checkCancellation()
 
                 setState(.verifying, for: descriptor.asset)
                 let stagedExists = fileManager.fileExists(atPath: stagingURL.path)
@@ -306,11 +319,14 @@ public final class AnalysisModelStore: @unchecked Sendable {
                     throw AnalysisModelError.digestMismatch(expected: expected, actual: actual)
                 }
 
-                let destination = installedURL(for: descriptor.asset)
+                try Task.checkCancellation()
                 try installAtomically(from: stagingURL, to: destination)
                 setState(.installed(destination), for: descriptor.asset)
                 onProgress?(1)
                 return destination
+            } catch is CancellationError {
+                setState(priorState, for: descriptor.asset)
+                throw CancellationError()
             } catch {
                 lastError = error
                 Self.logger.warning(

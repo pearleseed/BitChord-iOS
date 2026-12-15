@@ -158,6 +158,9 @@ final class AutomixPlannerWiringTests: XCTestCase {
     }
 
     func testInvalidModelAssetsPreservePlainCrossfadeAndClearPreview() throws {
+        XCTAssertTrue(
+            AutomixTransitionPlanner.bundledModelsAvailable(),
+            "production AnalysisModelPolicy gate sees both bundled Core ML models")
         let analyzer = RecordedAnalyses()
         let outgoing = try RecordedAnalyses.recorded("soundhelix-song-1", as: "shSong00001", test: self)
         let incoming = try RecordedAnalyses.recorded("soundhelix-song-2", as: "shSong00002", test: self)

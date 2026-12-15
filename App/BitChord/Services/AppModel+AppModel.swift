@@ -466,6 +466,7 @@ final class AppModel {
         let search = InnerTubeSongSearch(repository: repository)
         automix = AutomixTransitionPlanner(
             isStopped: { stopped.value },
+            canAnalyzeModels: AutomixTransitionPlanner.bundledModelsAvailable,
             analyzer: {
                 TrackAnalyzer(
                     renditions: renditions,
