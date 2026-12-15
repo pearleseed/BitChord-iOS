@@ -103,16 +103,29 @@ actor ReplayHighlights {
         if let cached = starts[song.videoId] {
             return cached
         }
+        let explicitDuration = durationMs.flatMap { $0 > 0 ? $0 : nil }
+        let songDuration = song.durationMillis > 0 ? Int64(song.durationMillis) : nil
+        let initialDurationMs = explicitDuration ?? songDuration ?? 0
+        if Task.isCancelled {
+            return HighlightStart(
+                startMs: HighlightLocator.fallbackMs(durationMs: initialDurationMs), source: .fallback)
+        }
         ensureLoaded()
 
         // Replay songs from listening history can lack a stored duration; the heatmap covers the
         // whole video so its length stands in before lyrics are queried.
         let heat = await heatmap(for: song)
-        let explicitDuration = durationMs.flatMap { $0 > 0 ? $0 : nil }
-        let songDuration = song.durationMillis > 0 ? Int64(song.durationMillis) : nil
         let resolvedDurationMs = explicitDuration ?? songDuration ?? heat?.durationMs ?? 0
+        if Task.isCancelled {
+            return HighlightStart(
+                startMs: HighlightLocator.fallbackMs(durationMs: resolvedDurationMs), source: .fallback)
+        }
 
         let cues = await syncedCues(for: song, durationMs: resolvedDurationMs)
+        if Task.isCancelled {
+            return HighlightStart(
+                startMs: HighlightLocator.fallbackMs(durationMs: resolvedDurationMs), source: .fallback)
+        }
         let result = HighlightLocator.pick(heat: heat, cues: cues, durationMs: resolvedDurationMs)
         // A fallback is never remembered: the network or lyrics may be available next time.
         if result.isReliable {
@@ -123,8 +136,10 @@ actor ReplayHighlights {
 
     /// Reliable highlight timestamp in ms for Now Playing (`nil` when only a fallback exists).
     func reliableStartMs(for song: Song, durationMs: Int64? = nil) async -> Int64? {
+        guard !Task.isCancelled else { return nil }
         let result = await start(for: song, durationMs: durationMs)
-        return result.isReliable ? result.startMs : nil
+        guard !Task.isCancelled, result.isReliable else { return nil }
+        return result.startMs
     }
 
     /// Whether `id` is an 11-character YouTube video id rather than a local file or addon key.
@@ -150,6 +165,7 @@ actor ReplayHighlights {
     // MARK: - Curve lookup
 
     private func heatmap(for song: Song) async -> HighlightHeatmap? {
+        guard !Task.isCancelled else { return nil }
         let id = song.videoId
         guard song.localUri == nil, Self.isYouTubeId(id) else { return nil }
 
@@ -173,6 +189,7 @@ actor ReplayHighlights {
                 return nil
             }
         }
+        guard !Task.isCancelled else { return nil }
         guard let answer else {
             // Failed/timed-out request is never stored; stale beats nothing when offline.
             return stored[id]?.heatmap
@@ -191,10 +208,12 @@ actor ReplayHighlights {
     // MARK: - Synced lyrics lookup
 
     private func syncedCues(for song: Song, durationMs: Int64) async -> [HighlightLyricCue] {
+        guard !Task.isCancelled else { return [] }
         let fetcher = fetchSyncedCues
         let found: [HighlightLyricCue]? = await withDeadline(lyricsTimeout) {
             await fetcher(song, durationMs)
         }
+        guard !Task.isCancelled else { return [] }
         return found ?? []
     }
 

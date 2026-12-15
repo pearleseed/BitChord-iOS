@@ -293,7 +293,7 @@ struct NowPlayingScreen: View {
     }
 
     private var highlightKey: String {
-        "\(player.currentSong?.videoId ?? "")|\(settings.showBestPart)|\(settings.syncedLyrics)"
+        "\(player.currentSong?.id ?? "")|\(settings.showBestPart)|\(settings.syncedLyrics)"
     }
 
     private func loadHighlight() async {

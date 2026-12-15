@@ -257,7 +257,128 @@ final class HighlightJumpTests: XCTestCase {
         XCTAssertNotNil(online)
     }
 
+    func testCancelledHighlightLookupDoesNotInvokeSyncedCuesOrPoisonStartsCache() async throws {
+        let peakedData = try makeHeatmapJSON(bumpRange: 40...50)
+
+        // 1. Cancellation during heatmap lookup aborts before invoking fetchSyncedCues and leaves
+        //    the in-memory starts cache clean.
+        let heatGate = HighlightAsyncGate<Data>()
+        let cuesCallsDuringHeatCancel = HighlightFetchCounter()
+        let songA = makeYouTubeSong(id: "dQw4w9WgXcQ")
+        let serviceA = ReplayHighlights(
+            directory: nil,
+            fetchWebNext: { _ in await heatGate.wait() },
+            fetchSyncedCues: { _, _ in
+                cuesCallsDuringHeatCancel.increment()
+                return []
+            }
+        )
+        let heatTask = Task { await serviceA.reliableStartMs(for: songA) }
+        await heatGate.waitUntilParked()
+        heatTask.cancel()
+        let cancelledDuringHeat = await heatTask.value
+        await heatGate.resume(with: peakedData)
+
+        XCTAssertNil(cancelledDuringHeat)
+        XCTAssertEqual(cuesCallsDuringHeatCancel.value, 0, "cancelled heatmap lookup must not invoke fetchSyncedCues")
+        let knownA = await serviceA.known(videoId: songA.videoId)
+        XCTAssertNil(knownA, "cancelled heatmap lookup must not populate starts cache")
+
+        // 2. Cancellation during syncedCues after heatmap succeeds must not cache an unsnapped
+        //    heatmap result; a later uncancelled lookup still snaps to the lyric line start.
+        let cuesGate = HighlightAsyncGate<[HighlightLyricCue]>()
+        let blockCues = HighlightLockedBool(true)
+        let songB = makeYouTubeSong(id: "5NV6Rdv1a3I")
+        let heat = try XCTUnwrap(HighlightLocator.parseHeatmap(data: peakedData))
+        let rawPeakMs = try XCTUnwrap(HighlightLocator.peakMs(heat: heat, durationMs: Int64(songB.durationMillis)))
+        let lyricLineMs = rawPeakMs - 2_000
+        let syncedCue = HighlightLyricCue(timeMs: lyricLineMs, text: "Here comes the chorus")
+
+        let serviceB = ReplayHighlights(
+            directory: nil,
+            fetchWebNext: { _ in peakedData },
+            fetchSyncedCues: { _, _ in
+                if blockCues.value {
+                    return await cuesGate.wait()
+                }
+                return [syncedCue]
+            }
+        )
+        let cuesTask = Task { await serviceB.reliableStartMs(for: songB) }
+        await cuesGate.waitUntilParked()
+        cuesTask.cancel()
+        let cancelledDuringCues = await cuesTask.value
+        await cuesGate.resume(with: [])
+
+        XCTAssertNil(cancelledDuringCues)
+        let knownB = await serviceB.known(videoId: songB.videoId)
+        XCTAssertNil(knownB, "cancelled syncedCues lookup must not poison starts cache with unsnapped heatmap")
+
+        blockCues.value = false
+        let snapped = await serviceB.reliableStartMs(for: songB)
+        XCTAssertEqual(snapped, lyricLineMs - 250, "subsequent uncancelled lookup should snap to the lyric line")
+    }
+
     // MARK: - Rendered Now Playing view
+
+    func testNowPlayingScreenKeepsBestPartButtonAcrossConsecutiveDuplicateQueueEntries() async throws {
+        await enableAccessibilityTree()
+        let harness = PlayerHarness(test: self)
+        var first = try harness.playerSong("5NV6Rdv1a3I", seconds: 8)
+        first.durationText = "4:00"
+        first.queueEntryId = "dup-entry-1"
+        var second = first
+        second.queueEntryId = "dup-entry-2"
+
+        let peakedData = try makeHeatmapJSON(bumpRange: 40...50)
+        let fetches = HighlightFetchCounter()
+        let highlights = ReplayHighlights(
+            directory: nil,
+            fetchWebNext: { _ in
+                fetches.increment()
+                return peakedData
+            },
+            fetchSyncedCues: { _, _ in [] }
+        )
+        let app = makeApp(settings: harness.settings, highlights: highlights)
+        app.router.nowPlaying.open()
+        AppSettings.shared.lastPlayerScreen = .main
+        harness.settings.showBestPart = true
+        harness.player.play([first, second])
+        await waitUntil("first duplicate starts") { harness.player.currentSong?.videoId == first.videoId }
+        let firstEntryID = try XCTUnwrap(harness.player.currentSong?.id)
+        let secondEntryID = try XCTUnwrap(harness.player.songs.last?.id)
+        XCTAssertNotEqual(firstEntryID, secondEntryID, "consecutive duplicates must have distinct Song.id")
+
+        let host = hostAndLayOut(NowPlayingScreen().nowPlayingEnvironment(app: app, harness: harness))
+        defer { host.view.window?.isHidden = true }
+
+        var sawFirst = false
+        for _ in 0..<25 {
+            if host.view.renderedLabels.contains(L10n.bestPart) {
+                sawFirst = true
+                break
+            }
+            try? await Task.sleep(for: .milliseconds(80))
+        }
+        XCTAssertTrue(sawFirst, "expected '\(L10n.bestPart)' on first entry")
+
+        // Advance to the back-to-back duplicate (same videoId, new queueEntryId): trackDidChange
+        // clears highlight state, and highlightKey keyed on Song.id must reload it from memory.
+        XCTAssertTrue(harness.player.next())
+        await waitUntil("second duplicate starts") { harness.player.currentSong?.id == secondEntryID }
+
+        var sawSecond = false
+        for _ in 0..<25 {
+            if host.view.renderedLabels.contains(L10n.bestPart) {
+                sawSecond = true
+                break
+            }
+            try? await Task.sleep(for: .milliseconds(80))
+        }
+        XCTAssertTrue(sawSecond, "expected '\(L10n.bestPart)' to reappear on consecutive duplicate entry")
+        XCTAssertEqual(fetches.value, 1, "consecutive duplicate should hit ReplayHighlights in-memory cache")
+    }
 
     func testNowPlayingScreenShowsBestPartButtonOnlyWhenEnabledAndReliable() async throws {
         await enableAccessibilityTree()
