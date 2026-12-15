@@ -32,6 +32,8 @@ public actor InnerTubeClient {
     /// the one that matters is the one ``webRemixVersion`` reports.
     static let fallbackClientVersion = "1.20250101.01.00"
     static let webRemixClientId = "67"
+    static let webClientId = "1"
+    static let webClientVersion = "2.20250101.00.00"
     static let log = "InnerTube"
 
     let session: URLSession

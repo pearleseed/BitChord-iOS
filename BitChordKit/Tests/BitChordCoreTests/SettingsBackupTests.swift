@@ -141,6 +141,7 @@ final class SettingsBackupTests: XCTestCase {
         XCTAssertFalse(appSettings.autoSyncSavedPlaylists)
         XCTAssertFalse(appSettings.automixArtTransition)
         XCTAssertFalse(appSettings.automixMiniArtTransition)
+        XCTAssertTrue(appSettings.showBestPart)
         XCTAssertEqual(appSettings.crossfadeSeconds, 6)
         XCTAssertEqual(appSettings.equalizerBalance, 0.25)
         XCTAssertEqual(appSettings.equalizerBands, [6, 4, 1.5, 0, 0, 0, 0])
@@ -191,6 +192,23 @@ final class SettingsBackupTests: XCTestCase {
         XCTAssertTrue(targetSecond.smartFadeEnabled)
         XCTAssertFalse(targetSecond.automixArtTransition)
         XCTAssertFalse(targetSecond.automixMiniArtTransition)
+    }
+
+    func testShowBestPartRoundTripsAndDefaultsToTrueWhenMissingFromOldBackup() {
+        let source = makeSettings(makeEphemeralDefaults())
+        XCTAssertTrue(source.showBestPart)
+
+        source.showBestPart = false
+        let exported = source.exportPrefs()
+        XCTAssertEqual(exported["show_best_part"], .bool(false))
+
+        let restored = makeSettings(makeEphemeralDefaults())
+        restored.importPrefs(exported)
+        XCTAssertFalse(restored.showBestPart)
+
+        // Old backup missing show_best_part restores the default (true).
+        restored.importPrefs(["theme_mode": .string("DARK")])
+        XCTAssertTrue(restored.showBestPart)
     }
 
     func testSettingValueEncodesAsAndroidsPrefValue() throws {

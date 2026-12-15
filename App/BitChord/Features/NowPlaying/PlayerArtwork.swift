@@ -305,3 +305,28 @@ struct PlayerNerdStatsOverlay: View {
         .allowsHitTesting(false)
     }
 }
+
+// MARK: - Highlight shortcut
+
+/// Floating pill over the artwork that skips straight to the song's reliable highlight (Android's
+/// Best Part button). Rendered only when `show_best_part` is on and a confident heatmap or lyric
+/// chorus start is available for the currently playing track.
+struct PlayerHighlightButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label(L10n.bestPart, systemImage: "flame.fill")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(.black.opacity(0.55), in: Capsule())
+                .overlay { Capsule().strokeBorder(.white.opacity(0.22), lineWidth: 0.75) }
+        }
+        .buttonStyle(.plain)
+        .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
+        .accessibilityLabel(L10n.bestPart)
+        .accessibilityIdentifier("nowPlaying.bestPart")
+    }
+}

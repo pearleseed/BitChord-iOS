@@ -89,6 +89,7 @@ extension PortraitPlayer {
                             reduceAnimation ? nil : .spring(response: 0.55, dampingFraction: 0.62),
                             value: player.playWhenReady
                         )
+                        .allowsHitTesting(false)
                         .transition(.opacity)
                     }
                     if main, settings.showNerdStats, !settings.simplePlayerLayout {
@@ -104,10 +105,28 @@ extension PortraitPlayer {
                         .dockStats()
                         .transition(.opacity)
                     }
+                    if main, !settings.simplePlayerLayout,
+                        model.highlightStartMs(for: song.videoId, showBestPart: settings.showBestPart) != nil
+                    {
+                        Color.clear
+                            .allowsHitTesting(false)
+                            .overlay(alignment: .bottomTrailing) {
+                                PlayerHighlightButton {
+                                    jumpToHighlight()
+                                }
+                                .padding(.trailing, 10)
+                                .padding(.bottom, settings.showNerdStats ? 32 : 10)
+                            }
+                            .frame(width: rect.width, height: rect.height)
+                            .scaleEffect(pose.scale)
+                            .offset(pose.offset)
+                            .position(x: rect.midX, y: rect.midY)
+                            .dockStats()
+                            .transition(.opacity)
+                    }
                 }
             }
         }
-        .allowsHitTesting(false)
     }
 
     /// A glyph under the sleeve that fades in with the drag to say which way a release would skip.
@@ -300,6 +319,16 @@ extension PortraitPlayer {
 
     func openPlaybackOrigin() {
         PlayerPlaybackOrigin.open(song: song, player: player, router: router, model: model)
+    }
+
+    func jumpToHighlight() {
+        let effectiveDuration = player.duration > 0 ? player.duration : Double(song.durationMillis) / 1_000.0
+        if model.jumpToHighlight(
+            for: song, duration: effectiveDuration, showBestPart: settings.showBestPart,
+            seek: { player.seek(to: $0) }
+        ) != nil {
+            Haptics.shared.play(.select)
+        }
     }
 
     /// Frames off a playing clip re-tint the mesh, while the mesh is what's on screen.

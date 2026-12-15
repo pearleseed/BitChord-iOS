@@ -106,6 +106,10 @@ extension L10n {
     static var shelfYoutubeCharts: String { tr("shelf_youtube_charts") }
     /// Show all
     static var showAll: String { tr("show_all") }
+    /// Best Part button
+    static var showBestPart: String { tr("show_best_part") }
+    /// A button on the artwork that skips to the part of the song people replay most
+    static var showBestPartSubtitle: String { tr("show_best_part_subtitle") }
     /// Show stats for nerds
     static var showNerdStats: String { tr("show_nerd_stats") }
     /// Codec, bitrate and sample rate on the player

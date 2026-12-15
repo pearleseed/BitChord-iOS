@@ -83,6 +83,45 @@ extension InnerTubeClient {
             ]))
     }
 
+    /// Anonymous desktop youtube.com `next` response for `videoId`, used for "Most replayed"
+    /// heatmap markers (`MARKER_TYPE_HEATMAP`) that YouTube Music's `WEB_REMIX` client omits.
+    /// Deliberately unauthenticated so background highlight lookups never touch account history.
+    public func webNext(videoId: String) async throws -> Data {
+        try await withRetry { () async throws -> Data in
+            var components = URLComponents(string: "\(Self.youtubeOrigin)/youtubei/v1/next")!
+            components.queryItems = [URLQueryItem(name: "prettyPrint", value: "false")]
+            var request = URLRequest(url: components.url!)
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue(BitChordHTTP.UserAgent.chromeDesktop, forHTTPHeaderField: "User-Agent")
+            request.setValue(Self.youtubeOrigin, forHTTPHeaderField: "X-Origin")
+            request.setValue(Self.youtubeOrigin, forHTTPHeaderField: "Origin")
+            request.setValue("\(Self.youtubeOrigin)/watch?v=\(videoId)", forHTTPHeaderField: "Referer")
+            request.setValue(Self.webClientId, forHTTPHeaderField: "X-YouTube-Client-Name")
+            request.setValue(Self.webClientVersion, forHTTPHeaderField: "X-YouTube-Client-Version")
+            if let visitorData { request.setValue(visitorData, forHTTPHeaderField: "X-Goog-Visitor-Id") }
+            var client = InnerTubeJSONObject([
+                "clientName": "WEB",
+                "clientVersion": .string(Self.webClientVersion),
+                "hl": "en",
+                "gl": .string(Self.region)
+            ])
+            if let visitorData { client["visitorData"] = .string(visitorData) }
+            let body = InnerTubeJSON.object(
+                InnerTubeJSONObject([
+                    "context": .object(
+                        InnerTubeJSONObject([
+                            "client": .object(client),
+                            "user": ["lockedSafetyMode": false],
+                            "request": ["useSsl": true]
+                        ])),
+                    "videoId": .string(videoId)
+                ]))
+            request.httpBody = body.serialized()
+            return try await send(request, label: "web/next").0
+        }
+    }
+
     /// Track metadata (`videoDetails` and `microformat`) for `videoId`.
     public func player(videoId: String) async throws -> InnerTubeJSON {
         try await postMusic(

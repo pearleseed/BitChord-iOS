@@ -24,6 +24,7 @@ final class QuickPreferenceTests: XCTestCase {
         settings.artistSignatureApiUrl = "https://signatures.example.com/api"
         settings.showTotalTime = true
         settings.showLyricsPreview = false
+        settings.showBestPart = false
         settings.hidePlayerStatusBar = true
         settings.showPartyShortcut = false
         settings.simplePlayerLayout = true
@@ -45,6 +46,7 @@ final class QuickPreferenceTests: XCTestCase {
         XCTAssertEqual(backup["artist_signature_api_url"], .string("https://signatures.example.com/api"))
         XCTAssertEqual(backup["show_total_time"], .bool(true))
         XCTAssertEqual(backup["show_lyrics_preview"], .bool(false))
+        XCTAssertEqual(backup["show_best_part"], .bool(false))
         XCTAssertEqual(backup["hide_player_status_bar"], .bool(true))
         XCTAssertEqual(backup["show_party_shortcut"], .bool(false))
         XCTAssertEqual(backup["simple_player_layout"], .bool(true))
@@ -67,6 +69,7 @@ final class QuickPreferenceTests: XCTestCase {
         XCTAssertEqual(settings.artistSignatureApiUrl, "")
         XCTAssertFalse(settings.showTotalTime)
         XCTAssertTrue(settings.showLyricsPreview)
+        XCTAssertTrue(settings.showBestPart)
         XCTAssertFalse(settings.hidePlayerStatusBar)
         XCTAssertTrue(settings.showPartyShortcut)
         XCTAssertFalse(settings.simplePlayerLayout)
@@ -90,6 +93,7 @@ final class QuickPreferenceTests: XCTestCase {
         XCTAssertEqual(settings.artistSignatureApiUrl, "https://signatures.example.com/api")
         XCTAssertTrue(settings.showTotalTime)
         XCTAssertFalse(settings.showLyricsPreview)
+        XCTAssertFalse(settings.showBestPart)
         XCTAssertTrue(settings.hidePlayerStatusBar)
         XCTAssertFalse(settings.showPartyShortcut)
         XCTAssertTrue(settings.simplePlayerLayout)

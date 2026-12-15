@@ -149,6 +149,14 @@ final class SettingsSearchTests: XCTestCase {
                 .contains(.artistSignature))
     }
 
+    func testShowBestPartSettingIsSearchable() {
+        for query in ["best part", "highlight", "chorus", "replay most"] {
+            XCTAssertTrue(
+                ids(SettingsCatalog.groups(visibility: .init(), search: SettingsSearch(query)))
+                    .contains(.showBestPart), query)
+        }
+    }
+
     func testTheScreenRendersFilteredAndUnfiltered() {
         let settings = makeSettingsTestSettings()
         let app = makeSettingsTestApp(settings: settings)

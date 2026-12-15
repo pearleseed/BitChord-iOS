@@ -80,4 +80,13 @@ final class LocalizationTests: XCTestCase {
             L10n.automixMiniArtTransitionSubtitle,
             "Shows artwork transitions in the mini-player during Automix.")
     }
+
+    func testBestPartStringsResolveInEnglish() {
+        LanguageBundle.override = "en"
+        XCTAssertEqual(L10n.bestPart, "Best Part")
+        XCTAssertEqual(L10n.showBestPart, "Best Part button")
+        XCTAssertEqual(
+            L10n.showBestPartSubtitle,
+            "A button on the artwork that skips to the part of the song people replay most")
+    }
 }

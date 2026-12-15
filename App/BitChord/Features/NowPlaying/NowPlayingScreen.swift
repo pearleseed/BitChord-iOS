@@ -50,7 +50,7 @@ struct NowPlayingScreen: View {
 
     var body: some View {
         @Bindable var model = model
-        GeometryReader { proxy in
+        let stage = GeometryReader { proxy in
             ZStack {
                 if let song = player.currentSong {
                     if NowPlayingLayout.isLandscape(proxy.size) {
@@ -141,94 +141,102 @@ struct NowPlayingScreen: View {
                 model.suppressMixForPolicyChange()
             }
         }
-        .task(id: meshKey) {
-            let url = PlayerArtworkLoader.url(for: player.currentSong)
-            if settings.legacyMeshGradient {
-                await model.legacyPalette.load(url)
-            } else {
-                await model.mesh.load(url, trackID: player.currentSong?.videoId, artPixels: ArtworkSize.player)
+        return
+            stage
+            .task(id: meshKey) {
+                let url = PlayerArtworkLoader.url(for: player.currentSong)
+                if settings.legacyMeshGradient {
+                    await model.legacyPalette.load(url)
+                } else {
+                    await model.mesh.load(url, trackID: player.currentSong?.videoId, artPixels: ArtworkSize.player)
+                }
+                await model.tint.load(url, artPixels: ArtworkSize.player)
             }
-            await model.tint.load(url, artPixels: ArtworkSize.player)
-        }
-        .task(id: canvasKey) {
-            await model.canvas.load(
-                for: player.currentSong,
-                allowed: canvasAllowed,
-                spotifyFirst: settings.prioritizeSpotifyCanvas,
-                spotifyDisabled: settings.disableSpotifyCanvas, lookup: app.canvas
-            )
-        }
-        .task {
-            // The route half of the pipeline, for the output caption and sheet, while the player
-            // is up; and the party's badge, which changes about twice a party.
-            let follow = AudioOutputStatus.shared.followAudioSession()
-            defer { follow.cancel() }
-            while !Task.isCancelled {
-                let state = await app.party.state
-                let badge = PlayerPartyBadge(
-                    inParty: state.inParty,
-                    members: state.members.count,
-                    hostFirstName: PlayerPartyBadge.firstName(of: state.members.first(where: \.isHost)?.displayName)
+            .task(id: canvasKey) {
+                await model.canvas.load(
+                    for: player.currentSong,
+                    allowed: canvasAllowed,
+                    spotifyFirst: settings.prioritizeSpotifyCanvas,
+                    spotifyDisabled: settings.disableSpotifyCanvas, lookup: app.canvas
                 )
-                if badge != model.party { model.party = badge }
-                try? await Task.sleep(for: .seconds(2))
             }
-        }
-        .onChange(of: player.currentSong?.id) {
-            let handoff = playerMixPolicy.allowsCoverBlend ? player.transitionHandoff : nil
-            model.trackDidChange(to: player.currentSong?.videoId, handoff: handoff)
-            if playerMixPolicy.allowsCoverBlend {
-                model.syncMix(handoff: handoff, currentTrackID: player.currentSong?.videoId, policy: playerMixPolicy)
-            }
-        }
-        // Initial too: opened mid-track, the stream already playing is what an upgrade is judged
-        // against.
-        .onChange(of: player.currentStream, initial: true) { _, stream in
-            model.streamDidChange(stream, entry: player.currentSong?.queueEntryId)
-        }
-        .onChange(of: model.panes.lyricsOpen, initial: true) { wasOpen, open in
-            if open != wasOpen {
-                Self.lyricsSignposter.emitEvent(open ? "Lyrics opened" : "Lyrics closed")
-            }
-            // Lyrics are read continuously: hold off the screen timeout while they're up.
-            UIApplication.shared.isIdleTimerDisabled = open
-            // A pick belongs to the panel and its bar: leaving the lyrics takes both away, and the
-            // deck that stands down while picking comes back with the pane. Android gets the same
-            // from its back handler, which is what a closed pane is here.
-            if !open { lyricsShare.cancel() }
-        }
-        .onDisappear {
-            UIApplication.shared.isIdleTimerDisabled = false
-            router.nowPlaying.playerDidDisappear()
-        }
-        #if DEBUG
-            .dockProbe()
+            .modifier(
+                HighlightTaskModifier(
+                    key: highlightKey, showBestPart: settings.showBestPart, load: loadHighlight,
+                    clear: { model.clearHighlight() })
+            )
             .task {
-                // Screenshots and manual checks: `-nowPlayingOrientation landscape` turns the window
-                // on its side (the simulator can't be rotated from the command line), and
-                // `-nowPlayingNerdStats YES` / `-nowPlayingFullBleed NO` set those two switches.
-                let arguments = UserDefaults.standard
-                if arguments.object(forKey: "nowPlayingNerdStats") != nil {
-                    settings.showNerdStats = arguments.bool(forKey: "nowPlayingNerdStats")
+                // The route half of the pipeline, for the output caption and sheet, while the player
+                // is up; and the party's badge, which changes about twice a party.
+                let follow = AudioOutputStatus.shared.followAudioSession()
+                defer { follow.cancel() }
+                while !Task.isCancelled {
+                    let state = await app.party.state
+                    let badge = PlayerPartyBadge(
+                        inParty: state.inParty,
+                        members: state.members.count,
+                        hostFirstName: PlayerPartyBadge.firstName(of: state.members.first(where: \.isHost)?.displayName)
+                    )
+                    if badge != model.party { model.party = badge }
+                    try? await Task.sleep(for: .seconds(2))
                 }
-                if arguments.object(forKey: "nowPlayingFullBleed") != nil {
-                    settings.fullBleedArtwork = arguments.bool(forKey: "nowPlayingFullBleed")
-                }
-                guard arguments.string(forKey: "nowPlayingOrientation") == "landscape" else { return }
-                try? await Task.sleep(for: .seconds(1))
-                let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-                guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first
-                else { return }
-                for window in scene.windows {
-                    var controller = window.rootViewController
-                    while let next = controller {
-                        next.setNeedsUpdateOfSupportedInterfaceOrientations()
-                        controller = next.presentedViewController
-                    }
-                }
-                scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
             }
-        #endif
+            .onChange(of: player.currentSong?.id) {
+                let handoff = playerMixPolicy.allowsCoverBlend ? player.transitionHandoff : nil
+                model.trackDidChange(to: player.currentSong?.videoId, handoff: handoff)
+                if playerMixPolicy.allowsCoverBlend {
+                    model.syncMix(
+                        handoff: handoff, currentTrackID: player.currentSong?.videoId, policy: playerMixPolicy)
+                }
+            }
+            // Initial too: opened mid-track, the stream already playing is what an upgrade is judged
+            // against.
+            .onChange(of: player.currentStream, initial: true) { _, stream in
+                model.streamDidChange(stream, entry: player.currentSong?.queueEntryId)
+            }
+            .onChange(of: model.panes.lyricsOpen, initial: true) { wasOpen, open in
+                if open != wasOpen {
+                    Self.lyricsSignposter.emitEvent(open ? "Lyrics opened" : "Lyrics closed")
+                }
+                // Lyrics are read continuously: hold off the screen timeout while they're up.
+                UIApplication.shared.isIdleTimerDisabled = open
+                // A pick belongs to the panel and its bar: leaving the lyrics takes both away, and the
+                // deck that stands down while picking comes back with the pane. Android gets the same
+                // from its back handler, which is what a closed pane is here.
+                if !open { lyricsShare.cancel() }
+            }
+            .onDisappear {
+                UIApplication.shared.isIdleTimerDisabled = false
+                router.nowPlaying.playerDidDisappear()
+            }
+            #if DEBUG
+                .dockProbe()
+                .task {
+                    // Screenshots and manual checks: `-nowPlayingOrientation landscape` turns the window
+                    // on its side (the simulator can't be rotated from the command line), and
+                    // `-nowPlayingNerdStats YES` / `-nowPlayingFullBleed NO` set those two switches.
+                    let arguments = UserDefaults.standard
+                    if arguments.object(forKey: "nowPlayingNerdStats") != nil {
+                        settings.showNerdStats = arguments.bool(forKey: "nowPlayingNerdStats")
+                    }
+                    if arguments.object(forKey: "nowPlayingFullBleed") != nil {
+                        settings.fullBleedArtwork = arguments.bool(forKey: "nowPlayingFullBleed")
+                    }
+                    guard arguments.string(forKey: "nowPlayingOrientation") == "landscape" else { return }
+                    try? await Task.sleep(for: .seconds(1))
+                    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+                    guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first
+                    else { return }
+                    for window in scene.windows {
+                        var controller = window.rootViewController
+                        while let next = controller {
+                            next.setNeedsUpdateOfSupportedInterfaceOrientations()
+                            controller = next.presentedViewController
+                        }
+                    }
+                    scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
+                }
+            #endif
     }
 
     @ViewBuilder
@@ -282,5 +290,42 @@ struct NowPlayingScreen: View {
         let song = player.currentSong
         return
             "\(song?.videoId ?? "")|\(song?.albumName ?? "")|\(canvasAllowed)|\(settings.prioritizeSpotifyCanvas)|\(settings.disableSpotifyCanvas)"
+    }
+
+    private var highlightKey: String {
+        "\(player.currentSong?.videoId ?? "")|\(settings.showBestPart)|\(settings.syncedLyrics)"
+    }
+
+    private func loadHighlight() async {
+        let song = player.currentSong
+        let songDurationMs = song.map { Int64($0.durationMillis) } ?? 0
+        let durationMs =
+            songDurationMs > 0
+            ? songDurationMs
+            : (player.duration > 0 ? Int64((player.duration * 1_000).rounded()) : 0)
+        await model.loadHighlight(
+            for: song,
+            showBestPart: settings.showBestPart,
+            currentTrackID: { player.currentSong?.videoId },
+            lookup: { target in
+                await app.replayHighlights.reliableStartMs(
+                    for: target, durationMs: durationMs > 0 ? durationMs : nil)
+            }
+        )
+    }
+}
+
+private struct HighlightTaskModifier: ViewModifier {
+    let key: String
+    let showBestPart: Bool
+    let load: @MainActor () async -> Void
+    let clear: @MainActor () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .task(id: key) { await load() }
+            .onChange(of: showBestPart) { _, enabled in
+                if !enabled { clear() }
+            }
     }
 }

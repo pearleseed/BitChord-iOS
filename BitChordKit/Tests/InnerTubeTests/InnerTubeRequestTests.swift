@@ -130,6 +130,31 @@ final class InnerTubeRequestTests: XCTestCase {
             stub.stub.requests(toPath: "/").isEmpty, "an anonymous request has no reason to read the session's shell")
     }
 
+    func testWebNextTargetsYouTubeWebAnonymously() async throws {
+        stub.stub.register(
+            host: "www.youtube.com", path: "/youtubei/v1/next",
+            response: .json(#"{"frameworkUpdates":{"entityBatchUpdate":{"mutations":[]}}}"#))
+        let client = stub.makeClient(language: "de")
+        await client.setCookie("SID=1; SAPISID=secret")
+
+        let data = try await client.webNext(videoId: "5NV6Rdv1a3I")
+        XCTAssertTrue(String(repairingUTF8: data).contains("frameworkUpdates"))
+
+        let request = try XCTUnwrap(
+            stub.stub.requests.first { $0.url?.host() == "www.youtube.com" && $0.url?.path() == "/youtubei/v1/next" })
+        XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Origin"), "https://www.youtube.com")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Referer"), "https://www.youtube.com/watch?v=5NV6Rdv1a3I")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "X-YouTube-Client-Name"), "1")
+        for header in ["Cookie", "Authorization", "X-Goog-AuthUser", "X-Goog-PageId"] {
+            XCTAssertNil(request.value(forHTTPHeaderField: header), header)
+        }
+        let body = InnerTubeStub.body(of: request)
+        XCTAssertEqual(body.s("videoId"), "5NV6Rdv1a3I")
+        XCTAssertEqual(body.o("context").o("client").s("clientName"), "WEB")
+        XCTAssertEqual(body.o("context").o("client").s("hl"), "en")
+    }
+
     // MARK: - Failures
 
     func testTransportFailuresAreRetriedWithBackoff() async throws {

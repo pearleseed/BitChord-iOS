@@ -220,6 +220,8 @@ extension L10n {
     static var back: String { tr("back") }
     /// Back in a future version
     static var backInFutureVersion: String { tr("back_in_future_version") }
+    /// Best Part
+    static var bestPart: String { tr("best_part") }
     /// Beta
     static var beta: String { tr("beta") }
     /// Your biggest day was %1$s with %2$s of listening.

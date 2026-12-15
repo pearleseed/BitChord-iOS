@@ -195,6 +195,10 @@ extension SettingsScreen {
             SettingsToggleRow(
                 symbol: "text.quote", title: L10n.showLyricsPreview,
                 subtitle: L10n.showLyricsPreviewSubtitle, isOn: $settings.showLyricsPreview)
+        case .showBestPart:
+            SettingsToggleRow(
+                symbol: "flame.fill", title: L10n.showBestPart,
+                subtitle: L10n.showBestPartSubtitle, isOn: $settings.showBestPart)
         case .squareVideoThumbnails:
             SettingsToggleRow(
                 symbol: "square.resize", title: L10n.squareVideoThumbnails,

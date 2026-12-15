@@ -85,6 +85,7 @@ final class AppModel {
     @ObservationIgnored private var _importedCataloguePlaylists: ImportedCataloguePlaylistStore?
     @ObservationIgnored private var _spotifyLibrary: SpotifyLibrarySession?
     @ObservationIgnored private var _savedListSync: SavedListSyncCoordinator?
+    @ObservationIgnored private var _replayHighlights: ReplayHighlights?
 
     /// Lyrics, with InnerTube's signed-in client behind the two YouTube providers.
     @ObservationIgnored private(set) lazy var lyrics = LyricsRepository(
@@ -242,6 +243,20 @@ final class AppModel {
             topTags: { await LastFMArtistTags.fetch(artist: $0, apiKey: lastFMKey, session: BitChordHTTP.session) }
         )
     }()
+    /// Disk-cached YouTube heatmap + synced-lyrics highlight locator, shared by Now Playing and
+    /// annual Replay clips.
+    @ObservationIgnored var replayHighlights: ReplayHighlights {
+        if let existing = _replayHighlights { return existing }
+        let service = ReplayHighlights.live(
+            innerTube: innerTube,
+            lyrics: lyrics,
+            settings: settings,
+            persistsToDisk: launch.integratesWithSystem && !launch.isUITest,
+            clock: clock
+        )
+        _replayHighlights = service
+        return service
+    }
 
     /// Animated cover art (Apple Music, Tidal, community, Spotify).
     @ObservationIgnored private(set) lazy var canvas = CanvasRepository(
@@ -325,6 +340,7 @@ final class AppModel {
         localPlaylists: LocalPlaylistStore? = nil,
         importedCataloguePlaylists: ImportedCataloguePlaylistStore? = nil,
         spotifyLibrary: SpotifyLibrarySession? = nil,
+        replayHighlights: ReplayHighlights? = nil,
         now: @escaping @Sendable () -> Date = { Date() },
         syncRemote: (any SavedListRemoteProviding)? = nil,
         existingInstall: Bool? = nil
@@ -341,6 +357,7 @@ final class AppModel {
         self._localPlaylists = localPlaylists
         self._importedCataloguePlaylists = importedCataloguePlaylists
         self._spotifyLibrary = spotifyLibrary
+        self._replayHighlights = replayHighlights
         self.clock = now
         self.syncRemote = syncRemote
         palettes = .shared

@@ -438,6 +438,12 @@ public final class AppSettings {
         didSet { write(.showLyricsPreview, showLyricsPreview) }
     }
 
+    /// Show a button on the player artwork to jump to the song's highlight when reliable timing
+    /// exists (YouTube's "Most replayed" curve or synced chorus lyrics).
+    public var showBestPart: Bool = true {
+        didSet { write(.showBestPart, showBestPart) }
+    }
+
     /// Hide the system status bar while the full player is open.
     public var hidePlayerStatusBar: Bool = false {
         didSet { write(.hidePlayerStatusBar, hidePlayerStatusBar) }
@@ -1191,6 +1197,7 @@ public final class AppSettings {
         artistSignatureApiUrl = readString(.artistSignatureApiUrl) ?? ""
         showTotalTime = readBool(.showTotalTime, default: false)
         showLyricsPreview = readBool(.showLyricsPreview, default: true)
+        showBestPart = readBool(.showBestPart, default: true)
         hidePlayerStatusBar = readBool(.hidePlayerStatusBar, default: false)
         showPartyShortcut = readBool(.showPartyShortcut, default: true)
         simplePlayerLayout = readBool(.simplePlayerLayout, default: false)

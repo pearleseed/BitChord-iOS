@@ -78,6 +78,10 @@ final class NowPlayingModel {
     var outputs: [AudioRouting.Device] = []
     /// Until when the menu glyph shows the undo arrow after a quality upgrade.
     var revertCueUntil: Date?
+    /// Reliable highlight timestamp in ms for ``highlightTrackID`` (never a fallback guess).
+    private(set) var highlightMs: Int64?
+    /// The video id ``highlightMs`` belongs to, so a late result can never bleed onto another track.
+    private(set) var highlightTrackID: String?
     /// How far the finger has dragged the artwork sideways (undamped).
     var swipeTranslation: CGFloat = 0
     /// How far the artwork has been pulled up towards the queue, 0…1.
@@ -91,6 +95,7 @@ final class NowPlayingModel {
     @ObservationIgnored private var lastStream: ResolvedStream?
     @ObservationIgnored private var mixOutgoingURL: URL?
     @ObservationIgnored private var lastRenderedArtwork: (trackID: String, image: UIImage)?
+    @ObservationIgnored private var highlightGeneration: UInt64 = 0
 
     init(
         restoring screen: LastPlayerScreen = .main, lyrics: CurrentTrackLyrics? = nil,
@@ -262,6 +267,72 @@ final class NowPlayingModel {
         mixOutgoingURL = nil
     }
 
+    /// Reliable highlight start in ms for `trackID`, or `nil` when disabled, missing, or belonging
+    /// to another track.
+    func highlightStartMs(for trackID: String?, showBestPart: Bool) -> Int64? {
+        guard showBestPart, let trackID, highlightTrackID == trackID else { return nil }
+        return highlightMs
+    }
+
+    /// Clamps a highlight timestamp in ms into `[0, duration]` seconds so seeking can never go
+    /// negative or past the end of the track.
+    nonisolated static func clampedHighlightSeconds(ms: Int64, duration: TimeInterval) -> TimeInterval {
+        let seconds = Double(ms) / 1_000.0
+        let ceiling = duration.isFinite && duration > 0 ? duration : 0
+        return min(max(seconds, 0), ceiling)
+    }
+
+    /// Drops the current highlight and invalidates any in-flight lookup so late responses cannot
+    /// appear on or seek a subsequent track.
+    func clearHighlight() {
+        highlightGeneration &+= 1
+        highlightMs = nil
+        highlightTrackID = nil
+    }
+
+    /// Resolves a reliable highlight for `song`, discarding the result if the track changed, the
+    /// task was cancelled, or a newer lookup started while awaiting.
+    func loadHighlight(
+        for song: Song?,
+        showBestPart: Bool,
+        currentTrackID: @escaping @MainActor () -> String?,
+        lookup: (Song) async -> Int64?
+    ) async {
+        highlightGeneration &+= 1
+        let generation = highlightGeneration
+        guard showBestPart, let song else {
+            highlightMs = nil
+            highlightTrackID = nil
+            return
+        }
+        if highlightTrackID != song.videoId {
+            highlightMs = nil
+            highlightTrackID = nil
+        }
+        let found = await lookup(song)
+        guard !Task.isCancelled,
+            highlightGeneration == generation,
+            currentTrackID() == song.videoId
+        else { return }
+        highlightTrackID = song.videoId
+        highlightMs = found
+    }
+
+    /// Seeks to the verified highlight for `song`, clamped to `[0, duration]`. Returns the clamped
+    /// seek target when a seek was dispatched, or `nil` when refused.
+    @discardableResult
+    func jumpToHighlight(
+        for song: Song?,
+        duration: TimeInterval,
+        showBestPart: Bool,
+        seek: (TimeInterval) -> Void
+    ) -> TimeInterval? {
+        guard let ms = highlightStartMs(for: song?.videoId, showBestPart: showBestPart) else { return nil }
+        let target = Self.clampedHighlightSeconds(ms: ms, duration: duration)
+        seek(target)
+        return target
+    }
+
     /// A new track: the swipe, the scrub and the revert cue belonged to the last one, and the
     /// banner starts over. Preserves an active Automix handoff only when this track change is the
     /// handoff itself.
@@ -269,6 +340,7 @@ final class NowPlayingModel {
         scrub.trackDidChange()
         swipeTranslation = 0
         revertCueUntil = nil
+        clearHighlight()
         hero.trackDidChange()
         let isMatchingHandoff =
             handoff?.isSmartMix == true

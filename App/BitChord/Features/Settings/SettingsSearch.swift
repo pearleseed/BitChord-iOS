@@ -52,8 +52,8 @@ enum SettingsRowID: String, CaseIterable, Hashable {
         automixMiniArtTransition, automixPerformance, skipSilence, spatialAudio, equalizer
     // Appearance
     case theme, reduceAnimation, reduceDynamicBlur, fullScreenCoverArt, legacyMeshGradient,
-        simplePlayerLayout, hidePlayerStatusBar, showLyricsPreview, squareVideoThumbnails, showDetailArtwork,
-        appFont,
+        simplePlayerLayout, hidePlayerStatusBar, showLyricsPreview, showBestPart, squareVideoThumbnails,
+        showDetailArtwork, appFont,
         animatedCoverArt, animatedCoverCellular, spotifyCanvas, artistSignature, syncedLyrics, lyricsBlur,
         letterByLetterLyrics, lyricsSources, translationLanguage,
         homeShowRecents, homeShowTopPicks, homeShowMoods, homeHideVideos
@@ -157,6 +157,9 @@ enum SettingsCatalog {
             row(.simplePlayerLayout, L10n.simplePlayerLayout, "simple", "detailed", "minimal", "player", "layout"),
             row(.hidePlayerStatusBar, L10n.hidePlayerStatusBar, "status bar", "fullscreen", "player"),
             row(.showLyricsPreview, L10n.showLyricsPreview, "lyrics preview", "strip", "player"),
+            row(
+                .showBestPart, L10n.showBestPart, L10n.showBestPartSubtitle, "best part", "highlight", "chorus",
+                "most replayed", "artwork", "player"),
             row(
                 .squareVideoThumbnails, L10n.squareVideoThumbnails, "square", "video", "thumbnails", "16:9",
                 "widescreen"),

@@ -11282,6 +11282,17 @@
         }
       }
     },
+    "best_part" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Best Part"
+          }
+        }
+      }
+    },
     "beta" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -86680,6 +86691,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Display the current lyric line above the progress bar"
+          }
+        }
+      }
+    },
+    "show_best_part" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Best Part button"
+          }
+        }
+      }
+    },
+    "show_best_part_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A button on the artwork that skips to the part of the song people replay most"
           }
         }
       }

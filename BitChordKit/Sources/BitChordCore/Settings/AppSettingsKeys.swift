@@ -66,6 +66,7 @@ extension AppSettings {
         case artistSignatureApiUrl = "artist_signature_api_url"
         case showTotalTime = "show_total_time"
         case showLyricsPreview = "show_lyrics_preview"
+        case showBestPart = "show_best_part"
         case hidePlayerStatusBar = "hide_player_status_bar"
         case showPartyShortcut = "show_party_shortcut"
         case simplePlayerLayout = "simple_player_layout"

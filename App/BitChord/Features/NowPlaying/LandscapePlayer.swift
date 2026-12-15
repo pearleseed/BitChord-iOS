@@ -213,7 +213,9 @@ struct LandscapePlayer: View {
                     )
                     .animation(
                         reduceMotion ? nil : .timingCurve(0.215, 0.61, 0.355, 1, duration: 0.5),
-                        value: model.scrub.scrubbing)
+                        value: model.scrub.scrubbing
+                    )
+                    .allowsHitTesting(false)
                     if settings.showNerdStats && !settings.simplePlayerLayout && !model.panes.panelOpen {
                         PlayerNerdStatsOverlay(
                             statsLine: PlayerNerdStatsText.line(PlayerQuality.snapshot(player: player)),
@@ -226,11 +228,35 @@ struct LandscapePlayer: View {
                         .position(x: rect.midX, y: rect.midY)
                         .dockStats()
                     }
+                    if !settings.simplePlayerLayout && !model.panes.panelOpen,
+                        model.highlightStartMs(for: song.videoId, showBestPart: settings.showBestPart) != nil
+                    {
+                        Color.clear
+                            .allowsHitTesting(false)
+                            .overlay(alignment: .bottomTrailing) {
+                                PlayerHighlightButton {
+                                    let effectiveDuration =
+                                        player.duration > 0 ? player.duration : Double(song.durationMillis) / 1_000.0
+                                    if model.jumpToHighlight(
+                                        for: song, duration: effectiveDuration, showBestPart: settings.showBestPart,
+                                        seek: { player.seek(to: $0) }
+                                    ) != nil {
+                                        Haptics.shared.play(.select)
+                                    }
+                                }
+                                .padding(.trailing, 10)
+                                .padding(.bottom, settings.showNerdStats ? 32 : 10)
+                            }
+                            .frame(width: rect.width, height: rect.height)
+                            .scaleEffect(pose.scale)
+                            .offset(pose.offset)
+                            .position(x: rect.midX, y: rect.midY)
+                            .dockStats()
+                    }
                 }
             }
         }
         .ignoresSafeArea()
-        .allowsHitTesting(false)
     }
 
     /// Where the session came from, the credits, the scrubber, the transport and the volume — the

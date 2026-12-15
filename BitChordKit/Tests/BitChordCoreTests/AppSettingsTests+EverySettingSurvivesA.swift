@@ -43,6 +43,7 @@ extension AppSettingsTests {
         settings.equalizerBands = [6, 4, 1.5, 0, 0, 0, 0]
         settings.themeMode = .light
         settings.showNerdStats = true
+        settings.showBestPart = false
         settings.reduceAnimation = true
         settings.reduceDynamicBlur = true
         settings.hideVolumeBar = true
@@ -143,6 +144,7 @@ extension AppSettingsTests {
         XCTAssertEqual(restored.equalizerBands, [6, 4, 1.5, 0, 0, 0, 0])
         XCTAssertEqual(restored.themeMode, .light)
         XCTAssertTrue(restored.showNerdStats)
+        XCTAssertFalse(restored.showBestPart)
         XCTAssertTrue(restored.reduceAnimation)
         XCTAssertTrue(restored.reduceDynamicBlur)
         XCTAssertTrue(restored.hideVolumeBar)
