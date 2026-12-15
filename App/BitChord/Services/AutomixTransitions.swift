@@ -58,6 +58,8 @@ final class AutomixTransitionPlanner: TransitionPlanning {
     @ObservationIgnored private var analyzerStorage: AutomixAnalysisProviding?
     /// True while nothing should be measured (a Listen Together party, Automix off).
     @ObservationIgnored private let isStopped: @MainActor () -> Bool
+    /// Gates model-backed analysis; when false, Automix stays on plain crossfade without loading models.
+    @ObservationIgnored private let canAnalyzeModels: @MainActor () -> Bool
 
     /// The pair the engine last asked about, published only when it changes.
     private(set) var pairStatus: AutomixPairStatus?
@@ -85,9 +87,11 @@ final class AutomixTransitionPlanner: TransitionPlanning {
 
     init(
         isStopped: @escaping @MainActor () -> Bool = { false },
+        canAnalyzeModels: @escaping @MainActor () -> Bool = { true },
         analyzer: @escaping @MainActor () -> AutomixAnalysisProviding
     ) {
         self.isStopped = isStopped
+        self.canAnalyzeModels = canAnalyzeModels
         makeAnalyzer = analyzer
     }
 
@@ -107,18 +111,33 @@ final class AutomixTransitionPlanner: TransitionPlanning {
         guard let outgoing = context.outgoing.song, let incoming = context.incoming.song else {
             return Self.fallbackSpec(context)
         }
-        let analyzer = self.analyzer
+        let modelsUsable = canAnalyzeModels()
         let incomingDuration = context.incomingDuration ?? Self.catalogueSeconds(incoming)
-        if !isStopped() {
-            // Every tick: a no-op once analysed or in flight, and how a track that finishes
-            // caching mid-song gets picked up.
-            analyzer.request(
-                trackId: outgoing.videoId, uri: Self.analysisURI(for: outgoing), durationSeconds: context.duration)
-            analyzer.request(
-                trackId: incoming.videoId, uri: Self.analysisURI(for: incoming), durationSeconds: incomingDuration ?? 0)
+        let current: TrackAnalysis
+        let next: TrackAnalysis
+        let currentState: AutomixAnalysisState
+        let nextState: AutomixAnalysisState
+        if modelsUsable {
+            let analyzer = self.analyzer
+            if !isStopped() {
+                // Every tick: a no-op once analysed or in flight, and how a track that finishes
+                // caching mid-song gets picked up.
+                analyzer.request(
+                    trackId: outgoing.videoId, uri: Self.analysisURI(for: outgoing), durationSeconds: context.duration)
+                analyzer.request(
+                    trackId: incoming.videoId, uri: Self.analysisURI(for: incoming),
+                    durationSeconds: incomingDuration ?? 0)
+            }
+            current = analyzer.analysis(for: outgoing.videoId)
+            next = analyzer.analysis(for: incoming.videoId)
+            currentState = analyzer.state(of: outgoing.videoId)
+            nextState = analyzer.state(of: incoming.videoId)
+        } else {
+            current = TrackAnalysis(trackId: outgoing.videoId)
+            next = TrackAnalysis(trackId: incoming.videoId)
+            currentState = .waiting
+            nextState = .waiting
         }
-        let current = analyzer.analysis(for: outgoing.videoId)
-        let next = analyzer.analysis(for: incoming.videoId)
         let plan = TransitionPlanner.plan(
             analysis: current,
             nextAnalysis: next,
@@ -129,8 +148,6 @@ final class AutomixTransitionPlanner: TransitionPlanning {
             fadeSeconds: context.fallbackOverlap,
             mode: .smart
         )
-        let currentState = analyzer.state(of: outgoing.videoId)
-        let nextState = analyzer.state(of: incoming.videoId)
         publish(
             AutomixPairStatus(
                 currentId: outgoing.videoId, nextId: incoming.videoId, current: currentState, next: nextState,
@@ -255,7 +272,7 @@ final class AutomixTransitionPlanner: TransitionPlanning {
         guard key != lastPreviewKey else { return }
         lastPreviewKey = key
 
-        guard !plan.blocked, plan.fadeSeconds > 0 else {
+        guard !plan.blocked, plan.fadeSeconds > 0, key.currentCurveCount > 0 || key.nextCurveCount > 0 else {
             if mixPreview != nil { mixPreview = nil }
             return
         }

@@ -82,6 +82,7 @@ final class AutomixModelSession: @unchecked Sendable {
     }
 
     let modelURL: URL?
+    private let expectedSHA256: String?
     private let inputName: String
     private let outputNames: [String]
     private let budget: @Sendable () -> AutomixAnalysisBudget
@@ -92,11 +93,13 @@ final class AutomixModelSession: @unchecked Sendable {
 
     init(
         modelURL: URL?,
+        expectedSHA256: String? = nil,
         inputName: String,
         outputNames: [String],
         budget: @escaping @Sendable () -> AutomixAnalysisBudget = { .balanced }
     ) {
         self.modelURL = modelURL
+        self.expectedSHA256 = expectedSHA256
         self.inputName = inputName
         self.outputNames = outputNames
         self.budget = budget
@@ -143,7 +146,10 @@ final class AutomixModelSession: @unchecked Sendable {
     }
 
     /// Whether there is a compiled model directory to open. Checked before preparing spectrograms.
-    var isConfigured: Bool { modelURL != nil }
+    var isConfigured: Bool {
+        guard let modelURL else { return false }
+        return FileManager.default.fileExists(atPath: modelURL.path)
+    }
 
     /// Whether the compiled model loads cleanly right now.
     var isAvailable: Bool { openModel(preferredUnits: budget().computeUnits) != nil }
@@ -163,6 +169,18 @@ final class AutomixModelSession: @unchecked Sendable {
         defer { lock.unlock() }
         if let model, let activeUnits { return (model, activeUnits) }
         guard let modelURL else { return nil }
+        let available = FileManager.default.fileExists(atPath: modelURL.path)
+        let digestMatches =
+            expectedSHA256.map { AnalysisModelPolicy.verifyDigest(at: modelURL, expectedSHA256: $0) } ?? true
+        guard AnalysisModelPolicy.canAnalyze(available: available, digestMatches: digestMatches) else {
+            Self.logger.warning(
+                """
+                Model \(modelURL.lastPathComponent, privacy: .public) skipped:\
+                 available=\(available) digestMatches=\(digestMatches)
+                """
+            )
+            return nil
+        }
 
         for units in candidateComputeUnits(preferred: preferredUnits) {
             do {

@@ -44,10 +44,12 @@ final class VocalTracker: @unchecked Sendable {
 
     init(
         modelURL: URL? = AutomixModel.vocals.bundledURL,
+        expectedSHA256: String? = nil,
         budget: @escaping @Sendable () -> AutomixAnalysisBudget = { .balanced }
     ) {
         model = AutomixModelSession(
             modelURL: modelURL,
+            expectedSHA256: expectedSHA256,
             inputName: "spectrogram",
             outputNames: ["vocals"],
             budget: budget

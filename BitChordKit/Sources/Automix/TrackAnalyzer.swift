@@ -144,15 +144,17 @@ public final class TrackAnalyzer: @unchecked Sendable {
         isStopped: @escaping @Sendable () -> Bool,
         budget: @escaping @Sendable () -> AutomixAnalysisBudget,
         beatModelURL: URL?,
-        vocalModelURL: URL?
+        vocalModelURL: URL?,
+        expectedBeatSHA256: String? = nil,
+        expectedVocalSHA256: String? = nil
     ) {
         self.renditions = renditions
         self.store = store
         self.catalogMatcher = catalogMatcher
         self.isStoppedProvider = isStopped
         self.budget = budget
-        self.tracker = BeatTracker(modelURL: beatModelURL, budget: budget)
-        self.vocals = VocalTracker(modelURL: vocalModelURL, budget: budget)
+        self.tracker = BeatTracker(modelURL: beatModelURL, expectedSHA256: expectedBeatSHA256, budget: budget)
+        self.vocals = VocalTracker(modelURL: vocalModelURL, expectedSHA256: expectedVocalSHA256, budget: budget)
     }
 
 }

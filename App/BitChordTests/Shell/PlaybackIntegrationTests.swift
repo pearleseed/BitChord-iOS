@@ -157,6 +157,64 @@ final class AutomixPlannerWiringTests: XCTestCase {
         XCTAssertNil(planner.mixPreview)
     }
 
+    func testInvalidModelAssetsPreservePlainCrossfadeAndClearPreview() throws {
+        let analyzer = RecordedAnalyses()
+        let outgoing = try RecordedAnalyses.recorded("soundhelix-song-1", as: "shSong00001", test: self)
+        let incoming = try RecordedAnalyses.recorded("soundhelix-song-2", as: "shSong00002", test: self)
+        analyzer.analyses = ["shSong00001": outgoing, "shSong00002": incoming]
+
+        var available = true
+        var digestMatches = false
+        let planner = AutomixTransitionPlanner(
+            canAnalyzeModels: { AnalysisModelPolicy.canAnalyze(available: available, digestMatches: digestMatches) },
+            analyzer: { analyzer }
+        )
+        let first = Song(videoId: "shSong00001", title: "Song 1", artist: "SoundHelix")
+        let second = Song(videoId: "shSong00002", title: "Song 2", artist: "SoundHelix")
+
+        // Corrupt/digest-mismatched asset: stays on plain crossfade, never spins up analyzer or smart preview.
+        let fallback = try XCTUnwrap(
+            planner.transitionSpec(
+                for: context(
+                    outgoing: first, incoming: second, position: 30, duration: outgoing.duration,
+                    incomingDuration: incoming.duration
+                )))
+        XCTAssertFalse(planner.hasAnalyzer, "invalid assets must not lazily spin up the analyzer")
+        XCTAssertTrue(analyzer.requested.isEmpty)
+        XCTAssertFalse(fallback.isRealMix)
+        XCTAssertFalse(fallback.markerVisible)
+        XCTAssertEqual(fallback.overlap, 6, accuracy: 0.01)
+        XCTAssertEqual(fallback.incomingCueTime, 0)
+        XCTAssertEqual(fallback.incomingRate, 1)
+        XCTAssertEqual(planner.pairStatus?.style, .equalPower)
+        XCTAssertEqual(planner.pairStatus?.isRealMix, false)
+        XCTAssertNil(planner.mixPreview)
+
+        // Once assets validate, smart mix and memoized preview publishing resume normally.
+        digestMatches = true
+        let smart = try XCTUnwrap(
+            planner.transitionSpec(
+                for: context(
+                    outgoing: first, incoming: second, position: 30, duration: outgoing.duration,
+                    incomingDuration: incoming.duration
+                )))
+        XCTAssertTrue(smart.isRealMix)
+        XCTAssertNotNil(planner.mixPreview)
+        XCTAssertEqual(planner.previewBuildCount, 1)
+
+        // If assets become unavailable later, plain crossfade returns and preview clears immediately.
+        available = false
+        let reverted = try XCTUnwrap(
+            planner.transitionSpec(
+                for: context(
+                    outgoing: first, incoming: second, position: 35, duration: outgoing.duration,
+                    incomingDuration: incoming.duration
+                )))
+        XCTAssertFalse(reverted.isRealMix)
+        XCTAssertEqual(reverted.overlap, 6, accuracy: 0.01)
+        XCTAssertNil(planner.mixPreview)
+    }
+
     func testNothingIsMeasuredWhileStopped() {
         let analyzer = RecordedAnalyses()
         var stopped = true

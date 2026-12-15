@@ -67,10 +67,12 @@ final class BeatTracker: @unchecked Sendable {
 
     init(
         modelURL: URL? = AutomixModel.beatThis.bundledURL,
+        expectedSHA256: String? = nil,
         budget: @escaping @Sendable () -> AutomixAnalysisBudget = { .balanced }
     ) {
         model = AutomixModelSession(
             modelURL: modelURL,
+            expectedSHA256: expectedSHA256,
             inputName: "input_spectrogram",
             outputNames: ["beat", "downbeat"],
             budget: budget
