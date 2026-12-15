@@ -6,6 +6,7 @@ import Observation
 import Playback
 import PlaybackPolicy
 import PlaybackQueue
+import Replay
 
 // Ports playback/PlayerConnection.kt (the UI's view of the player) and the controller glue
 // PlaybackService.kt and MainActivity.kt spread between them: the queue model (PlaybackQueue)
@@ -105,6 +106,10 @@ final class PlayerController {
     @ObservationIgnored var partySeekIntent: (@MainActor () -> Void)?
     @ObservationIgnored var observers: [ObjectIdentifier: PlaybackEventObserver] = [:]
     @ObservationIgnored var trackers: [ChangeTracker] = []
+    /// Monotonically bumped on every user playback command so transient overlays (like annual
+    /// Replay clips) can detect that the listener took over main playback and cancel restoration.
+    @ObservationIgnored var userPlaybackCommandEpoch: UInt64 = 0
+    @ObservationIgnored var userPlaybackCommandHandlers: [UUID: @MainActor () -> Void] = [:]
 
     // MARK: Observable state
 

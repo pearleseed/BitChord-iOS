@@ -45,6 +45,12 @@ struct ReplayShareRequest: Identifiable, Hashable {
     var id: Int { page?.rawValue ?? -1 }
 }
 
+/// Which annual Replay story is presented over the Replay page.
+struct ReplayYearLaunch: Identifiable {
+    let year: ReplayYear
+    var id: Int { year.year }
+}
+
 /// The page over any ``ReplayDataSource``.
 struct ReplayPage: View {
     let landingPage: ReplayStoryPage
@@ -57,6 +63,7 @@ struct ReplayPage: View {
 
     @State private var model: ReplayPageModel
     @State private var story: ReplayStoryLaunch?
+    @State private var yearStory: ReplayYearLaunch?
     @State private var share: ReplayShareRequest?
 
     init(
@@ -104,6 +111,16 @@ struct ReplayPage: View {
                     summary: summary, periodLabel: periodLabel, start: launch.page,
                     holder: holder, memberSince: model.memberSince
                 ) { story = nil }
+            }
+        }
+        .fullScreenCover(item: $yearStory) { launch in
+            ReplayYearStories(
+                year: launch.year,
+                highlights: app.replayHighlights,
+                mainPlayer: player,
+                clipPlayer: YearClipPlayer(resolver: YearClipPlayer.liveResolver(sources: player.sources))
+            ) {
+                yearStory = nil
             }
         }
         .sheet(item: $share) { request in
@@ -189,6 +206,26 @@ struct ReplayPage: View {
             if let page = model.playYourReplay() { story = ReplayStoryLaunch(page: page) }
         }
         .accessibilityIdentifier("replay.play")
+
+        if model.period == .thisYear {
+            let currentYear = Calendar.current.component(.year, from: Date())
+            ReplayActionRow(
+                symbol: "sparkles",
+                title: L10n.replayYearOpen(String(currentYear)),
+                ink: ink
+            ) {
+                Task {
+                    let facts = app.replayFacts
+                    if let prepared = await model.loadAnnualReplay(
+                        for: currentYear,
+                        genresForArtist: { facts.replayGenres(for: $0) }
+                    ) {
+                        yearStory = ReplayYearLaunch(year: prepared)
+                    }
+                }
+            }
+            .accessibilityIdentifier("replay.yearStory")
+        }
 
         chart(
             id: "songs", title: L10n.topSongs, rows: replaySongRows(for: summary, limit: replayChartLength)

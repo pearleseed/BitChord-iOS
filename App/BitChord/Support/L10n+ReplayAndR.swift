@@ -150,4 +150,111 @@ extension L10n {
     static func replaySongCount(_ count: Int, formatted: String) -> String {
         String(format: tr("replay_song_count"), locale: LanguageBundle.locale, formatted, count)
     }
+
+    // MARK: Annual Replay
+
+    static func replayYearOpen(_ year: String) -> String {
+        String(format: tr("replay_year_open", fallback: "Open your Replay %1$@"), locale: LanguageBundle.locale, year)
+    }
+    static var replayYearBuilding: String { tr("replay_year_building", fallback: "Building your year…") }
+    static var replayYearOpenerStart: String { tr("replay_year_opener_start", fallback: "Your") }
+    static var replayYearOpenerEnd: String { tr("replay_year_opener_end", fallback: "in BitChord") }
+    static var replayYearOpenerDetail: String {
+        tr("replay_year_opener_detail", fallback: "Let’s look back at what you played.")
+    }
+    static var replayYearMinutesStart: String {
+        tr("replay_year_minutes_start", fallback: "This year you listened for")
+    }
+    static func replayYearMinutesWord(_ count: Int) -> String {
+        String(
+            format: tr("replay_year_minutes_word", fallback: count == 1 ? "minute" : "minutes"),
+            locale: LanguageBundle.locale, count)
+    }
+    static var replayYearMinutesDaysStart: String { tr("replay_year_minutes_days_start", fallback: "That’s") }
+    static func replayYearMinutesDaysValue(_ value: String) -> String {
+        String(
+            format: tr("replay_year_minutes_days_value", fallback: "%1$@ days"), locale: LanguageBundle.locale, value)
+    }
+    static func replayYearMinutesHoursValue(_ value: String) -> String {
+        String(
+            format: tr("replay_year_minutes_hours_value", fallback: "%1$@ hours"), locale: LanguageBundle.locale, value)
+    }
+    static var replayYearMinutesDaysEnd: String { tr("replay_year_minutes_days_end", fallback: "of music.") }
+    static var replayYearBusiestStart: String { tr("replay_year_busiest_start", fallback: "Your biggest day was") }
+    static func replayYearBusiestMinutes(_ value: String) -> String {
+        String(
+            format: tr("replay_year_busiest_minutes", fallback: "%1$@ minutes of music in one day"),
+            locale: LanguageBundle.locale, value)
+    }
+    static func replayYearBusiestSong(_ title: String) -> String {
+        String(format: tr("replay_year_busiest_song", fallback: "Mostly %1$@"), locale: LanguageBundle.locale, title)
+    }
+    static var replayYearClockStart: String { tr("replay_year_clock_start", fallback: "You came alive around") }
+    static var replayYearNightOwl: String { tr("replay_year_night_owl", fallback: "Night Owl") }
+    static var replayYearNightOwlDetail: String {
+        tr("replay_year_night_owl_detail", fallback: "So much of your listening happened after 10 pm.")
+    }
+    static var replayYearEarlyBird: String { tr("replay_year_early_bird", fallback: "Early Riser") }
+    static var replayYearEarlyBirdDetail: String {
+        tr("replay_year_early_bird_detail", fallback: "Your days started with music before 10 am.")
+    }
+    static var replayYearGoldenHour: String { tr("replay_year_golden_hour", fallback: "Golden Hour") }
+    static var replayYearGoldenHourDetail: String {
+        tr("replay_year_golden_hour_detail", fallback: "Evenings were when the music came out.")
+    }
+    static var replayYearDaytime: String { tr("replay_year_daytime", fallback: "Daytime Drifter") }
+    static var replayYearDaytimeDetail: String {
+        tr("replay_year_daytime_detail", fallback: "You kept the music going through the day.")
+    }
+    static var replayYearAllDay: String { tr("replay_year_all_day", fallback: "Around the Clock") }
+    static var replayYearAllDayDetail: String {
+        tr("replay_year_all_day_detail", fallback: "Morning, noon or night, something was playing.")
+    }
+    static var replayYearGenresStart: String { tr("replay_year_genres_start", fallback: "Your sound this year") }
+    static var replayYearArtistStart: String {
+        tr("replay_year_artist_start", fallback: "Your top artist this year was…")
+    }
+    static func replayYearMinutesTogether(_ value: String) -> String {
+        String(
+            format: tr("replay_year_minutes_together", fallback: "%1$@ minutes together"),
+            locale: LanguageBundle.locale, value)
+    }
+    static var replayYearTopArtists: String { tr("replay_year_top_artists", fallback: "Your top artists") }
+    static var replayYearSongStart: String { tr("replay_year_song_start", fallback: "And your song of the year…") }
+    static func replayYearPlayedTimes(_ count: Int, formatted: String) -> String {
+        String(
+            format: tr(
+                "replay_year_played_times",
+                fallback: count == 1 ? "Played %1$@ time" : "Played %1$@ times"),
+            locale: LanguageBundle.locale, formatted, count)
+    }
+    static var replayYearTopSongs: String { tr("replay_year_top_songs", fallback: "The rest of your top songs") }
+    static var replayYearAlbums: String { tr("replay_year_albums", fallback: "Albums you lived in") }
+    static var replayYearMonths: String { tr("replay_year_months", fallback: "Your year, month by month") }
+    static var replayYearDiscoveryStart: String {
+        tr("replay_year_discovery_start", fallback: "This year you explored")
+    }
+    static func replayYearSongsWord(_ count: Int) -> String {
+        String(
+            format: tr("replay_year_songs_word", fallback: count == 1 ? "song" : "songs"),
+            locale: LanguageBundle.locale, count)
+    }
+    static func replayYearArtistsWord(_ count: Int) -> String {
+        String(
+            format: tr("replay_year_artists_word", fallback: count == 1 ? "artist" : "artists"),
+            locale: LanguageBundle.locale, count)
+    }
+    static func replayYearAlbumsWord(_ count: Int) -> String {
+        String(
+            format: tr("replay_year_albums_word", fallback: count == 1 ? "album" : "albums"),
+            locale: LanguageBundle.locale, count)
+    }
+    static func replayYearSummaryTitle(_ year: String) -> String {
+        String(format: tr("replay_year_summary_title", fallback: "Your %1$@"), locale: LanguageBundle.locale, year)
+    }
+    static var replayYearSummaryArtists: String { tr("replay_year_summary_artists", fallback: "Top artists") }
+    static var replayYearSummarySongs: String { tr("replay_year_summary_songs", fallback: "Top songs") }
+    static var replayYearSummaryMinutes: String { tr("replay_year_summary_minutes", fallback: "Minutes listened") }
+    static var replayYearMute: String { tr("replay_year_mute", fallback: "Mute the story") }
+    static var replayYearUnmute: String { tr("replay_year_unmute", fallback: "Unmute the story") }
 }

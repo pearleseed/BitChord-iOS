@@ -99,6 +99,7 @@ extension ReplayListeningStats {
         var albums: [String: ReplayNameEntry] = [:]
         var hours: [Int64] = Array(repeating: 0, count: 24)
         var days: [Int: Int64] = [:]
+        var dayTracks: [Int: [String: Int64]] = [:]
         /// The month's file was there but couldn't be read, so this holds only the plays since.
         /// The file is read again, and these merged into it, before anything is written over it.
         var unread = false
@@ -134,6 +135,7 @@ extension ReplayListeningStats {
             }
             hours = (0..<24).map { $0 < stored.hours.count ? stored.hours[$0] : 0 }
             days = stored.days
+            dayTracks = stored.dayTracks ?? [:]
         }
 
         /// Adds `other`'s totals into this month.
@@ -164,6 +166,13 @@ extension ReplayListeningStats {
             }
             for hour in hours.indices { hours[hour] += other.hours[hour] }
             for (day, milliseconds) in other.days { days[day, default: 0] += milliseconds }
+            for (day, tracksById) in other.dayTracks {
+                var existing = dayTracks[day] ?? [:]
+                for (id, milliseconds) in tracksById {
+                    existing[id, default: 0] += milliseconds
+                }
+                dayTracks[day] = existing
+            }
         }
 
         func snapshot() -> ReplayStoredBucket {
@@ -181,7 +190,8 @@ extension ReplayListeningStats {
                     copy.key = key
                     return copy
                 },
-                hours: hours, days: days
+                hours: hours, days: days,
+                dayTracks: dayTracks.isEmpty ? nil : dayTracks
             )
         }
     }

@@ -133,11 +133,15 @@ public struct ReplayStoredBucket: Codable, Hashable, Sendable {
     public var hours: [Int64]
     /// Milliseconds played per day of the month, keyed by day of month.
     public var days: [Int: Int64]
+    /// Milliseconds played per track on each day of the month (for annual busiest-day highlight).
+    /// Optional so legacy and Android backup JSON files decode unchanged.
+    public var dayTracks: [Int: [String: Int64]]?
 
     public init(
         version: Int = 1, month: String,
         tracks: [ReplayTrackEntry] = [], artists: [ReplayNameEntry] = [], albums: [ReplayNameEntry] = [],
-        hours: [Int64] = Array(repeating: 0, count: 24), days: [Int: Int64] = [:]
+        hours: [Int64] = Array(repeating: 0, count: 24), days: [Int: Int64] = [:],
+        dayTracks: [Int: [String: Int64]]? = nil
     ) {
         self.version = version
         self.month = month
@@ -146,6 +150,7 @@ public struct ReplayStoredBucket: Codable, Hashable, Sendable {
         self.albums = albums
         self.hours = hours
         self.days = days
+        self.dayTracks = dayTracks
     }
 
     public init(from decoder: Decoder) throws {
@@ -157,6 +162,7 @@ public struct ReplayStoredBucket: Codable, Hashable, Sendable {
         albums = try codingContainer.decodeIfPresent([ReplayNameEntry].self, forKey: .albums) ?? []
         hours = try codingContainer.decodeIfPresent([Int64].self, forKey: .hours) ?? Array(repeating: 0, count: 24)
         days = try codingContainer.decodeIfPresent([Int: Int64].self, forKey: .days) ?? [:]
+        dayTracks = try codingContainer.decodeIfPresent([Int: [String: Int64]].self, forKey: .dayTracks)
     }
 }
 

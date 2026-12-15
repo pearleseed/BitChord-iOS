@@ -1,6 +1,7 @@
 import BitChordCore
 import InnerTube
 import PlaybackQueue
+import Replay
 import SwiftUI
 
 /// Home (ports ui/screens/HomeScreen.kt and how MainActivity.kt places it on the Home tab).
@@ -24,6 +25,8 @@ struct HomeScreen: View {
     @State private var onScreen: Set<String> = []
     @State private var attemptedContinuation: String?
     @State private var showingControls = false
+    @State private var annualReplayYear: ReplayYear?
+    @State private var presentingAnnualReplay = false
 
     private var visibilityPreferences: HomeVisibilityPreferences {
         HomeVisibilityPreferences(settings: settings)
@@ -95,9 +98,38 @@ struct HomeScreen: View {
             HomeVisibilitySheet()
                 .environment(settings)
         }
+        .fullScreenCover(isPresented: $presentingAnnualReplay) {
+            if let annualReplayYear {
+                ReplayYearStories(
+                    year: annualReplayYear,
+                    highlights: model.replayHighlights,
+                    mainPlayer: model.player,
+                    clipPlayer: YearClipPlayer(resolver: YearClipPlayer.liveResolver(sources: model.player.sources))
+                ) {
+                    presentingAnnualReplay = false
+                }
+            }
+        }
+        .toolbar {
+            if let annualReplayYear {
+                ToolbarItem(placement: .topBarTrailing) {
+                    ReplayYearButton(year: annualReplayYear.year) {
+                        presentingAnnualReplay = true
+                    }
+                }
+            }
+        }
         .navigationTitle(L10n.listenNow)
         .navigationBarTitleDisplayMode(.large)
         .task {
+            if let yearNumber = ReplayYear.yearShown(today: Date()) {
+                let stats = model.replayStats
+                let facts = model.replayFacts
+                let data = await Task.detached(priority: .utility) { stats.year(yearNumber) }.value
+                if !data.isEmpty {
+                    annualReplayYear = ReplayYear(data: data, genresForArtist: { facts.replayGenres(for: $0) })
+                }
+            }
             #if DEBUG
                 if BrowseDebugLaunch.take("explore") != nil || BrowseDebugLaunch.target == "moodGenre" {
                     model.router.select(.explore)

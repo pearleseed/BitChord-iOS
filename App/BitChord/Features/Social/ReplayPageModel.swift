@@ -14,6 +14,24 @@ protocol ReplayDataSource: Sendable {
     func summary(for period: ReplayPeriod) async -> ReplaySummary
     /// `MM/YY` of the first month anything was recorded, for the cards' "member since".
     func memberSince() async -> String?
+    /// Fixed-calendar-year aggregate for annual Replay (`YYYY-01`..`YYYY-12`).
+    func yearData(for year: Int) async -> ReplayYearData
+}
+
+extension ReplayDataSource {
+    func yearData(for year: Int) async -> ReplayYearData {
+        let summary = await summary(for: .thisYear)
+        var dayMs: [String: Int64] = [:]
+        if let day = summary.busiestDay, summary.busiestDayMs > 0 {
+            dayMs[day] = summary.busiestDayMs
+        }
+        return ReplayYearData(
+            year: year,
+            summary: summary,
+            dayMs: dayMs,
+            monthTops: [],
+            busiestDaySong: summary.songs.first?.song)
+    }
 }
 
 struct LiveReplayDataSource: ReplayDataSource {
@@ -30,6 +48,12 @@ struct LiveReplayDataSource: ReplayDataSource {
 
     func memberSince() async -> String? {
         await Task.detached(priority: .utility) { stats.months().first?.memberSince }.value
+    }
+
+    func yearData(for year: Int) async -> ReplayYearData {
+        let data = await Task.detached(priority: .userInitiated) { stats.year(year) }.value
+        await onSummary()
+        return data
     }
 }
 
@@ -68,6 +92,15 @@ final class ReplayPageModel {
     func load() async {
         memberSince = await source.memberSince()
         await reload()
+    }
+
+    func loadAnnualReplay(
+        for year: Int = Calendar.current.component(.year, from: Date()),
+        genresForArtist: @escaping (String) -> [String] = { _ in [] }
+    ) async -> ReplayYear? {
+        let data = await source.yearData(for: year)
+        guard !data.isEmpty else { return nil }
+        return ReplayYear(data: data, genresForArtist: genresForArtist)
     }
 
     /// Only the first read shows a spinner: switching period must not blank the charts for the

@@ -72,6 +72,9 @@ extension ReplayListeningStats {
             if (0..<24).contains(hour) { bucket.hours[hour] += playedMs }
             let day = calendar.component(.day, from: timestamp)
             bucket.days[day, default: 0] += playedMs
+            if playedMs > 0 {
+                bucket.dayTracks[day, default: [:]][song.videoId, default: 0] += playedMs
+            }
             dirty.insert(bucket.key)
         }
     }
@@ -209,6 +212,73 @@ extension ReplayListeningStats {
                 period: period, version: currentVersion, facts: factsRevision, day: dayKey, summary: summary)
         }
         return summary
+    }
+
+    /// Fixed-calendar-year aggregate for annual Replay (`YYYY-01` through `YYYY-12` in this store's
+    /// local time zone). Flushes pending in-memory plays first so live listening is included.
+    public func year(_ year: Int) -> ReplayYearData {
+        flush()
+        var merger = ReplayBucketMerger()
+        var bucketsByMonth: [String: ReplayStoredBucket] = [:]
+        var monthTops: [ReplayMonthTop] = []
+        for month in months() where month.year == year {
+            guard let bucket = read(month.key) else { continue }
+            merger.add(bucket)
+            bucketsByMonth[month.key] = bucket
+            if let top = bucket.tracks.max(by: {
+                $0.milliseconds != $1.milliseconds ? $0.milliseconds < $1.milliseconds : $0.plays < $1.plays
+            }) {
+                let song = Song(
+                    videoId: top.id, title: top.title, artist: top.artist,
+                    thumbnailUrl: top.art, artistId: top.artistId,
+                    albumId: top.albumId, albumName: top.album)
+                monthTops.append(
+                    ReplayMonthTop(
+                        month: month,
+                        song: ReplayRankedSong(song: song, ms: top.milliseconds, plays: top.plays)))
+            }
+        }
+        let summary = merger.toSummary(period: .thisYear, label: String(year), facts: facts)
+        let busiestDaySong = Self.busiestDaySong(
+            for: summary.busiestDay,
+            bucketsByMonth: bucketsByMonth,
+            mergedTracks: merger.tracks)
+        return ReplayYearData(
+            year: year,
+            summary: summary,
+            dayMs: merger.days,
+            monthTops: monthTops,
+            busiestDaySong: busiestDaySong)
+    }
+
+    private static func busiestDaySong(
+        for isoDay: String?,
+        bucketsByMonth: [String: ReplayStoredBucket],
+        mergedTracks: [String: ReplayTrackEntry]
+    ) -> Song? {
+        guard let isoDay, isoDay.count == 10 else { return nil }
+        let monthKey = String(isoDay.prefix(7))
+        let dayPart = Int(isoDay.suffix(2))
+        guard let bucket = bucketsByMonth[monthKey] else { return nil }
+        if let dayPart, let perTrack = bucket.dayTracks?[dayPart],
+            let winner = perTrack.max(by: { $0.value < $1.value })?.key,
+            let entry = bucket.tracks.first(where: { $0.id == winner }) ?? mergedTracks[winner]
+        {
+            return Song(
+                videoId: entry.id, title: entry.title, artist: entry.artist,
+                thumbnailUrl: entry.art, artistId: entry.artistId,
+                albumId: entry.albumId, albumName: entry.album)
+        }
+        // Fallback for legacy buckets written before per-day track totals existed.
+        guard
+            let top = bucket.tracks.max(by: {
+                $0.milliseconds != $1.milliseconds ? $0.milliseconds < $1.milliseconds : $0.plays < $1.plays
+            })
+        else { return nil }
+        return Song(
+            videoId: top.id, title: top.title, artist: top.artist,
+            thumbnailUrl: top.art, artistId: top.artistId,
+            albumId: top.albumId, albumName: top.album)
     }
 
     /// Every month with a file, oldest first. Unparseable files are ignored, never deleted here.

@@ -89,4 +89,21 @@ final class LocalizationTests: XCTestCase {
             L10n.showBestPartSubtitle,
             "A button on the artwork that skips to the part of the song people replay most")
     }
+
+    func testAnnualReplayStringsAndPluralsResolveInEnglish() {
+        LanguageBundle.override = "en"
+        XCTAssertEqual(L10n.replayYearOpen("2026"), "Open your Replay 2026")
+        XCTAssertEqual(L10n.replayYearBuilding, "Building your year…")
+        XCTAssertEqual(L10n.replayYearBusiestStart, "Your biggest day was")
+        XCTAssertEqual(L10n.replayYearClockStart, "You came alive around")
+        XCTAssertEqual(L10n.replayYearNightOwl, "Night Owl")
+        XCTAssertEqual(L10n.replayYearMinutesWord(1), "minute")
+        XCTAssertEqual(L10n.replayYearMinutesWord(42), "minutes")
+        XCTAssertEqual(L10n.replayYearPlayedTimes(1, formatted: "1"), "Played 1 time")
+        XCTAssertEqual(L10n.replayYearPlayedTimes(12, formatted: "12"), "Played 12 times")
+        XCTAssertEqual(L10n.replayYearSongsWord(1), "song")
+        XCTAssertEqual(L10n.replayYearSongsWord(5), "songs")
+        XCTAssertEqual(L10n.replayYearMute, "Mute the story")
+        XCTAssertEqual(L10n.replayYearUnmute, "Unmute the story")
+    }
 }

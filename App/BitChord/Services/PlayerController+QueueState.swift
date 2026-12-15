@@ -6,6 +6,7 @@ import Observation
 import Playback
 import PlaybackPolicy
 import PlaybackQueue
+import Replay
 
 extension PlayerController {
 
@@ -127,6 +128,7 @@ extension PlayerController {
         source: QueueSource? = nil,
         continuation: QueueContinuation.Source? = nil
     ) -> QueueEditResult {
+        noteUserPlaybackCommand()
         let result: QueueEditResult
         if let source {
             result = queue.playFrom(songs, index: index, source: source, continuation: continuation)
@@ -141,6 +143,7 @@ extension PlayerController {
     /// queue follows, and AutoPlay carries on from it.
     @discardableResult
     func playSong(_ song: Song, source: QueueSource) -> QueueEditResult {
+        noteUserPlaybackCommand()
         let result = queue.playSong(song, source: source)
         announce(result)
         return result
@@ -161,6 +164,7 @@ extension PlayerController {
     /// "Start radio": replaces the queue with YouTube Music's radio for `song`.
     @discardableResult
     func startRadio(from song: Song) async -> RadioStartResult {
+        noteUserPlaybackCommand()
         let result = await queue.startRadio(from: song)
         switch result {
         case .started(let name): notice = QueueNotice(message: L10n.radioStarted(name), symbol: AppSymbol.radio)
@@ -175,6 +179,7 @@ extension PlayerController {
 
     @discardableResult
     func playNext(_ songs: [Song]) -> QueueEditResult {
+        noteUserPlaybackCommand()
         let result = songs.count == 1 ? queue.playNext(songs[0]) : queue.queueSongs(songs, next: true)
         announce(result, next: true)
         return result
@@ -182,6 +187,7 @@ extension PlayerController {
 
     @discardableResult
     func addToQueue(_ songs: [Song]) -> QueueEditResult {
+        noteUserPlaybackCommand()
         let result = songs.count == 1 ? queue.addToQueue(songs[0]) : queue.queueSongs(songs, next: false)
         announce(result, next: false)
         return result
@@ -190,13 +196,17 @@ extension PlayerController {
     /// A swipe on a song row: play next or add to queue, per the swipe setting.
     @discardableResult
     func queueFromSwipe(_ song: Song) -> QueueEditResult {
+        noteUserPlaybackCommand()
         let result = queue.queueFromSwipe(song)
         announce(result, next: settings.swipeToPlayNext)
         return result
     }
 
     @discardableResult
-    func jump(to index: Int) -> QueueEditResult { refusalNotice(queue.jump(to: index)) }
+    func jump(to index: Int) -> QueueEditResult {
+        noteUserPlaybackCommand()
+        return refusalNotice(queue.jump(to: index))
+    }
 
     @discardableResult
     func move(from: Int, to destination: Int) -> QueueEditResult {
@@ -210,7 +220,10 @@ extension PlayerController {
     func remove(at indices: IndexSet) -> QueueEditResult { refusalNotice(queue.removeFromQueue(at: indices)) }
 
     @discardableResult
-    func clearQueue() -> QueueEditResult { refusalNotice(queue.clearUserQueue()) }
+    func clearQueue() -> QueueEditResult {
+        noteUserPlaybackCommand()
+        return refusalNotice(queue.clearUserQueue())
+    }
 
     @discardableResult
     func clearPlayedHistory() -> QueueEditResult { refusalNotice(queue.clearPlayedHistory()) }
@@ -228,6 +241,7 @@ extension PlayerController {
 
     func play() {
         guard currentSong != nil else { return }
+        noteUserPlaybackCommand()
         if let partyTransport, isInParty {
             Task { @MainActor [weak self] in
                 guard await partyTransport(true) == false else { return }
@@ -273,13 +287,15 @@ extension PlayerController {
     /// Next. Returns false when there is nowhere to go or a party host holds the controls.
     @discardableResult
     func next() -> Bool {
-        refusalNotice(queue.skipToNext()) == .done
+        noteUserPlaybackCommand()
+        return refusalNotice(queue.skipToNext()) == .done
     }
 
     /// Previous: back a track within the first 10 s, otherwise to the start of this one.
     @discardableResult
     func previous() -> Bool {
-        refusalNotice(queue.skipToPrevious(positionMs: Int64(engine.position * 1_000))) == .done
+        noteUserPlaybackCommand()
+        return refusalNotice(queue.skipToPrevious(positionMs: Int64(engine.position * 1_000))) == .done
     }
 
     func seek(to seconds: TimeInterval) {
@@ -287,6 +303,7 @@ extension PlayerController {
             notice = QueueNotice(message: L10n.listenTogetherHostOnlyNotice, symbol: nil)
             return
         }
+        noteUserPlaybackCommand()
         engine.seek(to: seconds)
         // Here rather than in the checkpoint handler, which drops zeros: a seek to the start is real. The engine's
         // position is the clamped target.
@@ -304,5 +321,59 @@ extension PlayerController {
     func setSpeed(_ speed: Float) {
         settings.playbackSpeed = min(
             max(speed, AudioPlayerEngine.speedRange.lowerBound), AudioPlayerEngine.speedRange.upperBound)
+    }
+
+    // MARK: - Annual Replay playback handoff
+
+    func addUserPlaybackCommandObserver(_ handler: @escaping @MainActor () -> Void) -> UUID {
+        let id = UUID()
+        userPlaybackCommandHandlers[id] = handler
+        return id
+    }
+
+    func removeUserPlaybackCommandObserver(_ id: UUID) {
+        userPlaybackCommandHandlers.removeValue(forKey: id)
+    }
+
+    func noteUserPlaybackCommand() {
+        userPlaybackCommandEpoch &+= 1
+        let handlers = Array(userPlaybackCommandHandlers.values)
+        for handler in handlers { handler() }
+    }
+
+    /// Captures the current queue, track, playhead and play state without mutating the queue.
+    func captureAnnualStorySnapshot() -> YearPlaybackSnapshot? {
+        guard !songs.isEmpty, currentIndex >= 0, currentIndex < songs.count else { return nil }
+        return YearPlaybackSnapshot(
+            songs: songs,
+            currentIndex: currentIndex,
+            positionMs: Int64(max(0, position) * 1_000),
+            wasPlaying: playWhenReady)
+    }
+
+    /// Pauses main playback for an annual story without counting as a user playback takeover.
+    func pauseForAnnualStory() {
+        musicOnlyHold = nil
+        engine.pause()
+    }
+
+    /// Restores a snapshot captured before opening the annual Replay story.
+    func restoreAnnualStorySnapshot(_ snapshot: YearPlaybackSnapshot) {
+        guard !snapshot.songs.isEmpty, snapshot.currentIndex >= 0, snapshot.currentIndex < snapshot.songs.count else {
+            return
+        }
+        let targetSeconds = TimeInterval(snapshot.positionMs) / 1_000
+        if songs == snapshot.songs && currentIndex == snapshot.currentIndex {
+            if abs(engine.position - targetSeconds) > 0.5 {
+                engine.seek(to: targetSeconds)
+            }
+            if snapshot.wasPlaying { playNow() }
+        } else {
+            queue.setItems(
+                snapshot.songs,
+                startIndex: snapshot.currentIndex,
+                startPositionMs: snapshot.positionMs,
+                playback: snapshot.wasPlaying ? .play : .pause)
+        }
     }
 }
