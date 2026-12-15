@@ -38,6 +38,7 @@ final class PartyPlaybackBridge: PartyPlayerBridge, @unchecked Sendable {
     func load(tracks: [PartyTrack], index: Int, positionMs: Int64, startPlaying: Bool) async -> Bool {
         await MainActor.run { () -> Bool in
             guard let player else { return false }
+            player.noteUserPlaybackCommand()
             // Transitions would start the next song at a different moment on every device.
             player.engine.transitionsSuspended = true
             player.queue.setItems(
@@ -48,20 +49,30 @@ final class PartyPlaybackBridge: PartyPlayerBridge, @unchecked Sendable {
     }
 
     func play() async {
-        await MainActor.run { player?.engine.play() }
+        await MainActor.run {
+            player?.noteUserPlaybackCommand()
+            player?.engine.play()
+        }
     }
 
     func pause() async {
-        await MainActor.run { player?.engine.pause() }
+        await MainActor.run {
+            player?.noteUserPlaybackCommand()
+            player?.engine.pause()
+        }
     }
 
     func seek(to positionMs: Int64) async {
-        await MainActor.run { player?.engine.seek(to: TimeInterval(positionMs) / 1_000) }
+        await MainActor.run {
+            player?.noteUserPlaybackCommand()
+            player?.engine.seek(to: TimeInterval(positionMs) / 1_000)
+        }
     }
 
     func setUpcoming(_ tracks: [PartyTrack]) async {
         await MainActor.run {
             guard let player else { return }
+            player.noteUserPlaybackCommand()
             let state = player.queueState
             let from = min(state.currentIndex + 1, state.songs.count)
             player.queue.replaceItems(in: from..<state.songs.count, with: tracks.map(PartyTrackMapping.toSong))
@@ -69,12 +80,16 @@ final class PartyPlaybackBridge: PartyPlayerBridge, @unchecked Sendable {
     }
 
     func appendUpcoming(_ tracks: [PartyTrack]) async {
-        await MainActor.run { player?.queue.appendItems(tracks.map(PartyTrackMapping.toSong)) }
+        await MainActor.run {
+            player?.noteUserPlaybackCommand()
+            player?.queue.appendItems(tracks.map(PartyTrackMapping.toSong))
+        }
     }
 
     func trimUpcoming(toCount count: Int) async {
         await MainActor.run {
             guard let player else { return }
+            player.noteUserPlaybackCommand()
             let state = player.queueState
             let keepUntil = min(state.currentIndex + 1 + max(count, 0), state.songs.count)
             guard keepUntil < state.songs.count else { return }
@@ -85,6 +100,7 @@ final class PartyPlaybackBridge: PartyPlayerBridge, @unchecked Sendable {
     func moveUpcoming(from: Int, to destination: Int) async {
         await MainActor.run {
             guard let player else { return }
+            player.noteUserPlaybackCommand()
             let base = player.queueState.currentIndex + 1
             player.queue.moveItem(from: base + from, to: base + destination)
         }

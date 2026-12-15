@@ -14,14 +14,16 @@ import UIKit
 @MainActor
 @Observable
 final class ReplayYearStoryPlayer {
-    static let muteDefaultsKey = "replay.year.muted"
-    static let highlightConcurrency = 3
-    static let backZone = 0.32
-    static let maxTick: TimeInterval = 0.25
+    nonisolated static let muteDefaultsKey = "replay.year.muted"
+    nonisolated static let highlightConcurrency = 3
+    nonisolated static let buildMaxWait: Duration = .milliseconds(2_500)
+    nonisolated static let backZone = 0.32
+    nonisolated static let maxTick: TimeInterval = 0.25
 
     let year: ReplayYear
     let pageDuration: TimeInterval
     @ObservationIgnored private let defaults: UserDefaults?
+    @ObservationIgnored private var highlightLoadTask: Task<Void, Never>?
 
     private(set) var current: Int = 0
     private(set) var progress: Double = 0
@@ -48,7 +50,10 @@ final class ReplayYearStoryPlayer {
     var slides: [YearSlide] { year.slides }
     var slide: YearSlide { slides.indices.contains(current) ? slides[current] : .summary }
     var isLast: Bool { current >= slides.count - 1 }
-    var isRunning: Bool { !building && !held && !paused && !suspended }
+    /// Combined pause state for clip audio: holding a finger, showing a sheet, or suspending
+    /// (background/VoiceOver) all hold the clip without clobbering one another.
+    var isClipHeld: Bool { held || paused || suspended }
+    var isRunning: Bool { !building && !isClipHeld }
     var currentSong: Song? { year.clips[slide] }
 
     var currentHighlightStartMs: Int64 {
@@ -57,42 +62,121 @@ final class ReplayYearStoryPlayer {
         return HighlightLocator.fallbackMs(durationMs: Int64(song.durationMillis))
     }
 
-    /// Resolves highlight start positions for all planned clips using T33's `ReplayHighlights`
-    /// (up to 3 concurrent lookups, matching Android's semaphore).
-    func loadHighlights(using locator: ReplayHighlights) async {
-        let uniqueSongs = Array(
-            Dictionary(grouping: year.clips.values, by: \.videoId).compactMap { $0.value.first })
-        guard !uniqueSongs.isEmpty else {
+    /// Starts resolving highlight start positions in the background (concurrency 3), gating
+    /// `building` ONLY on the first card's clip up to `buildTimeout` (matching Android's
+    /// `BUILD_MAX_MS`) so later slow lookups never block opening the story.
+    func startLoadingHighlights(
+        using locator: ReplayHighlights,
+        buildTimeout: Duration = ReplayYearStoryPlayer.buildMaxWait
+    ) async {
+        highlightLoadTask?.cancel()
+        var orderedSongs: [Song] = []
+        var seen: Set<String> = []
+        for slide in year.slides {
+            if let song = year.clips[slide], seen.insert(song.videoId).inserted {
+                orderedSongs.append(song)
+            }
+        }
+        guard !orderedSongs.isEmpty else {
             building = false
             return
         }
-        building = true
-        defer { building = false }
 
-        var resolved: [String: HighlightStart] = [:]
-        var index = 0
-        await withTaskGroup(of: (String, HighlightStart).self) { group in
-            while index < min(Self.highlightConcurrency, uniqueSongs.count) {
-                let song = uniqueSongs[index]
-                index += 1
-                group.addTask {
-                    let start = await locator.start(for: song)
-                    return (song.videoId, start)
-                }
-            }
-            while let (videoId, start) = await group.next() {
-                resolved[videoId] = start
-                if index < uniqueSongs.count, !Task.isCancelled {
-                    let song = uniqueSongs[index]
+        let firstSong = year.slides.first.flatMap { year.clips[$0] }
+        let remainingSongs = orderedSongs.filter { $0.videoId != firstSong?.videoId }
+
+        building = true
+
+        // Kick off remaining slides concurrently in the background (up to highlightConcurrency).
+        highlightLoadTask = Task { [weak self] in
+            guard !remainingSongs.isEmpty else { return }
+            var index = 0
+            await withTaskGroup(of: (String, HighlightStart).self) { group in
+                while index < min(Self.highlightConcurrency, remainingSongs.count) {
+                    let song = remainingSongs[index]
                     index += 1
                     group.addTask {
-                        let nextStart = await locator.start(for: song)
-                        return (song.videoId, nextStart)
+                        let start = await locator.start(for: song)
+                        return (song.videoId, start)
+                    }
+                }
+                while let (videoId, start) = await group.next() {
+                    guard let self, !Task.isCancelled else { return }
+                    self.highlights[videoId] = start
+                    if index < remainingSongs.count, !Task.isCancelled {
+                        let song = remainingSongs[index]
+                        index += 1
+                        group.addTask {
+                            let nextStart = await locator.start(for: song)
+                            return (song.videoId, nextStart)
+                        }
                     }
                 }
             }
         }
-        highlights = resolved
+
+        // Gate the building overlay ONLY on card 1 (or timeout) without waiting on slow lookups.
+        if let firstSong {
+            let firstTask = Task { await locator.start(for: firstSong) }
+            let winner: HighlightStart? = await raceFirstHighlight(firstTask, timeout: buildTimeout)
+            if let winner {
+                highlights[firstSong.videoId] = winner
+            } else {
+                // If card 1 finishes after the build gate, still record it in the background.
+                let previousTask = highlightLoadTask
+                highlightLoadTask = Task { [weak self] in
+                    await withTaskCancellationHandler {
+                        let late = await firstTask.value
+                        if let self, !Task.isCancelled {
+                            self.highlights[firstSong.videoId] = late
+                        }
+                        await previousTask?.value
+                    } onCancel: {
+                        firstTask.cancel()
+                        previousTask?.cancel()
+                    }
+                }
+            }
+        }
+        building = false
+    }
+
+    private func raceFirstHighlight(
+        _ firstTask: Task<HighlightStart, Never>,
+        timeout: Duration
+    ) async -> HighlightStart? {
+        final class Once {
+            var done = false
+        }
+        let once = Once()
+        let timeoutTask = Task { @MainActor in
+            try? await Task.sleep(for: timeout)
+        }
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                Task { @MainActor in
+                    await timeoutTask.value
+                    guard !once.done else { return }
+                    once.done = true
+                    continuation.resume(returning: nil)
+                }
+                Task { @MainActor in
+                    let result = await firstTask.value
+                    timeoutTask.cancel()
+                    guard !once.done else { return }
+                    once.done = true
+                    continuation.resume(returning: result)
+                }
+            }
+        } onCancel: {
+            timeoutTask.cancel()
+            firstTask.cancel()
+        }
+    }
+
+    func cancelHighlightLoading() {
+        highlightLoadTask?.cancel()
+        highlightLoadTask = nil
     }
 
     func toggleMuted() {
@@ -199,15 +283,18 @@ struct ReplayYearStories: View {
         }
         .statusBarHidden(true)
         .task {
+            story.suspended = voiceOver || scenePhase != .active
+            clipPlayer.setHeld(story.isClipHeld)
             clipPlayer.setMuted(story.muted)
             clipPlayer.beginStory(with: mainPlayer)
             if let highlights {
-                await story.loadHighlights(using: highlights)
+                await story.startLoadingHighlights(using: highlights)
             }
             playCurrentSlideClip()
             await runClock()
         }
         .onDisappear {
+            story.cancelHighlightLoading()
             clipPlayer.endStory(with: mainPlayer)
         }
         .onChange(of: story.current) { _, _ in
@@ -216,16 +303,14 @@ struct ReplayYearStories: View {
         .onChange(of: story.muted) { _, muted in
             clipPlayer.setMuted(muted)
         }
-        .onChange(of: story.held) { _, held in
-            clipPlayer.setHeld(held)
+        .onChange(of: story.isClipHeld) { _, isHeld in
+            clipPlayer.setHeld(isHeld)
         }
         .onChange(of: shareSlide != nil) { _, presenting in
             story.paused = presenting
-            clipPlayer.setHeld(presenting || story.held)
         }
         .onChange(of: scenePhase) { _, phase in
             story.suspended = voiceOver || phase != .active
-            clipPlayer.setHeld(story.suspended || story.paused || story.held)
         }
         .onChange(of: voiceOver) { _, enabled in
             story.suspended = enabled || scenePhase != .active

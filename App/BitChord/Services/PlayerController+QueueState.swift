@@ -210,14 +210,21 @@ extension PlayerController {
 
     @discardableResult
     func move(from: Int, to destination: Int) -> QueueEditResult {
-        refusalNotice(queue.moveInQueue(from: from, to: destination))
+        noteUserPlaybackCommand()
+        return refusalNotice(queue.moveInQueue(from: from, to: destination))
     }
 
     @discardableResult
-    func remove(at index: Int) -> QueueEditResult { refusalNotice(queue.removeFromQueue(at: index)) }
+    func remove(at index: Int) -> QueueEditResult {
+        noteUserPlaybackCommand()
+        return refusalNotice(queue.removeFromQueue(at: index))
+    }
 
     @discardableResult
-    func remove(at indices: IndexSet) -> QueueEditResult { refusalNotice(queue.removeFromQueue(at: indices)) }
+    func remove(at indices: IndexSet) -> QueueEditResult {
+        noteUserPlaybackCommand()
+        return refusalNotice(queue.removeFromQueue(at: indices))
+    }
 
     @discardableResult
     func clearQueue() -> QueueEditResult {
@@ -226,10 +233,16 @@ extension PlayerController {
     }
 
     @discardableResult
-    func clearPlayedHistory() -> QueueEditResult { refusalNotice(queue.clearPlayedHistory()) }
+    func clearPlayedHistory() -> QueueEditResult {
+        noteUserPlaybackCommand()
+        return refusalNotice(queue.clearPlayedHistory())
+    }
 
     @discardableResult
-    func undoQueueEdit() -> QueueEditResult { refusalNotice(queue.undoQueueEdit()) }
+    func undoQueueEdit() -> QueueEditResult {
+        noteUserPlaybackCommand()
+        return refusalNotice(queue.undoQueueEdit())
+    }
 
     func dismissQueueUndo() { queue.dismissUndo() }
 
@@ -271,6 +284,7 @@ extension PlayerController {
     }
 
     func pause() {
+        noteUserPlaybackCommand()
         musicOnlyHold = nil
         if let partyTransport, isInParty {
             // A listener in a locked party pauses their own device only; anyone else's pause is

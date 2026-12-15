@@ -46,6 +46,9 @@ final class YearClipPlayer {
     private var loadTask: Task<Void, Never>?
     private var stopTask: Task<Void, Never>?
     private var fadeTask: Task<Void, Never>?
+    private var activeTicket: YearClipTicket?
+    private var remainingClipMs = 0
+    private var clipPlayStartedAt: ContinuousClock.Instant?
     private var playbackCommandObserverId: UUID?
     private weak var observedMainPlayer: PlayerController?
     private var interruptionObserver: NSObjectProtocol?
@@ -59,6 +62,9 @@ final class YearClipPlayer {
     private(set) var discardedLateClipCount = 0
     private(set) var lastAppliedClipLengthMs: Int?
     private(set) var lastAppliedStartMs: Int?
+
+    var activeDeckVolume: Float { activeDeck.volume }
+    var remainingClipDurationMs: Int { currentRemainingClipMs() }
 
     init(resolver: @escaping YearClipAssetResolver) {
         self.resolver = resolver
@@ -159,7 +165,12 @@ final class YearClipPlayer {
         let songDurationMs = song.durationMillis > 0 ? Int(song.durationMillis) : nil
         let resolve = resolver
         let task = Task { [weak self] in
-            let resolved = await resolve(song)
+            var resolved = await resolve(song)
+            if let clip = resolved, clip.durationMs == nil, songDurationMs == nil {
+                if let assetDurationMs = await Self.loadAssetDurationMs(clip.asset) {
+                    resolved = YearClipAsset(asset: clip.asset, durationMs: assetDurationMs)
+                }
+            }
             await MainActor.run {
                 self?.applyResolvedClip(
                     resolved,
@@ -174,30 +185,24 @@ final class YearClipPlayer {
     }
 
     func setHeld(_ held: Bool) {
+        guard self.held != held else { return }
         self.held = held
         if held {
-            activeDeck.pause()
-            isClipPlaying = false
-        } else if !muted, activeVideoId != nil, guardState.isActive,
-            !guardState.supersededByNewPlayback, !guardState.interrupted
-        {
-            activeDeck.play()
-            isClipPlaying = true
+            pauseActiveClipPlayback()
+        } else {
+            resumeActiveClipPlaybackIfEligible()
         }
     }
 
     func setMuted(_ muted: Bool) {
+        guard self.muted != muted else { return }
         self.muted = muted
-        activeDeck.volume = muted ? 0 : 1
         standbyDeck.volume = 0
         if muted {
-            activeDeck.pause()
-            isClipPlaying = false
-        } else if !held, activeVideoId != nil, guardState.isActive,
-            !guardState.supersededByNewPlayback, !guardState.interrupted
-        {
-            activeDeck.play()
-            isClipPlaying = true
+            pauseActiveClipPlayback()
+            activeDeck.volume = 0
+        } else {
+            resumeActiveClipPlaybackIfEligible()
         }
     }
 
@@ -281,6 +286,9 @@ final class YearClipPlayer {
 
         activeIsA.toggle()
         activeVideoId = song.videoId
+        activeTicket = ticket
+        remainingClipMs = clipLengthMs
+        clipPlayStartedAt = nil
         appliedClipCount += 1
         lastAppliedStartMs = max(0, startMs)
         lastAppliedClipLengthMs = clipLengthMs
@@ -288,14 +296,60 @@ final class YearClipPlayer {
         if !muted && !held {
             incoming.play()
             isClipPlaying = true
+            clipPlayStartedAt = .now
             startCrossfade(incoming: incoming, outgoing: outgoing, ticket: ticket)
+            scheduleClipStop(afterMs: clipLengthMs, ticket: ticket)
         } else {
             outgoing.pause()
             outgoing.volume = 0
+            outgoing.replaceCurrentItem(with: nil)
+            incoming.volume = muted ? 0 : 1
             isClipPlaying = false
         }
+    }
 
-        scheduleClipStop(afterMs: clipLengthMs, ticket: ticket)
+    private func pauseActiveClipPlayback() {
+        fadeTask?.cancel()
+        fadeTask = nil
+        stopTask?.cancel()
+        stopTask = nil
+        remainingClipMs = currentRemainingClipMs()
+        clipPlayStartedAt = nil
+        activeDeck.pause()
+        standbyDeck.pause()
+        standbyDeck.volume = 0
+        isClipPlaying = false
+    }
+
+    private func resumeActiveClipPlaybackIfEligible() {
+        guard !isClipPlaying, !held, !muted, activeVideoId != nil, let ticket = activeTicket,
+            guardState.shouldApplyClipCompletion(ticket), remainingClipMs > 0
+        else {
+            return
+        }
+        standbyDeck.pause()
+        standbyDeck.volume = 0
+        activeDeck.volume = 1
+        activeDeck.play()
+        isClipPlaying = true
+        clipPlayStartedAt = .now
+        scheduleClipStop(afterMs: remainingClipMs, ticket: ticket)
+    }
+
+    private func currentRemainingClipMs() -> Int {
+        guard let started = clipPlayStartedAt else { return remainingClipMs }
+        let elapsed = started.duration(to: .now)
+        let elapsedMs =
+            Int(elapsed.components.seconds) * 1_000
+            + Int(elapsed.components.attoseconds / 1_000_000_000_000_000)
+        return max(0, remainingClipMs - max(0, elapsedMs))
+    }
+
+    private static func loadAssetDurationMs(_ asset: AVAsset) async -> Int? {
+        guard let duration = try? await asset.load(.duration), duration.isNumeric else { return nil }
+        let seconds = CMTimeGetSeconds(duration)
+        guard seconds.isFinite, seconds > 0 else { return nil }
+        return Int((seconds * 1_000).rounded())
     }
 
     private func startCrossfade(incoming: AVPlayer, outgoing: AVPlayer, ticket: YearClipTicket) {
@@ -304,7 +358,7 @@ final class YearClipPlayer {
             let stepNs = Self.crossfadeDurationNs / UInt64(Self.crossfadeSteps)
             for step in 1...Self.crossfadeSteps {
                 try? await Task.sleep(nanoseconds: stepNs)
-                guard let self, !Task.isCancelled, self.guardState.shouldApplyClipCompletion(ticket) else {
+                guard let self, !Task.isCancelled, !self.held, self.guardState.shouldApplyClipCompletion(ticket) else {
                     outgoing.pause()
                     outgoing.volume = 0
                     return
@@ -324,7 +378,11 @@ final class YearClipPlayer {
         let clampedMs = max(0, min(lengthMs, YearHighlights.maxClipLengthMs))
         stopTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(clampedMs) * 1_000_000)
-            guard let self, !Task.isCancelled, self.guardState.shouldApplyClipCompletion(ticket) else { return }
+            guard let self, !Task.isCancelled, !self.held, !self.muted,
+                self.guardState.shouldApplyClipCompletion(ticket)
+            else { return }
+            self.remainingClipMs = 0
+            self.clipPlayStartedAt = nil
             self.activeDeck.pause()
             self.isClipPlaying = false
         }
@@ -332,6 +390,9 @@ final class YearClipPlayer {
 
     private func silenceActiveDeck() {
         activeVideoId = nil
+        activeTicket = nil
+        remainingClipMs = 0
+        clipPlayStartedAt = nil
         isClipPlaying = false
         activeDeck.pause()
         activeDeck.volume = 0
@@ -339,6 +400,9 @@ final class YearClipPlayer {
 
     private func stopBothDecks() {
         activeVideoId = nil
+        activeTicket = nil
+        remainingClipMs = 0
+        clipPlayStartedAt = nil
         isClipPlaying = false
         deckA.pause()
         deckA.volume = 0

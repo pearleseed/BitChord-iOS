@@ -1,5 +1,6 @@
 import AVFoundation
 import BitChordCore
+import ListenTogether
 import PlaybackQueue
 import Replay
 import SwiftUI
@@ -84,9 +85,203 @@ final class ReplayYearTests: XCTestCase {
             directory: nil,
             fetchWebNext: { _ in Data() },
             fetchSyncedCues: { _, _ in [] })
-        await story.loadHighlights(using: locator)
+        await story.startLoadingHighlights(using: locator)
         XCTAssertFalse(story.building)
-        XCTAssertEqual(story.highlights.count, Set(year.clips.values.map(\.videoId)).count)
+        if let firstSong = story.currentSong {
+            XCTAssertNotNil(story.highlights[firstSong.videoId])
+        }
+        story.cancelHighlightLoading()
+    }
+
+    func testBuildingGatesOnlyOnFirstCardAndDoesNotBlockOnSlowLaterCards() async throws {
+        // Use a rich 12-song year so card 1 (.opener) and later cards all have distinct clips.
+        let songs = (1...12).map { idx in
+            ReplayRankedSong(
+                song: Song(
+                    videoId: String(format: "ytClip%05d", idx),
+                    title: "Track \(idx)",
+                    artist: "Artist \(idx)",
+                    durationText: "3:20"),
+                ms: Int64(200_000 * (13 - idx)),
+                plays: 13 - idx)
+        }
+        let summary = ReplaySummary(
+            period: .thisYear,
+            label: "2026",
+            totalMs: songs.reduce(0) { $0 + $1.milliseconds },
+            totalPlays: songs.reduce(0) { $0 + $1.plays },
+            songs: songs,
+            artists: songs.map { ReplayRankedEntry(title: $0.song.artist, ms: $0.milliseconds, plays: $0.plays) },
+            albums: [],
+            genres: [],
+            hourOfDay: Array(repeating: 60_000, count: 24),
+            busiestDay: "2026-07-04",
+            busiestDayMs: 600_000,
+            distinctSongs: songs.count,
+            distinctArtists: songs.count,
+            distinctAlbums: 0,
+            since: "2026-01")
+        let year = ReplayYear(
+            year: 2026,
+            summary: summary,
+            dayMs: ["2026-07-04": 600_000],
+            monthTops: [],
+            busiestDaySong: songs[5].song)
+        let firstVideoId = try XCTUnwrap(year.slides.first.flatMap { year.clips[$0]?.videoId })
+        let otherVideoIds = Set(year.clips.values.map(\.videoId)).subtracting([firstVideoId])
+        XCTAssertFalse(otherVideoIds.isEmpty)
+
+        // Later cards block on `laterGate`; card 1 resolves immediately.
+        let laterGate = AsyncClipGate()
+        let locator = ReplayHighlights(
+            directory: nil,
+            fetchWebNext: { _ in Data() },
+            fetchSyncedCues: { song, _ in
+                if song.videoId != firstVideoId {
+                    await laterGate.wait()
+                }
+                return []
+            })
+
+        let story = ReplayYearStoryPlayer(year: year, defaults: nil)
+        let startedAt = ContinuousClock.now
+        await story.startLoadingHighlights(using: locator, buildTimeout: .seconds(5))
+        let elapsed = startedAt.duration(to: .now)
+
+        XCTAssertFalse(story.building)
+        XCTAssertNotNil(story.highlights[firstVideoId])
+        XCTAssertLessThan(elapsed, .seconds(2))
+
+        // Releasing the gate lets remaining cards populate incrementally in the background.
+        await laterGate.release()
+        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+        while story.highlights.count < otherVideoIds.count + 1 && ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(Set(story.highlights.keys), Set(year.clips.values.map(\.videoId)))
+        story.cancelHighlightLoading()
+
+        // If card 1 itself is slow, buildTimeout still opens the story promptly.
+        let firstGate = AsyncClipGate()
+        let slowLocator = ReplayHighlights(
+            directory: nil,
+            fetchWebNext: { _ in Data() },
+            fetchSyncedCues: { _, _ in
+                await firstGate.wait()
+                return []
+            })
+        let timedStory = ReplayYearStoryPlayer(year: year, defaults: nil)
+        let timeoutStart = ContinuousClock.now
+        await timedStory.startLoadingHighlights(using: slowLocator, buildTimeout: .milliseconds(60))
+        XCTAssertFalse(timedStory.building)
+        XCTAssertLessThan(timeoutStart.duration(to: .now), .seconds(1))
+        timedStory.cancelHighlightLoading()
+        await firstGate.release()
+    }
+
+    func testCombinedHoldPauseSuspendedDoesNotResumeClipWhilePausedOrSuspended() async {
+        let year = sampleFullYear()
+        let story = ReplayYearStoryPlayer(year: year, defaults: nil)
+        let clipPlayer = YearClipPlayer { _ in
+            YearClipAsset(url: URL(fileURLWithPath: "/tmp/clip-combined.m4a"), durationMs: 30_000)
+        }
+        clipPlayer.beginStory(with: nil)
+
+        // Start with suspended = true (e.g. VoiceOver active or scene inactive on open).
+        story.suspended = true
+        XCTAssertTrue(story.isClipHeld)
+        clipPlayer.setHeld(story.isClipHeld)
+
+        let load = clipPlayer.play(
+            song: Song(videoId: "comb1", title: "Track", artist: "Artist", durationText: "0:30"),
+            slide: .opener,
+            highlightStartMs: 1_200)
+        await load?.value
+        XCTAssertFalse(clipPlayer.isClipPlaying)
+
+        // Releasing touch hold while suspended or paused MUST NOT resume clip audio.
+        story.held = true
+        clipPlayer.setHeld(story.isClipHeld)
+        story.held = false
+        clipPlayer.setHeld(story.isClipHeld)
+        XCTAssertTrue(story.isClipHeld)
+        XCTAssertFalse(clipPlayer.isClipPlaying)
+
+        story.paused = true
+        story.suspended = false
+        clipPlayer.setHeld(story.isClipHeld)
+        XCTAssertTrue(story.isClipHeld)
+        XCTAssertFalse(clipPlayer.isClipPlaying)
+
+        // Only once all three clear does clip playback resume with full volume.
+        story.paused = false
+        clipPlayer.setHeld(story.isClipHeld)
+        XCTAssertFalse(story.isClipHeld)
+        XCTAssertTrue(clipPlayer.isClipPlaying)
+        XCTAssertEqual(clipPlayer.activeDeckVolume, 1, accuracy: 0.001)
+
+        clipPlayer.endStory(with: nil)
+    }
+
+    func testClipResolvedWhileHeldRestoresVolumeAndPreservesRemainingDurationOnRelease() async {
+        let clipPlayer = YearClipPlayer { _ in
+            YearClipAsset(url: URL(fileURLWithPath: "/tmp/clip-held.m4a"), durationMs: 9_600)
+        }
+        clipPlayer.beginStory(with: nil)
+        clipPlayer.setHeld(true)
+
+        // slide.opener revealAtMs = 1200 -> highlightStartMs 9950 yields startMs = 9000, remaining = 600 ms.
+        let load = clipPlayer.play(
+            song: Song(videoId: "held1", title: "Held Clip", artist: "Artist", durationText: "0:10"),
+            slide: .opener,
+            highlightStartMs: 9_950)
+        await load?.value
+
+        XCTAssertFalse(clipPlayer.isClipPlaying)
+        XCTAssertEqual(clipPlayer.lastAppliedClipLengthMs, 600)
+        XCTAssertEqual(clipPlayer.remainingClipDurationMs, 600)
+
+        // Remaining time MUST NOT tick down while held.
+        try? await Task.sleep(for: .milliseconds(250))
+        XCTAssertFalse(clipPlayer.isClipPlaying)
+        XCTAssertEqual(clipPlayer.remainingClipDurationMs, 600)
+
+        // Releasing hold restores audible volume (1.0) and starts playback.
+        clipPlayer.setHeld(false)
+        XCTAssertTrue(clipPlayer.isClipPlaying)
+        XCTAssertEqual(clipPlayer.activeDeckVolume, 1, accuracy: 0.001)
+
+        // Holding mid-playback cancels fade/stop and resumes audibly on release.
+        clipPlayer.setHeld(true)
+        XCTAssertFalse(clipPlayer.isClipPlaying)
+        XCTAssertGreaterThan(clipPlayer.remainingClipDurationMs, 0)
+        clipPlayer.setHeld(false)
+        XCTAssertTrue(clipPlayer.isClipPlaying)
+        XCTAssertEqual(clipPlayer.activeDeckVolume, 1, accuracy: 0.001)
+
+        clipPlayer.endStory(with: nil)
+    }
+
+    func testZeroDurationSongClampsClipLengthFromResolvedAVAssetDuration() async throws {
+        let wavURL = try makeSilentWavFile(durationSeconds: 12)
+        defer { try? FileManager.default.removeItem(at: wavURL) }
+
+        // Song reconstructed from ReplayTrackEntry has durationMillis == 0.
+        let zeroDurationSong = Song(videoId: "stats1", title: "From Stats", artist: "Artist")
+        XCTAssertEqual(zeroDurationSong.durationMillis, 0)
+
+        let clipPlayer = YearClipPlayer { _ in
+            YearClipAsset(url: wavURL, durationMs: nil)
+        }
+        clipPlayer.beginStory(with: nil)
+
+        // opener revealAtMs = 1200 -> highlightStartMs 9950 -> startMs = 9000; 12_000 - 9_000 = 3_000 ms.
+        let load = clipPlayer.play(song: zeroDurationSong, slide: .opener, highlightStartMs: 9_950)
+        await load?.value
+
+        XCTAssertEqual(clipPlayer.lastAppliedStartMs, 9_000)
+        XCTAssertEqual(clipPlayer.lastAppliedClipLengthMs, 3_000)
+        clipPlayer.endStory(with: nil)
     }
 
     func testMissingOrIneligibleClipFallsBackSilentlyWithoutTouchingMainQueue() async {
@@ -202,6 +397,62 @@ final class ReplayYearTests: XCTestCase {
         XCTAssertTrue(app.player.playWhenReady)
     }
 
+    func testPauseQueueEditsAndPartyCommandsSupersedeAnnualStoryRestoration() async {
+        // 1. User pause() during the story must NOT be overridden by resuming on story close.
+        do {
+            let app = makeSocialApp()
+            let q1 = Song(videoId: "p1", title: "One", artist: "A")
+            let q2 = Song(videoId: "p2", title: "Two", artist: "B")
+            app.player.play([q1, q2], startAt: 0)
+            XCTAssertTrue(app.player.playWhenReady)
+
+            let clipPlayer = YearClipPlayer { _ in nil }
+            clipPlayer.beginStory(with: app.player)
+            app.player.pause()
+            XCTAssertTrue(clipPlayer.guardState.supersededByNewPlayback)
+
+            clipPlayer.endStory(with: app.player)
+            XCTAssertFalse(app.player.playWhenReady)
+        }
+
+        // 2. Queue edit (remove) during the story must NOT be undone by restoring the pre-story snapshot.
+        do {
+            let app = makeSocialApp()
+            let q1 = Song(videoId: "e1", title: "One", artist: "A")
+            let q2 = Song(videoId: "e2", title: "Two", artist: "B")
+            let q3 = Song(videoId: "e3", title: "Three", artist: "C")
+            app.player.play([q1, q2, q3], startAt: 0)
+
+            let clipPlayer = YearClipPlayer { _ in nil }
+            clipPlayer.beginStory(with: app.player)
+            app.player.remove(at: 2)
+            XCTAssertTrue(clipPlayer.guardState.supersededByNewPlayback)
+            XCTAssertEqual(app.player.songs.map(\.videoId), ["e1", "e2"])
+
+            clipPlayer.endStory(with: app.player)
+            XCTAssertEqual(app.player.songs.map(\.videoId), ["e1", "e2"])
+        }
+
+        // 3. External Listen Together party command during the story must supersede restoration.
+        do {
+            let app = makeSocialApp()
+            let q1 = Song(videoId: "lt1", title: "Old", artist: "A")
+            app.player.play([q1], startAt: 0)
+
+            let clipPlayer = YearClipPlayer { _ in nil }
+            clipPlayer.beginStory(with: app.player)
+            let bridge = PartyPlaybackBridge(player: app.player)
+            let partyTrack = PartyTrack(videoId: "party99", title: "Party Song", artist: "Host")
+            let loaded = await bridge.load(tracks: [partyTrack], index: 0, positionMs: 0, startPlaying: true)
+            XCTAssertTrue(loaded)
+            XCTAssertTrue(clipPlayer.guardState.supersededByNewPlayback)
+
+            clipPlayer.endStory(with: app.player)
+            XCTAssertEqual(app.player.songs.map(\.videoId), ["party99"])
+            XCTAssertTrue(app.player.playWhenReady)
+        }
+    }
+
     // MARK: - Annual poster rendering & sharing (Photos granted/denied, share sheet)
 
     func testAnnualCardAndSummaryPostersRenderNineSixteenAndHandlePhotosGrantedAndDenied() async {
@@ -296,6 +547,42 @@ final class ReplayYearTests: XCTestCase {
             distinctAlbums: 0,
             since: "2026-12")
         return ReplayYear(year: 2026, summary: summary, dayMs: [:], monthTops: [], busiestDaySong: nil)
+    }
+
+    /// Writes a minimal valid 8 kHz 8-bit mono PCM WAV file of `durationSeconds` silence for AVAsset duration tests.
+    private func makeSilentWavFile(durationSeconds: Int) throws -> URL {
+        let sampleRate: UInt32 = 8_000
+        let numSamples = sampleRate * UInt32(durationSeconds)
+        let dataSize = numSamples
+        let chunkSize = 36 + dataSize
+
+        var wav = Data(capacity: Int(44 + dataSize))
+        func appendLE(_ value: UInt32) {
+            var le = value.littleEndian
+            wav.append(Data(bytes: &le, count: 4))
+        }
+        func appendLE16(_ value: UInt16) {
+            var le = value.littleEndian
+            wav.append(Data(bytes: &le, count: 2))
+        }
+        wav.append(contentsOf: "RIFF".utf8)
+        appendLE(chunkSize)
+        wav.append(contentsOf: "WAVE".utf8)
+        wav.append(contentsOf: "fmt ".utf8)
+        appendLE(16) // PCM fmt chunk size
+        appendLE16(1) // PCM format
+        appendLE16(1) // mono
+        appendLE(sampleRate)
+        appendLE(sampleRate) // byte rate (8-bit mono)
+        appendLE16(1) // block align
+        appendLE16(8) // bits per sample
+        wav.append(contentsOf: "data".utf8)
+        appendLE(dataSize)
+        wav.append(Data(repeating: 128, count: Int(dataSize)))
+
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("clip-\(UUID().uuidString).wav")
+        try wav.write(to: url)
+        return url
     }
 }
 
