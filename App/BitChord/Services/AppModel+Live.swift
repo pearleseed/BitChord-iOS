@@ -253,10 +253,20 @@ extension AppModel {
                     _ = await self?.savedListSync.reconcileForegroundIfNeeded()
                 }
             }
+            if (launch.integratesWithSystem && !launch.isUITest) || activeDriveBackup != nil,
+                driveBackup.settings.account != nil
+            {
+                Task { [weak self] in
+                    guard let self else { return }
+                    await self.driveBackup.foregroundCatchUpIfNeeded(
+                        isMetered: self.network.status.isMetered == true)
+                }
+            }
         }
         if phase == .background {
             #if os(iOS)
                 SavedListRefreshScheduler.scheduleIfNeeded(for: self)
+                DriveBackupRefreshScheduler.scheduleIfNeeded(for: self)
             #endif
             // Held open until the list is on disk: the process may be suspended a moment from now.
             let token = UIApplication.shared.beginBackgroundTask(withName: "offline-backup")

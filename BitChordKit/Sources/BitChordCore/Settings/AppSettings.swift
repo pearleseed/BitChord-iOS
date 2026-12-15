@@ -777,6 +777,12 @@ public final class AppSettings {
         didSet { writeCredential(.spotifyLibraryToken, spotifyLibraryToken) }
     }
 
+    /// Google Drive OAuth credential (`drive.appdata`). Keychain-backed, never in `UserDefaults`,
+    /// manual backups, or Drive device manifests.
+    public var googleDriveToken: String = "" {
+        didSet { writeCredential(.googleDriveToken, googleDriveToken) }
+    }
+
     /// Keychain key for the connected Spotify library credential scoped to `profileKey`.
     nonisolated public static func spotifyLibraryCredentialKey(for profileKey: String?) -> String {
         let normalized = profileKey?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -1261,6 +1267,7 @@ public final class AppSettings {
         listenBrainzPrimaryArtistOnly = readBool(.listenBrainzPrimaryArtistOnly, default: false)
         spotifySpdcToken = readCredential(.spotifySpdcToken)
         spotifyLibraryToken = readCredential(.spotifyLibraryToken)
+        googleDriveToken = readCredential(.googleDriveToken)
 
         discordToken = readCredential(.discordToken)
         discordUsername = readString(.discordUsername) ?? ""

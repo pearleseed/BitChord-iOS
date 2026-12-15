@@ -333,6 +333,8 @@ extension SettingsScreen {
                 symbol: "tag.fill", title: L10n.workOutGenres,
                 subtitle: settings.replayGenres ? L10n.replayGenresEnabledSubtitle : L10n.replayGenresDisabledSubtitle,
                 isOn: $settings.replayGenres)
+        case .googleDriveBackup:
+            DriveBackupSettingsRow { router.open(.driveBackup) }
         case .exportData:
             SettingsRow(
                 symbol: "square.and.arrow.up", title: L10n.exportData,

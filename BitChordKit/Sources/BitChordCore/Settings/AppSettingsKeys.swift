@@ -208,6 +208,7 @@ extension AppSettings {
         case discordToken = "discord_token"
         case webdavPassword = "webdav_password"
         case smbPassword = "smb_password"
+        case googleDriveToken = "google_drive_token"
     }
 }
 

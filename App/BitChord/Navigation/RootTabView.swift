@@ -243,6 +243,10 @@ struct RouteDestination: View {
             NetworkLibraryScreen(kind: kind)
         case .settings:
             SettingsScreen()
+        case .driveBackup:
+            DriveBackupScreen()
+        case .driveDevices:
+            DriveDevicesScreen()
         case .equalizer:
             EqualizerScreen()
         case .sources:

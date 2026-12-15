@@ -14,6 +14,7 @@ extension AppDelegate {
             WidgetLanguageMirror.shared.start()
             #if os(iOS)
                 SavedListRefreshScheduler.registerIfNeeded()
+                DriveBackupRefreshScheduler.registerIfNeeded()
             #endif
             #if DEBUG
                 SystemGalleryPresenter.shared.startIfRequested()

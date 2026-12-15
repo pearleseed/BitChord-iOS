@@ -44,7 +44,8 @@ final class SettingsSearchTests: XCTestCase {
         XCTAssertEqual(groups[1].rows.map(\.id), [.source, .onWifi, .onMobileData, .dolbyAtmos, .directSourceStream])
         XCTAssertEqual(groups[3].rows.last?.id, .equalizer)
         XCTAssertEqual(groups[5].rows.map(\.id), [.showCacheFolder, .songCacheLimit, .clearSongCache, .clearImageCache])
-        XCTAssertEqual(groups[6].rows.map(\.id), [.replay, .workOutGenres, .exportData, .importData])
+        XCTAssertEqual(
+            groups[6].rows.map(\.id), [.replay, .workOutGenres, .googleDriveBackup, .exportData, .importData])
     }
 
     /// Searching a group's header turns up the group entire.
@@ -154,6 +155,14 @@ final class SettingsSearchTests: XCTestCase {
             XCTAssertTrue(
                 ids(SettingsCatalog.groups(visibility: .init(), search: SettingsSearch(query)))
                     .contains(.showBestPart), query)
+        }
+    }
+
+    func testGoogleDriveBackupIsSearchable() {
+        for query in ["google drive", "drive", "cloud", "backup", "devices"] {
+            XCTAssertTrue(
+                ids(SettingsCatalog.groups(visibility: .init(), search: SettingsSearch(query)))
+                    .contains(.googleDriveBackup), query)
         }
     }
 

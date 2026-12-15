@@ -6,6 +6,7 @@
 	<array>
 		<string>com.music.bitchord.analysis</string>
 		<string>com.music.bitchord.saved-list-sync</string>
+		<string>com.music.bitchord.drive-backup</string>
 	</array>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
@@ -38,6 +39,10 @@
 	<string>$(SPOTIFY_CLIENT_ID)</string>
 	<key>SPOTIFY_REDIRECT_URI</key>
 	<string>$(SPOTIFY_REDIRECT_URI)</string>
+	<key>GOOGLE_DRIVE_CLIENT_ID</key>
+	<string>$(GOOGLE_DRIVE_CLIENT_ID)</string>
+	<key>GOOGLE_DRIVE_REDIRECT_URI</key>
+	<string>$(GOOGLE_DRIVE_REDIRECT_URI)</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>

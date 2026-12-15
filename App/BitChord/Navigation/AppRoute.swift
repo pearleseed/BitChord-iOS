@@ -82,6 +82,8 @@ enum AppRoute: Hashable {
     case folder(LocalFolder)
     case networkLibrary(NetworkLibraryKind)
     case settings
+    case driveBackup
+    case driveDevices
     case equalizer
     case sources
     case account

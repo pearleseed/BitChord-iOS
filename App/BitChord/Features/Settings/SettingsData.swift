@@ -104,15 +104,25 @@ struct SettingsBackup {
         return (data, listening.count)
     }
 
-    /// Replaces this device's history and settings with the file's. Validated whole before anything
-    /// is touched: a refused file changes nothing.
+    /// Replaces this device's history and settings with the file's. Validated whole and staged with
+    /// a rollback copy before anything is touched: a refused file, cancelled confirmation, or
+    /// mid-restore failure changes nothing.
     @discardableResult
-    func restore(from data: Data) throws -> ReplayBackupFile.Summary {
-        let file = try ReplayBackup.decode(data)
-        try stats.importAll(file.listening)
-        settings.importPrefs(file.settings)
-        searchHistory.reload()
-        return file.summary
+    func restore(
+        from data: Data,
+        confirmed: Bool = true,
+        applyListening: (([ReplayStoredBucket]) throws -> Void)? = nil,
+        applySettings: (([String: SettingValue]) throws -> Void)? = nil
+    ) throws -> ReplayBackupFile.Summary {
+        try BackupRestorePolicy.restoreManualBackup(
+            from: data,
+            confirmed: confirmed,
+            stats: stats,
+            settings: settings,
+            reloadSearchHistory: { searchHistory.reload() },
+            applyListening: applyListening,
+            applySettings: applySettings
+        )
     }
 
     // MARK: What the rows say afterwards

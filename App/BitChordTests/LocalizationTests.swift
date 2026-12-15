@@ -106,4 +106,23 @@ final class LocalizationTests: XCTestCase {
         XCTAssertEqual(L10n.replayYearMute, "Mute the story")
         XCTAssertEqual(L10n.replayYearUnmute, "Unmute the story")
     }
+
+    func testDriveBackupStringsResolveInEnglish() {
+        LanguageBundle.override = "en"
+        XCTAssertEqual(L10n.driveBackupTitle, "Google Drive backup")
+        XCTAssertEqual(L10n.driveBackupRowSubtitle, "Back up and sync Replay across your devices")
+        XCTAssertEqual(L10n.driveSyncNow, "Sync now")
+        XCTAssertEqual(L10n.driveConnect, "Connect Google Drive")
+        XCTAssertEqual(L10n.driveSignInAgain, "Sign in")
+        XCTAssertEqual(L10n.driveFrequencyDaily, "Daily")
+        XCTAssertEqual(L10n.driveFrequencyWeekly, "Weekly")
+        XCTAssertEqual(L10n.driveFrequencyMonthly, "Monthly")
+        XCTAssertEqual(L10n.driveOverCellular, "Sync over mobile data")
+        XCTAssertEqual(L10n.driveDevicesTitle, "Back up or restore as")
+        XCTAssertEqual(L10n.driveNewDevice, "Back up as a new device")
+        XCTAssertEqual(L10n.driveRestoreAction, "Restore")
+        XCTAssertEqual(L10n.driveRestoreConfirmTitle("Pixel 9"), "Restore as Pixel 9?")
+        XCTAssertEqual(L10n.driveSyncUploading(2, 5), "Uploading month 2 of 5")
+        XCTAssertEqual(L10n.driveSyncDownloading("iPad", 1, 3), "Downloading from iPad · 1 of 3")
+    }
 }

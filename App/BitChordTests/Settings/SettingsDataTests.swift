@@ -26,6 +26,7 @@ final class SettingsBackupTests: XCTestCase {
         phoneA.crossfadeSeconds = 7
         phoneA.themeMode = .light
         phoneA.lastfmSessionKey = "secret-session"
+        phoneA.googleDriveToken = "drive-secret"
         let statsA = makeStats()
         try statsA.importAll([
             ReplayStoredBucket(month: "2026-08", days: [3: 60_000]),
@@ -35,7 +36,10 @@ final class SettingsBackupTests: XCTestCase {
             .export()
         XCTAssertEqual(exported.months, 2)
         // Credentials never travel.
-        XCTAssertFalse(String(repairingUTF8: exported.data).contains("secret-session"))
+        let exportedText = String(repairingUTF8: exported.data)
+        XCTAssertFalse(exportedText.contains("secret-session"))
+        XCTAssertFalse(exportedText.contains("drive-secret"))
+        XCTAssertFalse(exportedText.contains("google_drive_token"))
 
         let phoneB = makeSettingsTestSettings()
         let statsB = makeStats()
@@ -69,6 +73,54 @@ final class SettingsBackupTests: XCTestCase {
     func testTheRowsSayHowManyMonthsWent() {
         XCTAssertEqual(SettingsBackup.exportStatus(.success(0)), L10n.exportSucceeded(L10n.noListeningHistory))
         XCTAssertEqual(SettingsBackup.exportStatus(.success(3)), L10n.exportSucceeded(L10n.listeningMonthCount(3)))
+    }
+
+    func testCancelledRestoreLeavesExportedBytesIdentical() throws {
+        let settings = makeSettingsTestSettings()
+        settings.crossfadeSeconds = 5
+        settings.themeMode = .light
+        let stats = makeStats()
+        try stats.importAll([ReplayStoredBucket(month: "2026-08", days: [1: 45_000])])
+        let backup = SettingsBackup(settings: settings, stats: stats, searchHistory: history(), versionName: "1.6")
+        let before = try backup.export().data
+
+        let incomingSettings = makeSettingsTestSettings()
+        incomingSettings.crossfadeSeconds = 11
+        let incomingStats = makeStats()
+        try incomingStats.importAll([ReplayStoredBucket(month: "2026-09", days: [2: 90_000])])
+        let incomingData = try SettingsBackup(
+            settings: incomingSettings, stats: incomingStats, searchHistory: history(), versionName: "2.0"
+        ).export().data
+
+        XCTAssertThrowsError(try backup.restore(from: incomingData, confirmed: false)) { error in
+            XCTAssertEqual(error as? BackupRestoreError, .notConfirmed)
+        }
+        let after = try backup.export().data
+        XCTAssertEqual(after, before)
+        XCTAssertEqual(settings.crossfadeSeconds, 5)
+        XCTAssertEqual(stats.exportAll().map(\.month), ["2026-08"])
+    }
+
+    func testMidRestoreFailureRollsBackStatsAndSettings() throws {
+        enum SimulatedError: Error { case boom }
+
+        let settings = makeSettingsTestSettings()
+        settings.crossfadeSeconds = 6
+        let stats = makeStats()
+        try stats.importAll([ReplayStoredBucket(month: "2026-08", days: [1: 30_000])])
+        let backup = SettingsBackup(settings: settings, stats: stats, searchHistory: history(), versionName: "1.6")
+
+        let incoming = try ReplayBackup.encode(
+            versionName: "2.0",
+            exportedAt: "2026-09-01T00:00:00Z",
+            settings: ["crossfade_seconds": .int(10)],
+            listening: [ReplayStoredBucket(month: "2026-09", days: [4: 120_000])]
+        )
+        XCTAssertThrowsError(
+            try backup.restore(from: incoming, confirmed: true, applySettings: { _ in throw SimulatedError.boom })
+        )
+        XCTAssertEqual(settings.crossfadeSeconds, 6)
+        XCTAssertEqual(stats.exportAll().map(\.month), ["2026-08"])
     }
 
     func testTheDocumentCarriesTheBytes() throws {

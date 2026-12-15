@@ -81,6 +81,7 @@ final class SettingsBackupTests: XCTestCase {
         settings.spotifySpdcToken = "spdc"
         settings.spotifyLibraryToken = "spotify-lib"
         settings.setSpotifyLibraryToken("spotify-lib-scoped", for: "acct-a:p-personal")
+        settings.googleDriveToken = "drive-secret-token"
         settings.setPaxSenixApiKey("pax")
         settings.discordToken = "discord"
         settings.configureSMB(host: "h", share: "s", basePath: "", username: "u", password: "pw")
@@ -97,6 +98,7 @@ final class SettingsBackupTests: XCTestCase {
         XCTAssertFalse(
             values.contains("session") || values.contains("pw") || values.contains("discord")
                 || values.contains("spotify-lib") || values.contains("spotify-lib-scoped")
+                || values.contains("drive-secret-token")
         )
     }
 
@@ -115,11 +117,18 @@ final class SettingsBackupTests: XCTestCase {
         let credentials = InMemoryCredentialStore()
         let settings = makeSettings(defaults, credentials)
         settings.lastfmSessionKey = "session"
+        settings.googleDriveToken = "drive-token-keep"
         _ = settings.consumeVersionUpdate(currentVersionCode: 7)
-        settings.importPrefs(["last_version_code": .int(1), "lastfm_session_key": .string("attacker")])
+        settings.importPrefs([
+            "last_version_code": .int(1),
+            "lastfm_session_key": .string("attacker"),
+            "google_drive_token": .string("attacker-drive")
+        ])
         XCTAssertEqual(settings.lastfmSessionKey, "session")
+        XCTAssertEqual(settings.googleDriveToken, "drive-token-keep")
         XCTAssertEqual(defaults.integer(forKey: "last_version_code"), 7)
         XCTAssertNil(defaults.object(forKey: "lastfm_session_key"))
+        XCTAssertNil(defaults.object(forKey: "google_drive_token"))
     }
 
     /// A backup written by the Android app restores here: typed values, Android-only keys skipped,

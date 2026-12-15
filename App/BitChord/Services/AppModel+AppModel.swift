@@ -85,6 +85,7 @@ final class AppModel {
     @ObservationIgnored private var _importedCataloguePlaylists: ImportedCataloguePlaylistStore?
     @ObservationIgnored private var _spotifyLibrary: SpotifyLibrarySession?
     @ObservationIgnored private var _savedListSync: SavedListSyncCoordinator?
+    @ObservationIgnored private var _driveBackup: DriveBackupSession?
     @ObservationIgnored private var _replayHighlights: ReplayHighlights?
 
     /// Lyrics, with InnerTube's signed-in client behind the two YouTube providers.
@@ -160,6 +161,35 @@ final class AppModel {
     }
 
     var activeSavedListSync: SavedListSyncCoordinator? { _savedListSync }
+
+    /// Google Drive backup and per-device Replay partition sync (kept in its own defaults suite
+    /// and Keychain token so restoring ``AppSettings`` never disconnects Drive).
+    @ObservationIgnored var driveBackup: DriveBackupSession {
+        if let existing = _driveBackup { return existing }
+        let defaults: UserDefaults =
+            if launch.integratesWithSystem && !launch.isUITest {
+                UserDefaults(suiteName: DriveBackupCoordinator.standardSuiteName) ?? .standard
+            } else {
+                UserDefaults(suiteName: "bitchord.drive.ephemeral.\(UUID().uuidString)") ?? .standard
+            }
+        let session = DriveBackupSession.live(
+            settings: settings,
+            stats: replayStats,
+            searchHistory: searchHistory,
+            clock: clock,
+            defaults: defaults
+        )
+        session.coordinator.onStateChanged = { [weak self] in
+            guard let self else { return }
+            #if os(iOS)
+                DriveBackupRefreshScheduler.scheduleIfNeeded(for: self)
+            #endif
+        }
+        _driveBackup = session
+        return session
+    }
+
+    var activeDriveBackup: DriveBackupSession? { _driveBackup }
 
     /// What is saved on this device (downloads and Files imports). Opened on first use: the
     /// first track that needs to know whether it is saved.
@@ -340,6 +370,7 @@ final class AppModel {
         localPlaylists: LocalPlaylistStore? = nil,
         importedCataloguePlaylists: ImportedCataloguePlaylistStore? = nil,
         spotifyLibrary: SpotifyLibrarySession? = nil,
+        driveBackup: DriveBackupSession? = nil,
         replayHighlights: ReplayHighlights? = nil,
         now: @escaping @Sendable () -> Date = { Date() },
         syncRemote: (any SavedListRemoteProviding)? = nil,
@@ -357,6 +388,7 @@ final class AppModel {
         self._localPlaylists = localPlaylists
         self._importedCataloguePlaylists = importedCataloguePlaylists
         self._spotifyLibrary = spotifyLibrary
+        self._driveBackup = driveBackup
         self._replayHighlights = replayHighlights
         self.clock = now
         self.syncRemote = syncRemote
