@@ -333,4 +333,35 @@ final class CrossfadeInterruptionTests: XCTestCase {
         XCTAssertTrue(host.deckA.filter.isOpen)
         XCTAssertTrue(host.deckB.filter.isOpen)
     }
+
+    func testSeekDuringSmartFilteredFadeBailsOpensFiltersAndRetiresOutgoingDeck() {
+        let host = FakeCrossfadeHost.playing()
+        host.automixActive = true
+        host.planner = StubPlanner(
+            spec: TransitionSpec(
+                startTime: 22, overlap: 8, incomingRate: 1.03,
+                filters: .ride(TransitionFilterRide(style: .djFilter, filterSweep: 1))))
+        let controller = CrossfadeController(host: host)
+        host.deckA.position = 18
+        controller.tick()
+        host.deckB.isReadyToPlay = true
+        host.deckA.position = 22
+        controller.tick()
+        host.deckB.position = 2
+        controller.tick()
+        XCTAssertEqual(controller.phase, .fading)
+        XCTAssertFalse(host.deckA.filter.isOpen)
+
+        controller.onSeek()
+        XCTAssertEqual(controller.phase, .bailing)
+        XCTAssertFalse(host.mixInProgress)
+        XCTAssertEqual(host.deckB.volume, 1)
+        XCTAssertTrue(host.deckA.filter.isOpen)
+        XCTAssertTrue(host.deckB.filter.isOpen)
+
+        host.now += CrossfadeController.bailDuration
+        controller.tick()
+        XCTAssertEqual(controller.phase, .idle)
+        XCTAssertEqual(host.deckA.retiredCount, 1)
+    }
 }
