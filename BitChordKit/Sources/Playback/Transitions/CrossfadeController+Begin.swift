@@ -75,9 +75,9 @@ extension CrossfadeController {
         // Fading before the host hears of it: the handoff asks the queue what follows the incoming
         // track, and that answer arriving while this still read as arming would bail the very
         // transition it completes — snapping the incoming track to full volume for a tick.
+        // Publish `.fading` and `mixInProgress` before the handoff too so synchronous observers
+        // see the fading state and a re-entrant bail is never overwritten on return.
         phase = .fading
-        host.handOffToStandby()
-        host.mixInProgressChanged(smart && spec.isRealMix)
         if var handoff = activeHandoff {
             handoff.phase = .fading
             handoff.elapsedMs = 0
@@ -85,6 +85,8 @@ extension CrossfadeController {
             activeHandoff = handoff
             publishHandoff(handoff)
         }
+        host.mixInProgressChanged(smart && spec.isRealMix)
+        host.handOffToStandby()
         // The queue has moved on, so a window drawn on the old track's scrubber is stale.
         host.transitionWindowChanged(nil)
     }

@@ -454,4 +454,63 @@ final class CrossfadeInterruptionTests: XCTestCase {
         XCTAssertEqual(secondHost.handoff?.phase, .cancelled)
         XCTAssertEqual(secondHost.handoff?.progress, 0.0)
     }
+
+    func testStartFadePublishesFadingBeforeHandoffAndPreservesReentrantBail() {
+        let host = FakeCrossfadeHost.playing()
+        host.automixActive = true
+        host.planner = StubPlanner(
+            spec: TransitionSpec(
+                startTime: 22, overlap: 8, incomingRate: 1.03,
+                filters: .ride(TransitionFilterRide(style: .djFilter, filterSweep: 1))))
+        let controller = CrossfadeController(host: host)
+
+        var phaseDuringHandoff: TransitionHandoffPhase?
+        var mixInProgressDuringHandoff: Bool?
+        host.onHandOffToStandby = { [unowned host] in
+            phaseDuringHandoff = host.handoff?.phase
+            mixInProgressDuringHandoff = host.mixInProgress
+        }
+
+        host.deckA.position = 18
+        controller.tick()
+        host.deckB.isReadyToPlay = true
+        host.deckA.position = 22
+        controller.tick()
+
+        XCTAssertEqual(phaseDuringHandoff, .fading)
+        XCTAssertEqual(mixInProgressDuringHandoff, true)
+        XCTAssertEqual(controller.phase, .fading)
+        XCTAssertTrue(host.mixInProgress)
+        XCTAssertEqual(host.handoff?.phase, .fading)
+
+        // If `handOffToStandby()` synchronously bails via `onSkipRequested()`, the cancellation
+        // must survive `startFade()` returning instead of being overwritten back to `.fading`.
+        let bailHost = FakeCrossfadeHost.playing()
+        bailHost.automixActive = true
+        bailHost.planner = StubPlanner(
+            spec: TransitionSpec(
+                startTime: 22, overlap: 8, incomingRate: 1.03,
+                filters: .ride(TransitionFilterRide(style: .djFilter, filterSweep: 1))))
+        let bailController = CrossfadeController(host: bailHost)
+
+        var phaseBeforeReentrantBail: TransitionHandoffPhase?
+        var mixBeforeReentrantBail: Bool?
+        bailHost.onHandOffToStandby = { [unowned bailHost, unowned bailController] in
+            phaseBeforeReentrantBail = bailHost.handoff?.phase
+            mixBeforeReentrantBail = bailHost.mixInProgress
+            bailController.onSkipRequested()
+        }
+
+        bailHost.deckA.position = 18
+        bailController.tick()
+        bailHost.deckB.isReadyToPlay = true
+        bailHost.deckA.position = 22
+        bailController.tick()
+
+        XCTAssertEqual(phaseBeforeReentrantBail, .fading)
+        XCTAssertEqual(mixBeforeReentrantBail, true)
+        XCTAssertFalse(bailHost.mixInProgress)
+        XCTAssertEqual(bailHost.handoff?.phase, .cancelled)
+        XCTAssertEqual(bailController.phase, .bailing)
+    }
 }

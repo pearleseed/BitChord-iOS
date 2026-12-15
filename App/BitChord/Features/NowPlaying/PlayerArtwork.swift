@@ -205,6 +205,7 @@ struct PlayerSleeve: View {
                     Image(systemName: AppSymbol.musicNote)
                         .font(.system(size: 40, weight: .medium))
                         .foregroundStyle(.white.opacity(0.35))
+                        .opacity(blendActive ? min(max(mixProgress, 0), 1) : 1)
                 }
             }
             .overlay {

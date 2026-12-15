@@ -113,8 +113,14 @@ struct NowPlayingScreen: View {
             model.attachLyrics(app.currentLyrics)
         }
         .task(id: PlayerArtworkLoader.url(for: player.currentSong)) {
-            await model.artwork.load(PlayerArtworkLoader.url(for: player.currentSong))
-            model.rememberRenderedArtwork(model.artwork.image, for: player.currentSong?.videoId)
+            let targetURL = PlayerArtworkLoader.url(for: player.currentSong)
+            let targetTrackID = player.currentSong?.videoId
+            await model.artwork.load(targetURL)
+            guard !Task.isCancelled,
+                model.artwork.url == targetURL,
+                player.currentSong?.videoId == targetTrackID
+            else { return }
+            model.rememberRenderedArtwork(model.artwork.image, for: targetTrackID)
         }
         .task(id: model.mixTransitionID) {
             await model.loadMixOutgoingArtworkIfNeeded()

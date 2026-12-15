@@ -61,6 +61,7 @@ final class FakeCrossfadeHost: CrossfadeHost {
     var windowUpdates = 0
     var handoff: TransitionHandoff?
     var handoffHistory: [TransitionHandoff?] = []
+    var onHandOffToStandby: (() -> Void)?
 
     var activeTransitionDeck: TransitionDeck { active }
     var standbyTransitionDeck: TransitionDeck { standby }
@@ -87,6 +88,7 @@ final class FakeCrossfadeHost: CrossfadeHost {
         current = upcoming
         currentEnd = active.knownDuration
         upcoming = nil
+        onHandOffToStandby?()
     }
 
     func retire(_ deck: TransitionDeck) {
