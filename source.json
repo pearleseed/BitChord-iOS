@@ -13,6 +13,24 @@
       "tintColor": "#E5404F",
       "versions": [
         {
+          "localizedDescription": "## What's new in 1.1.2\n\n- Switch account and Audio output now use native Liquid Glass sheets on iOS 26 and later. Song actions, lyrics, the queue and collection controls also follow the updated design.\n- Export synced lyrics as a video from the lyrics share sheet when the source allows it.\n- Older iOS versions retain their existing materials. Reduce Dynamic Blur remains available.\n\n## Install on iOS 17 or later\n\nDownload `BitChord-1.1.2-12.ipa` and sideload it with AltStore, SideStore or Sideloadly. The sideloading tool re-signs the app and both extensions with your Apple ID.\n\n**SHA-256**\n\n`8eab4713cdca70c47d655d3e2c3d113fc03e4e4980266af4ae4403eb907f38a4`",
+          "version": "1.1.2",
+          "buildVersion": "12",
+          "date": "2026-12-15T01:30:26Z",
+          "downloadURL": "https://github.com/pearleseed/BitChord-iOS/releases/download/v1.1.2/BitChord-1.1.2-12.ipa",
+          "size": 65773597,
+          "minOSVersion": "17.0"
+        },
+        {
+          "localizedDescription": "## What's new in 1.1.1\n\n- Quality upgrades finish their timers as soon as work completes, so a finished upgrade no longer leaves 20 s deadline timers sleeping, and the Now Playing badge checks upgrade sources only while a better copy is being waited on.\n- The playing cover is warmed together with its queue neighbours, so opening the player from the mini player finds it ready.\n- Mini player and Now Playing layout refinements.\n\n## Install on iOS 17 or later\n\nDownload `BitChord-1.1.1-11.ipa` below and sideload it with AltStore, SideStore or Sideloadly. The sideloading tool re-signs the app and both extensions with your Apple ID.\n\n**SHA-256**\n\n`3adac0a353afb107d6638ce6ceef250ff6643f8c52769e5de76dfaa42d660438`",
+          "version": "1.1.1",
+          "buildVersion": "11",
+          "date": "2026-12-14T04:51:33Z",
+          "downloadURL": "https://github.com/pearleseed/BitChord-iOS/releases/download/v1.1.1/BitChord-1.1.1-11.ipa",
+          "size": 65718190,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.1.0",
           "date": "2026-12-13T16:42:26Z",
           "localizedDescription": "Offline Core ML analysis for Automix, queue editing and Spotify playlist imports.",
