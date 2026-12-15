@@ -325,9 +325,11 @@ final class HighlightJumpTests: XCTestCase {
         await enableAccessibilityTree()
         let harness = PlayerHarness(test: self)
         var first = try harness.playerSong("5NV6Rdv1a3I", seconds: 8)
+        first.title = "First Spin"
         first.durationText = "4:00"
         first.queueEntryId = "dup-entry-1"
         var second = first
+        second.title = "Second Spin"
         second.queueEntryId = "dup-entry-2"
 
         let peakedData = try makeHeatmapJSON(bumpRange: 40...50)
@@ -355,28 +357,40 @@ final class HighlightJumpTests: XCTestCase {
 
         var sawFirst = false
         for _ in 0..<25 {
-            if host.view.renderedLabels.contains(L10n.bestPart) {
+            if host.view.renderedLabels.contains("First Spin"), host.view.renderedLabels.contains(L10n.bestPart) {
                 sawFirst = true
                 break
             }
             try? await Task.sleep(for: .milliseconds(80))
         }
-        XCTAssertTrue(sawFirst, "expected '\(L10n.bestPart)' on first entry")
+        XCTAssertTrue(sawFirst, "expected 'First Spin' and '\(L10n.bestPart)' on first entry")
 
-        // Advance to the back-to-back duplicate (same videoId, new queueEntryId): trackDidChange
-        // clears highlight state, and highlightKey keyed on Song.id must reload it from memory.
+        // Advance to the back-to-back duplicate (same videoId, new queueEntryId): wait until
+        // SwiftUI has flushed the new entry to the rendered tree and settled past onChange
+        // (which calls clearHighlight) + .task(id: highlightKey) before checking the button.
         XCTAssertTrue(harness.player.next())
         await waitUntil("second duplicate starts") { harness.player.currentSong?.id == secondEntryID }
 
-        var sawSecond = false
+        var renderedSecond = false
         for _ in 0..<25 {
-            if host.view.renderedLabels.contains(L10n.bestPart) {
-                sawSecond = true
+            if host.view.renderedLabels.contains("Second Spin") {
+                renderedSecond = true
                 break
             }
             try? await Task.sleep(for: .milliseconds(80))
         }
-        XCTAssertTrue(sawSecond, "expected '\(L10n.bestPart)' to reappear on consecutive duplicate entry")
+        XCTAssertTrue(renderedSecond, "expected SwiftUI to render 'Second Spin' after next()")
+
+        // Settle past onChange(of: currentSong?.id) -> clearHighlight() and .task(id: highlightKey)
+        // reload so a stale pre-update label cannot produce a false green.
+        try? await Task.sleep(for: .milliseconds(400))
+        host.view.setNeedsLayout()
+        host.view.layoutIfNeeded()
+
+        XCTAssertTrue(
+            host.view.renderedLabels.contains(L10n.bestPart),
+            "expected '\(L10n.bestPart)' to stay visible after settling on consecutive duplicate entry: \(host.view.renderedLabels)"
+        )
         XCTAssertEqual(fetches.value, 1, "consecutive duplicate should hit ReplayHighlights in-memory cache")
     }
 
