@@ -253,8 +253,16 @@ extension AppModel {
                     _ = await self?.savedListSync.reconcileForegroundIfNeeded()
                 }
             }
-            if (launch.integratesWithSystem && !launch.isUITest) || activeDriveBackup != nil,
-                driveBackup.settings.account != nil
+            if let active = activeDriveBackup {
+                if active.settings.account != nil {
+                    Task { [weak self] in
+                        guard let self else { return }
+                        await active.foregroundCatchUpIfNeeded(
+                            isMetered: self.network.status.isMetered == true)
+                    }
+                }
+            } else if launch.integratesWithSystem, !launch.isUITest,
+                DriveBackupSession.hasStoredAccount()
             {
                 Task { [weak self] in
                     guard let self else { return }

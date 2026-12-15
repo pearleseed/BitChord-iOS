@@ -357,11 +357,15 @@ public final class PeerListeningStore: @unchecked Sendable {
         return result
     }
 
-    /// Every peer device's copy of `monthKey` (`YYYY-MM`), skipping unreadable or corrupt files.
+    /// Every peer device's copy of `monthKey` (`YYYY-MM`), requiring a valid `index.json` entry
+    /// and skipping unreadable or corrupt files.
     public func buckets(for monthKey: String) -> [ReplayStoredBucket] {
         guard ReplayMonth(key: monthKey) != nil else { return [] }
         return lock.withLock {
             peerDirectoriesLocked().compactMap { dir -> ReplayStoredBucket? in
+                guard let index = readIndexLocked(in: dir), index.months[monthKey] != nil else {
+                    return nil
+                }
                 let fileURL = dir.appending(path: "\(monthKey).json", directoryHint: .notDirectory)
                 guard let data = try? Data(contentsOf: fileURL) else { return nil }
                 guard let bucket = try? ReplayBucketMath.decode(data), bucket.month == monthKey else {
@@ -433,6 +437,21 @@ public final class PeerListeningStore: @unchecked Sendable {
         lock.withLock {
             let dir = directory.appending(path: deviceId, directoryHint: .isDirectory)
             try? FileManager.default.removeItem(at: dir)
+        }
+    }
+
+    /// Removes any peer subdirectory whose name is not in `keptDeviceIds` (including orphan or
+    /// corrupt subdirectories missing a valid `index.json`). Returns `true` if any directory was removed.
+    @discardableResult
+    public func pruneDevices(keeping keptDeviceIds: Set<String>) -> Bool {
+        lock.withLock {
+            var removed = false
+            for dir in peerDirectoriesLocked() where !keptDeviceIds.contains(dir.lastPathComponent) {
+                if (try? FileManager.default.removeItem(at: dir)) != nil {
+                    removed = true
+                }
+            }
+            return removed
         }
     }
 

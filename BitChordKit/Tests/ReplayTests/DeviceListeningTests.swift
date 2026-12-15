@@ -15,7 +15,8 @@ private actor SharedFakeDriveAPI: DriveAPIClient {
     }
 
     var userProfile = DriveUserProfile(email: "listener@example.com", name: "Listener")
-    var filesByName: [String: StoredFile] = [:]
+    var filesById: [String: StoredFile] = [:]
+    var reverseListOrder = false
     var nextId = 1
     var clockTick = 1
     var putCallCount = 0
@@ -52,12 +53,23 @@ private actor SharedFakeDriveAPI: DriveAPIClient {
         putNames = []
     }
 
+    func setReverseListOrder(_ reversed: Bool) {
+        reverseListOrder = reversed
+    }
+
+    func seedRawFile(_ file: DriveFile, data: Data) {
+        filesById[file.id] = StoredFile(file: file, data: data)
+    }
+
     func allStoredFiles() -> [(file: DriveFile, data: Data)] {
-        filesByName.values.map { ($0.file, $0.data) }
+        filesById.values.map { ($0.file, $0.data) }
     }
 
     func storedData(named name: String) -> Data? {
-        filesByName[name]?.data
+        filesById.values
+            .filter { $0.file.name == name }
+            .max(by: { $0.file.modifiedAt < $1.file.modifiedAt })?
+            .data
     }
 
     func profile(accessToken: String) async throws -> DriveUserProfile {
@@ -65,7 +77,11 @@ private actor SharedFakeDriveAPI: DriveAPIClient {
     }
 
     func listAll(accessToken: String) async throws -> [DriveFile] {
-        filesByName.values.map(\.file).sorted { $0.name < $1.name }
+        let files: [DriveFile] = filesById.values.map(\.file)
+        let sorted = files.sorted { lhs, rhs in
+            lhs.name == rhs.name ? lhs.id < rhs.id : lhs.name < rhs.name
+        }
+        return reverseListOrder ? Array(sorted.reversed()) : sorted
     }
 
     func put(
@@ -96,7 +112,7 @@ private actor SharedFakeDriveAPI: DriveAPIClient {
             sizeBytes: Int64(data.count),
             properties: properties
         )
-        filesByName[name] = StoredFile(file: file, data: data)
+        filesById[id] = StoredFile(file: file, data: data)
         return file
     }
 
@@ -106,7 +122,7 @@ private actor SharedFakeDriveAPI: DriveAPIClient {
         expectedBytes: Int64,
         onProgress: (@Sendable (Int64, Int64) -> Void)?
     ) async throws -> Data {
-        guard let stored = filesByName.values.first(where: { $0.file.id == id }) else {
+        guard let stored = filesById[id] else {
             throw DriveAPIError.httpError(code: 404, message: "Not found")
         }
         if let failMonth = failOnDownloadMonth,
@@ -120,9 +136,7 @@ private actor SharedFakeDriveAPI: DriveAPIClient {
     }
 
     func delete(accessToken: String, id: String) async throws {
-        if let key = filesByName.first(where: { $0.value.file.id == id })?.key {
-            filesByName.removeValue(forKey: key)
-        }
+        filesById.removeValue(forKey: id)
     }
 }
 
@@ -1111,5 +1125,248 @@ final class DeviceListeningTests: XCTestCase {
 
         // Cache must have been invalidated via defer so the already-pulled July peer month is visible.
         XCTAssertEqual(phoneB.stats.summary(for: .allTime, today: today).minutes, 15)
+    }
+
+    @MainActor
+    func testOrphanAndCorruptIndexPeerDirectoriesAreIgnoredByBucketsAndPrunedOnPull() async throws {
+        let drive = SharedFakeDriveAPI()
+        let today = replayUTCDate(2026, 8, 20, 12)
+
+        let phoneA = try makeDevice(name: "Phone A", drive: drive)
+        phoneA.stats.record(
+            makeSong(id: "a1", title: "Valid Peer Track"),
+            playedMs: 600_000,
+            countsAsPlay: true,
+            at: replayUTCDate(2026, 8, 10, 10)
+        )
+        try await phoneA.coordinator.completeSignIn(accessToken: "tok")
+        let idA = try XCTUnwrap(phoneA.coordinator.settings.identity.deviceId)
+
+        let phoneB = try makeDevice(name: "Phone B", drive: drive)
+        phoneB.stats.record(
+            makeSong(id: "b1", title: "Local Track"),
+            playedMs: 300_000,
+            countsAsPlay: true,
+            at: replayUTCDate(2026, 8, 12, 10)
+        )
+        try await phoneB.coordinator.completeSignIn(accessToken: "tok")
+        _ = await phoneB.coordinator.chooseNewDevice(syncImmediately: true)
+        XCTAssertEqual(phoneB.stats.summary(for: .allTime, today: today).minutes, 15)
+
+        // Plant (1) orphan peer directory with valid bucket JSON and NO index.json,
+        // (2) peer directory with valid bucket JSON and corrupt index.json,
+        // (3) unindexed month JSON inside valid peer A's directory.
+        let orphanBucket = ReplayStoredBucket(
+            month: "2026-08",
+            tracks: [ReplayTrackEntry(id: "ghost", title: "Ghost", artist: "Ghost", ms: 900_000, plays: 5)],
+            days: [11: 900_000]
+        )
+        let orphanBytes = try ReplayBucketMath.canonicalBytes(orphanBucket)
+
+        let orphanNoIndexDir = phoneB.peers.directory.appending(path: "orphan-no-index", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: orphanNoIndexDir, withIntermediateDirectories: true)
+        try orphanBytes.write(to: orphanNoIndexDir.appending(path: "2026-08.json"))
+
+        let corruptIndexDir = phoneB.peers.directory.appending(
+            path: "orphan-corrupt-index", directoryHint: .isDirectory
+        )
+        try FileManager.default.createDirectory(at: corruptIndexDir, withIntermediateDirectories: true)
+        try orphanBytes.write(to: corruptIndexDir.appending(path: "2026-08.json"))
+        try Data("{not valid json".utf8).write(to: corruptIndexDir.appending(path: "index.json"))
+
+        let unindexedMonthBucket = ReplayStoredBucket(
+            month: "2026-06",
+            tracks: [ReplayTrackEntry(id: "stale", title: "Stale", artist: "Stale", ms: 1_200_000, plays: 6)],
+            days: [2: 1_200_000]
+        )
+        try ReplayBucketMath.canonicalBytes(unindexedMonthBucket).write(
+            to: phoneB.peers.directory
+                .appending(path: idA, directoryHint: .isDirectory)
+                .appending(path: "2026-06.json")
+        )
+
+        phoneB.stats.peersChanged()
+        XCTAssertEqual(phoneB.peers.buckets(for: "2026-08").count, 1)
+        XCTAssertTrue(phoneB.peers.buckets(for: "2026-06").isEmpty)
+        XCTAssertEqual(phoneB.stats.summary(for: .allTime, today: today).minutes, 15)
+
+        // Pull prunes both orphan/corrupt peer directories from disk while keeping valid peer A.
+        let pullOutcome = await phoneB.coordinator.runSync(push: false)
+        XCTAssertEqual(pullOutcome, .done(uploaded: 0, downloaded: 0))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: orphanNoIndexDir.path(percentEncoded: false)))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: corruptIndexDir.path(percentEncoded: false)))
+        XCTAssertTrue(
+            FileManager.default.fileExists(
+                atPath: phoneB.peers.directory.appending(path: idA, directoryHint: .isDirectory).path(
+                    percentEncoded: false)
+            )
+        )
+    }
+
+    @MainActor
+    func testDuplicateDriveFilesResolveDeterministicallyAndRemoveDeletesAllCopies() async throws {
+        // 1. Direct DriveListing determinism across opposite API list orders, fractional ISO timestamps,
+        // and equal-timestamp ID tie-breakers.
+        let manifestProps = [
+            DriveBackupWire.propertyKind: DriveBackupWire.kindDevice,
+            DriveBackupWire.propertyDeviceId: "dup-dev"
+        ]
+        let monthProps = [
+            DriveBackupWire.propertyKind: DriveBackupWire.kindReplay,
+            DriveBackupWire.propertyDeviceId: "dup-dev",
+            DriveBackupWire.propertyMonth: "2026-08"
+        ]
+        let olderManifest = DriveFile(
+            id: "m-old",
+            name: DriveBackupWire.manifestFileName(deviceId: "dup-dev"),
+            md5: "md5-m-old",
+            modifiedAt: "2026-08-01T00:00:00Z",
+            sizeBytes: 100,
+            properties: manifestProps
+        )
+        let newerManifest = DriveFile(
+            id: "m-new",
+            name: DriveBackupWire.manifestFileName(deviceId: "dup-dev"),
+            md5: "md5-m-new",
+            modifiedAt: "2026-08-01T00:00:00.500Z",
+            sizeBytes: 120,
+            properties: manifestProps
+        )
+        let tiedMonthA = DriveFile(
+            id: "r-a",
+            name: DriveBackupWire.monthFileName(deviceId: "dup-dev", month: "2026-08"),
+            md5: "md5-r-a",
+            modifiedAt: "2026-08-01T00:01:00Z",
+            sizeBytes: 200,
+            properties: monthProps
+        )
+        let tiedMonthB = DriveFile(
+            id: "r-b",
+            name: DriveBackupWire.monthFileName(deviceId: "dup-dev", month: "2026-08"),
+            md5: "md5-r-b",
+            modifiedAt: "2026-08-01T00:01:00Z",
+            sizeBytes: 210,
+            properties: monthProps
+        )
+
+        let forward = DriveListing(files: [olderManifest, newerManifest, tiedMonthA, tiedMonthB])
+        let reversed = DriveListing(files: [tiedMonthB, tiedMonthA, newerManifest, olderManifest])
+        XCTAssertEqual(forward.manifests["dup-dev"]?.id, "m-new")
+        XCTAssertEqual(reversed.manifests["dup-dev"]?.id, "m-new")
+        XCTAssertEqual(forward.months["dup-dev"]?["2026-08"]?.id, "r-b")
+        XCTAssertEqual(reversed.months["dup-dev"]?["2026-08"]?.id, "r-b")
+        XCTAssertEqual(Set(forward.filesForRemoval(deviceId: "dup-dev").map(\.id)), ["m-old", "m-new", "r-a", "r-b"])
+
+        // 2. End-to-end sync picks the newest duplicate regardless of API order, and remove deletes ALL copies
+        // so the device does not resurrect on the next sync.
+        let drive = SharedFakeDriveAPI()
+        let today = replayUTCDate(2026, 8, 20, 12)
+
+        let oldBucket = ReplayStoredBucket(
+            month: "2026-08",
+            tracks: [ReplayTrackEntry(id: "old", title: "Old", artist: "Artist", ms: 300_000, plays: 2)],
+            days: [5: 300_000]
+        )
+        let newBucket = ReplayStoredBucket(
+            month: "2026-08",
+            tracks: [ReplayTrackEntry(id: "new", title: "New", artist: "Artist", ms: 900_000, plays: 6)],
+            days: [6: 900_000]
+        )
+        let oldEncoded = try DriveBackupWire.encodeBucket(oldBucket)
+        let newEncoded = try DriveBackupWire.encodeBucket(newBucket)
+
+        let oldManifestModel = DeviceManifest(
+            deviceId: "dup-dev",
+            name: "Old Name",
+            ownerInstall: "inst-dup",
+            updatedAt: 1_750_000_000_000,
+            versionName: "1.6",
+            months: ["2026-08": oldEncoded.hash],
+            settings: [:]
+        )
+        let newManifestModel = DeviceManifest(
+            deviceId: "dup-dev",
+            name: "New Name",
+            ownerInstall: "inst-dup",
+            updatedAt: 1_750_000_100_000,
+            versionName: "1.6",
+            months: ["2026-08": newEncoded.hash],
+            settings: [:]
+        )
+
+        await drive.seedRawFile(
+            DriveFile(
+                id: "dup-m-old",
+                name: DriveBackupWire.manifestFileName(deviceId: "dup-dev"),
+                md5: "md5-old-m",
+                modifiedAt: "2026-08-01T00:00:00Z",
+                sizeBytes: 100,
+                properties: manifestProps
+            ),
+            data: try DriveBackupWire.encodeManifest(oldManifestModel)
+        )
+        await drive.seedRawFile(
+            DriveFile(
+                id: "dup-m-new",
+                name: DriveBackupWire.manifestFileName(deviceId: "dup-dev"),
+                md5: "md5-new-m",
+                modifiedAt: "2026-08-01T00:00:05Z",
+                sizeBytes: 100,
+                properties: manifestProps
+            ),
+            data: try DriveBackupWire.encodeManifest(newManifestModel)
+        )
+        await drive.seedRawFile(
+            DriveFile(
+                id: "dup-r-old",
+                name: DriveBackupWire.monthFileName(deviceId: "dup-dev", month: "2026-08"),
+                md5: "md5-old-r",
+                modifiedAt: "2026-08-01T00:00:00Z",
+                sizeBytes: Int64(oldEncoded.compressed.count),
+                properties: monthProps
+            ),
+            data: oldEncoded.compressed
+        )
+        await drive.seedRawFile(
+            DriveFile(
+                id: "dup-r-new",
+                name: DriveBackupWire.monthFileName(deviceId: "dup-dev", month: "2026-08"),
+                md5: "md5-new-r",
+                modifiedAt: "2026-08-01T00:00:05Z",
+                sizeBytes: Int64(newEncoded.compressed.count),
+                properties: monthProps
+            ),
+            data: newEncoded.compressed
+        )
+
+        // Reverse API listing order so the older files appear last in raw API order.
+        await drive.setReverseListOrder(true)
+
+        let phone = try makeDevice(name: "My iPhone", drive: drive, now: today)
+        try await phone.coordinator.completeSignIn(accessToken: "tok")
+        _ = await phone.coordinator.chooseNewDevice(syncImmediately: true)
+
+        guard case .loaded(let listed) = phone.coordinator.devices,
+            let dupRemote = listed.first(where: { $0.deviceId == "dup-dev" })
+        else {
+            return XCTFail("Expected dup-dev in loaded devices")
+        }
+        XCTAssertEqual(dupRemote.name, "New Name")
+        XCTAssertEqual(phone.stats.summary(for: .allTime, today: today).minutes, 15)
+
+        // Removing dup-dev must delete ALL 4 duplicate Drive files so it does not resurrect.
+        await phone.coordinator.remove(device: dupRemote)
+        let remainingDupFiles = await drive.allStoredFiles().filter {
+            $0.file.properties[DriveBackupWire.propertyDeviceId] == "dup-dev"
+        }
+        XCTAssertTrue(remainingDupFiles.isEmpty, "Expected all duplicate Drive files to be deleted")
+
+        _ = await phone.coordinator.syncNow()
+        if case .loaded(let afterRemove) = phone.coordinator.devices {
+            XCTAssertFalse(afterRemove.contains(where: { $0.deviceId == "dup-dev" }))
+        } else {
+            XCTFail("Expected .loaded devices after sync, got \(phone.coordinator.devices)")
+        }
+        XCTAssertEqual(phone.stats.summary(for: .allTime, today: today).minutes, 0)
     }
 }

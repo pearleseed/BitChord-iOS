@@ -381,11 +381,8 @@ public final class ReplaySyncEngine {
     /// Deletes `device`'s months and manifest from Drive and removes it from `PeerListeningStore`.
     public func remove(token: String, device: RemoteDevice) async throws {
         let listing = DriveListing(files: try await api.listAll(accessToken: token))
-        for file in (listing.months[device.deviceId] ?? [:]).values {
+        for file in listing.filesForRemoval(deviceId: device.deviceId) {
             try await api.delete(accessToken: token, id: file.id)
-        }
-        if let manifestFile = listing.manifests[device.deviceId] {
-            try await api.delete(accessToken: token, id: manifestFile.id)
         }
         peers.removeDevice(device.deviceId)
         stats.peersChanged()
@@ -434,9 +431,8 @@ public final class ReplaySyncEngine {
         let held = Dictionary(peers.peers().map { ($0.deviceId, $0) }, uniquingKeysWith: { _, latest in latest })
         let remoteIds = Set(devices.map(\.deviceId))
 
-        // Drop peers gone from Drive or now owned by this install (prevents resurrection/double-count).
-        for peerId in held.keys where peerId == myId || !remoteIds.contains(peerId) {
-            peers.removeDevice(peerId)
+        // Drop peers gone from Drive, now owned by this install, or orphaned without a valid index.
+        if peers.pruneDevices(keeping: remoteIds.subtracting([myId])) {
             changed = true
         }
 

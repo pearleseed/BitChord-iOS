@@ -18,6 +18,15 @@ public final class DriveBackupCoordinator {
     /// Dedicated suite name used by the live app (mirrors Android's `bitchord_drive_backup`).
     nonisolated public static let standardSuiteName = "bitchord_drive_backup"
 
+    /// Cheap check for whether a Google Drive account is currently stored in `defaults`, avoiding
+    /// eager coordinator / `URLSession` / Replay store creation for unconnected users.
+    nonisolated public static func hasStoredAccount(
+        defaults: UserDefaults? = UserDefaults(suiteName: standardSuiteName)
+    ) -> Bool {
+        guard let account = defaults?.string(forKey: PrefKey.account) else { return false }
+        return !account.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     /// How stale other devices' listening may be before a foreground catch-up pull runs (12 h).
     public static let foregroundCatchUpMillis: Int64 = 12 * 3_600 * 1_000
 
@@ -74,6 +83,8 @@ public final class DriveBackupCoordinator {
     @ObservationIgnored private let deviceNameProvider: () -> String
     @ObservationIgnored private let versionName: String
     @ObservationIgnored private var isRunning = false
+    @ObservationIgnored private var devicesGeneration: UInt64 = 0
+    @ObservationIgnored private var accountGeneration: UInt64 = 0
 
     // MARK: - Keys (verbatim from DriveBackup.kt)
 
@@ -149,7 +160,8 @@ public final class DriveBackupCoordinator {
                 onFork: { forkedIdentity, forkedName in
                     // Persist immediately after local stats are shrunk to the unsynced delta so
                     // any subsequent upload failure or 401 retry never triggers a second fork.
-                    self?.updateSettings { current in
+                    guard let self, self.settings.account != nil else { return }
+                    self.updateSettings { current in
                         current.identity = forkedIdentity
                         current.forkedTo = forkedName
                     }
@@ -232,6 +244,7 @@ public final class DriveBackupCoordinator {
         guard let email = profile.email?.trimmingCharacters(in: .whitespacesAndNewlines), !email.isEmpty else {
             throw DriveAPIError.invalidResponse
         }
+        accountGeneration &+= 1
         updateSettings { current in
             current.account = email
             current.accountName = profile.name
@@ -249,6 +262,8 @@ public final class DriveBackupCoordinator {
     /// Forgets the Drive account and revokes the grant best-effort. Leaves all files in Drive intact.
     public func disconnect() async {
         guard let account = settings.account else { return }
+        accountGeneration &+= 1
+        devicesGeneration &+= 1
         updateSettings { current in
             current = DriveBackupSettings(
                 frequency: current.frequency,
@@ -266,19 +281,29 @@ public final class DriveBackupCoordinator {
 
     public func refreshDevices() async {
         guard settings.account != nil else {
+            devicesGeneration &+= 1
             devices = .unknown
             return
         }
+        devicesGeneration &+= 1
+        let generation = devicesGeneration
+        let previous = devices
         devices = .checking
         do {
             let list = try await withToken { token in
                 try await self.listRemoteDevices(token: token)
             }
+            guard generation == devicesGeneration, settings.account != nil else { return }
             devices = .loaded(list)
         } catch is CancellationError {
+            if generation == devicesGeneration {
+                devices = previous == .checking ? .unknown : previous
+            }
             return
         } catch {
-            devices = .failed(Self.errorMessage(error))
+            if generation == devicesGeneration {
+                devices = .failed(Self.errorMessage(error))
+            }
         }
     }
 
@@ -315,7 +340,6 @@ public final class DriveBackupCoordinator {
         guard !isRunning else { return nil }
         isRunning = true
         progress = .running(.preparing)
-        var restored = false
 
         do {
             let keepLocal = settings.identity.deviceId == nil || !(hasSyncedLocalHistory?() ?? false)
@@ -343,13 +367,10 @@ public final class DriveBackupCoordinator {
             }
             let outcome = DriveBackupResult.restored(summary: summary, device: device.name)
             result = outcome
-            restored = true
             progress = .idle
             isRunning = false
             // Follow-up sync claims ownership of the device partition without overwriting `result`.
-            if restored {
-                _ = await runSync(push: true)
-            }
+            _ = await runSync(push: true)
             return outcome
         } catch is CancellationError {
             progress = .idle
@@ -427,6 +448,7 @@ public final class DriveBackupCoordinator {
         guard !settings.needsDevice else { return .notReady }
         guard !isRunning else { return .busy }
 
+        let startedAccountGeneration = accountGeneration
         isRunning = true
         progress = .running(.preparing)
         defer {
@@ -445,6 +467,12 @@ public final class DriveBackupCoordinator {
                 }
                 return try await self.performSingleDeviceSync(token: token, push: push)
             }
+            guard settings.account != nil, accountGeneration == startedAccountGeneration else {
+                if settings.account == nil {
+                    onDisconnectPeersClear?()
+                }
+                return .needsSignIn
+            }
             let nowMs = currentMillis()
             updateSettings { current in
                 current.identity = report.identity
@@ -455,13 +483,27 @@ public final class DriveBackupCoordinator {
                     current.forkedTo = forked
                 }
             }
+            devicesGeneration &+= 1
             devices = .loaded(report.devices)
             return .done(uploaded: report.uploaded, downloaded: report.downloaded)
         } catch is CancellationError {
+            if settings.account == nil {
+                onDisconnectPeersClear?()
+                return .needsSignIn
+            }
             return .busy
         } catch is DriveNeedsSignInError {
+            if settings.account == nil {
+                onDisconnectPeersClear?()
+            }
             return .needsSignIn
         } catch {
+            guard settings.account != nil, accountGeneration == startedAccountGeneration else {
+                if settings.account == nil {
+                    onDisconnectPeersClear?()
+                }
+                return .needsSignIn
+            }
             let message = Self.errorMessage(error)
             updateSettings { $0.lastError = message }
             let retryable: Bool
@@ -621,6 +663,9 @@ public final class DriveBackupCoordinator {
             let file = monthFiles[month]!
             let compressed = try await api.download(accessToken: token, id: file.id, expectedBytes: file.sizeBytes)
             let bucket = try DriveBackupWire.decodeBucket(compressed)
+            guard bucket.month == month else {
+                throw DriveAPIError.corruptArchive
+            }
             decodedBuckets.append(bucket)
         }
 
@@ -653,11 +698,8 @@ public final class DriveBackupCoordinator {
 
     private func performDefaultRemove(token: String, device: RemoteDevice) async throws {
         let listing = DriveListing(files: try await api.listAll(accessToken: token))
-        for file in (listing.months[device.deviceId] ?? [:]).values {
+        for file in listing.filesForRemoval(deviceId: device.deviceId) {
             try await api.delete(accessToken: token, id: file.id)
-        }
-        if let manifestFile = listing.manifests[device.deviceId] {
-            try await api.delete(accessToken: token, id: manifestFile.id)
         }
     }
 
@@ -682,7 +724,9 @@ public final class DriveBackupCoordinator {
         case .granted(let accessToken):
             return accessToken
         case .needsConsent:
-            updateSettings { $0.needsSignIn = true }
+            if settings.account != nil {
+                updateSettings { $0.needsSignIn = true }
+            }
             throw DriveNeedsSignInError()
         }
     }

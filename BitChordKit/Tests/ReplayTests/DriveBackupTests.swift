@@ -26,6 +26,12 @@ private actor MockDriveAPIClient: DriveAPIClient {
     var nextId = 1
     var putGate: AsyncStream<Void>.Continuation?
     var holdFirstPut = false
+    private var putHoldActive = false
+    private var putStartedContinuation: CheckedContinuation<Void, Never>?
+    var holdNextList = false
+    private var listHoldActive = false
+    private var listStartedContinuation: CheckedContinuation<Void, Never>?
+    private var listReleaseContinuation: CheckedContinuation<Void, Error>?
 
     private func consumeUnauthorizedIfNeeded() throws {
         if failUnauthorizedCount > 0 {
@@ -103,12 +109,53 @@ private actor MockDriveAPIClient: DriveAPIClient {
 
     func setHoldFirstPut(_ hold: Bool) {
         holdFirstPut = hold
+        putHoldActive = false
+    }
+
+    func waitForHeldPut() async {
+        if putHoldActive { return }
+        await withCheckedContinuation { cont in
+            if putHoldActive {
+                cont.resume()
+            } else {
+                putStartedContinuation = cont
+            }
+        }
     }
 
     func releaseHeldPut() {
+        putHoldActive = false
         putGate?.yield()
         putGate?.finish()
         putGate = nil
+    }
+
+    func setHoldNextList(_ hold: Bool) {
+        holdNextList = hold
+        listHoldActive = false
+    }
+
+    func waitForHeldList() async {
+        if listHoldActive { return }
+        await withCheckedContinuation { cont in
+            if listHoldActive {
+                cont.resume()
+            } else {
+                listStartedContinuation = cont
+            }
+        }
+    }
+
+    func cancelHeldList() {
+        listHoldActive = false
+        listReleaseContinuation?.resume(throwing: CancellationError())
+        listReleaseContinuation = nil
+    }
+
+    func releaseHeldList() {
+        listHoldActive = false
+        listReleaseContinuation?.resume()
+        listReleaseContinuation = nil
     }
 
     func profile(accessToken: String) async throws -> DriveUserProfile {
@@ -122,6 +169,24 @@ private actor MockDriveAPIClient: DriveAPIClient {
         if let err = failNextListError {
             failNextListError = nil
             throw err
+        }
+        if holdNextList {
+            holdNextList = false
+            listHoldActive = true
+            listStartedContinuation?.resume()
+            listStartedContinuation = nil
+            try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+                    if Task.isCancelled {
+                        self.listHoldActive = false
+                        cont.resume(throwing: CancellationError())
+                        return
+                    }
+                    self.listReleaseContinuation = cont
+                }
+            } onCancel: {
+                Task { await self.cancelHeldList() }
+            }
         }
         return filesByName.values.map(\.file)
     }
@@ -140,6 +205,9 @@ private actor MockDriveAPIClient: DriveAPIClient {
         }
         if holdFirstPut {
             holdFirstPut = false
+            putHoldActive = true
+            putStartedContinuation?.resume()
+            putStartedContinuation = nil
             await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
                 let stream = AsyncStream<Void> { continuation in
                     self.putGate = continuation
@@ -149,6 +217,7 @@ private actor MockDriveAPIClient: DriveAPIClient {
                     cont.resume()
                 }
             }
+            putHoldActive = false
         }
         putCallCount += 1
         let id =
@@ -1090,6 +1159,179 @@ final class DriveBackupTests: XCTestCase {
         } else {
             XCTFail("Expected valid device to load while skipping corrupt manifest, got \(h.coordinator.devices)")
         }
+    }
+
+    @MainActor
+    func testRefreshDevicesCancellationRestoresPriorStateAndDoesNotClobberNewerRefresh() async throws {
+        let h = try makeHarness()
+        let remoteManifest = DeviceManifest(
+            deviceId: "pixel-9",
+            name: "Pixel 9",
+            ownerInstall: "inst-android",
+            updatedAt: 1_749_000_000_000,
+            versionName: "1.6",
+            months: ["2026-07": "hash1"],
+            settings: [:]
+        )
+        try await h.api.seedManifest(remoteManifest)
+
+        // 1. Cancel refresh from `.unknown` -> restores `.unknown` instead of leaving `.checking`.
+        await h.api.setFailNextListError(DriveAPIError.networkError("initial offline"))
+        try await h.coordinator.completeSignIn(accessToken: "tok-1")
+        // Reset to `.unknown` via a cancelled refresh from `.failed` first, or test `.failed` restoration:
+        await h.api.setHoldNextList(true)
+        let cancelFromFailed = Task { await h.coordinator.refreshDevices() }
+        await h.api.waitForHeldList()
+        XCTAssertEqual(h.coordinator.devices, .checking)
+        cancelFromFailed.cancel()
+        await cancelFromFailed.value
+        if case .failed = h.coordinator.devices {
+            // Restored prior `.failed` state cleanly.
+        } else {
+            XCTFail("Expected prior .failed state after cancellation, got \(h.coordinator.devices)")
+        }
+
+        // 2. Load valid devices, then cancel a subsequent refresh -> restores `.loaded(...)`.
+        await h.coordinator.refreshDevices()
+        guard case .loaded(let loaded) = h.coordinator.devices else {
+            return XCTFail("Expected loaded devices, got \(h.coordinator.devices)")
+        }
+        XCTAssertEqual(loaded.map(\.deviceId), ["pixel-9"])
+
+        await h.api.setHoldNextList(true)
+        let cancelFromLoaded = Task { await h.coordinator.refreshDevices() }
+        await h.api.waitForHeldList()
+        XCTAssertEqual(h.coordinator.devices, .checking)
+        cancelFromLoaded.cancel()
+        await cancelFromLoaded.value
+        XCTAssertEqual(h.coordinator.devices, .loaded(loaded))
+
+        // 3. Stale cancelled refresh must not clobber a newer refresh result.
+        await h.api.setHoldNextList(true)
+        let staleTask = Task { await h.coordinator.refreshDevices() }
+        await h.api.waitForHeldList()
+        XCTAssertEqual(h.coordinator.devices, .checking)
+
+        let secondManifest = DeviceManifest(
+            deviceId: "ipad-air",
+            name: "iPad Air",
+            ownerInstall: "inst-ipad",
+            updatedAt: 1_750_000_000_000,
+            versionName: "1.6",
+            months: [:],
+            settings: [:]
+        )
+        try await h.api.seedManifest(secondManifest)
+        await h.coordinator.refreshDevices()
+        if case .loaded(let newer) = h.coordinator.devices {
+            XCTAssertEqual(Set(newer.map(\.deviceId)), ["pixel-9", "ipad-air"])
+        } else {
+            return XCTFail("Expected newer refresh to succeed, got \(h.coordinator.devices)")
+        }
+
+        staleTask.cancel()
+        await staleTask.value
+        if case .loaded(let afterStaleCancel) = h.coordinator.devices {
+            XCTAssertEqual(Set(afterStaleCancel.map(\.deviceId)), ["pixel-9", "ipad-air"])
+        } else {
+            XCTFail("Stale cancelled refresh clobbered newer state: \(h.coordinator.devices)")
+        }
+
+        // 4. Cancel refresh when starting from `.unknown` on a fresh signed-in coordinator.
+        h.driveDefaults.set("listener@example.com", forKey: "account")
+        let freshCoordinator = DriveBackupCoordinator(
+            api: h.api,
+            auth: h.auth,
+            defaults: h.driveDefaults,
+            stats: h.stats,
+            appSettings: h.appSettings
+        )
+        XCTAssertEqual(freshCoordinator.devices, .unknown)
+        await h.api.setHoldNextList(true)
+        let cancelFromUnknown = Task { await freshCoordinator.refreshDevices() }
+        await h.api.waitForHeldList()
+        XCTAssertEqual(freshCoordinator.devices, .checking)
+        cancelFromUnknown.cancel()
+        await cancelFromUnknown.value
+        XCTAssertEqual(freshCoordinator.devices, .unknown)
+    }
+
+    @MainActor
+    func testDefaultRestoreRejectsMismatchedBucketMonthAndPreservesLocalStats() async throws {
+        let h = try makeHarness()
+        let localBucket = ReplayStoredBucket(
+            month: "2026-08",
+            tracks: [ReplayTrackEntry(id: "local-1", title: "Local", artist: "Artist", ms: 300_000, plays: 3)],
+            days: [10: 300_000]
+        )
+        try h.stats.importAll([localBucket])
+        try await h.coordinator.completeSignIn(accessToken: "tok-1")
+
+        let mismatchedBucket = ReplayStoredBucket(
+            month: "2026-07",
+            tracks: [ReplayTrackEntry(id: "wrong-1", title: "Wrong", artist: "Artist", ms: 600_000, plays: 5)],
+            days: [5: 600_000]
+        )
+        let encodedMismatch = try DriveBackupWire.encodeBucket(mismatchedBucket)
+        let remoteManifest = DeviceManifest(
+            deviceId: "bad-device",
+            name: "Bad Device",
+            ownerInstall: "inst-bad",
+            updatedAt: 1_750_000_000_000,
+            versionName: "1.6",
+            months: ["2026-08": encodedMismatch.hash],
+            settings: [:]
+        )
+        try await h.api.seedManifest(remoteManifest)
+        await h.api.seedMonth(deviceId: "bad-device", month: "2026-08", data: encodedMismatch.compressed)
+
+        let remoteDevice = RemoteDevice(
+            deviceId: "bad-device",
+            name: "Bad Device",
+            updatedAt: remoteManifest.updatedAt,
+            months: 1,
+            sizeBytes: Int64(encodedMismatch.compressed.count),
+            manifest: remoteManifest
+        )
+        let result = await h.coordinator.restore(as: remoteDevice, confirmed: true)
+        if case .failed(_, let restoring) = result {
+            XCTAssertTrue(restoring)
+        } else {
+            XCTFail("Expected restore failure for mismatched bucket month, got \(String(describing: result))")
+        }
+        XCTAssertEqual(h.stats.exportAll().map(\.month), ["2026-08"])
+        XCTAssertEqual(h.stats.exportAll().first?.tracks.map(\.id), ["local-1"])
+    }
+
+    @MainActor
+    func testDisconnectRacingInFlightSyncDoesNotReviveStateAndClearsPeers() async throws {
+        let h = try makeHarness()
+        try h.stats.importAll([ReplayStoredBucket(month: "2026-08", days: [1: 10_000])])
+        try await h.coordinator.completeSignIn(accessToken: "tok-1")
+
+        var peerClears = 0
+        h.coordinator.onDisconnectPeersClear = {
+            peerClears += 1
+        }
+
+        await h.api.setHoldFirstPut(true)
+        let syncTask = Task { await h.coordinator.runSync(push: true) }
+        await h.api.waitForHeldPut()
+
+        await h.coordinator.disconnect()
+        XCTAssertNil(h.coordinator.settings.account)
+        XCTAssertEqual(h.coordinator.devices, .unknown)
+        XCTAssertEqual(peerClears, 1)
+
+        await h.api.releaseHeldPut()
+        let outcome = await syncTask.value
+        XCTAssertEqual(outcome, .needsSignIn)
+        XCTAssertNil(h.coordinator.settings.account)
+        XCTAssertEqual(h.coordinator.settings.lastSyncAt, 0)
+        XCTAssertEqual(h.coordinator.settings.lastPullAt, 0)
+        XCTAssertEqual(h.coordinator.devices, .unknown)
+        XCTAssertNil(h.coordinator.result)
+        XCTAssertEqual(peerClears, 2)
     }
 }
 

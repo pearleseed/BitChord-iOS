@@ -254,6 +254,15 @@ final class DriveBackupSession {
         self.oauthAuthorizer = oauthAuthorizer ?? SystemGoogleDriveOAuthAuthorizer()
     }
 
+    /// Cheap check for whether a Google Drive account is persisted in Drive's UserDefaults suite,
+    /// used to avoid eagerly instantiating `driveBackup`, `URLSession`, and Replay stores on
+    /// foreground/background transitions for unconnected users.
+    static func hasStoredAccount(
+        defaults: UserDefaults? = UserDefaults(suiteName: DriveBackupCoordinator.standardSuiteName)
+    ) -> Bool {
+        DriveBackupCoordinator.hasStoredAccount(defaults: defaults)
+    }
+
     static func live(
         settings: AppSettings,
         stats: ReplayListeningStats,
@@ -460,7 +469,9 @@ final class DriveBackupSession {
                     scheduleIfNeeded(for: model, scheduler: scheduler)
                     let isMetered = model.network.status.isMetered == true
                     let success: Bool
-                    if model.driveBackup.coordinator.shouldRunInBackground(isMetered: isMetered) {
+                    if model.activeDriveBackup != nil || DriveBackupSession.hasStoredAccount(),
+                        model.driveBackup.coordinator.shouldRunInBackground(isMetered: isMetered)
+                    {
                         let outcome = await model.driveBackup.coordinator.runSync(push: true)
                         switch outcome {
                         case .failed(_, let retryable): success = !retryable
@@ -484,6 +495,10 @@ final class DriveBackupSession {
                 !model.launch.isUITest,
                 isPermittedInBundle
             else { return }
+            guard model.activeDriveBackup != nil || DriveBackupSession.hasStoredAccount() else {
+                scheduler.cancel(taskRequestWithIdentifier: taskIdentifier)
+                return
+            }
             guard let nextDate = model.driveBackup.coordinator.nextScheduledDate() else {
                 scheduler.cancel(taskRequestWithIdentifier: taskIdentifier)
                 return

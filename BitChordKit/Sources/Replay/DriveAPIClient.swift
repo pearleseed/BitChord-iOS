@@ -46,10 +46,13 @@ public final class GoogleDriveAPIClient: DriveAPIClient, @unchecked Sendable {
     private static let uploadBase = "https://www.googleapis.com/upload/drive/v3"
     private static let fields = "id,name,md5Checksum,modifiedTime,size,appProperties"
 
-    private let session: URLSession
+    private let customSession: URLSession?
+    private var session: URLSession { customSession ?? Self.defaultSession }
 
-    public init(session: URLSession = GoogleDriveAPIClient.makeDefaultSession()) {
-        self.session = session
+    public static let defaultSession: URLSession = makeDefaultSession()
+
+    public init(session: URLSession? = nil) {
+        self.customSession = session
     }
 
     public static func makeDefaultSession() -> URLSession {

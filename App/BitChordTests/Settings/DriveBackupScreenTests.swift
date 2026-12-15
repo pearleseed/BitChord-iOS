@@ -389,7 +389,52 @@ final class DriveBackupScreenTests: XCTestCase {
         }
     }
 
-    private func makeApp(settings: AppSettings, driveBackup: DriveBackupSession) -> AppModel {
+    func testHasStoredAccountGuardAndUnconnectedSceneTransitionsDoNotMaterializeDriveBackup() {
+        let defaults = makeDefaults()
+        XCTAssertFalse(DriveBackupSession.hasStoredAccount(defaults: defaults))
+
+        defaults.set("", forKey: "account")
+        XCTAssertFalse(DriveBackupSession.hasStoredAccount(defaults: defaults))
+
+        defaults.set("   ", forKey: "account")
+        XCTAssertFalse(DriveBackupSession.hasStoredAccount(defaults: defaults))
+
+        defaults.set("user@example.com", forKey: "account")
+        XCTAssertTrue(DriveBackupSession.hasStoredAccount(defaults: defaults))
+
+        // Unconnected AppModel must not materialize `driveBackup` on foreground/background transitions.
+        let settings = makeSettingsTestSettings()
+        let uiTestApp = makeApp(settings: settings, driveBackup: nil)
+        XCTAssertNil(uiTestApp.activeDriveBackup)
+        uiTestApp.scenePhaseChanged(.active)
+        uiTestApp.scenePhaseChanged(.background)
+        XCTAssertNil(uiTestApp.activeDriveBackup)
+
+        // Even with system-integrated launch flags, when no Drive account is stored the cheap guard
+        // skips instantiating `driveBackup`.
+        if !DriveBackupSession.hasStoredAccount() {
+            var liveLaunch = AppLaunchOptions()
+            liveLaunch.restoresQueue = false
+            liveLaunch.integratesWithSystem = true
+            liveLaunch.isUITest = false
+            let liveApp = AppModel(
+                settings: settings,
+                likeState: LikeState(),
+                searchHistory: SearchHistory(defaults: makeDefaults()),
+                network: NetworkMonitor(),
+                innerTube: .init(),
+                audioCache: nil,
+                launch: liveLaunch,
+                driveBackup: nil
+            )
+            XCTAssertNil(liveApp.activeDriveBackup)
+            liveApp.scenePhaseChanged(.active)
+            liveApp.scenePhaseChanged(.background)
+            XCTAssertNil(liveApp.activeDriveBackup)
+        }
+    }
+
+    private func makeApp(settings: AppSettings, driveBackup: DriveBackupSession?) -> AppModel {
         var launch = AppLaunchOptions()
         launch.restoresQueue = false
         launch.integratesWithSystem = false

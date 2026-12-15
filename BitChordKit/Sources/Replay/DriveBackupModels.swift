@@ -387,25 +387,78 @@ public enum DriveBackupWire {
 internal struct DriveListing: Sendable {
     let manifests: [String: DriveFile]
     let months: [String: [String: DriveFile]]
+    let allFilesByDevice: [String: [DriveFile]]
 
     init(files: [DriveFile]) {
         var manifests: [String: DriveFile] = [:]
         var months: [String: [String: DriveFile]] = [:]
+        var allFilesByDevice: [String: [DriveFile]] = [:]
         for file in files {
             let kind = file.properties[DriveBackupWire.propertyKind]
             guard let deviceId = file.properties[DriveBackupWire.propertyDeviceId], !deviceId.isEmpty else {
                 continue
             }
+            allFilesByDevice[deviceId, default: []].append(file)
             if kind == DriveBackupWire.kindDevice {
-                manifests[deviceId] = file
+                if let existing = manifests[deviceId] {
+                    if Self.isNewer(file, than: existing) {
+                        manifests[deviceId] = file
+                    }
+                } else {
+                    manifests[deviceId] = file
+                }
             } else if kind == DriveBackupWire.kindReplay,
                 let month = file.properties[DriveBackupWire.propertyMonth], !month.isEmpty
             {
-                months[deviceId, default: [:]][month] = file
+                if let existing = months[deviceId]?[month] {
+                    if Self.isNewer(file, than: existing) {
+                        months[deviceId, default: [:]][month] = file
+                    }
+                } else {
+                    months[deviceId, default: [:]][month] = file
+                }
             }
         }
         self.manifests = manifests
         self.months = months
+        self.allFilesByDevice = allFilesByDevice
+    }
+
+    /// All Drive files tagged with `deviceId`, ordered with non-manifest files before manifests
+    /// so a mid-remove failure leaves the device visible for retry.
+    func filesForRemoval(deviceId: String) -> [DriveFile] {
+        (allFilesByDevice[deviceId] ?? []).sorted { lhs, rhs in
+            let lhsIsManifest = lhs.properties[DriveBackupWire.propertyKind] == DriveBackupWire.kindDevice
+            let rhsIsManifest = rhs.properties[DriveBackupWire.propertyKind] == DriveBackupWire.kindDevice
+            if lhsIsManifest != rhsIsManifest { return !lhsIsManifest }
+            return lhs.id < rhs.id
+        }
+    }
+
+    private static func isNewer(_ candidate: DriveFile, than existing: DriveFile) -> Bool {
+        if let candidateDate = parsedModifiedDate(candidate.modifiedAt),
+            let existingDate = parsedModifiedDate(existing.modifiedAt)
+        {
+            if candidateDate != existingDate {
+                return candidateDate > existingDate
+            }
+            return candidate.id > existing.id
+        }
+        if candidate.modifiedAt != existing.modifiedAt {
+            return candidate.modifiedAt > existing.modifiedAt
+        }
+        return candidate.id > existing.id
+    }
+
+    private static func parsedModifiedDate(_ value: String) -> Date? {
+        guard !value.isEmpty else { return nil }
+        if let withFraction = try? Date(
+            value,
+            strategy: .iso8601.year().month().day().time(includingFractionalSeconds: true).timeZone(separator: .colon)
+        ) {
+            return withFraction
+        }
+        return try? Date(value, strategy: .iso8601)
     }
 
     static func readManifestIfValid(
