@@ -144,7 +144,7 @@ public enum MixWaveform {
         bins: Int
     ) -> [Float] {
         guard !curve.isEmpty, bins > 0 else { return [] }
-        let sorted = curve.sorted { $0.time < $1.time }
+        let sorted = isMonotonic(curve) ? curve : curve.sorted { $0.time < $1.time }
         let windowStart = max(startTime, 0)
         let span = max(duration, 0.1)
         let windowEnd = windowStart + span
@@ -171,6 +171,14 @@ public enum MixWaveform {
             }
         }
         return out
+    }
+
+    private static func isMonotonic(_ curve: [EnergySample]) -> Bool {
+        guard curve.count > 1 else { return true }
+        for idx in 1..<curve.count where curve[idx].time < curve[idx - 1].time {
+            return false
+        }
+        return true
     }
 
     private static func nearestEnergy(in sorted: [EnergySample], at time: Double) -> Float {

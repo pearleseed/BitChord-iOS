@@ -54,6 +54,9 @@ final class NowPlayingModel {
     let artwork: PlayerArtworkLoader
     /// Active Automix cover-blend state for the full Now Playing surface.
     private(set) var mixCover = MixCoverState()
+    /// Active transition generation ID, tracked separately from ``mixCover`` so task keys do not
+    /// observe 33 Hz progress updates.
+    private(set) var mixTransitionID: UInt64?
     /// Decoded outgoing cover matched to ``mixCover``; cleared immediately on skip or settle.
     private(set) var mixOutgoingImage: UIImage?
     /// The full-bleed banner's sticky bit, per track. ``PlayerHeroState``.
@@ -199,6 +202,9 @@ final class NowPlayingModel {
     /// obsolete outgoing cover synchronously.
     func syncMix(handoff: TransitionHandoff?, currentTrackID: String?, policy: MixPresentationPolicy) {
         mixCover.apply(handoff: handoff, currentTrackID: currentTrackID, policy: policy)
+        if mixTransitionID != mixCover.activeTransitionID {
+            mixTransitionID = mixCover.activeTransitionID
+        }
         guard mixCover.isBlending, let raw = mixCover.outgoingArtworkURL else {
             mixOutgoingImage = nil
             mixOutgoingURL = nil
@@ -239,9 +245,19 @@ final class NowPlayingModel {
         mixOutgoingImage = fetched
     }
 
+    /// Suppresses the current transition generation when cover blending is disabled or degraded
+    /// (Reduce Motion / Low Power Mode) without requiring a handoff read in the view body.
+    func suppressMixForPolicyChange() {
+        mixCover.suppressCurrentGeneration()
+        if mixTransitionID != nil { mixTransitionID = nil }
+        mixOutgoingImage = nil
+        mixOutgoingURL = nil
+    }
+
     /// Drops any active cover blend immediately on a user skip so obsolete artwork never lingers.
     func invalidateMixForSkip() {
         mixCover.invalidateForSkip()
+        if mixTransitionID != nil { mixTransitionID = nil }
         mixOutgoingImage = nil
         mixOutgoingURL = nil
     }

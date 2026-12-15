@@ -118,6 +118,25 @@ final class AutomixPlannerWiringTests: XCTestCase {
         XCTAssertFalse(preview.incomingBars.isEmpty)
         XCTAssertTrue(preview.outgoingBars.allSatisfy { $0 >= 0 && $0 <= 1 })
         XCTAssertTrue(preview.incomingBars.allSatisfy { $0 >= 0 && $0 <= 1 })
+        XCTAssertEqual(planner.previewBuildCount, 1)
+
+        // Repeated idle 4 Hz ticks for the same pair and plan must hit the memoized preview cache.
+        for offset in stride(from: 31.0, through: 35.0, by: 1.0) {
+            _ = planner.transitionSpec(
+                for: context(
+                    outgoing: first, incoming: second, position: offset, duration: outgoing.duration,
+                    incomingDuration: incoming.duration
+                ))
+        }
+        XCTAssertEqual(planner.previewBuildCount, 1, "preview bars should not be recomputed while plan is unchanged")
+
+        // Changing the pair invalidates the memoized key and rebuilds once.
+        _ = planner.transitionSpec(
+            for: context(
+                outgoing: second, incoming: first, position: 30, duration: incoming.duration,
+                incomingDuration: outgoing.duration
+            ))
+        XCTAssertEqual(planner.previewBuildCount, 2)
     }
 
     func testWithoutAnalysisTheCrossfadeIsTheFallback() {

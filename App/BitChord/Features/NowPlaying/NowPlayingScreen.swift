@@ -116,18 +116,24 @@ struct NowPlayingScreen: View {
             await model.artwork.load(PlayerArtworkLoader.url(for: player.currentSong))
             model.rememberRenderedArtwork(model.artwork.image, for: player.currentSong?.videoId)
         }
-        .task(id: model.mixCover.activeTransitionID) {
+        .task(id: model.mixTransitionID) {
             await model.loadMixOutgoingArtworkIfNeeded()
+        }
+        .background {
+            if playerMixPolicy.allowsCoverBlend {
+                MixHandoffObserver { handoff in
+                    model.syncMix(
+                        handoff: handoff, currentTrackID: player.currentSong?.videoId, policy: playerMixPolicy)
+                }
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
             isLowPowerMode = MixPresentation.isLowPowerModeEnabled()
         }
-        .onChange(of: player.transitionHandoff, initial: true) { _, handoff in
-            model.syncMix(handoff: handoff, currentTrackID: player.currentSong?.videoId, policy: playerMixPolicy)
-        }
         .onChange(of: playerMixPolicy) { _, policy in
-            model.syncMix(
-                handoff: player.transitionHandoff, currentTrackID: player.currentSong?.videoId, policy: policy)
+            if !policy.allowsCoverBlend {
+                model.suppressMixForPolicyChange()
+            }
         }
         .task(id: meshKey) {
             let url = PlayerArtworkLoader.url(for: player.currentSong)
@@ -163,9 +169,11 @@ struct NowPlayingScreen: View {
             }
         }
         .onChange(of: player.currentSong?.id) {
-            model.trackDidChange(to: player.currentSong?.videoId, handoff: player.transitionHandoff)
-            model.syncMix(
-                handoff: player.transitionHandoff, currentTrackID: player.currentSong?.videoId, policy: playerMixPolicy)
+            let handoff = playerMixPolicy.allowsCoverBlend ? player.transitionHandoff : nil
+            model.trackDidChange(to: player.currentSong?.videoId, handoff: handoff)
+            if playerMixPolicy.allowsCoverBlend {
+                model.syncMix(handoff: handoff, currentTrackID: player.currentSong?.videoId, policy: playerMixPolicy)
+            }
         }
         // Initial too: opened mid-track, the stream already playing is what an upgrade is judged
         // against.

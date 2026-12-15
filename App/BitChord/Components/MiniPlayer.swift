@@ -54,20 +54,11 @@ struct MiniPlayer: View {
     @State private var axis: PlayerDockMotion.MiniAxis?
     @State private var slop: (y: CGFloat, began: Date)?
     @State private var lastArtRect: CGRect = .zero
-    @State private var miniMix = MixCoverState()
-    @State private var isLowPowerMode = MixPresentation.isLowPowerModeEnabled()
+    /// Bumped on horizontal swipe skips so ``MiniPlayerArtwork`` drops any blend immediately.
+    @State private var skipGeneration = 0
     /// True while the drag is alive. SwiftUI resets it even when the system cancels the drag and
     /// `onEnded` never runs.
     @GestureState private var dragging = false
-
-    private var miniMixPolicy: MixPresentationPolicy {
-        MixPresentationPolicy(
-            automixEnabled: settings.smartFadeEnabled,
-            artworkTransitionEnabled: settings.automixMiniArtTransition,
-            prefersReducedMotion: reduceMotion,
-            isLowPowerModeEnabled: isLowPowerMode
-        )
-    }
 
     var body: some View {
         if let song = player.currentSong {
@@ -90,15 +81,12 @@ struct MiniPlayer: View {
         let artCorner: CGFloat = style == .tabBarAccessory ? 6 : AppTheme.artCorner
 
         let row = HStack(spacing: style == .tabBarAccessory ? 8 : 10) {
-            ZStack {
-                if miniMix.isBlending, let outgoingURL = miniMix.outgoingArtworkURL {
-                    ArtworkImage(outgoingURL, pixels: ArtworkSize.row, cornerRadius: artCorner)
-                        .opacity(miniMix.outgoingOpacity)
-                }
-                ArtworkImage(song: song, pixels: ArtworkSize.row, cornerRadius: artCorner)
-                    .opacity(miniMix.incomingOpacity)
-            }
-            .frame(width: artSize, height: artSize)
+            MiniPlayerArtwork(
+                song: song,
+                artSize: artSize,
+                artCorner: artCorner,
+                skipGeneration: skipGeneration
+            )
             .modifier(MiniArtCoverVisibility())
             .onGeometryChange(
                 for: CGRect.self, of: { $0.frame(in: .global) },
@@ -146,24 +134,6 @@ struct MiniPlayer: View {
             .onChange(of: dragging) { _, now in
                 guard !now, let cancelled = axis else { return }
                 cancelDrag(cancelled)
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
-                isLowPowerMode = MixPresentation.isLowPowerModeEnabled()
-            }
-            .onChange(of: player.transitionHandoff, initial: true) { _, handoff in
-                miniMix.apply(handoff: handoff, currentTrackID: song.videoId, policy: miniMixPolicy)
-            }
-            .onChange(of: miniMixPolicy) { _, policy in
-                miniMix.apply(handoff: player.transitionHandoff, currentTrackID: song.videoId, policy: policy)
-            }
-            .onChange(of: song.id) {
-                let handoff = player.transitionHandoff
-                let isMatchingHandoff =
-                    handoff?.isSmartMix == true
-                    && handoff?.phase == .fading
-                    && handoff?.incomingTrackID == song.videoId
-                if !isMatchingHandoff { miniMix.invalidateForSkip() }
-                miniMix.apply(handoff: handoff, currentTrackID: song.videoId, policy: miniMixPolicy)
             }
             .offset(y: reduceMotion ? 0 : -lift)
             .modifier(FloatingOuterLayout(enabled: style == .floating))
@@ -297,7 +267,7 @@ struct MiniPlayer: View {
 
     private func perform(_ action: MiniPlayerSwipe) {
         if action == .next || action == .previous {
-            miniMix.invalidateForSkip()
+            skipGeneration += 1
         }
         Self.perform(action, on: player)
     }
@@ -429,6 +399,76 @@ private struct FloatingOuterLayout: ViewModifier {
                 .frame(maxWidth: AppTheme.floatingBarMaxWidth)
         } else {
             content
+        }
+    }
+}
+
+/// Scoped leaf artwork for the mini player: observes 33 Hz `player.transitionHandoff` updates only
+/// while `miniMixPolicy.allowsCoverBlend` is true, and keeps the incoming cover opaque whenever
+/// there is no outgoing artwork URL to blend from.
+private struct MiniPlayerArtwork: View {
+    let song: Song
+    let artSize: CGFloat
+    let artCorner: CGFloat
+    let skipGeneration: Int
+
+    @Environment(PlayerController.self) private var player
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.prefersReducedMotion) private var reduceMotion
+
+    @State private var miniMix = MixCoverState()
+    @State private var isLowPowerMode = MixPresentation.isLowPowerModeEnabled()
+
+    private var policy: MixPresentationPolicy {
+        MixPresentationPolicy(
+            automixEnabled: settings.smartFadeEnabled,
+            artworkTransitionEnabled: settings.automixMiniArtTransition,
+            prefersReducedMotion: reduceMotion,
+            isLowPowerModeEnabled: isLowPowerMode
+        )
+    }
+
+    var body: some View {
+        let blendActive = miniMix.isBlending && miniMix.outgoingArtworkURL != nil
+        ZStack {
+            if blendActive, let outgoingURL = miniMix.outgoingArtworkURL {
+                ArtworkImage(outgoingURL, pixels: ArtworkSize.row, cornerRadius: artCorner)
+                    .opacity(miniMix.outgoingOpacity)
+            }
+            ArtworkImage(song: song, pixels: ArtworkSize.row, cornerRadius: artCorner)
+                .opacity(blendActive ? miniMix.incomingOpacity : 1)
+        }
+        .frame(width: artSize, height: artSize)
+        .background {
+            if policy.allowsCoverBlend {
+                MixHandoffObserver { handoff in
+                    miniMix.apply(handoff: handoff, currentTrackID: song.videoId, policy: policy)
+                }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+            isLowPowerMode = MixPresentation.isLowPowerModeEnabled()
+        }
+        .onChange(of: policy) { _, current in
+            if !current.allowsCoverBlend {
+                miniMix.suppressCurrentGeneration()
+            }
+        }
+        .onChange(of: skipGeneration) {
+            miniMix.invalidateForSkip()
+        }
+        .onChange(of: song.id) {
+            guard policy.allowsCoverBlend else {
+                miniMix.invalidateForSkip()
+                return
+            }
+            let handoff = player.transitionHandoff
+            let isMatchingHandoff =
+                handoff?.isSmartMix == true
+                && handoff?.phase == .fading
+                && handoff?.incomingTrackID == song.videoId
+            if !isMatchingHandoff { miniMix.invalidateForSkip() }
+            miniMix.apply(handoff: handoff, currentTrackID: song.videoId, policy: policy)
         }
     }
 }

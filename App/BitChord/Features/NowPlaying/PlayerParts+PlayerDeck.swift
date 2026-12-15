@@ -22,24 +22,9 @@ struct PlayerDeck: View {
     @Environment(AppModel.self) var app
     @Environment(AppSettings.self) var settings
     @Environment(AppRouter.self) var router
-    @State private var isLowPowerMode = MixPresentation.isLowPowerModeEnabled()
 
     var body: some View {
         let simple = settings.simplePlayerLayout
-        let mixPreview =
-            simple || model.panes.lyricsOpen
-            ? nil
-            : MixPreviewPresentation.resolve(
-                preview: player.automixPreview,
-                handoff: player.transitionHandoff,
-                currentTrackID: song.videoId,
-                policy: MixPresentationPolicy(
-                    automixEnabled: settings.smartFadeEnabled,
-                    artworkTransitionEnabled: settings.automixArtTransition,
-                    prefersReducedMotion: reduceMotion,
-                    isLowPowerModeEnabled: isLowPowerMode
-                )
-            )
         VStack(spacing: 0) {
             if model.panes.lyricsOpen {
                 PlayerLyricsStatus(session: model.lyrics) { model.sheet = .lyricsProvider }
@@ -48,9 +33,8 @@ struct PlayerDeck: View {
                     withAnimation(reduceMotion ? nil : NowPlayingMotion.collapse) { model.panes.openLyrics() }
                 }
             }
-            if let mixPreview, mixPreview.isFading || player.transitionWindow != nil {
-                MixPreviewWaveformStrip(presentation: mixPreview)
-                    .padding(.bottom, 4)
+            if !simple, !model.panes.lyricsOpen, settings.smartFadeEnabled, let preview = player.automixPreview {
+                PlayerMixPreviewSlot(preview: preview, currentTrackID: song.videoId, reduceMotion: reduceMotion)
             }
             PlayerScrubberView(
                 scrub: model.scrub, loading: player.isSwappingVersion,
@@ -71,9 +55,6 @@ struct PlayerDeck: View {
                 Spacer().frame(height: 6)
                 PlayerActions(song: song, model: model, simpleLayout: simple)
             }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
-            isLowPowerMode = MixPresentation.isLowPowerModeEnabled()
         }
     }
 }

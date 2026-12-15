@@ -64,6 +64,24 @@ final class AutomixTransitionPlanner: TransitionPlanning {
     /// Normalized preview waveform for the active or upcoming Automix pair.
     private(set) var mixPreview: AutomixMixPreview?
     @ObservationIgnored private var lastVerdict = ""
+    @ObservationIgnored private var lastPreviewKey: PreviewCacheKey?
+    /// Number of times preview bars were actually recomputed (tests memoization).
+    @ObservationIgnored private(set) var previewBuildCount = 0
+
+    private struct PreviewCacheKey: Equatable {
+        var outgoingID: String
+        var incomingID: String
+        var blocked: Bool
+        var transitionStart: Double
+        var incomingCueTime: Double
+        var fadeSeconds: Double
+        var style: TransitionStyle
+        var isRealMix: Bool
+        var currentState: AutomixAnalysisState
+        var nextState: AutomixAnalysisState
+        var currentCurveCount: Int
+        var nextCurveCount: Int
+    }
 
     init(
         isStopped: @escaping @MainActor () -> Bool = { false },
@@ -119,7 +137,8 @@ final class AutomixTransitionPlanner: TransitionPlanning {
                 reason: plan.reason, style: plan.transitionStyle, isRealMix: plan.isRealMix
             ))
         publishPreview(
-            plan: plan, outgoingID: outgoing.videoId, incomingID: incoming.videoId, current: current, next: next)
+            plan: plan, outgoingID: outgoing.videoId, incomingID: incoming.videoId, current: current, next: next,
+            currentState: currentState, nextState: nextState)
         log(plan, from: outgoing.videoId, to: incoming.videoId, current: current, next: next)
         return Self.spec(for: plan, currentState: currentState, nextState: nextState)
     }
@@ -215,12 +234,32 @@ final class AutomixTransitionPlanner: TransitionPlanning {
         outgoingID: String,
         incomingID: String,
         current: TrackAnalysis,
-        next: TrackAnalysis
+        next: TrackAnalysis,
+        currentState: AutomixAnalysisState,
+        nextState: AutomixAnalysisState
     ) {
+        let key = PreviewCacheKey(
+            outgoingID: outgoingID,
+            incomingID: incomingID,
+            blocked: plan.blocked,
+            transitionStart: plan.transitionStart,
+            incomingCueTime: plan.incomingCueTime,
+            fadeSeconds: plan.fadeSeconds,
+            style: plan.transitionStyle,
+            isRealMix: plan.isRealMix,
+            currentState: currentState,
+            nextState: nextState,
+            currentCurveCount: current.energyCurve.count + current.lowEnergyCurve.count,
+            nextCurveCount: next.energyCurve.count + next.lowEnergyCurve.count
+        )
+        guard key != lastPreviewKey else { return }
+        lastPreviewKey = key
+
         guard !plan.blocked, plan.fadeSeconds > 0 else {
             if mixPreview != nil { mixPreview = nil }
             return
         }
+        previewBuildCount += 1
         let outgoingBars = MixWaveform.previewBars(
             from: current, startTime: plan.transitionStart, duration: plan.fadeSeconds, bins: 28)
         let incomingBars = MixWaveform.previewBars(

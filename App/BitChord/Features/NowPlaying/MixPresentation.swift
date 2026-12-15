@@ -72,7 +72,7 @@ struct MixCoverState: Equatable, Sendable {
     private(set) var skipThroughID: UInt64 = 0
 
     var isBlending: Bool {
-        activeTransitionID != nil && progress < 1.0
+        activeTransitionID != nil && outgoingArtworkURL != nil && progress < 1.0
     }
 
     var outgoingOpacity: Double {
@@ -139,7 +139,11 @@ struct MixCoverState: Equatable, Sendable {
             return
         }
 
-        guard handoff.phase == .fading, handoff.lengthMs > 0 else {
+        guard handoff.phase == .fading,
+            handoff.lengthMs > 0,
+            let outgoingURL = handoff.outgoingArtworkURL,
+            !outgoingURL.isEmpty
+        else {
             clearDecks()
             return
         }
@@ -158,9 +162,16 @@ struct MixCoverState: Equatable, Sendable {
         activeTransitionID = handoff.id
         outgoingTrackID = handoff.outgoingTrackID
         incomingTrackID = handoff.incomingTrackID
-        outgoingArtworkURL = handoff.outgoingArtworkURL
+        outgoingArtworkURL = outgoingURL
         incomingArtworkURL = handoff.incomingArtworkURL
         progress = bounded
+    }
+
+    /// Suppresses the current transition generation without needing a new handoff frame (used
+    /// when a surface toggle is turned off, or Reduce Motion / Low Power Mode activates mid-blend).
+    mutating func suppressCurrentGeneration() {
+        skipThroughID = max(skipThroughID, lastObservedID)
+        clearDecks()
     }
 
     /// Drops any active or pending blend immediately when the user skips, clearing both decks and
@@ -235,6 +246,109 @@ struct MixPreviewPresentation: Equatable, Sendable {
             isFading: false,
             isAnimated: policy.animatesPreview
         )
+    }
+
+    /// Static preview for Reduce Motion / Low Power Mode: reads no 33 Hz handoff progress ticks.
+    static func resolveStatic(
+        preview: AutomixMixPreview?,
+        isTransitioning: Bool,
+        currentTrackID: String?,
+        automixEnabled: Bool
+    ) -> MixPreviewPresentation? {
+        guard automixEnabled, let preview else { return nil }
+        guard !preview.outgoingBars.isEmpty || !preview.incomingBars.isEmpty else { return nil }
+        let matchesOutgoing = currentTrackID == nil || currentTrackID == preview.outgoingTrackID
+        let matchesIncoming = isTransitioning && currentTrackID == preview.incomingTrackID
+        guard matchesOutgoing || matchesIncoming else { return nil }
+        return MixPreviewPresentation(
+            outgoingBars: preview.outgoingBars,
+            incomingBars: preview.incomingBars,
+            progress: 0.0,
+            isFading: isTransitioning && matchesIncoming,
+            isAnimated: false
+        )
+    }
+}
+
+/// Zero-size leaf observer that subscribes to 33 Hz `player.transitionHandoff` updates ONLY while
+/// mounted (i.e., when a surface's cover-blend policy actually allows blending).
+struct MixHandoffObserver: View {
+    @Environment(PlayerController.self) private var player
+    let onUpdate: (TransitionHandoff?) -> Void
+
+    var body: some View {
+        Color.clear
+            .frame(width: 0, height: 0)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .onChange(of: player.transitionHandoff, initial: true) { _, handoff in
+                onUpdate(handoff)
+            }
+    }
+}
+
+/// Scoped leaf host for the Now Playing Automix waveform preview. Isolates `transitionHandoff`
+/// observation away from `PlayerDeck.body` and avoids 33 Hz redraws under Reduce Motion / Low Power.
+struct PlayerMixPreviewSlot: View {
+    let preview: AutomixMixPreview
+    let currentTrackID: String
+    let reduceMotion: Bool
+
+    @State private var isLowPowerMode = MixPresentation.isLowPowerModeEnabled()
+
+    var body: some View {
+        Group {
+            if reduceMotion || isLowPowerMode {
+                StaticMixPreviewStrip(preview: preview, currentTrackID: currentTrackID)
+            } else {
+                LiveMixPreviewStrip(preview: preview, currentTrackID: currentTrackID)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+            isLowPowerMode = MixPresentation.isLowPowerModeEnabled()
+        }
+    }
+}
+
+private struct LiveMixPreviewStrip: View {
+    @Environment(PlayerController.self) private var player
+    let preview: AutomixMixPreview
+    let currentTrackID: String
+
+    var body: some View {
+        let policy = MixPresentationPolicy(
+            automixEnabled: true,
+            artworkTransitionEnabled: false,
+            prefersReducedMotion: false,
+            isLowPowerModeEnabled: false
+        )
+        if let presentation = MixPreviewPresentation.resolve(
+            preview: preview,
+            handoff: player.transitionHandoff,
+            currentTrackID: currentTrackID,
+            policy: policy
+        ), presentation.isFading || player.transitionWindow != nil {
+            MixPreviewWaveformStrip(presentation: presentation)
+                .padding(.bottom, 4)
+        }
+    }
+}
+
+private struct StaticMixPreviewStrip: View {
+    @Environment(PlayerController.self) private var player
+    let preview: AutomixMixPreview
+    let currentTrackID: String
+
+    var body: some View {
+        if let presentation = MixPreviewPresentation.resolveStatic(
+            preview: preview,
+            isTransitioning: player.isTransitioning,
+            currentTrackID: currentTrackID,
+            automixEnabled: true
+        ), presentation.isFading || player.transitionWindow != nil {
+            MixPreviewWaveformStrip(presentation: presentation)
+                .padding(.bottom, 4)
+        }
     }
 }
 
