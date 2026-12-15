@@ -241,7 +241,7 @@ public enum BeatLoopPolicy {
                         curve: curve,
                         mask: mask,
                         sampleStep: sampleStep,
-                        from: candidate.start - nominalBeat,
+                        from: max(0, candidate.start - nominalBeat),
                         to: candidate.end
                     )
                 else { continue }
@@ -277,29 +277,21 @@ public enum BeatLoopPolicy {
     ) -> [CandidateLoop] {
         let tolerance = nominalBeat * downbeatToleranceBeats
         var loops: [CandidateLoop] = []
-        for start in downbeats {
+        guard downbeats.count > bars else { return loops }
+        for startIndex in 0..<(downbeats.count - bars) {
+            let start = downbeats[startIndex]
             if start < searchRange.lowerBound { continue }
-            let target = start + Double(bars * 4) * nominalBeat
-            guard let end = nearestDownbeat(in: downbeats, target: target) else { continue }
+            let end = downbeats[startIndex + bars]
             if end <= start || end > searchRange.upperBound { continue }
-            if abs(end - target) > tolerance { continue }
-            loops.append(CandidateLoop(start: start, end: end))
+            let aligned = (1...bars).allSatisfy { step in
+                let target = start + Double(step * 4) * nominalBeat
+                return abs(downbeats[startIndex + step] - target) <= tolerance
+            }
+            if aligned {
+                loops.append(CandidateLoop(start: start, end: end))
+            }
         }
         return loops
-    }
-
-    private static func nearestDownbeat(in sorted: [Double], target: Double) -> Double? {
-        guard !sorted.isEmpty else { return nil }
-        var low = 0
-        var high = sorted.count - 1
-        while low < high {
-            let mid = (low + high) / 2
-            if sorted[mid] < target { low = mid + 1 } else { high = mid }
-        }
-        let after = sorted[low]
-        guard low > 0 else { return after }
-        let before = sorted[low - 1]
-        return abs(before - target) <= abs(after - target) ? before : after
     }
 
     private static func quietestBarEnergy(curve: [EnergySample], start: Double, end: Double, bars: Int) -> Double? {

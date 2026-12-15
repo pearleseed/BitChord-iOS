@@ -108,9 +108,42 @@ final class BeatLoopPolicyTests: XCTestCase {
         let evaluation = BeatLoopPolicy.evaluate(outgoing: outgoing, incoming: incoming)
         XCTAssertTrue(evaluation.eligible)
         let outWindow = try XCTUnwrap(evaluation.outgoing)
-        XCTAssertNotEqual(outWindow.start, 191.0)
-        XCTAssertNotEqual(outWindow.end, 191.0)
+        XCTAssertFalse(
+            (outWindow.start...outWindow.end).contains(191.0),
+            "broken intermediate downbeat must not lie inside the selected loop window")
+        XCTAssertLessThanOrEqual(outWindow.end, 188.0)
         XCTAssertEqual(outWindow.end - outWindow.start, 4.0 * 4.0 * beat, accuracy: 1e-9)
+
+        // A 4-bar span missing its intermediate downbeats must also be refused.
+        var gapped = instrumentalTrack(id: "gapped-downbeat", bpm: 120, duration: 200)
+        gapped.downbeats = [180.0, 188.0]
+        let gappedEval = BeatLoopPolicy.evaluate(outgoing: gapped, incoming: incoming)
+        XCTAssertFalse(gappedEval.eligible)
+        XCTAssertTrue(gappedEval.reasons.contains("no-clean-outgoing-bars"))
+    }
+
+    func testAcceptsOneBarIncomingLoopStartingAtTimeZero() throws {
+        let outgoing = instrumentalTrack(id: "out", bpm: 120, duration: 200)
+        // Incoming starts immediately at t = 0.0, sings from 2.2 s onward (so only bar 1 is clean),
+        // and its first bar is slightly shorter than nominal (1.92 s, within the 0.125 s tolerance).
+        var incoming = instrumentalTrack(
+            id: "in-zero",
+            bpm: 120,
+            duration: 180,
+            vocal: { time in time <= 2.0 ? 0.05 : 0.85 }
+        )
+        incoming.downbeats = [0.0, 1.92, 4.0, 6.0, 8.0]
+        // Drop the t = 0.0 sample so the first energy/vocal sample sits slightly past 0 (0.2 s),
+        // exercising pre-roll clamping against real non-zero first sample times.
+        incoming.energyCurve.removeFirst()
+        incoming.vocalActivityMask.removeFirst()
+
+        let evaluation = BeatLoopPolicy.evaluate(outgoing: outgoing, incoming: incoming)
+        XCTAssertTrue(evaluation.eligible)
+        let inWindow = try XCTUnwrap(evaluation.incoming)
+        XCTAssertEqual(inWindow.bars, 1)
+        XCTAssertEqual(inWindow.start, 0.0, accuracy: 1e-9)
+        XCTAssertEqual(inWindow.end, 1.92, accuracy: 1e-9)
     }
 
     // MARK: - Tempo folding
