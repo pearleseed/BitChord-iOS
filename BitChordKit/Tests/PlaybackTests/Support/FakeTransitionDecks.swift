@@ -59,6 +59,8 @@ final class FakeCrossfadeHost: CrossfadeHost {
     var mixInProgress = false
     var window: TransitionWindow?
     var windowUpdates = 0
+    var handoff: TransitionHandoff?
+    var handoffHistory: [TransitionHandoff?] = []
 
     var activeTransitionDeck: TransitionDeck { active }
     var standbyTransitionDeck: TransitionDeck { standby }
@@ -120,6 +122,11 @@ final class FakeCrossfadeHost: CrossfadeHost {
     func transitionWindowChanged(_ window: TransitionWindow?) {
         self.window = window
         windowUpdates += 1
+    }
+
+    func transitionHandoffChanged(_ handoff: TransitionHandoff?) {
+        self.handoff = handoff
+        handoffHistory.append(handoff)
     }
 
     static func item(_ id: String, duration: TimeInterval? = nil, videoOrigin: Bool = false) -> PlayableItem {

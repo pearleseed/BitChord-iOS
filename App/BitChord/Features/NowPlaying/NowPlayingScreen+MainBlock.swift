@@ -74,6 +74,8 @@ extension PortraitPlayer {
                     if !(main && hero) {
                         PlayerSleeve(
                             image: image,
+                            mixOutgoingImage: main ? model.activeMixOutgoingImage : nil,
+                            mixProgress: main ? model.activeMixProgress : 0,
                             canvas: main ? model.canvas.canvas : nil,
                             isPlaying: player.isPlaying,
                             pausedForTransition: router.nowPlaying.isMoving,
@@ -260,9 +262,11 @@ extension PortraitPlayer {
             rightToLeft: layoutDirection == .rightToLeft)
         {
         case .next:
+            model.invalidateMixForSkip()
             Haptics.shared.play(.skipNext)
             player.next()
         case .previous:
+            model.invalidateMixForSkip()
             Haptics.shared.play(.skipPrevious)
             player.previous()
         case .blocked:

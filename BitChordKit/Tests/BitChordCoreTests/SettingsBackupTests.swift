@@ -139,6 +139,8 @@ final class SettingsBackupTests: XCTestCase {
         XCTAssertFalse(appSettings.wifiOnlyDownloads)
         XCTAssertFalse(appSettings.autoDownloadLikedSongs)
         XCTAssertFalse(appSettings.autoSyncSavedPlaylists)
+        XCTAssertFalse(appSettings.automixArtTransition)
+        XCTAssertFalse(appSettings.automixMiniArtTransition)
         XCTAssertEqual(appSettings.crossfadeSeconds, 6)
         XCTAssertEqual(appSettings.equalizerBalance, 0.25)
         XCTAssertEqual(appSettings.equalizerBands, [6, 4, 1.5, 0, 0, 0, 0])
@@ -157,6 +159,38 @@ final class SettingsBackupTests: XCTestCase {
 
         let history = SearchHistory(defaults: defaults)
         XCTAssertEqual(history.recent.map(\.id), ["MPREb_abc"])
+    }
+
+    func testAutomixArtworkTransitionSettingsRoundTripIndependently() {
+        let source = makeSettings(makeEphemeralDefaults())
+        XCTAssertFalse(source.automixArtTransition)
+        XCTAssertFalse(source.automixMiniArtTransition)
+
+        source.smartFadeEnabled = true
+        source.automixArtTransition = true
+        source.automixMiniArtTransition = false
+
+        let exportedFirst = source.exportPrefs()
+        XCTAssertEqual(exportedFirst["automix_art_transition"], .bool(true))
+        XCTAssertEqual(exportedFirst["automix_mini_art_transition"], .bool(false))
+
+        let targetFirst = makeSettings(makeEphemeralDefaults())
+        targetFirst.importPrefs(exportedFirst)
+        XCTAssertTrue(targetFirst.automixArtTransition)
+        XCTAssertFalse(targetFirst.automixMiniArtTransition)
+
+        source.automixArtTransition = false
+        source.automixMiniArtTransition = true
+        let targetSecond = makeSettings(makeEphemeralDefaults())
+        targetSecond.importPrefs(source.exportPrefs())
+        XCTAssertFalse(targetSecond.automixArtTransition)
+        XCTAssertTrue(targetSecond.automixMiniArtTransition)
+
+        // Old backup lacking both keys resets them safely to false.
+        targetSecond.importPrefs(["smart_fade_enabled": .bool(true)])
+        XCTAssertTrue(targetSecond.smartFadeEnabled)
+        XCTAssertFalse(targetSecond.automixArtTransition)
+        XCTAssertFalse(targetSecond.automixMiniArtTransition)
     }
 
     func testSettingValueEncodesAsAndroidsPrefValue() throws {

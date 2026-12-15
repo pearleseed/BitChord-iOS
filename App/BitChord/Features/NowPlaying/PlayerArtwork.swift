@@ -170,6 +170,9 @@ final class PlayerArtworkWarmer {
 /// on the flat placeholder tile a shadow reads as a second, darker square.
 struct PlayerSleeve: View {
     let image: UIImage?
+    /// Outgoing cover blended underneath during an active Automix artwork transition.
+    var mixOutgoingImage: UIImage?
+    var mixProgress: Double = 0
     /// The clip, when it plays inside the sleeve rather than as the banner.
     var canvas: CanvasArtwork?
     var isPlaying = false
@@ -178,15 +181,25 @@ struct PlayerSleeve: View {
     var onCanvasFrame: ((ArtworkPixels) -> Void)?
 
     var body: some View {
+        let blendActive = mixOutgoingImage != nil && mixProgress >= 0 && mixProgress < 1
         // Overlays of a flexible base, so a filled picture can't size the sleeve: `scaledToFill`
         // reports the size that covers the box, so a 16:9 cover laid out in a ZStack made the
         // sleeve wider than its square, and the frame around it then centred the overflow.
         Color.black.opacity(0.18)
             .overlay {
+                if blendActive, let outgoing = mixOutgoingImage {
+                    Image(uiImage: outgoing)
+                        .resizable()
+                        .scaledToFill()
+                        .opacity(max(0, 1 - mixProgress))
+                }
+            }
+            .overlay {
                 if let image {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFill()
+                        .opacity(blendActive ? min(max(mixProgress, 0), 1) : 1)
                         .transition(.opacity)
                 } else {
                     Image(systemName: AppSymbol.musicNote)
@@ -217,6 +230,9 @@ struct PlayerSleeve: View {
 /// dissolve and corners are the dock's (`.docked`).
 struct PlayerHeroBanner: View {
     let image: UIImage?
+    /// Outgoing cover blended underneath during an active Automix artwork transition.
+    var mixOutgoingImage: UIImage?
+    var mixProgress: Double = 0
     var canvas: CanvasArtwork?
     var isPlaying = false
     var pausedForTransition = false
@@ -224,13 +240,23 @@ struct PlayerHeroBanner: View {
     var onCanvasFrame: ((ArtworkPixels) -> Void)?
 
     var body: some View {
+        let blendActive = mixOutgoingImage != nil && mixProgress >= 0 && mixProgress < 1
         // Overlays of a flexible clear base, so the filled picture can't size the banner.
         Color.clear
+            .overlay {
+                if blendActive, let outgoing = mixOutgoingImage {
+                    Image(uiImage: outgoing)
+                        .resizable()
+                        .scaledToFill()
+                        .opacity(max(0, 1 - mixProgress))
+                }
+            }
             .overlay {
                 if let image {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFill()
+                        .opacity(blendActive ? min(max(mixProgress, 0), 1) : 1)
                         .transition(.opacity)
                 }
             }

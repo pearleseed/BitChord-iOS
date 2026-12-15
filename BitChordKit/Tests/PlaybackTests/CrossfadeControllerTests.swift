@@ -358,10 +358,100 @@ final class CrossfadeInterruptionTests: XCTestCase {
         XCTAssertEqual(host.deckB.volume, 1)
         XCTAssertTrue(host.deckA.filter.isOpen)
         XCTAssertTrue(host.deckB.filter.isOpen)
+        XCTAssertEqual(host.handoff?.phase, .cancelled)
+        XCTAssertEqual(host.handoff?.progress, 0.0)
+        XCTAssertEqual(host.handoff?.elapsedMs, 0)
 
         host.now += CrossfadeController.bailDuration
         controller.tick()
         XCTAssertEqual(controller.phase, .idle)
         XCTAssertEqual(host.deckA.retiredCount, 1)
+    }
+
+    func testHandoffPublishesMonotonicIDsAndBoundedProgress() {
+        let host = FakeCrossfadeHost.playing()
+        host.automixActive = true
+        host.planner = StubPlanner(spec: TransitionSpec(startTime: 22, overlap: 8))
+        let controller = CrossfadeController(host: host)
+
+        host.deckA.position = 18
+        controller.tick()
+        XCTAssertEqual(host.handoff?.id, 1)
+        XCTAssertEqual(host.handoff?.phase, .armed)
+        XCTAssertEqual(host.handoff?.progress, 0.0)
+
+        host.deckB.isReadyToPlay = true
+        host.deckA.position = 22
+        controller.tick()
+        XCTAssertEqual(host.handoff?.id, 1)
+        XCTAssertEqual(host.handoff?.phase, .fading)
+        XCTAssertEqual(host.handoff?.outgoingTrackID, "one")
+        XCTAssertEqual(host.handoff?.incomingTrackID, "two")
+
+        host.deckB.position = 2
+        controller.tick()
+        let firstProgress = host.handoff?.progress ?? -1
+        XCTAssertEqual(firstProgress, 0.25, accuracy: 0.02)
+
+        host.deckB.position = 6
+        controller.tick()
+        let secondProgress = host.handoff?.progress ?? -1
+        XCTAssertGreaterThan(secondProgress, firstProgress)
+        XCTAssertLessThanOrEqual(secondProgress, 1.0)
+
+        host.deckB.position = 8
+        controller.tick()
+        XCTAssertEqual(host.handoff?.id, 1)
+        XCTAssertEqual(host.handoff?.phase, .completed)
+        XCTAssertEqual(host.handoff?.progress, 1.0)
+
+        // Idle skip clears a previously completed handoff, and a subsequent transition gets id 2.
+        controller.onSkipRequested()
+        XCTAssertNil(host.handoff)
+
+        host.upcoming = FakeCrossfadeHost.item("three", duration: 30)
+        host.upcomingDuration = 30
+        host.deckB.position = 18
+        controller.tick()
+        XCTAssertEqual(host.handoff?.id, 2)
+        XCTAssertEqual(host.handoff?.phase, .armed)
+    }
+
+    func testSkipAndAutomixSwitchOffEmitCancelledHandoff() {
+        let host = FakeCrossfadeHost.playing()
+        host.automixActive = true
+        host.planner = StubPlanner(spec: TransitionSpec(startTime: 22, overlap: 8))
+        let controller = CrossfadeController(host: host)
+
+        host.deckA.position = 18
+        controller.tick()
+        host.deckB.isReadyToPlay = true
+        host.deckA.position = 22
+        controller.tick()
+        host.deckB.position = 4
+        controller.tick()
+        XCTAssertEqual(host.handoff?.phase, .fading)
+
+        controller.onSkipRequested()
+        XCTAssertEqual(host.handoff?.phase, .cancelled)
+        XCTAssertEqual(host.handoff?.progress, 0.0)
+        XCTAssertEqual(host.handoff?.elapsedMs, 0)
+
+        // Switching Automix off mid-fade also cancels the handoff with zero progress.
+        let secondHost = FakeCrossfadeHost.playing()
+        secondHost.automixActive = true
+        secondHost.planner = StubPlanner(spec: TransitionSpec(startTime: 22, overlap: 8))
+        let secondController = CrossfadeController(host: secondHost)
+        secondHost.deckA.position = 18
+        secondController.tick()
+        secondHost.deckB.isReadyToPlay = true
+        secondHost.deckA.position = 22
+        secondController.tick()
+        secondHost.deckB.position = 3
+        secondController.tick()
+        secondHost.automixActive = false
+        secondController.tick()
+        XCTAssertEqual(secondHost.handoff?.phase, .cancelled)
+        XCTAssertEqual(secondHost.handoff?.progress, 0.0)
     }
 }

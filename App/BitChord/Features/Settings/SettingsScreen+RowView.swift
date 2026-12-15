@@ -110,6 +110,16 @@ extension SettingsScreen {
                 symbol: "sparkles", title: L10n.automix,
                 subtitle: settings.smartFadeEnabled ? L10n.automixEnabledSubtitle : L10n.automixDisabledSubtitle,
                 isOn: $settings.smartFadeEnabled)
+        case .automixArtTransition:
+            SettingsSubToggleRow(
+                title: L10n.automixArtTransition,
+                subtitle: L10n.automixArtTransitionSubtitle,
+                isOn: $settings.automixArtTransition)
+        case .automixMiniArtTransition:
+            SettingsSubToggleRow(
+                title: L10n.automixMiniArtTransition,
+                subtitle: L10n.automixMiniArtTransitionSubtitle,
+                isOn: $settings.automixMiniArtTransition)
         case .automixPerformance:
             SettingsRow(
                 symbol: "slider.horizontal.3", title: L10n.automixPerformance,

@@ -33,6 +33,17 @@ struct AutomixPairStatus: Hashable {
     var isRealMix: Bool
 }
 
+/// Preview waveform and timing for the planned or active Automix pair.
+struct AutomixMixPreview: Hashable, Sendable {
+    var outgoingTrackID: String
+    var incomingTrackID: String
+    var outgoingBars: [Float]
+    var incomingBars: [Float]
+    var overlapSeconds: TimeInterval
+    var style: TransitionStyle
+    var isRealMix: Bool
+}
+
 /// Automix's planner behind Playback's ``TransitionPlanning``.
 ///
 /// Before analysis lands, or when the evidence supports nothing better, the planner answers with
@@ -50,6 +61,8 @@ final class AutomixTransitionPlanner: TransitionPlanning {
 
     /// The pair the engine last asked about, published only when it changes.
     private(set) var pairStatus: AutomixPairStatus?
+    /// Normalized preview waveform for the active or upcoming Automix pair.
+    private(set) var mixPreview: AutomixMixPreview?
     @ObservationIgnored private var lastVerdict = ""
 
     init(
@@ -105,6 +118,8 @@ final class AutomixTransitionPlanner: TransitionPlanning {
                 currentId: outgoing.videoId, nextId: incoming.videoId, current: currentState, next: nextState,
                 reason: plan.reason, style: plan.transitionStyle, isRealMix: plan.isRealMix
             ))
+        publishPreview(
+            plan: plan, outgoingID: outgoing.videoId, incomingID: incoming.videoId, current: current, next: next)
         log(plan, from: outgoing.videoId, to: incoming.videoId, current: current, next: next)
         return Self.spec(for: plan, currentState: currentState, nextState: nextState)
     }
@@ -193,6 +208,37 @@ final class AutomixTransitionPlanner: TransitionPlanning {
 
     private func publish(_ status: AutomixPairStatus) {
         if pairStatus != status { pairStatus = status }
+    }
+
+    private func publishPreview(
+        plan: TransitionPlan,
+        outgoingID: String,
+        incomingID: String,
+        current: TrackAnalysis,
+        next: TrackAnalysis
+    ) {
+        guard !plan.blocked, plan.fadeSeconds > 0 else {
+            if mixPreview != nil { mixPreview = nil }
+            return
+        }
+        let outgoingBars = MixWaveform.previewBars(
+            from: current, startTime: plan.transitionStart, duration: plan.fadeSeconds, bins: 28)
+        let incomingBars = MixWaveform.previewBars(
+            from: next, startTime: plan.incomingCueTime, duration: plan.fadeSeconds, bins: 28)
+        guard !outgoingBars.isEmpty || !incomingBars.isEmpty else {
+            if mixPreview != nil { mixPreview = nil }
+            return
+        }
+        let preview = AutomixMixPreview(
+            outgoingTrackID: outgoingID,
+            incomingTrackID: incomingID,
+            outgoingBars: outgoingBars,
+            incomingBars: incomingBars,
+            overlapSeconds: plan.fadeSeconds,
+            style: plan.transitionStyle,
+            isRealMix: plan.isRealMix
+        )
+        if mixPreview != preview { mixPreview = preview }
     }
 
     /// One line per distinct verdict rather than one per tick (as Android logged it).

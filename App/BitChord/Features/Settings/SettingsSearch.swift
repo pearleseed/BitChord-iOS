@@ -48,8 +48,8 @@ enum SettingsRowID: String, CaseIterable, Hashable {
     // Downloads
     case downloadQuality, downloadWifiOnly, autoDownloadLikedSongs, autoSyncSavedPlaylists
     // Playback
-    case preferMusicOnly, loudnessNormalization, crossfade, sleepTimerFadeOut, automix, automixPerformance, skipSilence,
-        spatialAudio, equalizer
+    case preferMusicOnly, loudnessNormalization, crossfade, sleepTimerFadeOut, automix, automixArtTransition,
+        automixMiniArtTransition, automixPerformance, skipSilence, spatialAudio, equalizer
     // Appearance
     case theme, reduceAnimation, reduceDynamicBlur, fullScreenCoverArt, legacyMeshGradient,
         simplePlayerLayout, hidePlayerStatusBar, showLyricsPreview, squareVideoThumbnails, showDetailArtwork,
@@ -126,8 +126,21 @@ enum SettingsCatalog {
         if !visibilityState.automix {
             playback.append(row(.crossfade, L10n.crossfade, "fade", "gapless"))
         }
+        playback.append(
+            row(
+                .automix, L10n.automix, "crossfade", "smart fade", "mix", "art transition", "mini-player", "cover",
+                "artwork"))
+        if visibilityState.automix {
+            playback += [
+                row(
+                    .automixArtTransition, L10n.automixArtTransition, L10n.automixArtTransitionSubtitle, "automix",
+                    "art transition", "cover", "artwork", "player", sub: true),
+                row(
+                    .automixMiniArtTransition, L10n.automixMiniArtTransition, L10n.automixMiniArtTransitionSubtitle,
+                    "automix", "art transition", "mini-player", "cover", "artwork", sub: true)
+            ]
+        }
         playback += [
-            row(.automix, L10n.automix, "crossfade", "smart fade", "mix"),
             row(.automixPerformance, L10n.automixPerformance, "cpu", "battery"),
             row(.sleepTimerFadeOut, L10n.tr("sleep_timer_fade_out"), L10n.sleepTimer, "sleep timer", "fade"),
             row(.skipSilence, L10n.skipSilence, "silence"),

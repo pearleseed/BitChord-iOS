@@ -9218,6 +9218,28 @@
         }
       }
     },
+    "automix_art_transition" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Art transition"
+          }
+        }
+      }
+    },
+    "automix_art_transition_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Smoothly blends cover art between tracks during Automix."
+          }
+        }
+      }
+    },
     "automix_disabled_subtitle" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9416,6 +9438,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "根据曲目本身自动把控每次过渡的时机与混合效果。如果手机发热或播放卡顿，请将其关闭。"
+          }
+        }
+      }
+    },
+    "automix_mini_art_transition" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mini-player art transition"
+          }
+        }
+      }
+    },
+    "automix_mini_art_transition_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows artwork transitions in the mini-player during Automix."
           }
         }
       }

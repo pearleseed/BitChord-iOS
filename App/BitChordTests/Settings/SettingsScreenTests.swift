@@ -78,6 +78,24 @@ final class SettingsSearchTests: XCTestCase {
         let groups = SettingsCatalog.groups(visibility: SettingsVisibility(automix: true), search: SettingsSearch(""))
         XCTAssertFalse(ids(groups).contains(.crossfade))
         XCTAssertTrue(ids(groups).contains(.automix))
+        XCTAssertTrue(ids(groups).contains(.automixArtTransition))
+        XCTAssertTrue(ids(groups).contains(.automixMiniArtTransition))
+    }
+
+    func testAutomixArtworkTransitionRowsFollowAutomixVisibilityAndAreSearchable() {
+        let hidden = SettingsCatalog.groups(
+            visibility: SettingsVisibility(automix: false), search: SettingsSearch("art transition"))
+        XCTAssertEqual(ids(hidden), [.automix])
+
+        let shown = SettingsCatalog.groups(
+            visibility: SettingsVisibility(automix: true), search: SettingsSearch("art transition"))
+        XCTAssertEqual(ids(shown), [.automix, .automixArtTransition, .automixMiniArtTransition])
+        XCTAssertTrue(shown[0].rows[1].isSubRow)
+        XCTAssertTrue(shown[0].rows[2].isSubRow)
+
+        let miniOnly = SettingsCatalog.groups(
+            visibility: SettingsVisibility(automix: true), search: SettingsSearch("mini-player"))
+        XCTAssertTrue(ids(miniOnly).contains(.automixMiniArtTransition))
     }
 
     /// With animated covers off the Spotify row is gone, but its keyword still finds the switch

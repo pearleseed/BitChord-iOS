@@ -55,6 +55,7 @@ protocol CrossfadeHost: AnyObject {
     func transitionStateChanged(isTransitioning: Bool)
     func mixInProgressChanged(_ inProgress: Bool)
     func transitionWindowChanged(_ window: TransitionWindow?)
+    func transitionHandoffChanged(_ handoff: TransitionHandoff?)
 }
 
 /// A real crossfade: two tracks audible at once, the outgoing one falling as the incoming one rises
@@ -135,6 +136,11 @@ final class CrossfadeController {
     /// Where the incoming deck stood when it was told to play: the spec's cue, or past it when the
     /// engine opened the track past a silent intro.
     var fadeCue: TimeInterval = 0
+    /// Strictly increasing identifier assigned to each armed transition.
+    var nextTransitionID: UInt64 = 0
+    /// Handoff snapshot for the transition currently in flight.
+    var activeHandoff: TransitionHandoff?
+    var lastPublishedHandoff: TransitionHandoff?
 
     /// How long a deck told to play takes to be *heard*, in seconds of wall time: the fade is started
     /// this much early so the incoming track sounds at the planned point rather than after it.

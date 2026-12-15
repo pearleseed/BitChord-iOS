@@ -44,7 +44,11 @@ extension CrossfadeController {
     /// A skip the listener asked for: drop any blend in flight and get out of the way. Called
     /// before the skip is carried out, so the outgoing track is already on its way down.
     func onSkipRequested() {
-        if phase != .idle { bail() }
+        if phase != .idle {
+            bail()
+        } else {
+            publishHandoff(nil)
+        }
     }
 
     /// The listener moved the playhead. No half-finished crossfade survives that.
@@ -110,7 +114,8 @@ extension CrossfadeController {
 
     /// Stops everything and hands the session deck back at full volume.
     func release() {
-        if phase != .idle { finish() }
+        if phase != .idle { finish(cancelled: true) }
+        publishHandoff(nil)
         host.activeTransitionDeck.volume = 1
         host.activeTransitionDeck.setTransitionFilter(.open)
     }

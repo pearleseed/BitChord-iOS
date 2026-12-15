@@ -172,10 +172,18 @@ extension L10n {
     static func automixAnalysisStatus(_ argument1: String, _ argument2: String) -> String {
         String(format: tr("automix_analysis_status"), locale: LanguageBundle.locale, argument1, argument2)
     }
+    /// Art transition
+    static var automixArtTransition: String { tr("automix_art_transition") }
+    /// Smoothly blends cover art between tracks during Automix.
+    static var automixArtTransitionSubtitle: String { tr("automix_art_transition_subtitle") }
     /// Times and blends transitions automatically, without a slider. Performance may vary on slower devices
     static var automixDisabledSubtitle: String { tr("automix_disabled_subtitle") }
     /// Times and blends every transition from the tracks themselves. Turn it off if the phone gets hot or p
     static var automixEnabledSubtitle: String { tr("automix_enabled_subtitle") }
+    /// Mini-player art transition
+    static var automixMiniArtTransition: String { tr("automix_mini_art_transition") }
+    /// Shows artwork transitions in the mini-player during Automix.
+    static var automixMiniArtTransitionSubtitle: String { tr("automix_mini_art_transition_subtitle") }
     /// Balanced
     static var automixModeBalanced: String { tr("automix_mode_balanced") }
     /// 2 threads · recommended balance of speed, heat and battery

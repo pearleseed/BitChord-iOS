@@ -59,6 +59,8 @@ extension PortraitPlayer {
             if hero, bannerHeight > 0 {
                 PlayerHeroBanner(
                     image: cover,
+                    mixOutgoingImage: model.activeMixOutgoingImage,
+                    mixProgress: model.activeMixProgress,
                     canvas: main ? model.canvas.canvas : nil,
                     isPlaying: player.isPlaying,
                     pausedForTransition: moving,

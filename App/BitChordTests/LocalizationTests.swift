@@ -70,4 +70,14 @@ final class LocalizationTests: XCTestCase {
         LanguageBundle.override = "xx"
         XCTAssertNil(LanguageBundle.override)
     }
+
+    func testAutomixArtTransitionStringsResolveInEnglish() {
+        LanguageBundle.override = "en"
+        XCTAssertEqual(L10n.automixArtTransition, "Art transition")
+        XCTAssertEqual(L10n.automixArtTransitionSubtitle, "Smoothly blends cover art between tracks during Automix.")
+        XCTAssertEqual(L10n.automixMiniArtTransition, "Mini-player art transition")
+        XCTAssertEqual(
+            L10n.automixMiniArtTransitionSubtitle,
+            "Shows artwork transitions in the mini-player during Automix.")
+    }
 }

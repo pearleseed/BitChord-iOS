@@ -56,6 +56,8 @@ public final class AudioPlayerEngine {
     public internal(set) var isSmartMixInProgress = false
     /// Where the planned Automix transition sits on the current track, when the planner lets it show.
     public internal(set) var transitionWindow: TransitionWindow?
+    /// Live snapshot of the active or just-settled deck transition for UI presentation.
+    public internal(set) var transitionHandoff: TransitionHandoff?
 
     var storedRate: Float = 1
     var storedCrossfade: TimeInterval = 0

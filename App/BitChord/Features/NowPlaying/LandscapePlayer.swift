@@ -156,9 +156,11 @@ struct LandscapePlayer: View {
                             rightToLeft: layoutDirection == .rightToLeft)
                         {
                         case .next:
+                            model.invalidateMixForSkip()
                             Haptics.shared.play(.skipNext)
                             player.next()
                         case .previous:
+                            model.invalidateMixForSkip()
                             Haptics.shared.play(.skipPrevious)
                             player.previous()
                         case .blocked:
@@ -197,6 +199,8 @@ struct LandscapePlayer: View {
                 ZStack {
                     PlayerHeroBanner(
                         image: image,
+                        mixOutgoingImage: model.activeMixOutgoingImage,
+                        mixProgress: model.activeMixProgress,
                         canvas: model.canvas.canvas,
                         isPlaying: player.isPlaying,
                         pausedForTransition: router.nowPlaying.isMoving,

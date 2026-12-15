@@ -26,6 +26,7 @@ struct NowPlayingScreen: View {
     @Environment(AppRouter.self) var router
     @Environment(AppModel.self) var app
     @Environment(AppSettings.self) var settings
+    @Environment(\.prefersReducedMotion) private var prefersReducedMotion
 
     /// Handed the app's lyrics up front, so the first frame already shows what is loaded rather
     /// than a stand-in's loading state.
@@ -36,6 +37,16 @@ struct NowPlayingScreen: View {
     /// The pick mode and the card it makes. Shared with the lyrics panel through the environment so
     /// the rows, the bar under them and the deck that stands down all read one state.
     @State var lyricsShare = LyricsShareController()
+    @State private var isLowPowerMode = MixPresentation.isLowPowerModeEnabled()
+
+    private var playerMixPolicy: MixPresentationPolicy {
+        MixPresentationPolicy(
+            automixEnabled: settings.smartFadeEnabled,
+            artworkTransitionEnabled: settings.automixArtTransition,
+            prefersReducedMotion: prefersReducedMotion,
+            isLowPowerModeEnabled: isLowPowerMode
+        )
+    }
 
     var body: some View {
         @Bindable var model = model
@@ -103,6 +114,20 @@ struct NowPlayingScreen: View {
         }
         .task(id: PlayerArtworkLoader.url(for: player.currentSong)) {
             await model.artwork.load(PlayerArtworkLoader.url(for: player.currentSong))
+            model.rememberRenderedArtwork(model.artwork.image, for: player.currentSong?.videoId)
+        }
+        .task(id: model.mixCover.activeTransitionID) {
+            await model.loadMixOutgoingArtworkIfNeeded()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+            isLowPowerMode = MixPresentation.isLowPowerModeEnabled()
+        }
+        .onChange(of: player.transitionHandoff, initial: true) { _, handoff in
+            model.syncMix(handoff: handoff, currentTrackID: player.currentSong?.videoId, policy: playerMixPolicy)
+        }
+        .onChange(of: playerMixPolicy) { _, policy in
+            model.syncMix(
+                handoff: player.transitionHandoff, currentTrackID: player.currentSong?.videoId, policy: policy)
         }
         .task(id: meshKey) {
             let url = PlayerArtworkLoader.url(for: player.currentSong)
@@ -138,7 +163,9 @@ struct NowPlayingScreen: View {
             }
         }
         .onChange(of: player.currentSong?.id) {
-            model.trackDidChange()
+            model.trackDidChange(to: player.currentSong?.videoId, handoff: player.transitionHandoff)
+            model.syncMix(
+                handoff: player.transitionHandoff, currentTrackID: player.currentSong?.videoId, policy: playerMixPolicy)
         }
         // Initial too: opened mid-track, the stream already playing is what an upgrade is judged
         // against.

@@ -112,4 +112,8 @@ extension AudioPlayerEngine: CrossfadeHost {
     func transitionWindowChanged(_ window: TransitionWindow?) {
         if transitionWindow != window { transitionWindow = window }
     }
+
+    func transitionHandoffChanged(_ handoff: TransitionHandoff?) {
+        if transitionHandoff != handoff { transitionHandoff = handoff }
+    }
 }

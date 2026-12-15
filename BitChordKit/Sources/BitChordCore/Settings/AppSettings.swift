@@ -162,6 +162,17 @@ public final class AppSettings {
         didSet { write(.automixPerformanceMode, automixPerformanceMode.rawValue) }
     }
 
+    /// Blend cover artwork in Now Playing during Automix transitions. Off by default.
+    public var automixArtTransition: Bool = false {
+        didSet { write(.automixArtTransition, automixArtTransition) }
+    }
+
+    /// Blend cover artwork in the mini-player during Automix transitions. Independent of
+    /// ``automixArtTransition``; off by default.
+    public var automixMiniArtTransition: Bool = false {
+        didSet { write(.automixMiniArtTransition, automixMiniArtTransition) }
+    }
+
     public var skipSilence: Bool = false {
         didSet { write(.skipSilence, skipSilence) }
     }
@@ -1130,6 +1141,8 @@ public final class AppSettings {
         crossfadeSeconds = readInt(.crossfadeSeconds, default: 0)
         smartFadeEnabled = readBool(.smartFadeEnabled, default: false)
         automixPerformanceMode = readEnum(.automixPerformanceMode, default: .balanced)
+        automixArtTransition = readBool(.automixArtTransition, default: false)
+        automixMiniArtTransition = readBool(.automixMiniArtTransition, default: false)
         skipSilence = readBool(.skipSilence, default: false)
         loudnessMode = readEnum(
             .loudnessMode, default: readBool(.loudnessNormalization, default: true) ? .normal : .off)

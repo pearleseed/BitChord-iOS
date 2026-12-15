@@ -25,6 +25,7 @@ extension AudioPlayerEngine {
         stats = nil
         signalPath = nil
         lastError = nil
+        transitionHandoff = nil
         if sleepTimer != nil { cancelSleepTimer() }
         publishNowPlaying()
     }

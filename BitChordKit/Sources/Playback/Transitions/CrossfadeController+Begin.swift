@@ -11,6 +11,7 @@ extension CrossfadeController {
         let out = host.activeTransitionDeck
         let into = host.standbyTransitionDeck
         guard out !== into else { return }
+        let outgoingItem = host.transitionCurrentItem
         self.spec = spec
         self.smart = smart
         armedItemID = item.id
@@ -18,6 +19,20 @@ extension CrossfadeController {
         handedOff = false
         outgoing = out
         incoming = into
+        nextTransitionID += 1
+        activeHandoff = TransitionHandoff(
+            id: nextTransitionID,
+            outgoingItemID: outgoingItem?.id ?? "",
+            incomingItemID: item.id,
+            outgoingTrackID: outgoingItem?.trackID ?? "",
+            incomingTrackID: item.trackID,
+            outgoingArtworkURL: outgoingItem?.song?.thumbnailUrl ?? outgoingItem?.artworkURL?.absoluteString,
+            incomingArtworkURL: item.song?.thumbnailUrl ?? item.artworkURL?.absoluteString,
+            isSmartMix: smart,
+            phase: .armed,
+            elapsedMs: 0,
+            lengthMs: max(Int((spec.overlap * 1_000).rounded()), 0)
+        )
         PlaybackLog.debug(
             """
             arm \(smart ? "smart" : "standard") fade=\(spec.overlap)s start=\(spec.startTime)s\
@@ -27,6 +42,7 @@ extension CrossfadeController {
         )
         phase = .arming
         host.transitionStateChanged(isTransitioning: true)
+        publishHandoff(activeHandoff)
         // Stacks the beatmatch stretch on the listener's speed rather than replacing it.
         host.armIncoming(item, cue: spec.incomingCueTime, rate: host.playbackSpeed * Float(spec.incomingRate))
     }
@@ -62,6 +78,13 @@ extension CrossfadeController {
         phase = .fading
         host.handOffToStandby()
         host.mixInProgressChanged(smart && spec.isRealMix)
+        if var handoff = activeHandoff {
+            handoff.phase = .fading
+            handoff.elapsedMs = 0
+            handoff.lengthMs = max(Int((spec.overlap * 1_000).rounded()), 0)
+            activeHandoff = handoff
+            publishHandoff(handoff)
+        }
         // The queue has moved on, so a window drawn on the old track's scrubber is stale.
         host.transitionWindowChanged(nil)
     }
@@ -82,8 +105,26 @@ extension CrossfadeController {
         rideFilters(progress)
 
         let switchedOff = smart ? !host.automixActive : host.crossfadeSeconds <= 0
-        if progress >= 1 || out.hasEnded || out.isIdle || switchedOff {
-            finish()
+        if switchedOff {
+            finish(cancelled: true)
+            return
+        }
+        let lengthMs = max(Int((span * 1_000).rounded()), 1)
+        let elapsedMs = min(max(Int((elapsed * 1_000).rounded()), 0), lengthMs)
+        if progress >= 1 || out.hasEnded || out.isIdle {
+            if var handoff = activeHandoff {
+                handoff.lengthMs = lengthMs
+                activeHandoff = handoff
+            }
+            finish(cancelled: false)
+            return
+        }
+        if var handoff = activeHandoff {
+            handoff.phase = .fading
+            handoff.lengthMs = lengthMs
+            handoff.elapsedMs = elapsedMs
+            activeHandoff = handoff
+            publishHandoff(handoff)
         }
     }
 
@@ -164,7 +205,8 @@ extension CrossfadeController {
         guard phase != .idle, phase != .bailing else { return }
         PlaybackLog.debug("bail from \(phase)")
         host.mixInProgressChanged(false)
-        guard handedOff else { return finish() }
+        emitHandoffCancelled()
+        guard handedOff else { return finish(cancelled: true) }
         // Glided open rather than snapped (the processor glides): a bail can catch a bass swap
         // mid-handover with the incoming track's low end lifted out.
         incoming?.setTransitionFilter(.open)
@@ -175,9 +217,15 @@ extension CrossfadeController {
         phase = .bailing
     }
 
-    func finish() {
+    func finish(cancelled: Bool = false) {
         if phase != .idle { settledAt = host.now }
         host.mixInProgressChanged(false)
+        if var handoff = activeHandoff {
+            handoff.phase = cancelled ? .cancelled : .completed
+            handoff.elapsedMs = cancelled ? 0 : handoff.lengthMs
+            activeHandoff = nil
+            publishHandoff(handoff)
+        }
         incoming?.setTransitionFilter(.open)
         outgoing?.setTransitionFilter(.open)
         if handedOff {
@@ -197,6 +245,20 @@ extension CrossfadeController {
         armedItemID = nil
         phase = .idle
         host.transitionStateChanged(isTransitioning: false)
+    }
+
+    func emitHandoffCancelled() {
+        guard var handoff = activeHandoff else { return }
+        handoff.phase = .cancelled
+        handoff.elapsedMs = 0
+        activeHandoff = nil
+        publishHandoff(handoff)
+    }
+
+    func publishHandoff(_ handoff: TransitionHandoff?) {
+        guard lastPublishedHandoff != handoff else { return }
+        lastPublishedHandoff = handoff
+        host.transitionHandoffChanged(handoff)
     }
 
     /// Still a next track, and still switched on by whichever setting armed this one.

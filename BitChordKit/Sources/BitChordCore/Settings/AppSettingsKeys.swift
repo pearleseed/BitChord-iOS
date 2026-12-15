@@ -20,6 +20,8 @@ extension AppSettings {
         case crossfadeSeconds = "crossfade_seconds"
         case smartFadeEnabled = "smart_fade_enabled"
         case automixPerformanceMode = "automix_performance_mode"
+        case automixArtTransition = "automix_art_transition"
+        case automixMiniArtTransition = "automix_mini_art_transition"
         case skipSilence = "skip_silence"
         case loudnessNormalization = "loudness_normalization"
         case loudnessMode = "loudness_normalization_mode"

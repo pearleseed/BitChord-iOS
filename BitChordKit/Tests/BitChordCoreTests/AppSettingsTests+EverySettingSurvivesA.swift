@@ -19,6 +19,8 @@ extension AppSettingsTests {
         settings.crossfadeSeconds = 6
         settings.smartFadeEnabled = true
         settings.automixPerformanceMode = .performance
+        settings.automixArtTransition = true
+        settings.automixMiniArtTransition = true
         settings.skipSilence = true
         settings.loudnessNormalization = false
         settings.dolbyAtmos = false
@@ -117,6 +119,8 @@ extension AppSettingsTests {
         XCTAssertEqual(restored.crossfadeSeconds, 6)
         XCTAssertTrue(restored.smartFadeEnabled)
         XCTAssertEqual(restored.automixPerformanceMode, .performance)
+        XCTAssertTrue(restored.automixArtTransition)
+        XCTAssertTrue(restored.automixMiniArtTransition)
         XCTAssertTrue(restored.skipSilence)
         XCTAssertFalse(restored.loudnessNormalization)
         XCTAssertFalse(restored.dolbyAtmos)

@@ -82,6 +82,21 @@ extension PlayerController {
         return status
     }
     var isSmartMixInProgress: Bool { engine.isSmartMixInProgress }
+    /// Live snapshot of the current or just-settled deck handoff.
+    var transitionHandoff: TransitionHandoff? { engine.transitionHandoff }
+    /// Preview waveform for the active or upcoming Automix pair, scoped so stale tracks never leak.
+    var automixPreview: AutomixMixPreview? {
+        guard settings.smartFadeEnabled, let preview = automix?.mixPreview else { return nil }
+        if let handoff = engine.transitionHandoff,
+            handoff.phase == .fading || handoff.phase == .armed,
+            preview.outgoingTrackID == handoff.outgoingTrackID,
+            preview.incomingTrackID == handoff.incomingTrackID
+        {
+            return preview
+        }
+        guard preview.outgoingTrackID == currentSong?.videoId else { return nil }
+        return preview
+    }
 
     var pipelineStatus: PipelineStatus {
         guard currentSong != nil, engine.currentItem != nil else { return .idle }

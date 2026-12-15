@@ -110,6 +110,14 @@ final class AutomixPlannerWiringTests: XCTestCase {
         XCTAssertEqual(analyzer.requested.first?.uri.absoluteString, "bitchord://watch?v=shSong00001")
         XCTAssertEqual(planner.pairStatus?.style, .djBlend)
         XCTAssertEqual(planner.pairStatus?.current, .analysed)
+        let preview = try XCTUnwrap(planner.mixPreview)
+        XCTAssertEqual(preview.outgoingTrackID, "shSong00001")
+        XCTAssertEqual(preview.incomingTrackID, "shSong00002")
+        XCTAssertTrue(preview.isRealMix)
+        XCTAssertFalse(preview.outgoingBars.isEmpty)
+        XCTAssertFalse(preview.incomingBars.isEmpty)
+        XCTAssertTrue(preview.outgoingBars.allSatisfy { $0 >= 0 && $0 <= 1 })
+        XCTAssertTrue(preview.incomingBars.allSatisfy { $0 >= 0 && $0 <= 1 })
     }
 
     func testWithoutAnalysisTheCrossfadeIsTheFallback() {
@@ -127,6 +135,7 @@ final class AutomixPlannerWiringTests: XCTestCase {
         XCTAssertEqual(spec?.incomingRate, 1)
         XCTAssertEqual(spec?.isRealMix, false)
         XCTAssertEqual(spec?.markerVisible, false, "nothing measured: no window on the scrubber")
+        XCTAssertNil(planner.mixPreview)
     }
 
     func testNothingIsMeasuredWhileStopped() {

@@ -52,6 +52,10 @@ final class NowPlayingModel {
     let scrub = PlayerScrub()
     let canvas = PlayerCanvasModel()
     let artwork: PlayerArtworkLoader
+    /// Active Automix cover-blend state for the full Now Playing surface.
+    private(set) var mixCover = MixCoverState()
+    /// Decoded outgoing cover matched to ``mixCover``; cleared immediately on skip or settle.
+    private(set) var mixOutgoingImage: UIImage?
     /// The full-bleed banner's sticky bit, per track. ``PlayerHeroState``.
     var hero = PlayerHeroState()
     let mesh: ArtworkMeshModel
@@ -82,6 +86,8 @@ final class NowPlayingModel {
     @ObservationIgnored var persistPane: ((LastPlayerScreen) -> Void)?
     @ObservationIgnored private var lastEntry: String?
     @ObservationIgnored private var lastStream: ResolvedStream?
+    @ObservationIgnored private var mixOutgoingURL: URL?
+    @ObservationIgnored private var lastRenderedArtwork: (trackID: String, image: UIImage)?
 
     init(
         restoring screen: LastPlayerScreen = .main, lyrics: CurrentTrackLyrics? = nil,
@@ -173,13 +179,89 @@ final class NowPlayingModel {
         }
     }
 
+    /// Active outgoing artwork only while ``mixCover`` is actively blending.
+    var activeMixOutgoingImage: UIImage? {
+        mixCover.isBlending ? mixOutgoingImage : nil
+    }
+
+    var activeMixProgress: Double {
+        mixCover.isBlending ? mixCover.progress : 0.0
+    }
+
+    /// Remembers the currently rendered track cover so an imminent handoff can blend from it
+    /// without waiting for a second cache fetch.
+    func rememberRenderedArtwork(_ image: UIImage?, for trackID: String?) {
+        guard let image, let trackID, !trackID.isEmpty else { return }
+        lastRenderedArtwork = (trackID: trackID, image: image)
+    }
+
+    /// Synchronizes Now Playing's cover-blend state with the engine handoff and clears any
+    /// obsolete outgoing cover synchronously.
+    func syncMix(handoff: TransitionHandoff?, currentTrackID: String?, policy: MixPresentationPolicy) {
+        mixCover.apply(handoff: handoff, currentTrackID: currentTrackID, policy: policy)
+        guard mixCover.isBlending, let raw = mixCover.outgoingArtworkURL else {
+            mixOutgoingImage = nil
+            mixOutgoingURL = nil
+            return
+        }
+        let resized = Artwork.resized(raw, to: ArtworkSize.player).flatMap(URL.init(string:))
+        guard resized != mixOutgoingURL || mixOutgoingImage == nil else { return }
+        mixOutgoingURL = resized
+        if let last = lastRenderedArtwork, last.trackID == mixCover.outgoingTrackID {
+            mixOutgoingImage = last.image
+            return
+        }
+        if let resized, let cached = ArtworkImageCache.shared.memoryImage(for: resized) {
+            mixOutgoingImage = cached
+            return
+        }
+        if let rowURL = Artwork.resized(raw, to: ArtworkSize.row).flatMap(URL.init(string:)),
+            let cached = ArtworkImageCache.shared.memoryImage(for: rowURL, pixels: ArtworkSize.row)
+        {
+            mixOutgoingImage = cached
+            return
+        }
+        mixOutgoingImage = nil
+    }
+
+    /// Fetches the outgoing cover asynchronously if it was not already warm in memory, dropping
+    /// the result if the transition skipped or settled before the fetch returned.
+    func loadMixOutgoingArtworkIfNeeded() async {
+        guard mixCover.isBlending, mixOutgoingImage == nil,
+            let url = mixOutgoingURL, let expectedID = mixCover.activeTransitionID
+        else { return }
+        let fetched = await ArtworkImageCache.shared.image(for: url)
+        guard !Task.isCancelled,
+            mixCover.isBlending,
+            mixCover.activeTransitionID == expectedID,
+            mixOutgoingURL == url
+        else { return }
+        mixOutgoingImage = fetched
+    }
+
+    /// Drops any active cover blend immediately on a user skip so obsolete artwork never lingers.
+    func invalidateMixForSkip() {
+        mixCover.invalidateForSkip()
+        mixOutgoingImage = nil
+        mixOutgoingURL = nil
+    }
+
     /// A new track: the swipe, the scrub and the revert cue belonged to the last one, and the
-    /// banner starts over.
-    func trackDidChange() {
+    /// banner starts over. Preserves an active Automix handoff only when this track change is the
+    /// handoff itself.
+    func trackDidChange(to trackID: String? = nil, handoff: TransitionHandoff? = nil) {
         scrub.trackDidChange()
         swipeTranslation = 0
         revertCueUntil = nil
         hero.trackDidChange()
+        let isMatchingHandoff =
+            handoff?.isSmartMix == true
+            && handoff?.phase == .fading
+            && trackID != nil
+            && handoff?.incomingTrackID == trackID
+        if !isMatchingHandoff {
+            invalidateMixForSkip()
+        }
     }
 
     #if DEBUG
