@@ -2,13 +2,7 @@ import BitChordCore
 import InnerTube
 import SwiftUI
 
-/// The account and profile selector opened from the top bar's avatar and from "Listen as" (ports
-/// ui/components/AccountProfileSelector.kt and its host in MainActivity.kt).
-///
-/// Android drops a frosted card from under the top bar over a dimmed page; the iOS form of that is
-/// a sheet with a frosted background. Same contents: "Switch account", then each Google account's
-/// email with its Personal and Brand profiles (a tick on the active one), then Add account, Manage
-/// accounts (which turns every profile row into a red "Sign out" for its account) and Settings.
+/// Switches profiles and manages accounts from the avatar or the Listen As row.
 struct ProfileSwitcher: View {
     @Environment(AppModel.self) private var model
     @Environment(AppRouter.self) private var router
@@ -35,18 +29,14 @@ struct ProfileSwitcher: View {
             },
             onOpenSettings: { Self.openSettings(router) }
         )
-        .presentationBackground(
-            model.settings.reduceDynamicBlur
-                ? AnyShapeStyle(Color(.systemBackground))
-                : AnyShapeStyle(.thinMaterial)
-        )
+        .adaptiveSheetBackground(.thinMaterial)
         .presentationDragIndicator(.visible)
     }
 }
 
 extension ProfileSwitcher {
     /// The selector's "Settings" row: closes the sheet and opens Settings, unless it is already open
-    /// under the account page (Android sets `showSettings = true`, which changes nothing then).
+    /// under the account page.
     static func openSettings(_ router: AppRouter) {
         router.dismissSheet()
         if !router.path(for: router.selectedTab).contains(.settings) { router.open(.settings) }

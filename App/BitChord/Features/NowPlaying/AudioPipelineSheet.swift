@@ -3,14 +3,8 @@ import Playback
 import PlaybackPolicy
 import SwiftUI
 
-/// The audio pipeline, stage by stage: Track Info → Decoder → Resampler → DSP → Output Device
-/// (ports ui/components/AudioPipelineDialog.kt).
-///
-/// Whether the decoded samples reach the output unaltered is stated outright in the DSP stage's
-/// Bit-exact row, naming the first thing altering them — which is also the first thing to change
-/// to get it back. While the track plays, a pulse travels down the signal bus between the stages.
-/// Android's centred frosted card becomes a sheet on iOS, keeping its header, groups and the
-/// full-width Done at the foot.
+/// Displays each stage from decoding to output. The DSP stage identifies the first
+/// change to the signal, and the connecting pulse follows playback.
 struct AudioPipelineSheet: View {
     let pipeline: AudioPipeline
     var isPlaying: Bool
@@ -61,6 +55,8 @@ struct AudioPipelineSheet: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("pipeline.done")
         }
+        .presentationDetents([.large])
+        .playerSheetStyle()
         .accessibilityIdentifier(
             pipeline.isSignalAltered ? "nowPlaying.pipelineSheet.altered" : "nowPlaying.pipelineSheet")
     }

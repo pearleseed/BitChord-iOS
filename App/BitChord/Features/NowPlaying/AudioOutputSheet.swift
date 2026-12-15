@@ -2,13 +2,7 @@ import AVKit
 import PlaybackPolicy
 import SwiftUI
 
-// Ports ui/player/AudioOutputSheet.kt and AudioOutput.kt. Android listed the phone's outputs and
-// switched by telling its own player which sink to render into; iOS doesn't let an app list or pick
-// outputs, so the sheet shows where the music is going now and hands the choice to the system's
-// route picker (AVRoutePickerView: AirPods, AirPlay, Bluetooth, CarPlay) — PORTING.md §4.
-
-/// Where the music is coming out, and how loud: the active output (tap it to open the system's
-/// picker), the volume, and the way into the audio pipeline.
+/// Shows the active audio route, system volume and a link to the audio pipeline.
 struct AudioOutputSheet: View {
     let accountName: String?
     /// The pipeline as it stands, built when the row is tapped.
@@ -18,8 +12,6 @@ struct AudioOutputSheet: View {
     @State private var pipeline: PlayerPipelineSnapshot?
 
     var body: some View {
-        // Android's PlayerDrawer: a grab handle, a bold title, the rows; dragged down to put away.
-        // The sheet's own drag indicator and detents are that drawer on iOS.
         ScrollView {
             VStack(alignment: .leading, spacing: 6) {
                 Text(L10n.audioOutput)
@@ -42,14 +34,11 @@ struct AudioOutputSheet: View {
             .padding(.top, 22)
             .padding(.bottom, 20)
         }
+        .presentationDetents([.medium, .large])
+        .playerSheetStyle()
         .presentationDragIndicator(.visible)
-        .presentationCornerRadius(26)
         .sheet(item: $pipeline) { snapshot in
             AudioPipelineSheet(pipeline: snapshot.pipeline, isPlaying: isPlaying)
-                .presentationDetents([.large])
-                .presentationBackground(.ultraThinMaterial)
-                // White-on-material like the sheet it opens from, whatever the system appearance.
-                .preferredColorScheme(.dark)
         }
         .accessibilityIdentifier("nowPlaying.outputSheet")
     }
@@ -64,10 +53,7 @@ struct AudioOutputSheet: View {
     }
 }
 
-/// One output. The playing one is lit and says so. Android switched outputs by tapping a row; an
-/// iOS app can't pick a route itself, so each row is covered by the system's route picker
-/// (AVRoutePickerView), which is the closest native control: tapping it offers AirPods,
-/// AirPlay, Bluetooth and the phone, and switches.
+/// The system route picker handles taps across the entire row.
 private struct OutputRow: View {
     let device: AudioRouting.Device
     let label: String

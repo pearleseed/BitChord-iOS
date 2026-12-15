@@ -105,7 +105,7 @@ struct LyricsSourcesSheet: View {
                 .accessibilityIdentifier("lyricsSources.done")
         }
         .presentationDetents([.large])
-        .presentationBackground(.regularMaterial)
+        .adaptiveSheetBackground()
         .alert(L10n.paxsenixApiKey, isPresented: $editingKey) {
             SecureField(L10n.paxsenixApiKey, text: $keyInput)
                 .textInputAutocapitalization(.never)

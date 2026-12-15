@@ -160,8 +160,9 @@ struct DrillDownActions: View {
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(.primary)
                     .frame(width: 50, height: 50)
-                    .background(.regularMaterial, in: Circle())
-                    .overlay(Circle().strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5))
+                    .modifier(
+                        ControlSurface(shape: Circle(), legacy: .regularMaterial, border: Color.primary.opacity(0.1))
+                    )
             }
             .buttonStyle(.plain)
             .accessibilityLabel(L10n.shuffle)
@@ -172,12 +173,14 @@ struct DrillDownActions: View {
                     .foregroundStyle(.primary)
                     .padding(.horizontal, 32)
                     .frame(minHeight: 50)
-                    .background(.regularMaterial, in: Capsule())
-                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5))
+                    .modifier(
+                        ControlSurface(shape: Capsule(), legacy: .regularMaterial, border: Color.primary.opacity(0.1))
+                    )
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("downloads.drillDown.play")
         }
+        .modifier(GlassControlGroup())
         .frame(maxWidth: .infinity)
         .padding(.horizontal, AppTheme.gutter)
         .padding(.vertical, 10)

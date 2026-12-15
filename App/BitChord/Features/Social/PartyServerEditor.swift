@@ -177,7 +177,7 @@ struct PartyServerEditor: View {
             action(L10n.cancel, enabled: !model.busy) { close(nil) }
         }
         .frame(maxWidth: 300)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .modifier(DialogSurface())
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
     }

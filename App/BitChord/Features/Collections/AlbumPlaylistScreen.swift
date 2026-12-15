@@ -305,6 +305,7 @@ extension AlbumPlaylistScreen {
                 openPageMenu(page: page, songs: songs)
             }
         }
+        .modifier(GlassControlGroup())
         .frame(maxWidth: .infinity)
     }
 }

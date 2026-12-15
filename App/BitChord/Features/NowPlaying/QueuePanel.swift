@@ -521,7 +521,7 @@ private struct QueueSelectionBar: View {
             .accessibilityIdentifier("queue.saveToPlaylist")
         }
         .padding(8)
-        .background(.ultraThinMaterial, in: Capsule())
+        .modifier(ControlSurface(shape: Capsule(), legacy: .ultraThinMaterial, interactive: false))
         .environment(\.colorScheme, .dark)
         .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.5))
         .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
@@ -591,7 +591,7 @@ private struct QueueUndoBar: View {
         .padding(.leading, 16)
         .padding(.trailing, 8)
         .padding(.vertical, 8)
-        .background(.ultraThinMaterial, in: Capsule())
+        .modifier(ControlSurface(shape: Capsule(), legacy: .ultraThinMaterial, interactive: false))
         .environment(\.colorScheme, .dark)
         .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.5))
         .shadow(color: .black.opacity(0.28), radius: 10, y: 4)

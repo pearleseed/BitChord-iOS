@@ -2,9 +2,7 @@ import BitChordCore
 import Lyrics
 import SwiftUI
 
-/// The lyrics offset's controls, apart from the view so the rules are testable (Android:
-/// LyricsOffsetSheet.kt writing `AppSettings.lyricsOffsetMs`). Positive values delay the lyrics:
-/// +500 ms moves the highlight later.
+/// Positive offsets delay the highlighted lyric relative to playback.
 @MainActor
 struct LyricsOffsetControl {
     let settings: AppSettings
@@ -26,17 +24,10 @@ struct LyricsOffsetControl {
     }
 }
 
-/// A player drawer for shifting all synced lyrics against the playback clock (ports
-/// ui/player/LyricsOffsetSheet.kt): the title and what the number means, the readout, − / slider
-/// / +, and Reset under the card.
-///
-/// Android draws its own frosted drawer with a grab handle and drag-to-dismiss; the system sheet
-/// is that control on iOS, so the handle is the sheet's drag indicator. Like every player drawer
-/// it is dark whatever the app theme — it rises over the player.
+/// Adjusts the timing of all synced lyrics.
 struct LyricsOffsetSheet: View {
     @Environment(AppSettings.self) private var settings
 
-    /// 19 sp on Android, so it grows with the reader's text size like the rest of the drawer.
     @ScaledMetric(relativeTo: .title3) private var titleSize: CGFloat = 19
 
     var body: some View {
@@ -70,7 +61,6 @@ struct LyricsOffsetSheet: View {
                         control.decrease()
                     }
                     .accessibilityIdentifier("lyricsOffset.decrease")
-                    // Android's ThinSlider; the system slider is its iOS counterpart.
                     Slider(value: Binding(get: { control.fraction }, set: { control.setFraction($0) }), in: 0...1)
                         .tint(.white)
                         .accessibilityLabel(L10n.lyricsOffset)
@@ -108,9 +98,7 @@ struct LyricsOffsetSheet: View {
         .padding(.top, 22)
         .padding(.bottom, 20)
         .frame(maxWidth: 640)
-        .environment(\.colorScheme, .dark)
-        .presentationDragIndicator(.visible)
-        .presentationBackground { PlayerDrawerBackground() }
+        .lyricsSheetStyle()
         // A container: without this the identifier lands on every child and hides theirs.
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("lyrics.offsetSheet")
@@ -134,24 +122,5 @@ private struct OffsetStepButton: View {
         .buttonStyle(.plain)
         .disabled(!enabled)
         .accessibilityLabel(accessibility)
-    }
-}
-
-/// The dark frosted ground every player drawer stands on (Android: HazeMaterials.regular over
-/// #141414, then #121212 at 90 %; solid #121212 with Reduce dynamic blur).
-struct PlayerDrawerBackground: View {
-    @Environment(AppSettings.self) private var settings
-
-    var body: some View {
-        ZStack {
-            if settings.reduceDynamicBlur {
-                Color(red: 0x12 / 255, green: 0x12 / 255, blue: 0x12 / 255)
-            } else {
-                Rectangle().fill(.regularMaterial)
-                Color(red: 0x12 / 255, green: 0x12 / 255, blue: 0x12 / 255).opacity(0.9)
-            }
-        }
-        .environment(\.colorScheme, .dark)
-        .ignoresSafeArea()
     }
 }

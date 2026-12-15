@@ -161,8 +161,7 @@ struct SheetPanelHeader: View {
     }
 }
 
-/// The sheet wearing the artwork's colours (SongActionsSheet.kt's TintedSheet): the page tint with
-/// the sleeve blurred into it.
+/// Artwork backdrop for song actions on systems before iOS 26.
 struct TintedSheetBackground: View {
     let artwork: String?
     let palette: ArtworkPalette

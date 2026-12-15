@@ -2,20 +2,9 @@ import BitChordCore
 import Integrations
 import SwiftUI
 
-// Ports the frosted alert shell of ui/components/AccountAlerts.kt (AlertScaffold, AlertRule,
-// AlertAction, PillTextField, ChoiceRow) for the alerts the account screens open: the ListenBrainz
-// token, the Last.fm sign-in, the Discord token, a free-text presence field and a single choice.
-//
-// Android drew UIAlertController by hand — a 270 pt frosted card, centred title and message, the
-// fields, then full-width stacked actions between hairlines — because Material had nothing like it.
-// SwiftUI's `.alert` can't keep itself open while a sign-in runs, show an error in place of its
-// message, or carry a detail line and a tick per choice, so the same card is drawn here with the
-// real material. It is shown in a transparent full-screen cover so its scrim covers the tab bar and
-// the mini player, as Android hosted it at the activity's root for the same reason.
-
-/// Android `ALERT_WIDTH`: the system alert's own width.
+// Account dialogs stay open during sign-in and display validation errors inline.
+// The transparent cover lets the scrim extend over the tab bar and mini player.
 private let alertWidth: CGFloat = 270
-/// Android `ACTION_HEIGHT`.
 private let actionHeight: CGFloat = 44
 
 /// Which account alert is open. One slot per screen, like MainActivity's `discordDialog`.
@@ -56,14 +45,13 @@ func setAccountAlert(_ binding: Binding<AccountAlert?>, _ value: AccountAlert?) 
     withTransaction(transaction) { binding.wrappedValue = value }
 }
 
-/// The scrim and the frosted card. Tapping the scrim dismisses (Android's `AlertScaffold`), unless
+/// The scrim and the frosted card. Tapping the scrim dismisses, unless
 /// `dismissible` is false while work is in flight.
 struct FrostedAlertCard<Content: View>: View {
     var dismissible = true
     let onDismiss: () -> Void
     @ViewBuilder var content: () -> Content
 
-    @Environment(AppSettings.self) var settings
     @State private var shown = false
     @Environment(\.prefersReducedMotion) private var reduceMotion
 
@@ -76,14 +64,7 @@ struct FrostedAlertCard<Content: View>: View {
                 .accessibilityHidden(true)
             VStack(spacing: 0, content: content)
                 .frame(width: alertWidth)
-                .background {
-                    if settings.reduceDynamicBlur {
-                        Color(.secondarySystemBackground)
-                    } else {
-                        Rectangle().fill(.regularMaterial)
-                    }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .modifier(DialogSurface())
                 .scaleEffect(shown || reduceMotion ? 1 : 1.12)
                 .opacity(shown ? 1 : 0)
                 .accessibilityElement(children: .contain)
@@ -163,7 +144,7 @@ private struct AlertActionStyle: ButtonStyle {
     }
 }
 
-/// The rounded field inside the card (Android `PillTextField`).
+/// The rounded field inside the card.
 struct AlertTextField: View {
     let placeholder: String
     @Binding var text: String
@@ -195,7 +176,7 @@ struct AlertTextField: View {
 }
 
 /// One option of a single-choice alert: its label, an optional detail line, and a tick on the
-/// current one (Android `ChoiceRow`, ticked like LyricsSourcesDialog rather than with radios).
+/// current one.
 struct AlertChoiceRow: View {
     let label: String
     var detail: String?
@@ -207,7 +188,7 @@ struct AlertChoiceRow: View {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 1) {
                     // Explicit label colours: inside the action style `.primary` would resolve to
-                    // the accent the actions are tinted with (Android: onSurface, and 55 % of it).
+                    // the accent the actions are tinted with.
                     Text(label)
                         .font(.subheadline)
                         .foregroundStyle(Color(.label))
@@ -236,7 +217,7 @@ struct AlertChoiceRow: View {
     }
 }
 
-/// The padded block holding the header and fields (Android: 16 pt sides, 19 pt top and bottom).
+/// The padded block holding the header and fields.
 struct AlertBody<Content: View>: View {
     @ViewBuilder var content: () -> Content
 

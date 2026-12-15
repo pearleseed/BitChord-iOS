@@ -231,6 +231,7 @@ struct ArtistScreen: View {
                 player.shufflePlay(songs, source: source(page))
             }
         }
+        .modifier(GlassControlGroup())
         .frame(maxWidth: .infinity)
         .padding(.horizontal, CollectionsMetrics.headerGutter)
     }

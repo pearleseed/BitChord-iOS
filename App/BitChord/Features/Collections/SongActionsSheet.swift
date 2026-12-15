@@ -85,7 +85,9 @@ extension SongActionsSheet {
                 .padding(.bottom, 24)
             }
             .scrollBounceBehavior(.basedOnSize)
-            .presentationBackground { TintedSheetBackground(artwork: song.thumbnailUrl, palette: palette) }
+            .adaptiveSheetBackground {
+                TintedSheetBackground(artwork: song.thumbnailUrl, palette: palette)
+            }
             .presentationDragIndicator(.visible)
             .tint(palette.accentColor)
         }

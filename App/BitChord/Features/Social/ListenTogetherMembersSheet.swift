@@ -2,14 +2,7 @@ import BitChordCore
 import ListenTogether
 import SwiftUI
 
-// Ports ui/player/ListenTogetherMembersSheet.kt: who is in the party right now, from the player's
-// party button — a drawer rather than the settings page, with a Manage row as the way through to
-// that page for what the drawer has no room for (party size, server, leaving). Drawn in the
-// player's own dark style (PlayerDrawer): white text over the artwork backdrop.
-//
-// Presented by Now Playing; `onManage` is where the Manage row goes (the player closes and the
-// Listen Together page opens).
-
+/// Shows party members and a shortcut to the full Listen Together page.
 struct ListenTogetherMembersSheet: View {
     @Environment(AppModel.self) private var app
     /// Drills into the full Listen Together page. Defaults to closing the player and pushing it.
@@ -62,8 +55,7 @@ struct PartyMembersDrawer: View {
         .padding(.top, 24)
         .padding(.bottom, 16)
         .fittedSheet()
-        .presentationBackground(.ultraThinMaterial)
-        .environment(\.colorScheme, .dark)
+        .playerSheetStyle()
     }
 
     /// The line under a member's name: Host / You, else Away, else Host.

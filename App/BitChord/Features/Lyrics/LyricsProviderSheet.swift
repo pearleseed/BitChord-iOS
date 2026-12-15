@@ -44,13 +44,7 @@ struct LyricsProviderRowState: Equatable {
     }
 }
 
-/// The picker behind "Change" on the lyrics status line (ports ui/player/LyricsProviderSheet.kt):
-/// every provider with where it stands for this track. A provider the automatic lookup already
-/// found switches at once and closes the sheet; one not yet asked is asked now, and the sheet
-/// closes when its lyrics arrive; a miss can't be asked twice.
-///
-/// A player drawer on Android, so dark over the player whatever the app theme; the system sheet
-/// supplies the handle and the drag to dismiss.
+/// Switches immediately to cached lyrics or waits for a new provider to return results.
 struct LyricsProviderSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(AppSettings.self) private var settings
@@ -59,7 +53,6 @@ struct LyricsProviderSheet: View {
     /// fetched" and taps are inert, since there is no track to look up.
     @State private var detachedSession = LyricsSession()
     @State private var requested: LyricsSource?
-    /// 19 sp on Android, so it grows with the reader's text size like the rows under it.
     @ScaledMetric(relativeTo: .title3) private var titleSize: CGFloat = 19
 
     private var session: LyricsSession { injectedSession ?? detachedSession }
@@ -94,9 +87,7 @@ struct LyricsProviderSheet: View {
             .scrollBounceBehavior(.basedOnSize)
         }
         .frame(maxWidth: 640)
-        .environment(\.colorScheme, .dark)
-        .presentationDragIndicator(.visible)
-        .presentationBackground { PlayerDrawerBackground() }
+        .lyricsSheetStyle()
         .onChange(of: session.source) { _, source in
             if let requested, source == requested { dismiss() }
         }
