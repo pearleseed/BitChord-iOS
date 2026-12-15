@@ -382,3 +382,79 @@ public enum DriveBackupWire {
         return bucket
     }
 }
+
+/// Groups a raw Google Drive `appDataFolder` file listing into per-device manifests and monthly files.
+internal struct DriveListing: Sendable {
+    let manifests: [String: DriveFile]
+    let months: [String: [String: DriveFile]]
+
+    init(files: [DriveFile]) {
+        var manifests: [String: DriveFile] = [:]
+        var months: [String: [String: DriveFile]] = [:]
+        for file in files {
+            let kind = file.properties[DriveBackupWire.propertyKind]
+            guard let deviceId = file.properties[DriveBackupWire.propertyDeviceId], !deviceId.isEmpty else {
+                continue
+            }
+            if kind == DriveBackupWire.kindDevice {
+                manifests[deviceId] = file
+            } else if kind == DriveBackupWire.kindReplay,
+                let month = file.properties[DriveBackupWire.propertyMonth], !month.isEmpty
+            {
+                months[deviceId, default: [:]][month] = file
+            }
+        }
+        self.manifests = manifests
+        self.months = months
+    }
+
+    static func readManifestIfValid(
+        api: any DriveAPIClient,
+        token: String,
+        file: DriveFile,
+        expectedDeviceId: String
+    ) async throws -> DeviceManifest? {
+        let data: Data
+        do {
+            data = try await api.download(accessToken: token, id: file.id)
+        } catch DriveAPIError.httpError(code: 404, _) {
+            return nil
+        }
+        do {
+            return try DriveBackupWire.decodeManifest(data, expectedDeviceId: expectedDeviceId)
+        } catch DriveAPIError.corruptArchive {
+            return nil
+        }
+    }
+
+    func remoteDevices(api: any DriveAPIClient, token: String) async throws -> [RemoteDevice] {
+        var result: [RemoteDevice] = []
+        for (deviceId, manifestFile) in manifests {
+            try Task.checkCancellation()
+            guard
+                let manifest = try await Self.readManifestIfValid(
+                    api: api,
+                    token: token,
+                    file: manifestFile,
+                    expectedDeviceId: deviceId
+                )
+            else {
+                continue
+            }
+            let monthFiles = months[deviceId] ?? [:]
+            let presentMonths = manifest.months.keys.filter { monthFiles[$0] != nil }.count
+            let totalSize = monthFiles.values.reduce(manifestFile.sizeBytes) { $0 + $1.sizeBytes }
+            result.append(
+                RemoteDevice(
+                    deviceId: deviceId,
+                    name: manifest.name,
+                    updatedAt: manifest.updatedAt,
+                    months: presentMonths,
+                    sizeBytes: totalSize,
+                    manifest: manifest
+                )
+            )
+        }
+        return result.sorted { $0.updatedAt > $1.updatedAt }
+    }
+}

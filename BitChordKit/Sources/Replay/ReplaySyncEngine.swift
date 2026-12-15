@@ -119,11 +119,15 @@ public final class ReplaySyncEngine {
 
     /// Runs one full sync pass. With `push == true`, uploads changed local months and this device's
     /// manifest first; then pulls every other device's changed months into `PeerListeningStore`.
+    /// When supersession triggers a fork, `onFork` is invoked immediately after local stats are
+    /// narrowed to the unsynced delta and before any Drive upload starts so the new identity is
+    /// persisted even if a subsequent upload fails or retries after a 401.
     public func sync(
         token: String,
         identity: DeviceIdentity,
         push: Bool,
-        onStep: @escaping @Sendable (DriveSyncStep) -> Void
+        onStep: @escaping @Sendable (DriveSyncStep) -> Void,
+        onFork: ((_ identity: DeviceIdentity, _ forkedTo: String) -> Void)? = nil
     ) async throws -> DriveSyncReport {
         onStep(.preparing)
         var me = identity
@@ -137,7 +141,8 @@ public final class ReplaySyncEngine {
         // Another install restored as this device since this install last synced. Keep only the
         // unsynced local delta (local - lastSynced) under a newly forked device partition.
         if let ownManifestFile = listing.manifests[deviceId] {
-            let ownManifest = try await readManifestIfValid(
+            let ownManifest = try await DriveListing.readManifestIfValid(
+                api: api,
                 token: token,
                 file: ownManifestFile,
                 expectedDeviceId: deviceId
@@ -165,6 +170,7 @@ public final class ReplaySyncEngine {
                 me.deviceName = forkedName
                 me.adoptedManifestAt = nil
                 forkedTo = forkedName
+                onFork?(me, forkedName)
             }
         }
 
@@ -252,7 +258,7 @@ public final class ReplaySyncEngine {
             listing = DriveListing(files: try await api.listAll(accessToken: token))
         }
 
-        let devices = try await remoteDevices(token: token, listing: listing)
+        let devices = try await listing.remoteDevices(api: api, token: token)
         let downloaded = try await pull(
             token: token,
             listing: listing,
@@ -408,80 +414,7 @@ public final class ReplaySyncEngine {
         return names.contains { $0.hasSuffix(".json") }
     }
 
-    // MARK: - Pull & Listing Plumbing
-
-    private struct DriveListing {
-        let manifests: [String: DriveFile]
-        let months: [String: [String: DriveFile]]
-
-        init(files: [DriveFile]) {
-            var manifests: [String: DriveFile] = [:]
-            var months: [String: [String: DriveFile]] = [:]
-            for file in files {
-                let kind = file.properties[DriveBackupWire.propertyKind]
-                guard let deviceId = file.properties[DriveBackupWire.propertyDeviceId], !deviceId.isEmpty else {
-                    continue
-                }
-                if kind == DriveBackupWire.kindDevice {
-                    manifests[deviceId] = file
-                } else if kind == DriveBackupWire.kindReplay,
-                    let month = file.properties[DriveBackupWire.propertyMonth], !month.isEmpty
-                {
-                    months[deviceId, default: [:]][month] = file
-                }
-            }
-            self.manifests = manifests
-            self.months = months
-        }
-    }
-
-    private func readManifestIfValid(
-        token: String,
-        file: DriveFile,
-        expectedDeviceId: String
-    ) async throws -> DeviceManifest? {
-        let data: Data
-        do {
-            data = try await api.download(accessToken: token, id: file.id)
-        } catch DriveAPIError.httpError(code: 404, _) {
-            return nil
-        }
-        do {
-            return try DriveBackupWire.decodeManifest(data, expectedDeviceId: expectedDeviceId)
-        } catch DriveAPIError.corruptArchive {
-            return nil
-        }
-    }
-
-    private func remoteDevices(token: String, listing: DriveListing) async throws -> [RemoteDevice] {
-        var result: [RemoteDevice] = []
-        for (deviceId, manifestFile) in listing.manifests {
-            try Task.checkCancellation()
-            guard
-                let manifest = try await readManifestIfValid(
-                    token: token,
-                    file: manifestFile,
-                    expectedDeviceId: deviceId
-                )
-            else {
-                continue
-            }
-            let monthFiles = listing.months[deviceId] ?? [:]
-            let presentMonths = manifest.months.keys.filter { monthFiles[$0] != nil }.count
-            let totalSize = monthFiles.values.reduce(manifestFile.sizeBytes) { $0 + $1.sizeBytes }
-            result.append(
-                RemoteDevice(
-                    deviceId: deviceId,
-                    name: manifest.name,
-                    updatedAt: manifest.updatedAt,
-                    months: presentMonths,
-                    sizeBytes: totalSize,
-                    manifest: manifest
-                )
-            )
-        }
-        return result.sorted { $0.updatedAt > $1.updatedAt }
-    }
+    // MARK: - Pull
 
     private func pull(
         token: String,
@@ -492,6 +425,11 @@ public final class ReplaySyncEngine {
     ) async throws -> Int {
         var downloaded = 0
         var changed = false
+        defer {
+            if changed {
+                stats.peersChanged()
+            }
+        }
 
         let held = Dictionary(peers.peers().map { ($0.deviceId, $0) }, uniquingKeysWith: { _, latest in latest })
         let remoteIds = Set(devices.map(\.deviceId))
@@ -542,9 +480,6 @@ public final class ReplaySyncEngine {
             }
         }
 
-        if changed {
-            stats.peersChanged()
-        }
         return downloaded
     }
 

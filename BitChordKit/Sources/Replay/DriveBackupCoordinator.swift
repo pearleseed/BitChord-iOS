@@ -140,8 +140,21 @@ public final class DriveBackupCoordinator {
     /// Wires a multi-device ``ReplaySyncEngine`` into this coordinator's sync, restore, remove,
     /// disconnect, and synced-snapshot hooks.
     public func attachSyncEngine(_ engine: ReplaySyncEngine) {
-        syncHandler = { token, identity, push, onStep in
-            try await engine.sync(token: token, identity: identity, push: push, onStep: onStep)
+        syncHandler = { [weak self] token, identity, push, onStep in
+            try await engine.sync(
+                token: token,
+                identity: identity,
+                push: push,
+                onStep: onStep,
+                onFork: { forkedIdentity, forkedName in
+                    // Persist immediately after local stats are shrunk to the unsynced delta so
+                    // any subsequent upload failure or 401 retry never triggers a second fork.
+                    self?.updateSettings { current in
+                        current.identity = forkedIdentity
+                        current.forkedTo = forkedName
+                    }
+                }
+            )
         }
         restoreHandler = { token, identity, device, keepLocal, onStep in
             try await engine.restoreAs(
@@ -512,67 +525,9 @@ public final class DriveBackupCoordinator {
 
     // MARK: - T45 Default single-device sync / restore / remove
 
-    private struct DriveListing {
-        let manifests: [String: DriveFile]
-        let months: [String: [String: DriveFile]]
-
-        init(files: [DriveFile]) {
-            var manifests: [String: DriveFile] = [:]
-            var months: [String: [String: DriveFile]] = [:]
-            for file in files {
-                let kind = file.properties[DriveBackupWire.propertyKind]
-                guard let deviceId = file.properties[DriveBackupWire.propertyDeviceId], !deviceId.isEmpty else {
-                    continue
-                }
-                if kind == DriveBackupWire.kindDevice {
-                    manifests[deviceId] = file
-                } else if kind == DriveBackupWire.kindReplay,
-                    let month = file.properties[DriveBackupWire.propertyMonth], !month.isEmpty
-                {
-                    months[deviceId, default: [:]][month] = file
-                }
-            }
-            self.manifests = manifests
-            self.months = months
-        }
-    }
-
     private func listRemoteDevices(token: String) async throws -> [RemoteDevice] {
         let listing = DriveListing(files: try await api.listAll(accessToken: token))
-        return try await remoteDevices(token: token, listing: listing)
-    }
-
-    private func remoteDevices(token: String, listing: DriveListing) async throws -> [RemoteDevice] {
-        var result: [RemoteDevice] = []
-        for (deviceId, manifestFile) in listing.manifests {
-            try Task.checkCancellation()
-            let data: Data
-            do {
-                data = try await api.download(accessToken: token, id: manifestFile.id)
-            } catch DriveAPIError.httpError(code: 404, _) {
-                continue
-            }
-            let manifest: DeviceManifest
-            do {
-                manifest = try DriveBackupWire.decodeManifest(data, expectedDeviceId: deviceId)
-            } catch DriveAPIError.corruptArchive {
-                continue
-            }
-            let monthFiles = listing.months[deviceId] ?? [:]
-            let presentMonths = manifest.months.keys.filter { monthFiles[$0] != nil }.count
-            let totalSize = monthFiles.values.reduce(manifestFile.sizeBytes) { $0 + $1.sizeBytes }
-            result.append(
-                RemoteDevice(
-                    deviceId: deviceId,
-                    name: manifest.name,
-                    updatedAt: manifest.updatedAt,
-                    months: presentMonths,
-                    sizeBytes: totalSize,
-                    manifest: manifest
-                )
-            )
-        }
-        return result.sorted { $0.updatedAt > $1.updatedAt }
+        return try await listing.remoteDevices(api: api, token: token)
     }
 
     private func performSingleDeviceSync(token: String, push: Bool) async throws -> DriveSyncReport {
@@ -638,7 +593,7 @@ public final class DriveBackupCoordinator {
             listing = DriveListing(files: try await api.listAll(accessToken: token))
         }
 
-        let devices = try await remoteDevices(token: token, listing: listing)
+        let devices = try await listing.remoteDevices(api: api, token: token)
         return DriveSyncReport(identity: me, uploaded: uploaded, downloaded: 0, devices: devices)
     }
 

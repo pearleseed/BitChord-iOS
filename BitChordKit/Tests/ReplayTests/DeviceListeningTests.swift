@@ -21,6 +21,8 @@ private actor SharedFakeDriveAPI: DriveAPIClient {
     var putCallCount = 0
     var failOnPutAttempt: Int?
     var failPutError: Error = DriveAPIError.networkError("Connection lost mid-upload")
+    var failOnDownloadMonth: String?
+    var failDownloadError: Error = DriveAPIError.networkError("Connection lost mid-pull")
     var putNames: [String] = []
 
     private func nextTimestamp() -> String {
@@ -38,6 +40,11 @@ private actor SharedFakeDriveAPI: DriveAPIClient {
     func setFailOnPutAttempt(_ attempt: Int?, error: Error = DriveAPIError.networkError("Connection lost")) {
         failOnPutAttempt = attempt
         failPutError = error
+    }
+
+    func setFailOnDownloadMonth(_ month: String?, error: Error = DriveAPIError.networkError("Dropped mid-pull")) {
+        failOnDownloadMonth = month
+        failDownloadError = error
     }
 
     func resetPutTracking() {
@@ -101,6 +108,12 @@ private actor SharedFakeDriveAPI: DriveAPIClient {
     ) async throws -> Data {
         guard let stored = filesByName.values.first(where: { $0.file.id == id }) else {
             throw DriveAPIError.httpError(code: 404, message: "Not found")
+        }
+        if let failMonth = failOnDownloadMonth,
+            stored.file.properties[DriveBackupWire.propertyMonth] == failMonth
+        {
+            failOnDownloadMonth = nil
+            throw failDownloadError
         }
         onProgress?(Int64(stored.data.count), Int64(stored.data.count))
         return stored.data
@@ -936,5 +949,167 @@ final class DeviceListeningTests: XCTestCase {
 
         let reupload = await phoneA.coordinator.syncNow()
         XCTAssertEqual(reupload, .done(uploaded: 1, downloaded: 0))
+    }
+
+    @MainActor
+    func testSupersededForkMidUploadFailureAndUnauthorizedRetryPreserveUnsyncedListening() async throws {
+        let drive = SharedFakeDriveAPI()
+        let today = replayUTCDate(2026, 8, 20, 12)
+
+        // Case A: Supersession fork succeeds uploading 2 delta months, then manifest upload fails
+        // with a network error. The forked identity must already be persisted so retrying never
+        // re-triggers supersession or wipes the already-uploaded unsynced delta.
+        let phoneA = try makeDevice(name: "Phone A", drive: drive)
+        phoneA.stats.record(
+            makeSong(id: "jul-sync", title: "July Synced"),
+            playedMs: 600_000,
+            countsAsPlay: true,
+            at: replayUTCDate(2026, 7, 10, 10)
+        )
+        phoneA.stats.record(
+            makeSong(id: "aug-sync", title: "Aug Synced"),
+            playedMs: 900_000,
+            countsAsPlay: true,
+            at: replayUTCDate(2026, 8, 10, 10)
+        )
+        try await phoneA.coordinator.completeSignIn(accessToken: "tok")
+        let originalIdA = try XCTUnwrap(phoneA.coordinator.settings.identity.deviceId)
+
+        let phoneB = try makeDevice(name: "Phone B", drive: drive)
+        try await phoneB.coordinator.completeSignIn(accessToken: "tok")
+        guard case .loaded(let devicesForB) = phoneB.coordinator.devices,
+            let remoteA = devicesForB.first(where: { $0.deviceId == originalIdA })
+        else {
+            return XCTFail("Expected Phone A in Drive listing")
+        }
+        _ = await phoneB.coordinator.restore(as: remoteA, confirmed: true)
+
+        // Phone A plays offline across both months after being superseded: +5m Jul, +6m Aug.
+        phoneA.stats.record(
+            makeSong(id: "jul-off", title: "July Offline"),
+            playedMs: 300_000,
+            countsAsPlay: true,
+            at: replayUTCDate(2026, 7, 15, 10)
+        )
+        phoneA.stats.record(
+            makeSong(id: "aug-off", title: "Aug Offline"),
+            playedMs: 360_000,
+            countsAsPlay: true,
+            at: replayUTCDate(2026, 8, 15, 10)
+        )
+
+        await drive.resetPutTracking()
+        // Put 1 = 2026-07 delta, Put 2 = 2026-08 delta, Put 3 = forked manifest -> fail on Put 3.
+        await drive.setFailOnPutAttempt(3, error: DriveAPIError.networkError("Manifest upload interrupted"))
+        let failedForkSync = await phoneA.coordinator.syncNow()
+        guard case .failed(_, let retryable) = failedForkSync else {
+            return XCTFail("Expected failed outcome on manifest interruption, got \(failedForkSync)")
+        }
+        XCTAssertTrue(retryable)
+
+        let forkedIdA = try XCTUnwrap(phoneA.coordinator.settings.identity.deviceId)
+        XCTAssertNotEqual(forkedIdA, originalIdA, "Forked deviceId must be persisted before upload")
+        XCTAssertEqual(phoneA.coordinator.settings.identity.deviceName, "Phone A (2)")
+        XCTAssertEqual(phoneA.coordinator.settings.forkedTo, "Phone A (2)")
+        XCTAssertEqual(phoneA.driveDefaults.string(forKey: "device_id"), forkedIdA)
+        XCTAssertEqual(phoneA.driveDefaults.string(forKey: "forked_to"), "Phone A (2)")
+        XCTAssertEqual(phoneA.stats.exportAll().map(\.month), ["2026-07", "2026-08"])
+
+        // Retrying finishes manifest upload without re-forking or losing unsynced listening.
+        let retryForkSync = await phoneA.coordinator.syncNow()
+        XCTAssertEqual(retryForkSync, .done(uploaded: 0, downloaded: 2))
+        XCTAssertEqual(phoneA.coordinator.settings.identity.deviceId, forkedIdA)
+        XCTAssertEqual(phoneA.coordinator.settings.identity.deviceName, "Phone A (2)")
+        XCTAssertEqual(phoneA.stats.summary(for: .allTime, today: today).minutes, 36)
+
+        _ = await phoneB.coordinator.syncNow()
+        XCTAssertEqual(phoneB.stats.summary(for: .allTime, today: today).minutes, 36)
+
+        // Case B: 401 unauthorized on manifest upload right after supersession fork triggers
+        // DriveBackupCoordinator.withToken's automatic retry inside the same syncNow() call.
+        let drive401 = SharedFakeDriveAPI()
+        let phoneC = try makeDevice(name: "Phone C", drive: drive401)
+        phoneC.stats.record(
+            makeSong(id: "c-sync", title: "C Synced"),
+            playedMs: 600_000,
+            countsAsPlay: true,
+            at: replayUTCDate(2026, 8, 10, 10)
+        )
+        try await phoneC.coordinator.completeSignIn(accessToken: "tok")
+        let originalIdC = try XCTUnwrap(phoneC.coordinator.settings.identity.deviceId)
+
+        let phoneD = try makeDevice(name: "Phone D", drive: drive401)
+        try await phoneD.coordinator.completeSignIn(accessToken: "tok")
+        guard case .loaded(let devicesForD) = phoneD.coordinator.devices,
+            let remoteC = devicesForD.first(where: { $0.deviceId == originalIdC })
+        else {
+            return XCTFail("Expected Phone C in Drive listing")
+        }
+        _ = await phoneD.coordinator.restore(as: remoteC, confirmed: true)
+
+        phoneC.stats.record(
+            makeSong(id: "c-off", title: "C Offline"),
+            playedMs: 420_000,
+            countsAsPlay: true,
+            at: replayUTCDate(2026, 8, 16, 10)
+        )
+
+        await drive401.resetPutTracking()
+        // Put 1 = forked month, Put 2 = forked manifest -> 401 triggers automatic withToken retry.
+        await drive401.setFailOnPutAttempt(2, error: DriveAPIError.unauthorized)
+        let recovered = await phoneC.coordinator.syncNow()
+        XCTAssertEqual(recovered, .done(uploaded: 0, downloaded: 1))
+        XCTAssertNotEqual(phoneC.coordinator.settings.identity.deviceId, originalIdC)
+        XCTAssertEqual(phoneC.coordinator.settings.identity.deviceName, "Phone C (2)")
+        XCTAssertEqual(phoneC.stats.exportAll().flatMap(\.tracks).map(\.milliseconds), [420_000])
+        XCTAssertEqual(phoneC.stats.summary(for: .allTime, today: today).minutes, 17)
+
+        _ = await phoneD.coordinator.syncNow()
+        XCTAssertEqual(phoneD.stats.summary(for: .allTime, today: today).minutes, 17)
+    }
+
+    @MainActor
+    func testPartialPullFailureStillInvalidatesReplayStatsCache() async throws {
+        let drive = SharedFakeDriveAPI()
+        let today = replayUTCDate(2026, 8, 20, 12)
+
+        let phoneA = try makeDevice(name: "Phone A", drive: drive)
+        phoneA.stats.record(
+            makeSong(id: "jul", title: "July"),
+            playedMs: 600_000,
+            countsAsPlay: true,
+            at: replayUTCDate(2026, 7, 10, 10)
+        )
+        phoneA.stats.record(
+            makeSong(id: "aug", title: "August"),
+            playedMs: 900_000,
+            countsAsPlay: true,
+            at: replayUTCDate(2026, 8, 10, 10)
+        )
+        try await phoneA.coordinator.completeSignIn(accessToken: "tok")
+
+        let phoneB = try makeDevice(name: "Phone B", drive: drive)
+        try await phoneB.coordinator.completeSignIn(accessToken: "tok")
+        _ = await phoneB.coordinator.chooseNewDevice(syncImmediately: false)
+        phoneB.stats.record(
+            makeSong(id: "local-b", title: "Local B"),
+            playedMs: 300_000,
+            countsAsPlay: true,
+            at: replayUTCDate(2026, 8, 12, 10)
+        )
+
+        // Warm Phone B's ReplayListeningStats in-memory cache with local-only 5m.
+        XCTAssertEqual(phoneB.stats.summary(for: .allTime, today: today).minutes, 5)
+
+        // Fail on the second peer month (2026-08) after 2026-07 is already stored in PeerListeningStore.
+        await drive.setFailOnDownloadMonth("2026-08")
+        let partialPull = await phoneB.coordinator.runSync(push: false)
+        guard case .failed(_, let retryable) = partialPull else {
+            return XCTFail("Expected partial pull failure, got \(partialPull)")
+        }
+        XCTAssertTrue(retryable)
+
+        // Cache must have been invalidated via defer so the already-pulled July peer month is visible.
+        XCTAssertEqual(phoneB.stats.summary(for: .allTime, today: today).minutes, 15)
     }
 }
