@@ -8,7 +8,18 @@ import XCTest
 private actor AppTestDriveAPI: DriveAPIClient {
     var userProfile = DriveUserProfile(email: "user@example.com", name: "User")
     var files: [String: (file: DriveFile, data: Data)] = [:]
+    var unauthorizedTokens: Set<String> = []
     var nextId = 1
+
+    func setUnauthorizedTokens(_ tokens: Set<String>) {
+        unauthorizedTokens = tokens
+    }
+
+    private func verifyToken(_ accessToken: String) throws {
+        if unauthorizedTokens.contains(accessToken) {
+            throw DriveAPIError.unauthorized
+        }
+    }
 
     func seed(name: String, data: Data, properties: [String: String] = [:]) {
         let id = "f-\(nextId)"
@@ -21,8 +32,15 @@ private actor AppTestDriveAPI: DriveAPIClient {
         )
     }
 
-    func profile(accessToken: String) async throws -> DriveUserProfile { userProfile }
-    func listAll(accessToken: String) async throws -> [DriveFile] { files.values.map(\.file) }
+    func profile(accessToken: String) async throws -> DriveUserProfile {
+        try verifyToken(accessToken)
+        return userProfile
+    }
+
+    func listAll(accessToken: String) async throws -> [DriveFile] {
+        try verifyToken(accessToken)
+        return files.values.map(\.file)
+    }
 
     func put(
         accessToken: String,
@@ -31,6 +49,7 @@ private actor AppTestDriveAPI: DriveAPIClient {
         properties: [String: String],
         existingId: String?
     ) async throws -> DriveFile {
+        try verifyToken(accessToken)
         let id =
             existingId
             ?? {
@@ -52,6 +71,7 @@ private actor AppTestDriveAPI: DriveAPIClient {
         expectedBytes: Int64,
         onProgress: (@Sendable (Int64, Int64) -> Void)?
     ) async throws -> Data {
+        try verifyToken(accessToken)
         guard let item = files.values.first(where: { $0.file.id == id }) else {
             throw DriveAPIError.httpError(code: 404, message: "Not found")
         }
@@ -59,6 +79,7 @@ private actor AppTestDriveAPI: DriveAPIClient {
     }
 
     func delete(accessToken: String, id: String) async throws {
+        try verifyToken(accessToken)
         if let key = files.first(where: { $0.value.file.id == id })?.key {
             files.removeValue(forKey: key)
         }
@@ -106,6 +127,14 @@ final class DriveBackupScreenTests: XCTestCase {
         return ReplayListeningStats(store: JSONFileStore(directory: dir))
     }
 
+    private func makeStubURLSession() -> URLSession {
+        SettingsStubURLProtocol.reset()
+        addTeardownBlock { SettingsStubURLProtocol.reset() }
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [SettingsStubURLProtocol.self]
+        return URLSession(configuration: config)
+    }
+
     private func makeSession(
         settings: AppSettings,
         api: AppTestDriveAPI = AppTestDriveAPI(),
@@ -113,14 +142,19 @@ final class DriveBackupScreenTests: XCTestCase {
             clientId: "12345-test.apps.googleusercontent.com",
             redirectURI: "bitchord://google-drive-callback"
         ),
-        authorizer: StubDriveOAuthAuthorizer? = nil
+        authorizer: StubDriveOAuthAuthorizer? = nil,
+        urlSession: URLSession = BitChordHTTP.session
     ) -> (
         session: DriveBackupSession, stats: ReplayListeningStats, api: AppTestDriveAPI,
         authorizer: StubDriveOAuthAuthorizer
     ) {
         let resolvedAuthorizer = authorizer ?? StubDriveOAuthAuthorizer()
         let stats = makeStats()
-        let auth = KeychainGoogleDriveAuthProvider(configuration: configuration, settings: settings)
+        let auth = KeychainGoogleDriveAuthProvider(
+            configuration: configuration,
+            settings: settings,
+            session: urlSession
+        )
         let coordinator = DriveBackupCoordinator(
             api: api,
             auth: auth,
@@ -226,6 +260,133 @@ final class DriveBackupScreenTests: XCTestCase {
         XCTAssertTrue(session.settings.needsDevice)
         settingsHostAndLayOut(NavigationStack { DriveBackupScreen() }.settingsTestEnvironment(app))
         settingsHostAndLayOut(NavigationStack { DriveDevicesScreen() }.settingsTestEnvironment(app))
+    }
+
+    func testKeychainAuthProviderPreservesRefreshTokenOn503And429AndClearsOnInvalidGrant() async throws {
+        let settings = makeSettingsTestSettings()
+        let urlSession = makeStubURLSession()
+        let config = GoogleDriveOAuthConfiguration(
+            clientId: "12345-test.apps.googleusercontent.com",
+            redirectURI: "bitchord://google-drive-callback"
+        )
+        let expiredCredential = GoogleDriveCredential(
+            accessToken: "expired-acc",
+            refreshToken: "keep-ref",
+            expiresAt: .distantPast
+        )
+        settings.googleDriveToken = expiredCredential.encodedStorageValue()
+        let provider = KeychainGoogleDriveAuthProvider(
+            configuration: config,
+            settings: settings,
+            session: urlSession
+        )
+
+        // 1. Transient 503 throws networkError and keeps the refresh token in Keychain.
+        SettingsStubURLProtocol.reply("oauth2.googleapis.com/token", status: 503, json: "Service Unavailable")
+        do {
+            _ = try await provider.authorize(accountHint: nil)
+            XCTFail("Expected networkError on HTTP 503")
+        } catch let error as GoogleDriveOAuthError {
+            XCTAssertEqual(error, .networkError("HTTP 503"))
+        }
+        XCTAssertEqual(GoogleDriveCredential(rawStorageValue: settings.googleDriveToken)?.refreshToken, "keep-ref")
+
+        // 2. Rate-limit 429 throws networkError and keeps the refresh token in Keychain.
+        SettingsStubURLProtocol.reply("oauth2.googleapis.com/token", status: 429, json: "Too Many Requests")
+        do {
+            _ = try await provider.authorize(accountHint: nil)
+            XCTFail("Expected networkError on HTTP 429")
+        } catch let error as GoogleDriveOAuthError {
+            XCTAssertEqual(error, .networkError("HTTP 429"))
+        }
+        XCTAssertEqual(GoogleDriveCredential(rawStorageValue: settings.googleDriveToken)?.refreshToken, "keep-ref")
+
+        // 3. OAuth 400 invalid_grant clears Keychain and asks for interactive consent.
+        SettingsStubURLProtocol.reply(
+            "oauth2.googleapis.com/token",
+            status: 400,
+            json: #"{"error":"invalid_grant","error_description":"Token has been expired or revoked."}"#
+        )
+        let outcome = try await provider.authorize(accountHint: nil)
+        XCTAssertEqual(outcome, .needsConsent)
+        XCTAssertEqual(settings.googleDriveToken, "")
+    }
+
+    func testSignInRecoversFromNonExpiredRevokedTokenViaRefreshAndInteractiveFallback() async {
+        // Case A: cached non-expired token is revoked on server, refresh also returns invalid_grant -> interactive OAuth.
+        do {
+            let settings = makeSettingsTestSettings()
+            let urlSession = makeStubURLSession()
+            let api = AppTestDriveAPI()
+            await api.setUnauthorizedTokens(["revoked-acc"])
+            settings.googleDriveToken = GoogleDriveCredential(
+                accessToken: "revoked-acc",
+                refreshToken: "revoked-ref",
+                expiresAt: Date().addingTimeInterval(3_600)
+            ).encodedStorageValue()
+            SettingsStubURLProtocol.reply(
+                "oauth2.googleapis.com/token",
+                status: 400,
+                json: #"{"error":"invalid_grant","error_description":"Token has been expired or revoked."}"#
+            )
+            let (session, _, _, authorizer) = makeSession(settings: settings, api: api, urlSession: urlSession)
+
+            await session.signIn()
+            XCTAssertEqual(authorizer.authorizeCount, 1)
+            XCTAssertNil(session.connectError)
+            XCTAssertEqual(session.settings.account, "user@example.com")
+            XCTAssertEqual(
+                GoogleDriveCredential(rawStorageValue: settings.googleDriveToken)?.accessToken,
+                "oauth-access-token"
+            )
+        }
+
+        // Case B: cached non-expired token has no refresh token and is revoked -> falls through directly to interactive OAuth.
+        do {
+            let settings = makeSettingsTestSettings()
+            let urlSession = makeStubURLSession()
+            let api = AppTestDriveAPI()
+            await api.setUnauthorizedTokens(["revoked-only"])
+            settings.googleDriveToken = GoogleDriveCredential(
+                accessToken: "revoked-only",
+                refreshToken: nil,
+                expiresAt: Date().addingTimeInterval(3_600)
+            ).encodedStorageValue()
+            let (session, _, _, authorizer) = makeSession(settings: settings, api: api, urlSession: urlSession)
+
+            await session.signIn()
+            XCTAssertEqual(authorizer.authorizeCount, 1)
+            XCTAssertNil(session.connectError)
+            XCTAssertEqual(session.settings.account, "user@example.com")
+        }
+
+        // Case C: cached non-expired access token is revoked, but refresh token is still valid -> silent refresh succeeds.
+        do {
+            let settings = makeSettingsTestSettings()
+            let urlSession = makeStubURLSession()
+            let api = AppTestDriveAPI()
+            await api.setUnauthorizedTokens(["revoked-acc"])
+            settings.googleDriveToken = GoogleDriveCredential(
+                accessToken: "revoked-acc",
+                refreshToken: "valid-ref",
+                expiresAt: Date().addingTimeInterval(3_600)
+            ).encodedStorageValue()
+            SettingsStubURLProtocol.reply(
+                "oauth2.googleapis.com/token",
+                status: 200,
+                json: #"{"access_token":"refreshed-acc","expires_in":3600}"#
+            )
+            let (session, _, _, authorizer) = makeSession(settings: settings, api: api, urlSession: urlSession)
+
+            await session.signIn()
+            XCTAssertEqual(authorizer.authorizeCount, 0)
+            XCTAssertNil(session.connectError)
+            XCTAssertEqual(session.settings.account, "user@example.com")
+            XCTAssertEqual(
+                GoogleDriveCredential(rawStorageValue: settings.googleDriveToken)?.accessToken,
+                "refreshed-acc"
+            )
+        }
     }
 
     private func makeApp(settings: AppSettings, driveBackup: DriveBackupSession) -> AppModel {

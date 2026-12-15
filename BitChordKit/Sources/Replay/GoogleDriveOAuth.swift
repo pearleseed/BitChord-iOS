@@ -267,6 +267,9 @@ public struct GoogleDriveOAuthConfiguration: Hashable, Sendable {
             throw GoogleDriveOAuthError.unparseableResponse
         }
         guard (200..<300).contains(http.statusCode) else {
+            if http.statusCode == 429 || (500...599).contains(http.statusCode) {
+                throw GoogleDriveOAuthError.networkError("HTTP \(http.statusCode)")
+            }
             let parsed = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
             let message =
                 (parsed?["error_description"] as? String)

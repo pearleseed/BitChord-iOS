@@ -202,6 +202,7 @@ private final class MockDriveAuthProvider: DriveAuthProviding, @unchecked Sendab
     private let lock = NSLock()
     var isAvailable: Bool
     private var outcomes: [DriveAuthOutcome]
+    private var nextAuthorizeError: Error?
     private(set) var clearedTokens: [String] = []
     private(set) var revokedAccounts: [String] = []
     private(set) var authorizeHints: [String?] = []
@@ -215,9 +216,17 @@ private final class MockDriveAuthProvider: DriveAuthProviding, @unchecked Sendab
         lock.withLock { outcomes = newOutcomes }
     }
 
+    func setNextAuthorizeError(_ error: Error?) {
+        lock.withLock { nextAuthorizeError = error }
+    }
+
     func authorize(accountHint: String?) async throws -> DriveAuthOutcome {
-        lock.withLock {
+        try lock.withLock {
             authorizeHints.append(accountHint)
+            if let err = nextAuthorizeError {
+                nextAuthorizeError = nil
+                throw err
+            }
             guard !outcomes.isEmpty else { return .needsConsent }
             if outcomes.count == 1 { return outcomes[0] }
             return outcomes.removeFirst()
@@ -972,6 +981,115 @@ final class DriveBackupTests: XCTestCase {
         XCTAssertEqual(h.stats.exportAll().map(\.month), ["2026-08"])
         let ownManifestAfter = await h.api.storedData(named: DriveBackupWire.manifestFileName(deviceId: ownId))
         XCTAssertNil(ownManifestAfter)
+    }
+
+    // MARK: - Error Classification & Device Listing Safety
+
+    func testOAuthRefreshMaps5xxAnd429ToNetworkErrorAnd4xxToOAuthFailed() async throws {
+        let config = GoogleDriveOAuthConfiguration(
+            clientId: "12345-abc.apps.googleusercontent.com",
+            redirectURI: "bitchord://google-drive-callback"
+        )
+        let session = makeStubSession()
+
+        for transientStatus in [429, 500, 502, 503, 504] {
+            DriveStubURLProtocol.install { _ in
+                .init(status: transientStatus, body: Data("temporarily unavailable".utf8))
+            }
+            do {
+                _ = try await config.refreshCredential("ref-1", session: session)
+                XCTFail("Expected networkError for HTTP \(transientStatus)")
+            } catch let error as GoogleDriveOAuthError {
+                XCTAssertEqual(error, .networkError("HTTP \(transientStatus)"))
+            }
+        }
+
+        DriveStubURLProtocol.install { _ in
+            .init(
+                status: 400,
+                body: Data(#"{"error":"invalid_grant","error_description":"Token has been expired or revoked."}"#.utf8)
+            )
+        }
+        do {
+            _ = try await config.refreshCredential("ref-1", session: session)
+            XCTFail("Expected oauthFailed for 400 invalid_grant")
+        } catch let error as GoogleDriveOAuthError {
+            XCTAssertEqual(error, .oauthFailed("Token has been expired or revoked."))
+        }
+    }
+
+    @MainActor
+    func testRunSyncTreatsOAuthNetworkErrorAsRetryable() async throws {
+        let auth = MockDriveAuthProvider(outcomes: [.granted(accessToken: "tok-initial")])
+        let h = try makeHarness(auth: auth)
+        try await h.coordinator.completeSignIn(accessToken: "tok-initial")
+
+        auth.setNextAuthorizeError(GoogleDriveOAuthError.networkError("HTTP 503"))
+        let outcome = await h.coordinator.runSync(push: true)
+        if case .failed(_, let retryable) = outcome {
+            XCTAssertTrue(retryable)
+        } else {
+            XCTFail("Expected retryable failure for OAuth 503, got \(outcome)")
+        }
+        XCTAssertFalse(h.coordinator.settings.needsSignIn)
+    }
+
+    @MainActor
+    func testCompleteSignInAndRefreshDevicesPropagateDownloadErrorsInsteadOfAutoCreatingDevice() async throws {
+        let auth = MockDriveAuthProvider(outcomes: [.granted(accessToken: "tok-1")])
+        let h = try makeHarness(auth: auth)
+        let remoteManifest = DeviceManifest(
+            deviceId: "pixel-9",
+            name: "Pixel 9",
+            ownerInstall: "inst-android",
+            updatedAt: 1_749_000_000_000,
+            versionName: "1.6",
+            months: ["2026-07": "hash1"],
+            settings: [:]
+        )
+        try await h.api.seedManifest(remoteManifest)
+
+        // 1. Transient download failure during completeSignIn must surface .failed and NOT auto-create a device.
+        await h.api.setFailNextDownloadError(DriveAPIError.networkError("offline"))
+        try await h.coordinator.completeSignIn(accessToken: "tok-1")
+        XCTAssertTrue(h.coordinator.settings.needsDevice)
+        if case .failed = h.coordinator.devices {
+            // Expected: network error propagated instead of pretending Drive is empty.
+        } else {
+            XCTFail("Expected .failed devices state, got \(h.coordinator.devices)")
+        }
+        let putCountAfterFailure = await h.api.putCallCount
+        XCTAssertEqual(putCountAfterFailure, 0)
+
+        // 2. A 401 during manifest download propagates to withToken, clears stale token, and retries once.
+        auth.setOutcomes([
+            .granted(accessToken: "stale-tok"),
+            .granted(accessToken: "fresh-tok")
+        ])
+        await h.api.setFailNextDownloadError(DriveAPIError.unauthorized)
+        await h.coordinator.refreshDevices()
+        XCTAssertEqual(auth.clearedTokens, ["stale-tok"])
+        if case .loaded(let list) = h.coordinator.devices {
+            XCTAssertEqual(list.map(\.deviceId), ["pixel-9"])
+        } else {
+            XCTFail("Expected .loaded devices after 401 retry, got \(h.coordinator.devices)")
+        }
+
+        // 3. A single corrupt manifest is still skipped without blocking valid devices.
+        await h.api.seedFile(
+            name: DriveBackupWire.manifestFileName(deviceId: "corrupt-dev"),
+            data: Data("not-valid-gzip".utf8),
+            properties: [
+                DriveBackupWire.propertyKind: DriveBackupWire.kindDevice,
+                DriveBackupWire.propertyDeviceId: "corrupt-dev"
+            ]
+        )
+        await h.coordinator.refreshDevices()
+        if case .loaded(let list) = h.coordinator.devices {
+            XCTAssertEqual(list.map(\.deviceId), ["pixel-9"])
+        } else {
+            XCTFail("Expected valid device to load while skipping corrupt manifest, got \(h.coordinator.devices)")
+        }
     }
 }
 

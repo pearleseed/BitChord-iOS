@@ -160,6 +160,12 @@ public final class DriveBackupCoordinator {
         return try await auth.authorize(accountHint: settings.account)
     }
 
+    /// Invalidates a cached access token in the underlying auth provider (for example after a 401
+    /// on `/about` during sign-in) so the next `beginSignIn()` refreshes or requests consent.
+    public func clearCachedToken(_ token: String) async {
+        await auth.clearToken(token)
+    }
+
     /// Records the connected account after obtaining an access token, refreshes remote devices, and
     /// automatically creates this device's first partition when Drive is still empty.
     public func completeSignIn(accessToken: String, autoSyncFirstDevice: Bool = true) async throws {
@@ -399,7 +405,14 @@ public final class DriveBackupCoordinator {
         } catch {
             let message = Self.errorMessage(error)
             updateSettings { $0.lastError = message }
-            let retryable = (error as? DriveAPIError)?.isRetryable ?? false
+            let retryable: Bool
+            if let apiError = error as? DriveAPIError {
+                retryable = apiError.isRetryable
+            } else if case GoogleDriveOAuthError.networkError = error {
+                retryable = true
+            } else {
+                retryable = false
+            }
             return .failed(message: message, retryable: retryable)
         }
     }
@@ -480,15 +493,25 @@ public final class DriveBackupCoordinator {
 
     private func listRemoteDevices(token: String) async throws -> [RemoteDevice] {
         let listing = DriveListing(files: try await api.listAll(accessToken: token))
-        return await remoteDevices(token: token, listing: listing)
+        return try await remoteDevices(token: token, listing: listing)
     }
 
-    private func remoteDevices(token: String, listing: DriveListing) async -> [RemoteDevice] {
+    private func remoteDevices(token: String, listing: DriveListing) async throws -> [RemoteDevice] {
         var result: [RemoteDevice] = []
         for (deviceId, manifestFile) in listing.manifests {
-            guard let data = try? await api.download(accessToken: token, id: manifestFile.id),
-                let manifest = try? DriveBackupWire.decodeManifest(data, expectedDeviceId: deviceId)
-            else { continue }
+            try Task.checkCancellation()
+            let data: Data
+            do {
+                data = try await api.download(accessToken: token, id: manifestFile.id)
+            } catch DriveAPIError.httpError(code: 404, _) {
+                continue
+            }
+            let manifest: DeviceManifest
+            do {
+                manifest = try DriveBackupWire.decodeManifest(data, expectedDeviceId: deviceId)
+            } catch DriveAPIError.corruptArchive {
+                continue
+            }
             let monthFiles = listing.months[deviceId] ?? [:]
             let presentMonths = manifest.months.keys.filter { monthFiles[$0] != nil }.count
             let totalSize = monthFiles.values.reduce(manifestFile.sizeBytes) { $0 + $1.sizeBytes }
@@ -569,7 +592,7 @@ public final class DriveBackupCoordinator {
             listing = DriveListing(files: try await api.listAll(accessToken: token))
         }
 
-        let devices = await remoteDevices(token: token, listing: listing)
+        let devices = try await remoteDevices(token: token, listing: listing)
         return DriveSyncReport(identity: me, uploaded: uploaded, downloaded: 0, devices: devices)
     }
 

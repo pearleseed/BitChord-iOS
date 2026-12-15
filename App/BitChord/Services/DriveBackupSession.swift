@@ -302,15 +302,26 @@ final class DriveBackupSession {
             let outcome = try await coordinator.beginSignIn()
             switch outcome {
             case .granted(let token):
-                try await coordinator.completeSignIn(accessToken: token)
+                do {
+                    try await coordinator.completeSignIn(accessToken: token)
+                } catch DriveAPIError.unauthorized {
+                    await coordinator.clearCachedToken(token)
+                    switch try await coordinator.beginSignIn() {
+                    case .granted(let refreshedToken):
+                        do {
+                            try await coordinator.completeSignIn(accessToken: refreshedToken)
+                        } catch DriveAPIError.unauthorized {
+                            await coordinator.clearCachedToken(refreshedToken)
+                            appSettings.googleDriveToken = ""
+                            try await authorizeInteractivelyAndComplete()
+                        }
+                    case .needsConsent:
+                        try await authorizeInteractivelyAndComplete()
+                    }
+                }
                 after?()
             case .needsConsent:
-                let credential = try await oauthAuthorizer.authorize(
-                    configuration: configuration,
-                    loginHint: settings.account
-                )
-                appSettings.googleDriveToken = credential.encodedStorageValue()
-                try await coordinator.completeSignIn(accessToken: credential.accessToken)
+                try await authorizeInteractivelyAndComplete()
                 after?()
             }
         } catch is CancellationError {
@@ -320,6 +331,15 @@ final class DriveBackupSession {
         } catch {
             connectError = error.localizedDescription.isEmpty ? L10n.unknownError : error.localizedDescription
         }
+    }
+
+    private func authorizeInteractivelyAndComplete() async throws {
+        let credential = try await oauthAuthorizer.authorize(
+            configuration: configuration,
+            loginHint: settings.account
+        )
+        appSettings.googleDriveToken = credential.encodedStorageValue()
+        try await coordinator.completeSignIn(accessToken: credential.accessToken)
     }
 
     func disconnect() {
