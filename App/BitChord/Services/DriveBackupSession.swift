@@ -257,6 +257,8 @@ final class DriveBackupSession {
     static func live(
         settings: AppSettings,
         stats: ReplayListeningStats,
+        peers: PeerListeningStore = .standard(),
+        syncedDirectory: URL = ReplaySyncEngine.standardSyncedDirectory(),
         searchHistory: SearchHistory,
         clock: @escaping @Sendable () -> Date = { Date() },
         configuration: GoogleDriveOAuthConfiguration = .resolved(),
@@ -274,6 +276,8 @@ final class DriveBackupSession {
             defaults: defaults,
             stats: stats,
             appSettings: settings,
+            peers: peers,
+            syncedDirectory: syncedDirectory,
             reloadSearchHistory: { searchHistory.reload() },
             clock: clock,
             deviceNameProvider: { UIDevice.current.name },

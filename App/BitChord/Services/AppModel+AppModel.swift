@@ -172,9 +172,18 @@ final class AppModel {
             } else {
                 UserDefaults(suiteName: "bitchord.drive.ephemeral.\(UUID().uuidString)") ?? .standard
             }
+        let syncedDirectory: URL =
+            if launch.integratesWithSystem && !launch.isUITest {
+                ReplaySyncEngine.standardSyncedDirectory()
+            } else {
+                FileManager.default.temporaryDirectory
+                    .appending(path: "bitchord-drive-synced-\(UUID().uuidString)", directoryHint: .isDirectory)
+            }
         let session = DriveBackupSession.live(
             settings: settings,
             stats: replayStats,
+            peers: replayPeers,
+            syncedDirectory: syncedDirectory,
             searchHistory: searchHistory,
             clock: clock,
             defaults: defaults
@@ -252,7 +261,20 @@ final class AppModel {
     @ObservationIgnored lazy var replayFacts = ReplayArtistFacts.standard(
         genresEnabled: ReplayText.genresAvailable(settings: settings)
     )
-    @ObservationIgnored private(set) lazy var replayStats = ReplayListeningStats.standard(facts: replayFacts)
+    /// Synced peer devices' monthly Replay buckets, kept apart from local listening storage.
+    @ObservationIgnored private(set) lazy var replayPeers: PeerListeningStore =
+        if launch.integratesWithSystem && !launch.isUITest {
+            PeerListeningStore.standard()
+        } else {
+            PeerListeningStore(
+                directory: FileManager.default.temporaryDirectory
+                    .appending(path: "bitchord-replay-peers-\(UUID().uuidString)", directoryHint: .isDirectory)
+            )
+        }
+    @ObservationIgnored private(set) lazy var replayStats = ReplayListeningStats.standard(
+        facts: replayFacts,
+        peers: replayPeers
+    )
     @ObservationIgnored lazy var replayRecorder = ReplayListeningRecorder(sink: replayStats)
     /// The lookups behind Replay: the album a track belongs to, and each artist's picture, page
     /// and genres.

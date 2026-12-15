@@ -179,10 +179,19 @@ extension ReplayListeningStats {
 
     // MARK: Reading
 
-    /// The Replay for `period`, merged off disk. Flushes first so the page agrees with what has
-    /// just been playing. Results are cached on every input to the merge (period, stored version,
-    /// artist-facts revision, and — because "this month" and "this year" are relative — the day),
-    /// since the Library tab asks for this often and usually for an unchanged answer.
+    /// Invalidates cached Replay summaries after synced peer listening is updated or cleared.
+    public func peersChanged() {
+        lock.withLock {
+            version += 1
+            cached = nil
+        }
+    }
+
+    /// The Replay for `period`, merged off disk (this device's months plus synced peers). Flushes
+    /// first so the page agrees with what has just been playing. Results are cached on every input
+    /// to the merge (period, stored version, artist-facts revision, and — because "this month" and
+    /// "this year" are relative — the day), since the Library tab asks for this often and usually
+    /// for an unchanged answer.
     public func summary(for period: ReplayPeriod, today todayDate: Date? = nil) -> ReplaySummary {
         flush()
         let today = todayDate ?? now()
@@ -193,39 +202,50 @@ extension ReplayListeningStats {
             calendar.component(.month, from: today),
             calendar.component(.day, from: today))
         let factsRevision = facts?.replayFactsRevision ?? 0
-        if let cached {
-            if cached.period == period, cached.version == lock.withLock({ version }),
+        let (startVersion, cachedSummary): (Int64, ReplaySummary?) = lock.withLock {
+            if let cached, cached.period == period, cached.version == version,
                 cached.facts == factsRevision, cached.day == dayKey
             {
-                return cached.summary
+                return (version, cached.summary)
             }
+            return (version, nil)
         }
+        if let cachedSummary { return cachedSummary }
+
         var merger = ReplayBucketMerger()
-        for month in months() where period.covers(monthKey: month.key, today: todayMonth) {
-            if let bucket = read(month.key) { merger.add(bucket) }
+        for month in allMonths() where period.covers(monthKey: month.key, today: todayMonth) {
+            for bucket in mergedBuckets(for: month) {
+                merger.add(bucket)
+            }
         }
         let summary = merger.toSummary(
             period: period, label: period.label(today: today, calendar: calendar), facts: facts)
-        let currentVersion = lock.withLock { version }
         lock.withLock {
             cached = Cached(
-                period: period, version: currentVersion, facts: factsRevision, day: dayKey, summary: summary)
+                period: period, version: startVersion, facts: factsRevision, day: dayKey, summary: summary)
         }
         return summary
     }
 
     /// Fixed-calendar-year aggregate for annual Replay (`YYYY-01` through `YYYY-12` in this store's
-    /// local time zone). Flushes pending in-memory plays first so live listening is included.
+    /// local time zone), merging this device's buckets with synced peer buckets. Flushes pending
+    /// in-memory plays first so live listening is included.
     public func year(_ year: Int) -> ReplayYearData {
         flush()
         var merger = ReplayBucketMerger()
-        var bucketsByMonth: [String: ReplayStoredBucket] = [:]
+        var combinedByMonth: [String: ReplayStoredBucket] = [:]
         var monthTops: [ReplayMonthTop] = []
-        for month in months() where month.year == year {
-            guard let bucket = read(month.key) else { continue }
-            merger.add(bucket)
-            bucketsByMonth[month.key] = bucket
-            if let top = bucket.tracks.max(by: {
+        for month in allMonths() where month.year == year {
+            let monthBuckets = mergedBuckets(for: month).filter { $0.month == month.key }
+            guard !monthBuckets.isEmpty else { continue }
+            for bucket in monthBuckets {
+                merger.add(bucket)
+            }
+            let combined = monthBuckets.dropFirst().reduce(monthBuckets[0]) { acc, next in
+                ReplayBucketMath.plus(acc, next)
+            }
+            combinedByMonth[month.key] = combined
+            if let top = combined.tracks.max(by: {
                 $0.milliseconds != $1.milliseconds ? $0.milliseconds < $1.milliseconds : $0.plays < $1.plays
             }) {
                 let song = Song(
@@ -241,7 +261,7 @@ extension ReplayListeningStats {
         let summary = merger.toSummary(period: .thisYear, label: String(year), facts: facts)
         let busiestDaySong = Self.busiestDaySong(
             for: summary.busiestDay,
-            bucketsByMonth: bucketsByMonth,
+            bucketsByMonth: combinedByMonth,
             mergedTracks: merger.tracks)
         return ReplayYearData(
             year: year,
@@ -249,6 +269,18 @@ extension ReplayListeningStats {
             dayMs: merger.days,
             monthTops: monthTops,
             busiestDaySong: busiestDaySong)
+    }
+
+    /// Local bucket first, then every synced peer's copy of `month`.
+    private func mergedBuckets(for month: ReplayMonth) -> [ReplayStoredBucket] {
+        var list: [ReplayStoredBucket] = []
+        if let local = read(month.key) {
+            list.append(local)
+        }
+        if let peerBuckets = peers?.buckets(for: month.key) {
+            list.append(contentsOf: peerBuckets)
+        }
+        return list
     }
 
     private static func busiestDaySong(
@@ -281,9 +313,19 @@ extension ReplayListeningStats {
             albumId: top.albumId, albumName: top.album)
     }
 
-    /// Every month with a file, oldest first. Unparseable files are ignored, never deleted here.
+    /// Every local month with a file, oldest first. Unparseable files are ignored, never deleted here.
+    /// Used by `exportAll()` and Drive push so only this device's own listening is exported/uploaded.
     public func months() -> [ReplayMonth] {
         lock.withLock { monthsLocked() }
+    }
+
+    /// Union of local months and synced peer months, oldest first. Used when reading Replay views.
+    public func allMonths() -> [ReplayMonth] {
+        var combined = Set(months())
+        if let peerMonths = peers?.months() {
+            combined.formUnion(peerMonths)
+        }
+        return combined.sorted()
     }
 
     private func monthsLocked() -> [ReplayMonth] {

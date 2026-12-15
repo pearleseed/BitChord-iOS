@@ -55,6 +55,7 @@ public final class ReplayListeningStats: ReplayListeningSink, @unchecked Sendabl
 
     let store: JSONFileStore
     let facts: (any ReplayArtistFactsReading)?
+    let peers: PeerListeningStore?
     let now: () -> Date
     let calendar: Calendar
     let lock = NSLock()
@@ -65,6 +66,7 @@ public final class ReplayListeningStats: ReplayListeningSink, @unchecked Sendabl
 
     /// - `store`: where `YYYY-MM.json` buckets live. Tests point this at a temporary directory.
     /// - `facts`: artist pictures/pages/genres. Nil in tests that don't cover them.
+    /// - `peers`: synced peer devices' buckets, merged on read only (never folded into `store`).
     /// - `now`/`calendar`: the clock and time zone. Tests fix both for determinism. Only the time
     ///   zone is taken: months, days and hours are Gregorian like Android's java.time, so a
     ///   Buddhist or Persian calendar device still writes `2026-10.json` and restores the other
@@ -72,11 +74,13 @@ public final class ReplayListeningStats: ReplayListeningSink, @unchecked Sendabl
     public init(
         store: JSONFileStore,
         facts: (any ReplayArtistFactsReading)? = nil,
+        peers: PeerListeningStore? = nil,
         now: @escaping () -> Date = { Date() },
         calendar: Calendar = .current
     ) {
         self.store = store
         self.facts = facts
+        self.peers = peers
         self.now = now
         var gregorian = Calendar(identifier: .gregorian)
         gregorian.timeZone = calendar.timeZone
@@ -243,8 +247,9 @@ extension ReplayListeningStats {
 
     public static func standard(
         facts: (any ReplayArtistFactsReading)? = nil,
+        peers: PeerListeningStore? = .standard(),
         calendar: Calendar = .current
     ) -> ReplayListeningStats {
-        ReplayListeningStats(store: standardListeningStore(), facts: facts, calendar: calendar)
+        ReplayListeningStats(store: standardListeningStore(), facts: facts, peers: peers, calendar: calendar)
     }
 }

@@ -99,6 +99,8 @@ public final class DriveBackupCoordinator {
         defaults: UserDefaults,
         stats: ReplayListeningStats,
         appSettings: AppSettings,
+        peers: PeerListeningStore? = nil,
+        syncedDirectory: URL? = nil,
         reloadSearchHistory: @escaping () -> Void = {},
         clock: @escaping () -> Date = { Date() },
         deviceNameProvider: @escaping () -> String = { "iPhone" },
@@ -118,6 +120,50 @@ public final class DriveBackupCoordinator {
             updateSettings { current in
                 current.identity.installId = UUID().uuidString
             }
+        }
+        if let peers {
+            let engine = ReplaySyncEngine(
+                api: api,
+                stats: stats,
+                peers: peers,
+                appSettings: appSettings,
+                syncedDirectory: syncedDirectory ?? ReplaySyncEngine.standardSyncedDirectory(),
+                reloadSearchHistory: reloadSearchHistory,
+                clock: clock,
+                deviceNameProvider: deviceNameProvider,
+                versionName: versionName
+            )
+            attachSyncEngine(engine)
+        }
+    }
+
+    /// Wires a multi-device ``ReplaySyncEngine`` into this coordinator's sync, restore, remove,
+    /// disconnect, and synced-snapshot hooks.
+    public func attachSyncEngine(_ engine: ReplaySyncEngine) {
+        syncHandler = { token, identity, push, onStep in
+            try await engine.sync(token: token, identity: identity, push: push, onStep: onStep)
+        }
+        restoreHandler = { token, identity, device, keepLocal, onStep in
+            try await engine.restoreAs(
+                token: token,
+                identity: identity,
+                device: device,
+                keepLocal: keepLocal,
+                confirmed: true,
+                onStep: onStep
+            )
+        }
+        removeDeviceHandler = { token, device in
+            try await engine.remove(token: token, device: device)
+        }
+        onDisconnectPeersClear = {
+            engine.clearPeers()
+        }
+        onOwnDeviceRemovedClearSynced = {
+            engine.clearSynced()
+        }
+        hasSyncedLocalHistory = {
+            engine.hasSynced()
         }
     }
 

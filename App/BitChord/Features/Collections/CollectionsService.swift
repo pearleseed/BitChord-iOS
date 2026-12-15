@@ -227,7 +227,7 @@ final class LiveCollectionsService: CollectionsService {
         return await Task.detached(priority: .utility) {
             let summary = stats.summary(for: .thisYear)
             let cards = summary.isEmpty ? [] : replayHeroCards(for: summary, labels: labels)
-            return (cards, stats.months().first?.memberSince)
+            return (cards, stats.allMonths().first?.memberSince)
         }.value
     }
 

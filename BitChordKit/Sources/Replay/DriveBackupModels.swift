@@ -363,9 +363,9 @@ public enum DriveBackupWire {
     public static func encodeBucket(_ bucket: ReplayStoredBucket) throws -> (
         canonical: Data, compressed: Data, hash: String
     ) {
-        let canonical = try canonicalJSON(bucket)
+        let canonical = try ReplayBucketMath.canonicalBytes(bucket)
         let compressed = try DriveGzip.compress(canonical)
-        return (canonical, compressed, sha256Hex(canonical))
+        return (canonical, compressed, ReplayBucketMath.hash(canonical))
     }
 
     public static func decodeBucket(_ compressedData: Data) throws -> ReplayStoredBucket {

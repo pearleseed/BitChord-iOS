@@ -47,7 +47,7 @@ struct LiveReplayDataSource: ReplayDataSource {
     }
 
     func memberSince() async -> String? {
-        await Task.detached(priority: .utility) { stats.months().first?.memberSince }.value
+        await Task.detached(priority: .utility) { stats.allMonths().first?.memberSince }.value
     }
 
     func yearData(for year: Int) async -> ReplayYearData {
