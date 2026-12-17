@@ -1,0 +1,212 @@
+import BitChordCore
+import BitChordTestSupport
+import Foundation
+import XCTest
+
+@testable import Downloads
+
+final class FormatEligibilityTests: XCTestCase {
+    private func fixtureURL(_ name: String) throws -> URL {
+        let data = try FixtureLoader(bundle: .module).data(name)
+        let dir = try makeTemporaryDirectory()
+        let url = dir.appending(path: name)
+        try data.write(to: url)
+        return url
+    }
+
+    func testUnseekableSample() {
+        XCTAssertEqual(FormatEligibility.supported(decodes: true, seeks: false, readsTags: true), false)
+    }
+
+    func testSupportedRequiresDecodeSeekAndTags() {
+        XCTAssertTrue(FormatEligibility.supported(decodes: true, seeks: true, readsTags: true))
+        XCTAssertFalse(FormatEligibility.supported(decodes: false, seeks: true, readsTags: true))
+        XCTAssertFalse(FormatEligibility.supported(decodes: true, seeks: false, readsTags: true))
+        XCTAssertFalse(FormatEligibility.supported(decodes: true, seeks: true, readsTags: false))
+        XCTAssertFalse(FormatEligibility.supported(decodes: false, seeks: false, readsTags: false))
+    }
+
+    /// Control check: proves the empirical probe detects decode, seek, and tags on natively
+    /// supported containers (tagged M4A and FLAC) so negative results on DSF/DFF/WebM are real.
+    func testProbeControlPassesForTaggedM4aAndFlac() async throws {
+        let dir = try makeTemporaryDirectory()
+
+        let m4aURL = try TestAudio.m4a(seconds: 1.5, at: dir.appending(path: "control.m4a"))
+        let taggedM4a = try XCTUnwrap(
+            Mp4Tagger.tag(
+                try Data(contentsOf: m4aURL), title: "Control M4A", artist: "BitChord", album: "Probe",
+                lyrics: nil, cover: nil, coverIsPng: false))
+        try taggedM4a.write(to: m4aURL)
+
+        let m4aProbe = await FormatEligibility.probe(url: m4aURL)
+        XCTAssertTrue(m4aProbe.decodes, "native M4A must decode")
+        XCTAssertTrue(m4aProbe.seeks, "native M4A must seek")
+        XCTAssertTrue(m4aProbe.readsTags, "native M4A must read tags")
+        XCTAssertEqual(m4aProbe.tags.title, "Control M4A")
+        XCTAssertTrue(m4aProbe.isSupported)
+        XCTAssertNil(FormatEligibility.preflightLocalFile(at: m4aURL))
+        let m4aValidation = await FormatEligibility.validateLocalFile(at: m4aURL)
+        XCTAssertNil(m4aValidation)
+
+        let flacURL = try TestAudio.flac(seconds: 1.5, at: dir.appending(path: "control.flac"))
+        let taggedFlac = try XCTUnwrap(
+            FlacTagger.tag(
+                try Data(contentsOf: flacURL), title: "Control FLAC", artist: "BitChord", album: "Probe",
+                lyrics: nil, cover: nil, coverMime: "image/jpeg"))
+        try taggedFlac.write(to: flacURL)
+
+        let flacProbe = await FormatEligibility.probe(url: flacURL)
+        XCTAssertTrue(flacProbe.decodes, "native FLAC must decode")
+        XCTAssertTrue(flacProbe.seeks, "native FLAC must seek")
+        XCTAssertTrue(flacProbe.readsTags, "native FLAC must read tags")
+        XCTAssertEqual(flacProbe.tags.title, "Control FLAC")
+        XCTAssertTrue(flacProbe.isSupported)
+        XCTAssertNil(FormatEligibility.preflightLocalFile(at: flacURL))
+        let flacValidation = await FormatEligibility.validateLocalFile(at: flacURL)
+        XCTAssertNil(flacValidation)
+    }
+
+    /// Empirical probe against Apple's AVFoundation runtime for spec-valid DSF, DFF, and WebM/Opus
+    /// fixtures. Records decode, seek, and metadata results separately and verifies they match the
+    /// declared native capability inventory.
+    func testEmpiricalProbeOfDSFDFFAndWebMOpusFixtures() async throws {
+        let cases: [(fixture: String, format: FormatEligibility.AdditionalFormat)] = [
+            ("sample.dsf", .dsf),
+            ("sample.dff", .dff),
+            ("sample.webm", .webmOpus)
+        ]
+
+        for entry in cases {
+            let url = try fixtureURL(entry.fixture)
+            let result = await FormatEligibility.probe(url: url)
+            let inventory = try XCTUnwrap(
+                FormatEligibility.evaluatedInventory.first { $0.format == entry.format })
+
+            XCTAssertEqual(
+                result.decodes, inventory.decodes,
+                "\(entry.fixture) decode capability diverged from inventory")
+            XCTAssertEqual(
+                result.seeks, inventory.seeks,
+                "\(entry.fixture) seek capability diverged from inventory")
+            XCTAssertEqual(
+                result.readsTags, inventory.readsTags,
+                "\(entry.fixture) tag capability diverged from inventory")
+            XCTAssertFalse(
+                result.isSupported,
+                "\(entry.fixture) must not be marked natively supported without full decode+seek+tags")
+
+            let preflight = FormatEligibility.preflightLocalFile(at: url)
+            XCTAssertNotNil(preflight, "\(entry.fixture) must be rejected at preflight")
+            if case .unsupportedFormat = preflight {
+                // Expected.
+            } else {
+                XCTFail("Expected .unsupportedFormat for \(entry.fixture), got \(String(describing: preflight))")
+            }
+        }
+    }
+
+    /// Truncated files across both unsupported containers (DSF, DFF, WebM) and natively playable
+    /// formats (M4A, WAV, FLAC) must fail validation cleanly without crashing.
+    func testTruncatedFixturesAreRejectedCleanly() async throws {
+        for fixture in [
+            "sample_truncated.dsf", "sample_truncated.dff", "sample_truncated.webm", "sample_truncated.m4a"
+        ] {
+            let url = try fixtureURL(fixture)
+            let probe = await FormatEligibility.probe(url: url)
+            XCTAssertFalse(probe.decodes, "\(fixture) must not decode")
+            XCTAssertFalse(probe.seeks, "\(fixture) must not seek")
+            XCTAssertFalse(probe.isSupported, "\(fixture) must not be supported")
+            XCTAssertNotNil(FormatEligibility.preflightLocalFile(at: url), "\(fixture) must fail preflight")
+            let validation = await FormatEligibility.validateLocalFile(at: url)
+            XCTAssertNotNil(validation, "\(fixture) must fail async validation")
+        }
+
+        // Truncated WAV (valid RIFF header declaring 2s of PCM, cut short mid-payload)
+        let dir = try makeTemporaryDirectory()
+        let fullWav = try TestAudio.wav(seconds: 2.0, at: dir.appending(path: "full.wav"))
+        let truncatedWav = dir.appending(path: "truncated.wav")
+        try Data(try Data(contentsOf: fullWav).prefix(512)).write(to: truncatedWav)
+        if case .truncatedOrUnreadable = FormatEligibility.preflightLocalFile(at: truncatedWav) {
+            // Expected.
+        } else {
+            XCTFail("Truncated WAV must fail preflight with .truncatedOrUnreadable")
+        }
+
+        // Truncated FLAC (valid fLaC header, cut off inside metadata / before audio frames)
+        let fullFlac = try TestAudio.flac(seconds: 2.0, at: dir.appending(path: "full.flac"))
+        let truncatedFlac = dir.appending(path: "truncated.flac")
+        try Data(try Data(contentsOf: fullFlac).prefix(48)).write(to: truncatedFlac)
+        if case .truncatedOrUnreadable = FormatEligibility.preflightLocalFile(at: truncatedFlac) {
+            // Expected.
+        } else {
+            XCTFail("Truncated FLAC must fail preflight with .truncatedOrUnreadable")
+        }
+        let flacValidation = await FormatEligibility.validateLocalFile(at: truncatedFlac)
+        XCTAssertNotNil(flacValidation)
+    }
+
+    func testConversionLabelsAreAccurateAndNeverMislabelConvertedDSDAsNative() {
+        XCTAssertEqual(FormatEligibility.conversionLabel(forCodec: "dsf", convertedToPCM: true), "DSD → PCM")
+        XCTAssertEqual(FormatEligibility.conversionLabel(forCodec: "dff", convertedToPCM: true), "DSD → PCM")
+        XCTAssertEqual(FormatEligibility.conversionLabel(forCodec: "dsd64", convertedToPCM: true), "DSD → PCM")
+        XCTAssertEqual(FormatEligibility.conversionLabel(forCodec: "opus", convertedToPCM: true), "Opus → PCM")
+        XCTAssertEqual(FormatEligibility.conversionLabel(forCodec: "webm", convertedToPCM: true), "Opus → PCM")
+        XCTAssertNil(FormatEligibility.conversionLabel(forCodec: "flac", convertedToPCM: false))
+        XCTAssertNil(FormatEligibility.conversionLabel(forCodec: "dsf", convertedToPCM: false))
+
+        for entry in FormatEligibility.evaluatedInventory where entry.format == .dsf || entry.format == .dff {
+            XCTAssertEqual(entry.conversionLabel, "DSD → PCM")
+            XCTAssertFalse(entry.isSupported)
+        }
+    }
+
+    func testImportAndTaggerFiltersStayClosedToUnsupportedFormats() {
+        for ext in ["dsf", "dff", "webm", "weba", "opus", "ogg"] {
+            XCTAssertFalse(LocalMediaFilter.musicExtensions.contains(ext), "musicExtensions must exclude .\(ext)")
+            XCTAssertFalse(LocalMediaFilter.playableExtensions.contains(ext), "playableExtensions must exclude .\(ext)")
+            XCTAssertFalse(MediaTagger.taggable.contains(ext), "MediaTagger.taggable must exclude .\(ext)")
+            XCTAssertFalse(MediaTagger.carriesTags(ext), "MediaTagger.carriesTags must be false for .\(ext)")
+        }
+    }
+
+    func testDisguisedUnsupportedContainerIsRejectedEvenWithPlayableExtension() async throws {
+        let dir = try makeTemporaryDirectory()
+        let disguisedDsf = dir.appending(path: "disguised.flac")
+        try FixtureLoader(bundle: .module).data("sample.dsf").write(to: disguisedDsf)
+        let disguisedWebm = dir.appending(path: "disguised.m4a")
+        try FixtureLoader(bundle: .module).data("sample.webm").write(to: disguisedWebm)
+
+        if case .unsupportedFormat = FormatEligibility.preflightLocalFile(at: disguisedDsf) {
+            // Expected.
+        } else {
+            XCTFail("Disguised DSF must be rejected by magic-byte preflight")
+        }
+        if case .unsupportedFormat = FormatEligibility.preflightLocalFile(at: disguisedWebm) {
+            // Expected.
+        } else {
+            XCTFail("Disguised WebM must be rejected by magic-byte preflight")
+        }
+    }
+
+    @MainActor
+    func testLocalMusicImporterRejectsUnsupportedAndTruncatedFiles() async throws {
+        let dir = try makeTemporaryDirectory()
+        let dsf = try fixtureURL("sample.dsf")
+        let dff = try fixtureURL("sample.dff")
+        let webm = try fixtureURL("sample.webm")
+        let truncatedM4a = try fixtureURL("sample_truncated.m4a")
+
+        // Also a truncated WAV (cut mid-payload after header)
+        let fullWav = try TestAudio.wav(seconds: 2.0, at: dir.appending(path: "full.wav"))
+        let truncatedWav = dir.appending(path: "truncated.wav")
+        try Data(try Data(contentsOf: fullWav).prefix(512)).write(to: truncatedWav)
+
+        let library = DownloadLibrary(store: DownloadStore(root: dir.appending(path: "store")))
+        let importer = LocalMusicImporter(library: library, filterNonMusicAudio: false)
+
+        let result = await importer.importItems(at: [dsf, dff, webm, truncatedM4a, truncatedWav])
+        XCTAssertTrue(result.imported.isEmpty, "unsupported and truncated files must never enter the library")
+        XCTAssertEqual(result.skipped.count, 5)
+        XCTAssertTrue(library.songs().isEmpty)
+    }
+}

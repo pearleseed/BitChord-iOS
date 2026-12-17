@@ -196,12 +196,15 @@ extension AVURLAsset {
 public enum PlaybackSourceError: Error, Hashable, Sendable, CustomStringConvertible {
     /// A downloaded or imported file that is no longer on disk.
     case missingLocalFile(URL)
+    /// A local file whose format is unsupported or whose container is truncated/unreadable.
+    case unsupportedLocalFile(URL, String)
     /// The asset opened but carries no audio track.
     case noAudioTrack
 
     public var description: String {
         switch self {
         case .missingLocalFile(let url): return "The file \(url.lastPathComponent) is missing"
+        case .unsupportedLocalFile(let url, let reason): return "\(url.lastPathComponent): \(reason)"
         case .noAudioTrack: return "The stream has no audio track"
         }
     }

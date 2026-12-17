@@ -155,6 +155,10 @@ public final class LocalMusicImporter {
             result.skipped.append(.init(name: name, reason: "The file is empty"))
             return
         }
+        if let rejection = FormatEligibility.preflightLocalFile(at: source) {
+            result.skipped.append(.init(name: name, reason: rejection.userMessage))
+            return
+        }
         let fingerprint = await Task.detached { Self.fingerprint(of: source) }.value
         if let fingerprint, let existing = library.importedRecord(where: { $0.videoId == Self.idPrefix + fingerprint }),
             library.store.exists(relativePath: existing.path)
@@ -163,8 +167,9 @@ public final class LocalMusicImporter {
             return
         }
 
-        let tags = await EmbeddedTags.read(from: source)
-        guard tags.isPlayable else {
+        let probe = await FormatEligibility.probe(url: source)
+        let tags = probe.tags
+        guard tags.isPlayable, probe.decodes, probe.seeks else {
             result.skipped.append(.init(name: name, reason: "Can't be played on this device"))
             return
         }

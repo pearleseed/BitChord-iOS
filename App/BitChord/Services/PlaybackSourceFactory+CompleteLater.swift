@@ -1,6 +1,7 @@
 import AVFoundation
 import AudioCache
 import BitChordCore
+import Downloads
 import Playback
 import PlaybackPolicy
 import Sources
@@ -179,9 +180,31 @@ extension PlaybackSourceFactory {
         }
     }
 
+    /// Preflight check for local-file playback before a song enters the playback queue.
+    ///
+    /// Rejects unsupported extensions (DSF, DFF, WebM/Opus, Ogg), disguised unsupported containers,
+    /// empty files, and structurally truncated local files while leaving remote/streaming rows
+    /// untouched.
+    func localPlaybackRejection(for song: Song) -> FormatEligibility.Rejection? {
+        guard song.privateUploadOwner == nil else { return nil }
+        if let local = Self.localFileURL(of: song) {
+            return FormatEligibility.preflightLocalFile(at: local)
+        }
+        if networkSource(song) != nil { return nil }
+        if let saved = savedFile(song) {
+            return FormatEligibility.preflightLocalFile(at: saved.url)
+        }
+        return nil
+    }
+
+    /// Whether `song` is allowed to enter the playback queue.
+    func isQueueable(_ song: Song) -> Bool {
+        localPlaybackRejection(for: song) == nil
+    }
+
     /// Where the row's audio comes from:
     /// 1. a file on this device (an import, or a download — YouTube downloads through the cache's
-    ///    file source so their duration is patched);
+    ///    file source so their duration is patched), rejected upfront if unsupported or truncated;
     /// 2. otherwise a stream, resolved when the engine asks and served through the audio cache
     ///    (range-chunked with the stream's headers, written to disk as it plays), except HLS, which
     ///    AVFoundation fetches itself (a converted DASH manifest through SourcePlaylistLoader).
@@ -196,6 +219,9 @@ extension PlaybackSourceFactory {
             }
         }
         if let local = Self.localFileURL(of: song) {
+            if let rejection = FormatEligibility.preflightLocalFile(at: local) {
+                return .asset { throw PlaybackSourceError.unsupportedLocalFile(local, rejection.userMessage) }
+            }
             return .file(local)
         }
         if let remote = networkSource(song) {
@@ -206,6 +232,9 @@ extension PlaybackSourceFactory {
             return .asset { cache.makeAsset(for: key, source: remote) }
         }
         if let saved = savedFile(song) {
+            if let rejection = FormatEligibility.preflightLocalFile(at: saved.url) {
+                return .asset { throw PlaybackSourceError.unsupportedLocalFile(saved.url, rejection.userMessage) }
+            }
             guard saved.isYouTubeOrigin, let cache else { return .file(saved.url) }
             let key = AudioCacheKey.youtube(videoId: song.videoId, rendition: "download")
             let file = FileAudioSource(url: saved.url, mimeType: "audio/mp4", requiresYouTubeDurationFix: true)

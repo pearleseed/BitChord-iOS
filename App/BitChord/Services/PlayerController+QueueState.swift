@@ -119,6 +119,40 @@ extension PlayerController {
 
     // MARK: - Starting playback
 
+    /// Drops unsupported or truncated local files before they can enter the playback queue.
+    private func filterQueueable(
+        _ songs: [Song], startAt index: Int? = nil
+    ) -> (songs: [Song], startAt: Int, rejected: Bool) {
+        var eligible: [Song] = []
+        eligible.reserveCapacity(songs.count)
+        var mappedIndex = index ?? 0
+        var firstRejectionMessage: String?
+        var tappedRejected = false
+
+        for (offset, song) in songs.enumerated() {
+            if let rejection = sources.localPlaybackRejection(for: song) {
+                if firstRejectionMessage == nil { firstRejectionMessage = rejection.userMessage }
+                if offset == index { tappedRejected = true }
+                TrackLog.w(
+                    PlaybackSourceFactory.logCategory,
+                    "rejected local track '\(song.title)' before queueing: \(rejection)",
+                    about: song.videoId)
+                continue
+            }
+            if offset == index { mappedIndex = eligible.count }
+            eligible.append(song)
+        }
+
+        guard let message = firstRejectionMessage else {
+            return (songs, index ?? 0, false)
+        }
+        notice = QueueNotice(message: message, symbol: AppSymbol.error)
+        if tappedRejected || eligible.isEmpty {
+            return ([], 0, true)
+        }
+        return (eligible, mappedIndex, false)
+    }
+
     /// Plays `songs` (an album, playlist, artist's songs, history…) from `startAt`, with the rest of
     /// the list around it as context. `source` names where it was started, for "Playing from".
     @discardableResult
@@ -129,11 +163,13 @@ extension PlayerController {
         continuation: QueueContinuation.Source? = nil
     ) -> QueueEditResult {
         noteUserPlaybackCommand()
+        let filtered = filterQueueable(songs, startAt: index)
+        if filtered.rejected { return .ignored }
         let result: QueueEditResult
         if let source {
-            result = queue.playFrom(songs, index: index, source: source, continuation: continuation)
+            result = queue.playFrom(filtered.songs, index: filtered.startAt, source: source, continuation: continuation)
         } else {
-            result = queue.play(songs, index: index, continuation: continuation)
+            result = queue.play(filtered.songs, index: filtered.startAt, continuation: continuation)
         }
         announce(result)
         return result
@@ -144,6 +180,14 @@ extension PlayerController {
     @discardableResult
     func playSong(_ song: Song, source: QueueSource) -> QueueEditResult {
         noteUserPlaybackCommand()
+        if let rejection = sources.localPlaybackRejection(for: song) {
+            TrackLog.w(
+                PlaybackSourceFactory.logCategory,
+                "rejected local track '\(song.title)' before queueing: \(rejection)",
+                about: song.videoId)
+            notice = QueueNotice(message: rejection.userMessage, symbol: AppSymbol.error)
+            return .ignored
+        }
         let result = queue.playSong(song, source: source)
         announce(result)
         return result
@@ -156,9 +200,11 @@ extension PlayerController {
         source: QueueSource? = nil,
         continuation: QueueContinuation.Source? = nil
     ) -> QueueEditResult {
-        guard !songs.isEmpty else { return .ignored }
+        let filtered = filterQueueable(songs)
+        guard !filtered.rejected, !filtered.songs.isEmpty else { return .ignored }
         queue.enableShuffleForNextQueue()
-        return play(songs, startAt: Int.random(in: songs.indices), source: source, continuation: continuation)
+        return play(
+            filtered.songs, startAt: Int.random(in: filtered.songs.indices), source: source, continuation: continuation)
     }
 
     /// "Start radio": replaces the queue with YouTube Music's radio for `song`.
@@ -180,7 +226,10 @@ extension PlayerController {
     @discardableResult
     func playNext(_ songs: [Song]) -> QueueEditResult {
         noteUserPlaybackCommand()
-        let result = songs.count == 1 ? queue.playNext(songs[0]) : queue.queueSongs(songs, next: true)
+        let filtered = filterQueueable(songs)
+        if filtered.rejected { return .ignored }
+        let eligible = filtered.songs
+        let result = eligible.count == 1 ? queue.playNext(eligible[0]) : queue.queueSongs(eligible, next: true)
         announce(result, next: true)
         return result
     }
@@ -188,7 +237,10 @@ extension PlayerController {
     @discardableResult
     func addToQueue(_ songs: [Song]) -> QueueEditResult {
         noteUserPlaybackCommand()
-        let result = songs.count == 1 ? queue.addToQueue(songs[0]) : queue.queueSongs(songs, next: false)
+        let filtered = filterQueueable(songs)
+        if filtered.rejected { return .ignored }
+        let eligible = filtered.songs
+        let result = eligible.count == 1 ? queue.addToQueue(eligible[0]) : queue.queueSongs(eligible, next: false)
         announce(result, next: false)
         return result
     }
@@ -197,6 +249,14 @@ extension PlayerController {
     @discardableResult
     func queueFromSwipe(_ song: Song) -> QueueEditResult {
         noteUserPlaybackCommand()
+        if let rejection = sources.localPlaybackRejection(for: song) {
+            TrackLog.w(
+                PlaybackSourceFactory.logCategory,
+                "rejected local track '\(song.title)' before queueing: \(rejection)",
+                about: song.videoId)
+            notice = QueueNotice(message: rejection.userMessage, symbol: AppSymbol.error)
+            return .ignored
+        }
         let result = queue.queueFromSwipe(song)
         announce(result, next: settings.swipeToPlayNext)
         return result

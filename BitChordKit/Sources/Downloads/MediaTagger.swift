@@ -47,9 +47,10 @@ actor MediaTagger {
     /// more than any real file needs; guessing short only costs a fall back to the in-memory path.
     static let flacHeadBytes = 16 * 1024 * 1024
 
-    /// The containers there is a tagger for. WebM is gone on iOS (AVPlayer can't play it, so nothing
-    /// saves one); WAV keeps the tags its filename carries and nothing more, as on Android — its
-    /// RIFF metadata is ignored by a good number of players.
+    /// The containers there is a tagger for. WebM/Opus, DSF, and DFF stay excluded on iOS until
+    /// native decode, seek, and metadata support pass ``FormatEligibility`` end-to-end; WAV keeps
+    /// the tags its filename carries and nothing more, as on Android — its RIFF metadata is ignored
+    /// by a good number of players.
     static let taggable: Set<String> = ["m4a", "flac"]
 
     /// Whether a file of `ext` gets tags at all. Asked before fetching anything that exists only to

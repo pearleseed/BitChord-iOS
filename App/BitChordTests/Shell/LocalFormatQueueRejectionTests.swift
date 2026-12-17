@@ -1,0 +1,122 @@
+import BitChordCore
+import Downloads
+import Playback
+import PlaybackQueue
+import XCTest
+
+@testable import BitChord
+
+/// Verifies unsupported local formats (DSF, DFF, WebM/Opus) and truncated local audio files are
+/// rejected by PlaybackSourceFactory and PlayerController before entering the playback queue.
+@MainActor
+final class LocalFormatQueueRejectionTests: XCTestCase {
+    private func localSong(id: String, title: String, url: URL) -> Song {
+        Song(
+            videoId: id,
+            title: title,
+            artist: "Local Artist",
+            localUri: url.absoluteString,
+            localPath: url.path(percentEncoded: false)
+        )
+    }
+
+    func testUnsupportedLocalFormatsAreRejectedBeforeEnteringPlaybackQueue() throws {
+        let harness = PlayerHarness(test: self)
+        let dsfURL = harness.directory.appending(path: "track.dsf")
+        let dffURL = harness.directory.appending(path: "track.dff")
+        let webmURL = harness.directory.appending(path: "track.webm")
+        try Data("DSD ".utf8 + Data(count: 64)).write(to: dsfURL)
+        try Data("FRM8".utf8 + Data(count: 8) + Data("DSD ".utf8) + Data(count: 48)).write(to: dffURL)
+        try Data([0x1A, 0x45, 0xDF, 0xA3] + [UInt8](repeating: 0, count: 64)).write(to: webmURL)
+
+        let dsf = localSong(id: LocalMusicImporter.idPrefix + "dsf1", title: "DSF Track", url: dsfURL)
+        let dff = localSong(id: LocalMusicImporter.idPrefix + "dff1", title: "DFF Track", url: dffURL)
+        let webm = localSong(id: LocalMusicImporter.idPrefix + "webm1", title: "WebM Track", url: webmURL)
+
+        for song in [dsf, dff, webm] {
+            XCTAssertFalse(harness.factory.isQueueable(song), "\(song.title) must not be queueable")
+            XCTAssertNotNil(harness.factory.localPlaybackRejection(for: song))
+        }
+
+        XCTAssertEqual(harness.player.play([dsf, dff, webm], startAt: 0), .ignored)
+        XCTAssertTrue(harness.player.songs.isEmpty, "unsupported files must never enter the queue")
+        XCTAssertNil(harness.engine.currentItem)
+        XCTAssertEqual(harness.player.notice?.message, "Can't be played on this device")
+
+        let source = QueueSource(title: "Local Music", type: .browse)
+        XCTAssertEqual(harness.player.playSong(dff, source: source), .ignored)
+        XCTAssertEqual(harness.player.playNext([webm]), .ignored)
+        XCTAssertEqual(harness.player.addToQueue([dsf]), .ignored)
+        XCTAssertEqual(harness.player.queueFromSwipe(webm), .ignored)
+        XCTAssertTrue(harness.player.songs.isEmpty)
+        XCTAssertNil(harness.engine.currentItem)
+    }
+
+    func testTruncatedLocalFilesAreFilteredOutBeforeQueueingWhileValidTrackPlays() async throws {
+        let harness = PlayerHarness(test: self)
+        let validURL = try TestAudio.tone(seconds: 3, format: .m4a, in: harness.directory, name: "valid")
+        let truncatedM4aURL = harness.directory.appending(path: "truncated.m4a")
+        try Data(try Data(contentsOf: validURL).prefix(64)).write(to: truncatedM4aURL)
+
+        let validWavURL = try TestAudio.tone(seconds: 2, format: .wav, in: harness.directory, name: "validWav")
+        let truncatedWavURL = harness.directory.appending(path: "truncated.wav")
+        try Data(try Data(contentsOf: validWavURL).prefix(128)).write(to: truncatedWavURL)
+
+        let validSong = localSong(id: LocalMusicImporter.idPrefix + "valid1", title: "Valid", url: validURL)
+        let truncatedM4a = localSong(
+            id: LocalMusicImporter.idPrefix + "truncM4a", title: "Truncated M4A", url: truncatedM4aURL)
+        let truncatedWav = localSong(
+            id: LocalMusicImporter.idPrefix + "truncWav", title: "Truncated WAV", url: truncatedWavURL)
+
+        XCTAssertTrue(harness.factory.isQueueable(validSong))
+        XCTAssertFalse(harness.factory.isQueueable(truncatedM4a))
+        XCTAssertFalse(harness.factory.isQueueable(truncatedWav))
+
+        // Playing a mixed list at the valid track strips the truncated tracks before queueing.
+        let playResult = harness.player.play([truncatedM4a, validSong, truncatedWav], startAt: 1)
+        XCTAssertEqual(playResult, .done)
+        XCTAssertEqual(harness.player.songs.map(\.videoId), [validSong.videoId])
+        XCTAssertEqual(harness.player.currentSong?.videoId, validSong.videoId)
+        await waitUntil("valid local track plays") { harness.engine.isPlaying }
+
+        // Explicitly tapping the truncated track is refused and does not overwrite the active queue.
+        XCTAssertEqual(harness.player.play([validSong, truncatedM4a], startAt: 1), .ignored)
+        XCTAssertEqual(harness.player.songs.map(\.videoId), [validSong.videoId])
+    }
+
+    func testPlaybackSourceFactoryRejectsUnsupportedAndTruncatedSavedFilesDirectly() async throws {
+        let harness = PlayerHarness(test: self)
+        let validURL = try TestAudio.tone(seconds: 2, format: .m4a, in: harness.directory, name: "savedValid")
+        let truncatedURL = harness.directory.appending(path: "savedTruncated.m4a")
+        try Data(try Data(contentsOf: validURL).prefix(48)).write(to: truncatedURL)
+
+        let song = Song(videoId: "savedTrack01", title: "Saved", artist: "Artist")
+        harness.factory.savedFile = { _ in SavedAudioFile(url: truncatedURL, isYouTubeOrigin: false) }
+
+        XCTAssertFalse(harness.factory.isQueueable(song))
+        let source = harness.factory.source(for: song)
+        switch source {
+        case .asset(let factory):
+            do {
+                _ = try await factory()
+                XCTFail("Expected truncated saved file source to throw PlaybackSourceError.unsupportedLocalFile")
+            } catch let error as PlaybackSourceError {
+                if case .unsupportedLocalFile(let url, _) = error {
+                    XCTAssertEqual(url.standardizedFileURL, truncatedURL.standardizedFileURL)
+                } else {
+                    XCTFail("Expected .unsupportedLocalFile, got \(error)")
+                }
+            }
+        default:
+            XCTFail("Expected rejecting .asset factory for truncated saved file, got \(source)")
+        }
+
+        harness.factory.savedFile = { _ in SavedAudioFile(url: validURL, isYouTubeOrigin: false) }
+        XCTAssertTrue(harness.factory.isQueueable(song))
+        if case .file(let url) = harness.factory.source(for: song) {
+            XCTAssertEqual(url.standardizedFileURL, validURL.standardizedFileURL)
+        } else {
+            XCTFail("Expected .file source for valid saved file")
+        }
+    }
+}
