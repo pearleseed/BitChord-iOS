@@ -40,10 +40,13 @@ final class LiveCarLibrarySource: CarLibrarySource {
     /// Liked Music, trying the ids PlaybackService does in turn: the liked playlist, its bare id,
     /// the library's "liked" card, then liked videos. Whatever loads seeds the like state.
     func likedSongs() async throws -> [Song] {
+        let expectedKey = accountKey
         let repository = model.repository
         var songs = (try? await repository.browseSongs(browseId: YTMusicRepository.likedMusicBrowseId).songs) ?? []
-        if songs.isEmpty { songs = (try? await repository.browseSongs(browseId: "LM").songs) ?? [] }
-        if songs.isEmpty,
+        if songs.isEmpty, !Task.isCancelled, accountKey == expectedKey {
+            songs = (try? await repository.browseSongs(browseId: "LM").songs) ?? []
+        }
+        if songs.isEmpty, !Task.isCancelled, accountKey == expectedKey,
             let card = try? await repository.libraryPlaylists().first(where: {
                 $0.browseId == "VLLM" || $0.title.localizedCaseInsensitiveContains("liked")
             }),
@@ -51,7 +54,10 @@ final class LiveCarLibrarySource: CarLibrarySource {
         {
             songs = (try? await repository.browseSongs(browseId: browseId).songs) ?? []
         }
-        if songs.isEmpty { songs = (try? await repository.browseSongs(browseId: "FEmusic_liked_videos").songs) ?? [] }
+        if songs.isEmpty, !Task.isCancelled, accountKey == expectedKey {
+            songs = (try? await repository.browseSongs(browseId: "FEmusic_liked_videos").songs) ?? []
+        }
+        guard !Task.isCancelled, accountKey == expectedKey else { return [] }
         if !songs.isEmpty { model.likeState.seedLiked(Set(songs.map(\.videoId))) }
         return songs
     }

@@ -21,6 +21,10 @@ final class CarPlayCoordinator: NSObject {
     /// row was drawn.
     private var songRows: [(videoId: String, item: WeakRow<CPListItem>)] = []
     private var trackers: [ChangeTracker] = []
+    private var sessionGeneration: UInt64 = 0
+    private var listTasks: [String: Task<Void, Never>] = [:]
+    private var listTaskTokens: [String: UUID] = [:]
+    private var artworkTasks: [UUID: Task<Void, Never>] = [:]
     private let isPinnedToOriginal: (String) -> Bool
 
     init(
@@ -32,7 +36,7 @@ final class CarPlayCoordinator: NSObject {
         self.isPinnedToOriginal = isPinnedToOriginal
         super.init()
         library.onFolderRefreshed = { [weak self] id in
-            Task { @MainActor [weak self] in await self?.reload(id) }
+            Task { @MainActor [weak self] in self?.reload(id) }
         }
     }
 
@@ -42,6 +46,13 @@ final class CarPlayCoordinator: NSObject {
         self.interfaceController = interfaceController
         interfaceController.delegate = self
         interfaceController.setRootTemplate(makeRootTemplate(), animated: false, completion: nil)
+        startObserving()
+    }
+
+    @MainActor
+    func startObserving() {
+        for tracker in trackers { tracker.cancel() }
+        trackers = []
         startNowPlaying()
         trackers.append(
             ChangeTracker.track(
@@ -49,25 +60,77 @@ final class CarPlayCoordinator: NSObject {
                 apply: { [weak self] videoId in
                     self?.markPlaying(videoId)
                 }))
+        trackers.append(
+            ChangeTracker.track(
+                { [weak self] in self?.library.source.accountKey },
+                initial: false,
+                apply: { [weak self] _ in
+                    self?.handleAccountChange()
+                }))
+    }
+
+    @MainActor
+    func handleAccountChange() {
+        cancelActiveTasks()
+
+        if !library.dropAccountFoldersIfAccountChanged() {
+            library.forgetAccountFolders()
+        }
+
+        let nestedIds = openLists.keys.filter {
+            $0.hasPrefix(CarNodeID.playlistPrefix) || $0.hasPrefix(CarNodeID.browsePrefix)
+        }
+        for id in nestedIds {
+            openLists[id]?.updateSections([])
+            openLists.removeValue(forKey: id)
+        }
+        if !nestedIds.isEmpty {
+            interfaceController?.popToRootTemplate(animated: false, completion: nil)
+        }
+
+        let accountFolderIds = [
+            CarNodeID.quickPicks,
+            CarNodeID.recents,
+            CarNodeID.playlists,
+            CarNodeID.liked
+        ]
+        for id in accountFolderIds where openLists[id] != nil {
+            openLists[id]?.updateSections([])
+            reload(id)
+        }
     }
 
     func disconnect() {
+        cancelActiveTasks()
+        library.cancelInFlight()
         for tracker in trackers { tracker.cancel() }
         trackers = []
         CPNowPlayingTemplate.shared.remove(self)
         openLists = [:]
         songRows = []
+        moreLeading = []
         interfaceController?.delegate = nil
         interfaceController = nil
+    }
+
+    private func cancelActiveTasks() {
+        sessionGeneration &+= 1
+        for task in listTasks.values { task.cancel() }
+        listTasks.removeAll()
+        listTaskTokens.removeAll()
+        for task in artworkTasks.values { task.cancel() }
+        artworkTasks.removeAll()
+        loading.removeAll()
     }
 
     // MARK: - Browse templates
 
     /// The tab bar: Quick picks, Recent, Playlists, Liked songs, More. A car that allows fewer tabs
     /// gets the first ones and More, which then lists the rest ahead of Downloads and Local Music.
-    func makeRootTemplate() -> CPTabBarTemplate {
+    func makeRootTemplate(maximumTabCount: Int? = nil) -> CPTabBarTemplate {
+        moreLeading = []
         var folders = library.rootFolders
-        let maximum = max(2, CPTabBarTemplate.maximumTabCount)
+        let maximum = max(2, maximumTabCount ?? CPTabBarTemplate.maximumTabCount)
         var overflow: [CarNode] = []
         if folders.count > maximum {
             overflow = Array(folders[(maximum - 1)..<(folders.count - 1)])
@@ -101,22 +164,42 @@ final class CarPlayCoordinator: NSObject {
         let template = CPListTemplate(title: title, sections: [])
         template.emptyViewTitleVariants = [title]
         openLists[id] = template
-        loading.insert(id)
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            let nodes = leading + (await self.library.children(of: id))
-            self.loading.remove(id)
-            template.updateSections([self.section(for: nodes, folderTitle: title, folderId: id)])
-        }
+        startListTask(for: id, template: template, leading: leading, title: title)
         return template
     }
 
-    private func reload(_ id: String) async {
+    private func reload(_ id: String) {
         guard let template = openLists[id] else { return }
         songRows.removeAll { $0.item.value == nil }
         let leading = id == CarNodeID.more ? moreLeading : []
-        let nodes = leading + (await library.children(of: id))
-        template.updateSections([section(for: nodes, folderTitle: template.title ?? "", folderId: id)])
+        startListTask(for: id, template: template, leading: leading, title: template.title ?? "")
+    }
+
+    private func startListTask(for id: String, template: CPListTemplate, leading: [CarNode], title: String) {
+        listTasks[id]?.cancel()
+        loading.insert(id)
+        let generation = sessionGeneration
+        let expectedAccountKey = library.source.accountKey
+        let token = UUID()
+        listTaskTokens[id] = token
+        let task = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer {
+                if self.listTaskTokens[id] == token {
+                    self.loading.remove(id)
+                    self.listTasks.removeValue(forKey: id)
+                    self.listTaskTokens.removeValue(forKey: id)
+                }
+            }
+            let nodes = leading + (await self.library.children(of: id))
+            guard !Task.isCancelled,
+                self.sessionGeneration == generation,
+                self.openLists[id] === template,
+                self.library.source.accountKey == expectedAccountKey
+            else { return }
+            template.updateSections([self.section(for: nodes, folderTitle: title, folderId: id)])
+        }
+        listTasks[id] = task
     }
 
     /// Android Auto asks for a folder's children every time it is opened; CarPlay keeps a tab's list
@@ -129,7 +212,7 @@ final class CarPlayCoordinator: NSObject {
             let id = openLists.first(where: { $0.value === list })?.key,
             !loading.contains(id)
         else { return }
-        Task { @MainActor [weak self] in await self?.reload(id) }
+        reload(id)
     }
 
     /// Folders whose first load is still under way (their first appearance needn't ask again).
@@ -156,8 +239,11 @@ final class CarPlayCoordinator: NSObject {
             item.accessoryType = .disclosureIndicator
             loadArtwork(artworkURL.flatMap(URL.init(string:)), into: item)
             item.handler = { [weak self] _, completion in
-                guard let self else { return completion() }
-                self.interfaceController?.pushTemplate(self.makeList(for: id, title: title), animated: true) { _, _ in
+                guard let self, let interfaceController = self.interfaceController else {
+                    completion()
+                    return
+                }
+                interfaceController.pushTemplate(self.makeList(for: id, title: title), animated: true) { _, _ in
                     completion()
                 }
             }
@@ -197,16 +283,22 @@ final class CarPlayCoordinator: NSObject {
 
     private func loadArtwork(_ url: URL?, into item: CPListItem) {
         guard let url else { return }
-        Task { @MainActor in
+        let generation = sessionGeneration
+        let taskId = UUID()
+        let task = Task { @MainActor [weak self, weak item] in
+            defer { self?.artworkTasks.removeValue(forKey: taskId) }
             guard let image = await ArtworkImageCache.shared.image(for: url) else { return }
+            guard let self, !Task.isCancelled, self.sessionGeneration == generation, let item else { return }
             item.setImage(image)
         }
+        artworkTasks[taskId] = task
     }
 
     // MARK: - Now Playing
 
     private func startNowPlaying() {
         let template = CPNowPlayingTemplate.shared
+        template.remove(self)
         template.isUpNextButtonEnabled = true
         template.isAlbumArtistButtonEnabled = false
         template.add(self)

@@ -4,26 +4,54 @@ import InnerTube
 
 extension CarLibrary {
 
-    /// Signing out (or in as someone else) drops what was cached for the account.
-    func forgetAccountFolders() {
-        likedCache = nil
-        playlistsCache = nil
+    func cancelInFlight() {
+        cacheGeneration &+= 1
+        for task in backgroundRefreshTasks.values { task.cancel() }
+        backgroundRefreshTasks.removeAll()
+        refreshing.removeAll()
     }
 
-    func dropAccountFoldersIfAccountChanged() {
+    /// Signing out (or in as someone else) drops what was cached for the account.
+    func forgetAccountFolders() {
+        cancelInFlight()
+        recentsCache = nil
+        quickPicksCache = nil
+        likedCache = nil
+        playlistsCache = nil
+        searchCache = []
+        songCache = [:]
+    }
+
+    @discardableResult
+    func dropAccountFoldersIfAccountChanged() -> Bool {
         let key = source.accountKey
-        guard key != cachedAccountKey else { return }
+        guard key != cachedAccountKey else { return false }
         cachedAccountKey = key
         forgetAccountFolders()
+        return true
     }
 
     func refreshInBackground(_ id: String, _ fetch: @escaping @MainActor (CarLibrary) async -> Bool) {
         guard refreshing.insert(id).inserted else { return }
-        Task { @MainActor [weak self] in
+        backgroundRefreshTasks[id]?.cancel()
+        let generation = cacheGeneration
+        let expectedAccountKey = source.accountKey
+        let task = Task { @MainActor [weak self] in
             guard let self else { return }
+            defer {
+                if self.cacheGeneration == generation {
+                    self.refreshing.remove(id)
+                    self.backgroundRefreshTasks.removeValue(forKey: id)
+                }
+            }
+            guard !Task.isCancelled, self.cacheGeneration == generation, self.source.accountKey == expectedAccountKey
+            else { return }
             let fresh = await fetch(self)
-            self.refreshing.remove(id)
-            if fresh { self.onFolderRefreshed?(id) }
+            guard !Task.isCancelled, self.cacheGeneration == generation, self.source.accountKey == expectedAccountKey,
+                fresh
+            else { return }
+            self.onFolderRefreshed?(id)
         }
+        backgroundRefreshTasks[id] = task
     }
 }

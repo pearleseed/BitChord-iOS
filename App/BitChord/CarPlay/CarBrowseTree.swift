@@ -84,22 +84,25 @@ final class CarLibrary {
     /// A folder shown from a stale cache was refetched and has new rows.
     var onFolderRefreshed: ((String) -> Void)?
 
-    private var recentsCache: Cached<[Song]>?
-    private var quickPicksCache: Cached<[Song]>?
+    var recentsCache: Cached<[Song]>?
+    var quickPicksCache: Cached<[Song]>?
     var likedCache: Cached<[Song]>?
     var playlistsCache: Cached<[ShelfItem]>?
     /// The account liked songs and playlists were cached for.
     var cachedAccountKey: String?
-    private var searchCache: [(query: String, songs: [Song], pages: [BrowseItem])] = []
+    var searchCache: [(query: String, songs: [Song], pages: [BrowseItem])] = []
     /// Every song the tree has shown, by id, so a choice can be played with its full metadata.
-    private(set) var songCache: [String: Song] = [:]
+    var songCache: [String: Song] = [:]
 
     init(source: CarLibrarySource, now: @escaping () -> Date = Date.init) {
         self.source = source
         self.now = now
+        self.cachedAccountKey = source.accountKey
     }
 
     var refreshing: Set<String> = []
+    var cacheGeneration: UInt64 = 0
+    var backgroundRefreshTasks: [String: Task<Void, Never>] = [:]
 
 }
 
@@ -125,6 +128,9 @@ extension CarLibrary {
 
     /// What a folder holds (onGetChildren).
     func children(of id: String) async -> [CarNode] {
+        dropAccountFoldersIfAccountChanged()
+        let generation = cacheGeneration
+        let expectedAccountKey = source.accountKey
         switch id {
         case CarNodeID.root:
             return rootFolders
@@ -135,6 +141,7 @@ extension CarLibrary {
             ]
         case CarNodeID.recents:
             let songs = await recents()
+            guard isValid(generation: generation, accountKey: expectedAccountKey) else { return [] }
             return songs.isEmpty
                 ? [
                     .info(
@@ -144,6 +151,7 @@ extension CarLibrary {
                 : rows(songs)
         case CarNodeID.quickPicks:
             let songs = await quickPicks()
+            guard isValid(generation: generation, accountKey: expectedAccountKey) else { return [] }
             return songs.isEmpty
                 ? [
                     .info(
@@ -152,14 +160,20 @@ extension CarLibrary {
                 ]
                 : rows(songs)
         case CarNodeID.liked:
-            guard await source.isSignedIn() else { return [loginPrompt] }
+            let signedIn = await source.isSignedIn()
+            guard isValid(generation: generation, accountKey: expectedAccountKey) else { return [] }
+            guard signedIn else { return [loginPrompt] }
             let songs = await liked()
+            guard isValid(generation: generation, accountKey: expectedAccountKey) else { return [] }
             return songs.isEmpty
                 ? [.info(id: "msg:empty_liked", title: L10n.autoEmptyLikedTitle, subtitle: L10n.autoEmptyLikedSubtitle)]
                 : rows(songs)
         case CarNodeID.playlists:
-            guard await source.isSignedIn() else { return [loginPrompt] }
+            let signedIn = await source.isSignedIn()
+            guard isValid(generation: generation, accountKey: expectedAccountKey) else { return [] }
+            guard signedIn else { return [loginPrompt] }
             let playlists = await playlists()
+            guard isValid(generation: generation, accountKey: expectedAccountKey) else { return [] }
             return playlists.isEmpty
                 ? [
                     .info(
@@ -188,10 +202,14 @@ extension CarLibrary {
         default:
             if id.hasPrefix(CarNodeID.playlistPrefix) {
                 let playlistId = String(id.dropFirst(CarNodeID.playlistPrefix.count))
-                return rows(await page("VL\(playlistId)", orElse: playlistId))
+                let songs = await page("VL\(playlistId)", orElse: playlistId)
+                guard isValid(generation: generation, accountKey: expectedAccountKey) else { return [] }
+                return rows(songs)
             }
             if id.hasPrefix(CarNodeID.browsePrefix) {
-                return rows(await page(String(id.dropFirst(CarNodeID.browsePrefix.count)), orElse: nil))
+                let songs = await page(String(id.dropFirst(CarNodeID.browsePrefix.count)), orElse: nil)
+                guard isValid(generation: generation, accountKey: expectedAccountKey) else { return [] }
+                return rows(songs)
             }
             return songCache[id].map { [.song($0)] } ?? []
         }
@@ -201,13 +219,17 @@ extension CarLibrary {
     /// playlists as folders. On CarPlay this answers Siri ("play … in BitChord"): audio apps get no
     /// on-screen search template.
     func search(_ query: String) async -> [CarNode] {
+        dropAccountFoldersIfAccountChanged()
         let safe = String(query.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxSearchQueryCharacters))
         guard !safe.isEmpty else { return [] }
         if let cached = searchCache.first(where: { $0.query == safe }) {
             return rows(cached.songs) + cached.pages.map(Self.pageFolder)
         }
+        let generation = cacheGeneration
+        let expectedAccountKey = source.accountKey
         let source = self.source
         let results = await withDeadline(Self.searchTimeout) { @MainActor in try? await source.search(safe) } ?? []
+        guard isValid(generation: generation, accountKey: expectedAccountKey) else { return [] }
         var seenSongs = Set<String>()
         let songs = results.compactMap(\.song).filter { seenSongs.insert($0.videoId).inserted }
         var seenPages = Set<String>()
@@ -264,6 +286,10 @@ extension CarLibrary {
         return now().timeIntervalSince(cached.timestamp) < ttl
     }
 
+    private func isValid(generation: UInt64, accountKey: String?) -> Bool {
+        !Task.isCancelled && cacheGeneration == generation && source.accountKey == accountKey
+    }
+
     private func recents() async -> [Song] {
         if let cached = recentsCache, !cached.value.isEmpty {
             if !isFresh(recentsCache, ttl: Self.recentsTTL) {
@@ -276,8 +302,11 @@ extension CarLibrary {
 
     @discardableResult
     private func fetchRecents() async -> [Song] {
+        let generation = cacheGeneration
+        let expectedAccountKey = source.accountKey
         let source = self.source
         let songs = await withDeadline(Self.folderTimeout) { @MainActor in try? await source.recents() } ?? []
+        guard isValid(generation: generation, accountKey: expectedAccountKey) else { return [] }
         if !songs.isEmpty { recentsCache = Cached(timestamp: now(), value: songs) }
         return songs
     }
@@ -289,23 +318,34 @@ extension CarLibrary {
             }
             return cached.value
         }
+        let generation = cacheGeneration
+        let expectedAccountKey = source.accountKey
         let fetched = await fetchQuickPicks()
+        guard isValid(generation: generation, accountKey: expectedAccountKey) else { return [] }
         if !fetched.isEmpty { return fetched }
         // Nothing from Quick Picks: every song on the home feed's shelves, once each.
+        let home = await source.homeSongs()
+        guard isValid(generation: generation, accountKey: expectedAccountKey) else { return [] }
         var seen = Set<String>()
-        return await source.homeSongs().filter { seen.insert($0.videoId).inserted }
+        return home.filter { seen.insert($0.videoId).inserted }
     }
 
     /// Quick Picks leave out what is already in Recents, so the two tabs never repeat each other.
     @discardableResult
     private func fetchQuickPicks() async -> [Song] {
+        let generation = cacheGeneration
+        let expectedAccountKey = source.accountKey
         // The car opens both tabs at once; without Recents in hand nothing would be left out.
-        if recentsCache == nil { await fetchRecents() }
+        if recentsCache == nil {
+            await fetchRecents()
+            guard isValid(generation: generation, accountKey: expectedAccountKey) else { return [] }
+        }
         let excluded = Set(recentsCache?.value.map(\.videoId) ?? [])
         let source = self.source
         let songs =
             await withDeadline(Self.folderTimeout) { @MainActor in try? await source.quickPicks(excluding: excluded) }
             ?? []
+        guard isValid(generation: generation, accountKey: expectedAccountKey) else { return [] }
         if !songs.isEmpty { quickPicksCache = Cached(timestamp: now(), value: songs) }
         return songs
     }
@@ -323,8 +363,11 @@ extension CarLibrary {
 
     @discardableResult
     private func fetchLiked() async -> [Song] {
+        let generation = cacheGeneration
+        let expectedAccountKey = source.accountKey
         let source = self.source
         let songs = await withDeadline(Self.folderTimeout) { @MainActor in try? await source.likedSongs() } ?? []
+        guard isValid(generation: generation, accountKey: expectedAccountKey) else { return [] }
         if !songs.isEmpty { likedCache = Cached(timestamp: now(), value: songs) }
         return songs
     }
@@ -342,18 +385,27 @@ extension CarLibrary {
 
     @discardableResult
     private func fetchPlaylists() async -> [ShelfItem] {
+        let generation = cacheGeneration
+        let expectedAccountKey = source.accountKey
         let source = self.source
         let cards = await withDeadline(.seconds(3)) { @MainActor in try? await source.libraryPlaylists() } ?? []
+        guard isValid(generation: generation, accountKey: expectedAccountKey) else { return [] }
         if !cards.isEmpty { playlistsCache = Cached(timestamp: now(), value: cards) }
         return cards
     }
 
     private func page(_ browseId: String, orElse fallback: String?) async -> [Song] {
+        let generation = cacheGeneration
+        let expectedAccountKey = source.accountKey
         let source = self.source
         let songs =
             await withDeadline(Self.pageTimeout) { @MainActor in try? await source.songs(browseId: browseId) } ?? []
+        guard isValid(generation: generation, accountKey: expectedAccountKey) else { return [] }
         if !songs.isEmpty { return songs }
         guard let fallback else { return [] }
-        return await withDeadline(Self.pageTimeout) { @MainActor in try? await source.songs(browseId: fallback) } ?? []
+        let fallbackSongs =
+            await withDeadline(Self.pageTimeout) { @MainActor in try? await source.songs(browseId: fallback) } ?? []
+        guard isValid(generation: generation, accountKey: expectedAccountKey) else { return [] }
+        return fallbackSongs
     }
 }
