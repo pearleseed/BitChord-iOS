@@ -25,7 +25,9 @@ final class DiscordPresenceStaleCallbackTests: XCTestCase {
         await socket.clearActivity()
         let pushB = Task { await socket.sendActivity(presenceB) }
         // Let pushB register as the latest generation on the actor before READY arrives.
-        try await Task.sleep(nanoseconds: 50_000_000)
+        try await waitUntil("Track B is recorded as pending presence") {
+            await socket.lastPresenceDetails == "Track B"
+        }
 
         await gateway.ready(on: 0)
         await pushA.value
@@ -45,7 +47,6 @@ final class DiscordPresenceStaleCallbackTests: XCTestCase {
         let presenceA = makePresence(title: "Track A")
         let pushA = Task { await socket.sendActivity(presenceA) }
         try await gateway.waitForConnection(0)
-        try await Task.sleep(nanoseconds: 30_000_000)
 
         await socket.clearActivity()
         await gateway.hello(on: 0)
@@ -138,6 +139,116 @@ final class DiscordPresenceStaleCallbackTests: XCTestCase {
         XCTAssertFalse(connected, "closed client must not reconnect when a stale artwork fetch resolves")
     }
 
+    func testReconnectWhileNewTrackArtworkInFlightDoesNotReplayPreviousTrack() async throws {
+        let gateway = StaleCallbackGateway()
+        let socket = makeSocket(gateway)
+        let artworkGate = SuspendedArtworkProtocol.Gate()
+        let client = DiscordPresenceClient(token: "TOKEN", session: artworkGate.makeSession(), socket: socket)
+
+        let songA = Song(
+            videoId: "song-a", title: "Track A", artist: "Artist A",
+            thumbnailUrl: "https://artwork.test/a.jpg", durationText: "3:00"
+        )
+        let songB = Song(
+            videoId: "song-b", title: "Track B", artist: "Artist B",
+            thumbnailUrl: "https://artwork.test/b.jpg", durationText: "3:00"
+        )
+
+        let taskA = Task {
+            await client.updateSong(songA, currentPositionMs: 0, durationMs: 180_000)
+        }
+        try await artworkGate.waitForRequests(count: 1)
+        artworkGate.completeRequest(at: 0, assetPath: "123/art-a")
+
+        await gateway.hello(on: 0)
+        try await gateway.waitForOp(.identify, on: 0)
+        await gateway.ready(on: 0)
+        await taskA.value
+        try await waitUntil("Track A is sent on initial session") {
+            await gateway.sentPresences(on: 0).contains { $0.activities?.first??.details == "Track A" }
+        }
+
+        // Drop connectivity, then skip A -> B while B's artwork fetch stays suspended.
+        await gateway.dropFromServer(on: 0)
+        let taskB = Task {
+            await client.updateSong(songB, currentPositionMs: 0, durationMs: 180_000)
+        }
+        try await artworkGate.waitForRequests(count: 2)
+
+        // Reconnect completes RESUMED/READY while B's artwork is still in flight; Track A must NOT replay.
+        await gateway.hello(on: 1)
+        try await gateway.waitForOp(.resume, on: 1)
+        await gateway.resumed(on: 1)
+        try await Task.sleep(nanoseconds: 50_000_000)
+
+        let sentBeforeArtwork = await gateway.sentPresences(on: 1)
+        XCTAssertTrue(
+            sentBeforeArtwork.isEmpty,
+            "reconnecting while Track B artwork is in flight must not replay stale Track A"
+        )
+
+        artworkGate.completeRequest(at: 1, assetPath: "123/art-b")
+        await taskB.value
+
+        let sentOnReconnect = await gateway.sentPresences(on: 1).compactMap { $0.activities?.first??.details }
+        XCTAssertEqual(sentOnReconnect, ["Track B"])
+
+        await client.close()
+    }
+
+    func testBeginTeardownAndClientGenerationRejectOlderSendActivityActorHop() async throws {
+        let gateway = StaleCallbackGateway()
+        let socket = makeSocket(gateway)
+
+        // Simulate a newer clearActivity(clientGeneration: 2) landing on the socket before an older
+        // sendActivity(clientGeneration: 1) completes its actor hop.
+        await socket.clearActivity(clientGeneration: 2)
+        await socket.sendActivity(makePresence(title: "Track A"), clientGeneration: 1)
+
+        let pending = await socket.lastPresenceDetails
+        let connections = await gateway.connectionCount()
+        XCTAssertNil(pending)
+        XCTAssertEqual(connections, 0, "stale clientGeneration must never dial or overwrite a newer clear")
+
+        // Also verify beginTeardown() on DiscordPresenceClient prevents suspended updateSong from sending.
+        let artworkGate = SuspendedArtworkProtocol.Gate()
+        let client = DiscordPresenceClient(token: "TOKEN", session: artworkGate.makeSession(), socket: socket)
+        let songA = Song(
+            videoId: "song-a", title: "Track A", artist: "Artist A",
+            thumbnailUrl: "https://artwork.test/a.jpg", durationText: "3:00"
+        )
+        let taskA = Task {
+            await client.updateSong(songA, currentPositionMs: 0, durationMs: 180_000)
+        }
+        try await artworkGate.waitForRequests(count: 1)
+
+        client.beginTeardown()
+        artworkGate.completeRequest(at: 0, assetPath: "123/art-a")
+        await taskA.value
+        await client.clear()
+        await client.close()
+
+        let dialedAfterTeardown = await gateway.connectionCount()
+        XCTAssertEqual(dialedAfterTeardown, 0, "beginTeardown must prevent suspended updateSong from connecting")
+    }
+
+    private func waitUntil(
+        _ what: String,
+        timeout: TimeInterval = 5,
+        file: StaticString = #filePath,
+        line: UInt = #line,
+        _ condition: () async -> Bool
+    ) async throws {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !(await condition()) {
+            if Date() > deadline {
+                XCTFail("timed out waiting for \(what)", file: file, line: line)
+                throw CancellationError()
+            }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+    }
+
     // MARK: - Helpers
 
     private func makeSocket(_ gateway: StaleCallbackGateway) -> DiscordGatewaySocket {
@@ -166,6 +277,8 @@ final class DiscordPresenceStaleCallbackTests: XCTestCase {
 private actor StaleCallbackGateway {
     private var transports: [StaleCallbackTransport] = []
 
+    func connectionCount() -> Int { transports.count }
+
     func dial(_ url: URL) -> StaleCallbackTransport {
         let transport = StaleCallbackTransport()
         transports.append(transport)
@@ -193,6 +306,16 @@ private actor StaleCallbackGateway {
         await transports[index].push(
             #"{"op":0,"s":1,"t":"READY","d":{"session_id":"SID","resume_gateway_url":"wss://resume.test"}}"#
         )
+    }
+
+    func resumed(on index: Int) async {
+        guard transports.indices.contains(index) else { return }
+        await transports[index].push(#"{"op":0,"s":2,"t":"RESUMED","d":{}}"#)
+    }
+
+    func dropFromServer(on index: Int) async {
+        guard transports.indices.contains(index) else { return }
+        await transports[index].close()
     }
 
     func waitForOp(_ op: DiscordOpCode, on index: Int, file: StaticString = #filePath, line: UInt = #line) async throws

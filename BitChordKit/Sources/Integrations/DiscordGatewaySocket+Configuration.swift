@@ -74,10 +74,25 @@ extension DiscordGatewaySocket {
 
     // MARK: - Presence
 
+    /// Clears any pending replay state before a newer track begins resolving its presence payload,
+    /// so a reconnect arriving mid-resolution cannot replay the previous track.
+    public func invalidateDisconnectedPresence(clientGeneration: UInt64? = nil) {
+        if let clientGeneration {
+            guard clientGeneration >= latestClientGeneration else { return }
+            latestClientGeneration = clientGeneration
+        }
+        presenceGeneration &+= 1
+        lastPresence = nil
+    }
+
     /// Publishes `presence`, waiting for a usable session if there isn't one
     /// yet. Bounded: a push that times out is not lost — it becomes the
     /// presence `onSessionReady` replays when a session comes back.
-    public func sendActivity(_ presence: DiscordPresence) async {
+    public func sendActivity(_ presence: DiscordPresence, clientGeneration: UInt64? = nil) async {
+        if let clientGeneration {
+            guard clientGeneration >= latestClientGeneration else { return }
+            latestClientGeneration = clientGeneration
+        }
         guard !closed, !authenticationRejected else { return }
         presenceGeneration &+= 1
         let generation = presenceGeneration
@@ -104,7 +119,11 @@ extension DiscordGatewaySocket {
     /// is nothing left on Discord to clear; recording it as `lastPresence` is
     /// what matters, so a later reconnect replays the *clear* rather than a
     /// stopped track.
-    public func clearActivity() async {
+    public func clearActivity(clientGeneration: UInt64? = nil) async {
+        if let clientGeneration {
+            guard clientGeneration >= latestClientGeneration else { return }
+            latestClientGeneration = clientGeneration
+        }
         presenceGeneration &+= 1
         guard !closed else {
             lastPresence = nil

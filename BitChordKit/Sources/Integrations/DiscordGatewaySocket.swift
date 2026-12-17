@@ -146,6 +146,13 @@ public actor DiscordGatewaySocket {
     /// Monotonic counter incremented on every `sendActivity`, `clearActivity`, and `close` so a
     /// stale `READY` replay or timed-out `waitForSession` can never overwrite a newer state.
     var presenceGeneration: UInt64 = 0
+    /// Monotonic client-side generation so a `sendActivity` delayed across an actor hop cannot
+    /// overtake a newer `invalidateDisconnectedPresence` or `clearActivity`.
+    var latestClientGeneration: UInt64 = 0
+
+    var lastPresenceDetails: String? {
+        lastPresence?.activities?.first??.details
+    }
 
     public init(
         token: String,

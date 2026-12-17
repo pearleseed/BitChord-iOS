@@ -234,6 +234,7 @@ final class DiscordPresenceObserver: PlaybackEventObserver {
         guard let existing = client else { return }
         client = nil
         clientToken = nil
+        existing.beginTeardown()
         Task {
             await existing.clear()
             await existing.close()
@@ -245,6 +246,7 @@ final class DiscordPresenceObserver: PlaybackEventObserver {
         pendingTask = nil
         publishedKey = nil
         publishedLine = nil
+        publishedSnapshot = nil
         tearDownClient()
     }
 
@@ -273,10 +275,16 @@ final class DiscordPresenceObserver: PlaybackEventObserver {
             pendingTask = nil
             publishedKey = nil
             publishedLine = nil
+            publishedSnapshot = nil
             tearDownClient()
         }
         guard let latest = latestPlayback else { return }
+        let snapshot = SettingsSnapshot(settings)
         if latest.isPlaying {
+            guard
+                publishedSnapshot != snapshot
+                    || publishedKey != "\(settings.discordToken)\u{1F}\(latest.song.videoId)"
+            else { return }
             publish(
                 latest.song, positionMs: latest.positionMs, durationMs: latest.durationMs,
                 isPlaying: true)
@@ -315,6 +323,9 @@ final class DiscordPresenceObserver: PlaybackEventObserver {
     /// the switch being flipped) can send it again — but only when the line actually differs, since
     /// Discord rate-limits presence updates (Android re-pushes on a changed line alone).
     private var publishedLine: String?
+    /// The settings snapshot for which the active playing track was last published, so a deferred
+    /// `ChangeTracker` turn does not cancel and republish an identical presence.
+    private var publishedSnapshot: SettingsSnapshot?
 
     private func publish(_ song: Song, positionMs: Int64, durationMs: Int64, isPlaying: Bool) {
         pendingTask?.cancel()
@@ -322,11 +333,13 @@ final class DiscordPresenceObserver: PlaybackEventObserver {
         guard let client = activeClient() else {
             publishedKey = nil
             publishedLine = nil
+            publishedSnapshot = nil
             return
         }
         let options = self.options(for: song)
         publishedKey = isPlaying ? "\(clientToken ?? "")\u{1F}\(song.videoId)" : nil
         publishedLine = isPlaying ? options.audioQuality : nil
+        publishedSnapshot = isPlaying ? SettingsSnapshot(settings) : nil
         let rate = Double(speed())
         pendingTask = Task {
             guard !Task.isCancelled else { return }
@@ -375,6 +388,7 @@ final class DiscordPresenceObserver: PlaybackEventObserver {
         pendingTask = nil
         publishedKey = nil
         publishedLine = nil
+        publishedSnapshot = nil
         guard settings.discordRpcEnabled, !settings.discordToken.isEmpty else {
             tearDownClient()
             return
@@ -401,10 +415,9 @@ final class DiscordPresenceObserver: PlaybackEventObserver {
             let options = self.options(for: latest.song)
             publishedKey = "\(clientToken ?? "")\u{1F}\(latest.song.videoId)"
             publishedLine = options.audioQuality
+            publishedSnapshot = SettingsSnapshot(settings)
             let rate = Double(speed())
             pendingTask = Task {
-                guard !Task.isCancelled else { return }
-                await client.wakeUp()
                 guard !Task.isCancelled else { return }
                 await client.updateSong(
                     latest.song, currentPositionMs: latest.positionMs, durationMs: latest.durationMs,
@@ -414,6 +427,7 @@ final class DiscordPresenceObserver: PlaybackEventObserver {
             guard let client = activeClient() else { return }
             publishedKey = nil
             publishedLine = nil
+            publishedSnapshot = nil
             pendingTask = Task {
                 guard !Task.isCancelled else { return }
                 await client.wakeUp()

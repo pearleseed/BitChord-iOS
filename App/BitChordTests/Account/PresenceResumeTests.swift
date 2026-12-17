@@ -372,6 +372,138 @@ final class PresenceResumeTests: XCTestCase {
         XCTAssertEqual(lastTitle, "Track B")
     }
 
+    func testReconnectDuringInFlightArtworkSkipDoesNotReplayPreviousTrack() async throws {
+        let settings = makeAccountTestSettings()
+        settings.discordToken = "token-skip-reconnect"
+        settings.discordRpcEnabled = true
+
+        let artworkGate = ControllableArtworkProtocol.Gate()
+        let gateway = ControllableGateway()
+        let observer = DiscordPresenceObserver(
+            settings: settings,
+            speed: { 1.0 },
+            stats: { _ in nil },
+            makeClient: { token in
+                DiscordPresenceClient(
+                    token: token, session: artworkGate.makeSession(), socket: gateway.makeSocket(token: token))
+            }
+        )
+
+        observer.playback(
+            didStart: songA, durationMs: 180_000, isPlaying: true,
+            previous: nil, previousListened: false, previousPositionMs: 0
+        )
+        try await gateway.waitForConnectionCount(1)
+        await gateway.deliverHello(on: 0)
+        try await gateway.waitForOp(.identify, on: 0)
+        await gateway.deliverReady(on: 0)
+        try await eventually("Track A published on conn 0") {
+            await gateway.sentPresences(on: 0).contains { $0.activities?.first??.details == "Track A" }
+        }
+
+        // Drop connectivity and skip A -> B with B's artwork suspended.
+        artworkGate.suspend(urlContaining: "b.jpg")
+        await gateway.dropFromServer(on: 0)
+        observer.playback(
+            didStart: songB, durationMs: 240_000, isPlaying: true,
+            previous: songA, previousListened: false, previousPositionMs: 0
+        )
+        try await artworkGate.waitForSuspended(urlContaining: "b.jpg")
+
+        // Reconnect completes RESUMED while Track B's artwork is still suspended.
+        try await gateway.waitForConnectionCount(2)
+        await gateway.deliverHello(on: 1)
+        try await gateway.waitForOp(.resume, on: 1)
+        await gateway.deliverResumed(on: 1)
+        try await Task.sleep(nanoseconds: 80_000_000)
+
+        let replayed = await gateway.sentPresences(on: 1)
+        XCTAssertTrue(replayed.isEmpty, "RESUMED while Track B artwork is in flight must not replay Track A")
+
+        artworkGate.release(urlContaining: "b.jpg")
+        try await eventually("Track B published on conn 1") {
+            await gateway.sentPresences(on: 1).contains { $0.activities?.first??.details == "Track B" }
+        }
+        let titles = await gateway.sentPresences(on: 1).compactMap { $0.activities?.first??.details }
+        XCTAssertEqual(titles, ["Track B"])
+    }
+
+    func testSettingsWriteFollowedImmediatelyByPlaybackPublishesOnce() async throws {
+        let settings = makeAccountTestSettings()
+        settings.discordToken = ""
+        settings.discordRpcEnabled = false
+
+        let artworkGate = ControllableArtworkProtocol.Gate()
+        let gateway = ControllableGateway()
+        let observer = DiscordPresenceObserver(
+            settings: settings,
+            speed: { 1.0 },
+            stats: { _ in nil },
+            makeClient: { token in
+                DiscordPresenceClient(
+                    token: token, session: artworkGate.makeSession(), socket: gateway.makeSocket(token: token))
+            }
+        )
+
+        // Write settings and immediately start playback in the same main-actor turn before
+        // ChangeTracker's deferred handleSettingsChanged() runs on the next turn.
+        settings.discordToken = "token-single-publish"
+        settings.discordRpcEnabled = true
+        observer.playback(
+            didStart: songA, durationMs: 180_000, isPlaying: true,
+            previous: nil, previousListened: false, previousPositionMs: 0
+        )
+
+        try await gateway.waitForConnectionCount(1)
+        await gateway.deliverHello(on: 0)
+        try await gateway.waitForOp(.identify, on: 0)
+        await gateway.deliverReady(on: 0)
+        try await eventually("Track A published") {
+            await gateway.sentPresences(on: 0).contains { $0.activities?.first??.details == "Track A" }
+        }
+        try await Task.sleep(nanoseconds: 150_000_000)
+
+        let presences = await gateway.sentPresences(on: 0)
+        XCTAssertEqual(
+            presences.compactMap { $0.activities?.first??.details },
+            ["Track A"],
+            "ChangeTracker turn must not cancel/republish an already-published track with identical settings"
+        )
+    }
+
+    func testTeardownWhileArtworkInFlightPreventsPublish() async throws {
+        let settings = makeAccountTestSettings()
+        settings.discordToken = "token-teardown"
+        settings.discordRpcEnabled = true
+
+        let artworkGate = ControllableArtworkProtocol.Gate()
+        let gateway = ControllableGateway()
+        let observer = DiscordPresenceObserver(
+            settings: settings,
+            speed: { 1.0 },
+            stats: { _ in nil },
+            makeClient: { token in
+                DiscordPresenceClient(
+                    token: token, session: artworkGate.makeSession(), socket: gateway.makeSocket(token: token))
+            }
+        )
+
+        artworkGate.suspend(urlContaining: "a.jpg")
+        observer.playback(
+            didStart: songA, durationMs: 180_000, isPlaying: true,
+            previous: nil, previousListened: false, previousPositionMs: 0
+        )
+        try await artworkGate.waitForSuspended(urlContaining: "a.jpg")
+
+        // Disable triggers synchronous tearDownClient() -> beginTeardown(); immediately release artwork.
+        settings.discordRpcEnabled = false
+        artworkGate.release(urlContaining: "a.jpg")
+        try await Task.sleep(nanoseconds: 150_000_000)
+
+        let activities = await gateway.allSentPresences().flatMap { $0.activities ?? [] }
+        XCTAssertTrue(activities.isEmpty, "suspended Track A must never publish after synchronous beginTeardown")
+    }
+
     // MARK: - Helpers
 
     private func eventually(

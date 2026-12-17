@@ -22,7 +22,7 @@ final class InviteDeliveryTests: XCTestCase {
 
     func testConsumeOnce() async throws {
         let defaults = try makeIsolatedDefaults()
-        let app = makeNowPlayingApp(settings: makeTestSettings())
+        let app = makeAppModel(self)
         let t0 = Date(timeIntervalSince1970: 1_700_000_000)
 
         let albumHandoff = try XCTUnwrap(SharedLinkHandoff.appURL(link: albumShare, text: nil))
@@ -52,6 +52,11 @@ final class InviteDeliveryTests: XCTestCase {
         let textDeferred = await SharedLinkHandoff.deliver(textHandoff, open: { _ in false }, to: defaults, now: t0)
         XCTAssertFalse(textDeferred)
         XCTAssertTrue(SharedLinkInbox.shared.drain(defaults: defaults, model: app, now: withinWindow))
+        await waitUntil("shared text track starts playing and opens Now Playing") {
+            app.player.currentSong?.videoId == "5NV6Rdv1a3I" && app.router.nowPlaying.isPresented
+        }
+        XCTAssertEqual(app.player.currentSong?.videoId, "5NV6Rdv1a3I")
+        XCTAssertTrue(app.router.nowPlaying.isPresented)
         XCTAssertFalse(
             SharedLinkInbox.shared.drain(defaults: defaults, model: app, now: withinWindow),
             "shared text link must only be delivered once")
@@ -176,6 +181,7 @@ final class InviteDeliveryTests: XCTestCase {
         XCTAssertNil(model.pendingServerSwitch)
         XCTAssertEqual(model.state.code, "OLD111", "accepting server switch opens confirm sheet, does not auto-switch")
         XCTAssertTrue(service.switches.isEmpty)
+        XCTAssertTrue(service.joins.isEmpty)
         guard case .confirm(let otherPreview, let otherServer)? = model.sheet else {
             return XCTFail("expected confirmation sheet after accepting server switch")
         }

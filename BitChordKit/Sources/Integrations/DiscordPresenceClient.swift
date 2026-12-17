@@ -83,7 +83,7 @@ public final class DiscordPresenceClient: Sendable {
     let session: URLSession
     private let artworkCache = DiscordArtworkCache()
     private let logger = BitChordLogging.logger("Integrations")
-    private let state = OSAllocatedUnfairLock(initialState: (generation: UInt64(0), closed: false))
+    private let state = OSAllocatedUnfairLock(initialState: (generation: UInt64(0), closed: false, tearingDown: false))
 
     public init(
         token: String,
@@ -106,24 +106,37 @@ public final class DiscordPresenceClient: Sendable {
         await socket.isAuthenticationRejected()
     }
 
+    /// Marks the client as tearing down synchronously so concurrent `updateSong` / `wakeUp`
+    /// calls bail out while `clear()` and `close()` complete asynchronously.
+    public func beginTeardown() {
+        state.withLock { state in
+            state.tearingDown = true
+            state.generation &+= 1
+        }
+    }
+
     /// Tells the gateway conditions changed and it is worth trying again now
     /// (typically: the network came back).
     public func wakeUp() async {
-        guard state.withLock({ !$0.closed }) else { return }
+        guard state.withLock({ !$0.closed && !$0.tearingDown }) else { return }
         await socket.connect()
-        guard state.withLock({ !$0.closed }) else { return }
+        guard state.withLock({ !$0.closed && !$0.tearingDown }) else { return }
         await socket.retryNow()
     }
 
     /// Clears the card by publishing a presence with no activities.
     public func clear() async {
-        state.withLock { $0.generation &+= 1 }
-        await socket.clearActivity()
+        let generation = state.withLock { state -> UInt64 in
+            state.generation &+= 1
+            return state.generation
+        }
+        await socket.clearActivity(clientGeneration: generation)
     }
 
     public func close() async {
         state.withLock { state in
             state.closed = true
+            state.tearingDown = true
             state.generation &+= 1
         }
         await socket.close()
@@ -147,27 +160,23 @@ public final class DiscordPresenceClient: Sendable {
         at now: Date = Date()
     ) async {
         let generation: UInt64? = state.withLock { state in
-            guard !state.closed else { return nil }
+            guard !state.closed, !state.tearingDown else { return nil }
             state.generation &+= 1
             return state.generation
         }
         guard let generation else { return }
+        await socket.invalidateDisconnectedPresence(clientGeneration: generation)
+        guard !Task.isCancelled,
+            state.withLock({ !$0.closed && !$0.tearingDown && $0.generation == generation })
+        else { return }
         let presence = await makePresence(
             song, currentPositionMs: currentPositionMs, durationMs: durationMs,
             playbackSpeed: playbackSpeed, options: options, at: now
         )
         guard !Task.isCancelled,
-            state.withLock({ !$0.closed && $0.generation == generation })
+            state.withLock({ !$0.closed && !$0.tearingDown && $0.generation == generation })
         else { return }
-        await socket.connect()
-        guard !Task.isCancelled,
-            state.withLock({ !$0.closed && $0.generation == generation })
-        else { return }
-        await socket.retryNow()
-        guard !Task.isCancelled,
-            state.withLock({ !$0.closed && $0.generation == generation })
-        else { return }
-        await socket.sendActivity(presence)
+        await socket.sendActivity(presence, clientGeneration: generation)
     }
 
     // MARK: - Presence building (public for tests)
