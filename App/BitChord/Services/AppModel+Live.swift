@@ -183,23 +183,25 @@ extension AppModel {
                     artworkWarmer.schedule(PlayerArtworkWarmer.targets(in: player.queueState))
                 }))
 
+        let discordObserver = DiscordPresenceObserver(
+            settings: settings,
+            speed: { [weak self] in self?.player.speed ?? 1 },
+            stats: { [weak self] song in
+                // Only the figures measured on this row's own copy: after a track change the
+                // engine still reports the outgoing one's until the sampler runs again.
+                guard let player = self?.player, let stats = player.stats,
+                    stats.itemID == player.sources.engineItemID(for: song)
+                else { return nil }
+                return stats
+            }
+        )
+        self.discordObserver = discordObserver
         let observers: [PlaybackEventObserver] = [
             ScrobblingObserver(
                 settings: settings,
                 listener: { [weak self] in self?.confirmedListener },
                 online: { [network] in network.status.isOnline }),
-            DiscordPresenceObserver(
-                settings: settings,
-                speed: { [weak self] in self?.player.speed ?? 1 },
-                stats: { [weak self] song in
-                    // Only the figures measured on this row's own copy: after a track change the
-                    // engine still reports the outgoing one's until the sampler runs again.
-                    guard let player = self?.player, let stats = player.stats,
-                        stats.itemID == player.sources.engineItemID(for: song)
-                    else { return nil }
-                    return stats
-                }
-            ),
+            discordObserver,
             ReplayObserver(recorder: replayRecorder, enrichment: replayEnrichment),
             YouTubeHistoryObserver(tracker: historyTracker),
             WidgetSnapshotObserver(player: player),
@@ -247,6 +249,10 @@ extension AppModel {
             TrackLog.i(
                 "Activation",
                 "bundle=\(Bundle.main.bundleIdentifier ?? "?") top=\(top) np=\(nowPlayingSet) route=\(outputs)")
+            // Reconcile Discord Rich Presence when returning to the foreground. iOS suspends the
+            // gateway socket when backgrounded without active audio playback (and we do not keep
+            // the app awake in the background for Rich Presence), so the socket may need waking.
+            discordObserver?.reconcileForeground()
             if accounts.isSignedIn, settings.autoDownloadLikedSongs || settings.autoSyncSavedPlaylists {
                 savedListSync.setProfileKey(accounts.listenerKey)
                 Task { [weak self] in

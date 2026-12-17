@@ -375,6 +375,7 @@ final class AppModel {
 
     @ObservationIgnored var started = false
     @ObservationIgnored var observers: [PlaybackEventObserver] = []
+    @ObservationIgnored var discordObserver: DiscordPresenceObserver?
     @ObservationIgnored var trackers: [ChangeTracker] = []
     @ObservationIgnored let artworkWarmer = PlayerArtworkWarmer()
 

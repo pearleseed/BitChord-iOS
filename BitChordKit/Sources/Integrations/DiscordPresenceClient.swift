@@ -83,6 +83,7 @@ public final class DiscordPresenceClient: Sendable {
     let session: URLSession
     private let artworkCache = DiscordArtworkCache()
     private let logger = BitChordLogging.logger("Integrations")
+    private let state = OSAllocatedUnfairLock(initialState: (generation: UInt64(0), closed: false))
 
     public init(
         token: String,
@@ -108,16 +109,23 @@ public final class DiscordPresenceClient: Sendable {
     /// Tells the gateway conditions changed and it is worth trying again now
     /// (typically: the network came back).
     public func wakeUp() async {
+        guard state.withLock({ !$0.closed }) else { return }
         await socket.connect()
+        guard state.withLock({ !$0.closed }) else { return }
         await socket.retryNow()
     }
 
     /// Clears the card by publishing a presence with no activities.
     public func clear() async {
+        state.withLock { $0.generation &+= 1 }
         await socket.clearActivity()
     }
 
     public func close() async {
+        state.withLock { state in
+            state.closed = true
+            state.generation &+= 1
+        }
         await socket.close()
     }
 
@@ -138,12 +146,27 @@ public final class DiscordPresenceClient: Sendable {
         options: DiscordPresenceOptions = DiscordPresenceOptions(),
         at now: Date = Date()
     ) async {
+        let generation: UInt64? = state.withLock { state in
+            guard !state.closed else { return nil }
+            state.generation &+= 1
+            return state.generation
+        }
+        guard let generation else { return }
         let presence = await makePresence(
             song, currentPositionMs: currentPositionMs, durationMs: durationMs,
             playbackSpeed: playbackSpeed, options: options, at: now
         )
+        guard !Task.isCancelled,
+            state.withLock({ !$0.closed && $0.generation == generation })
+        else { return }
         await socket.connect()
+        guard !Task.isCancelled,
+            state.withLock({ !$0.closed && $0.generation == generation })
+        else { return }
         await socket.retryNow()
+        guard !Task.isCancelled,
+            state.withLock({ !$0.closed && $0.generation == generation })
+        else { return }
         await socket.sendActivity(presence)
     }
 

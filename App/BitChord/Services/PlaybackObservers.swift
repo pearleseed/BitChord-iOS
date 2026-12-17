@@ -170,6 +170,35 @@ final class ScrobblingObserver: PlaybackEventObserver {
 /// gateway socket otherwise, PORTING.md §4).
 @MainActor
 final class DiscordPresenceObserver: PlaybackEventObserver {
+    @MainActor
+    private struct SettingsSnapshot: Equatable {
+        let enabled: Bool
+        let token: String
+        let useDetails: Bool
+        let status: String
+        let activityType: String
+        let activityName: String
+        let button1Text: String
+        let button1Visible: Bool
+        let button2Text: String
+        let button2Visible: Bool
+        let showAudioQuality: Bool
+
+        init(_ settings: AppSettings) {
+            enabled = settings.discordRpcEnabled
+            token = settings.discordToken
+            useDetails = settings.discordUseDetails
+            status = settings.discordStatus
+            activityType = settings.discordActivityType
+            activityName = settings.discordActivityName
+            button1Text = settings.discordButton1Text
+            button1Visible = settings.discordButton1Visible
+            button2Text = settings.discordButton2Text
+            button2Visible = settings.discordButton2Visible
+            showAudioQuality = settings.discordShowAudioQuality
+        }
+    }
+
     private let settings: AppSettings
     private var client: DiscordPresenceClient?
     private var clientToken: String?
@@ -177,30 +206,85 @@ final class DiscordPresenceObserver: PlaybackEventObserver {
     /// What the decoder measured for a track, once it has; nil while the figures on hand would be
     /// another track's (Android's `NerdStats.current`).
     private let stats: (Song) -> PlaybackStats?
+    private let makeClient: (String) -> DiscordPresenceClient
+    private var latestPlayback: (song: Song, positionMs: Int64, durationMs: Int64, isPlaying: Bool)?
+    private var pendingTask: Task<Void, Never>?
+    private var changes: ChangeTracker?
 
-    init(settings: AppSettings, speed: @escaping () -> Float, stats: @escaping (Song) -> PlaybackStats?) {
+    init(
+        settings: AppSettings,
+        speed: @escaping () -> Float,
+        stats: @escaping (Song) -> PlaybackStats?,
+        makeClient: @escaping (String) -> DiscordPresenceClient = { DiscordPresenceClient(token: $0) }
+    ) {
         self.settings = settings
         self.speed = speed
         self.stats = stats
+        self.makeClient = makeClient
+        self.changes = ChangeTracker.track(
+            { SettingsSnapshot(settings) },
+            initial: false,
+            apply: { [weak self] _ in
+                self?.handleSettingsChanged()
+            }
+        )
+    }
+
+    private func tearDownClient() {
+        guard let existing = client else { return }
+        client = nil
+        clientToken = nil
+        Task {
+            await existing.clear()
+            await existing.close()
+        }
+    }
+
+    private func disableOrLogoutCleanup() {
+        pendingTask?.cancel()
+        pendingTask = nil
+        publishedKey = nil
+        publishedLine = nil
+        tearDownClient()
     }
 
     private func activeClient() -> DiscordPresenceClient? {
         guard settings.discordRpcEnabled, !settings.discordToken.isEmpty else {
-            if let client {
-                Task {
-                    await client.clear()
-                    await client.close()
-                }
-                self.client = nil
-                clientToken = nil
-            }
+            disableOrLogoutCleanup()
             return nil
         }
-        if client == nil || clientToken != settings.discordToken {
-            client = DiscordPresenceClient(token: settings.discordToken)
+        if client != nil, clientToken != settings.discordToken {
+            tearDownClient()
+        }
+        if client == nil {
+            client = makeClient(settings.discordToken)
             clientToken = settings.discordToken
         }
         return client
+    }
+
+    private func handleSettingsChanged() {
+        guard settings.discordRpcEnabled, !settings.discordToken.isEmpty else {
+            disableOrLogoutCleanup()
+            return
+        }
+        if client != nil, clientToken != settings.discordToken {
+            pendingTask?.cancel()
+            pendingTask = nil
+            publishedKey = nil
+            publishedLine = nil
+            tearDownClient()
+        }
+        guard let latest = latestPlayback else { return }
+        if latest.isPlaying {
+            publish(
+                latest.song, positionMs: latest.positionMs, durationMs: latest.durationMs,
+                isPlaying: true)
+        } else if client != nil {
+            publish(
+                latest.song, positionMs: latest.positionMs, durationMs: latest.durationMs,
+                isPlaying: false)
+        }
     }
 
     /// The sleeve's hover line: a premium format, when "Show audio quality" is on (Android
@@ -233,6 +317,8 @@ final class DiscordPresenceObserver: PlaybackEventObserver {
     private var publishedLine: String?
 
     private func publish(_ song: Song, positionMs: Int64, durationMs: Int64, isPlaying: Bool) {
+        pendingTask?.cancel()
+        pendingTask = nil
         guard let client = activeClient() else {
             publishedKey = nil
             publishedLine = nil
@@ -242,10 +328,12 @@ final class DiscordPresenceObserver: PlaybackEventObserver {
         publishedKey = isPlaying ? "\(clientToken ?? "")\u{1F}\(song.videoId)" : nil
         publishedLine = isPlaying ? options.audioQuality : nil
         let rate = Double(speed())
-        Task {
+        pendingTask = Task {
+            guard !Task.isCancelled else { return }
             if isPlaying {
                 await client.updateSong(
-                    song, currentPositionMs: positionMs, durationMs: durationMs, playbackSpeed: rate, options: options)
+                    song, currentPositionMs: positionMs, durationMs: durationMs,
+                    playbackSpeed: rate, options: options)
             } else {
                 await client.clear()
             }
@@ -256,28 +344,83 @@ final class DiscordPresenceObserver: PlaybackEventObserver {
         didStart song: Song, durationMs: Int64, isPlaying: Bool, previous: Song?, previousListened: Bool,
         previousPositionMs: Int64
     ) {
+        latestPlayback = (song, 0, durationMs, isPlaying)
         publish(song, positionMs: 0, durationMs: durationMs, isPlaying: isPlaying)
     }
 
     func playback(didChangePlaying isPlaying: Bool, song: Song, positionMs: Int64, durationMs: Int64) {
+        latestPlayback = (song, positionMs, durationMs, isPlaying)
         publish(song, positionMs: positionMs, durationMs: durationMs, isPlaying: isPlaying)
     }
 
     func playback(progress song: Song, positionMs: Int64, durationMs: Int64, isPlaying: Bool) {
+        latestPlayback = (song, positionMs, durationMs, isPlaying)
+        guard settings.discordRpcEnabled, !settings.discordToken.isEmpty else {
+            disableOrLogoutCleanup()
+            return
+        }
         // Cheap on every tick: only a card that isn't up for this track under this token, or whose
         // quality line has changed since it went out, is sent.
-        guard isPlaying, settings.discordRpcEnabled, !settings.discordToken.isEmpty,
+        guard isPlaying,
             publishedKey != "\(settings.discordToken)\u{1F}\(song.videoId)"
                 || publishedLine != qualityLine(for: song)
+                || clientToken != settings.discordToken
         else { return }
         publish(song, positionMs: positionMs, durationMs: durationMs, isPlaying: true)
     }
 
     func playbackDidStop() {
+        latestPlayback = nil
+        pendingTask?.cancel()
+        pendingTask = nil
         publishedKey = nil
         publishedLine = nil
+        guard settings.discordRpcEnabled, !settings.discordToken.isEmpty else {
+            tearDownClient()
+            return
+        }
         guard let client else { return }
-        Task { await client.clear() }
+        pendingTask = Task {
+            guard !Task.isCancelled else { return }
+            await client.clear()
+        }
+    }
+
+    /// Reconnects and reconciles the Discord gateway on foreground return. iOS suspends sockets
+    /// when the app backgrounds without active audio playback (we do not keep background tasks open
+    /// for Rich Presence), so a suspended socket may need a wake-up.
+    func reconcileForeground() {
+        guard settings.discordRpcEnabled, !settings.discordToken.isEmpty else {
+            disableOrLogoutCleanup()
+            return
+        }
+        pendingTask?.cancel()
+        pendingTask = nil
+        if let latest = latestPlayback, latest.isPlaying {
+            guard let client = activeClient() else { return }
+            let options = self.options(for: latest.song)
+            publishedKey = "\(clientToken ?? "")\u{1F}\(latest.song.videoId)"
+            publishedLine = options.audioQuality
+            let rate = Double(speed())
+            pendingTask = Task {
+                guard !Task.isCancelled else { return }
+                await client.wakeUp()
+                guard !Task.isCancelled else { return }
+                await client.updateSong(
+                    latest.song, currentPositionMs: latest.positionMs, durationMs: latest.durationMs,
+                    playbackSpeed: rate, options: options)
+            }
+        } else if client != nil {
+            guard let client = activeClient() else { return }
+            publishedKey = nil
+            publishedLine = nil
+            pendingTask = Task {
+                guard !Task.isCancelled else { return }
+                await client.wakeUp()
+                guard !Task.isCancelled else { return }
+                await client.clear()
+            }
+        }
     }
 }
 

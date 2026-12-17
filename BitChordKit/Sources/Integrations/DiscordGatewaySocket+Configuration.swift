@@ -46,6 +46,8 @@ extension DiscordGatewaySocket {
         closed = true
         sessionReady = false
         lastPresence = nil
+        deliveredPresence = nil
+        presenceGeneration &+= 1
         heartbeatTask?.cancel()
         heartbeatTask = nil
         loopTask?.cancel()
@@ -76,13 +78,21 @@ extension DiscordGatewaySocket {
     /// yet. Bounded: a push that times out is not lost — it becomes the
     /// presence `onSessionReady` replays when a session comes back.
     public func sendActivity(_ presence: DiscordPresence) async {
-        lastPresence = presence
         guard !closed, !authenticationRejected else { return }
+        presenceGeneration &+= 1
+        let generation = presenceGeneration
+        lastPresence = presence
         if sessionReady, isStale() { await dropSocket(why: "stale before a presence push") }
+        guard !closed, !authenticationRejected, presenceGeneration == generation, lastPresence == presence else {
+            return
+        }
         connect()
         retryNow()
         let ready = await waitForSession(timeoutNanoseconds: configuration.sessionWaitNanoseconds)
-        guard ready, !Task.isCancelled else {
+        guard !closed, !authenticationRejected, !Task.isCancelled,
+            presenceGeneration == generation, lastPresence == presence
+        else { return }
+        guard ready else {
             logger.warning("Gateway: no session for presence push; it will be replayed on reconnect")
             return
         }
@@ -95,9 +105,14 @@ extension DiscordGatewaySocket {
     /// what matters, so a later reconnect replays the *clear* rather than a
     /// stopped track.
     public func clearActivity() async {
+        presenceGeneration &+= 1
+        guard !closed else {
+            lastPresence = nil
+            return
+        }
         let presence = DiscordPresence(activities: [])
         lastPresence = presence
-        guard !closed, sessionReady, !isStale() else { return }
+        guard sessionReady, !isStale() else { return }
         await sendPresence(presence)
     }
 
@@ -243,8 +258,10 @@ extension DiscordGatewaySocket {
             self.expireSessionWaiter(id)
         }
         let ready = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
-            if self.sessionReady || self.closed {
-                continuation.resume(returning: self.sessionReady)
+            if self.closed || self.authenticationRejected {
+                continuation.resume(returning: false)
+            } else if self.sessionReady {
+                continuation.resume(returning: true)
             } else {
                 self.sessionWaiters[id] = continuation
             }

@@ -143,6 +143,9 @@ public actor DiscordGatewaySocket {
     var currentTransport: (any DiscordGatewayTransport)?
     var lastPresence: DiscordPresence?
     var deliveredPresence: DiscordPresence?
+    /// Monotonic counter incremented on every `sendActivity`, `clearActivity`, and `close` so a
+    /// stale `READY` replay or timed-out `waitForSession` can never overwrite a newer state.
+    var presenceGeneration: UInt64 = 0
 
     public init(
         token: String,

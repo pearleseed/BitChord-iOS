@@ -50,9 +50,18 @@ extension DiscordGatewaySocket {
     }
 
     func onSessionReady() {
+        guard !closed, !authenticationRejected else { return }
         markSessionReady()
+        let generation = presenceGeneration
         guard let presence = lastPresence else { return }
-        Task { await self.sendPresence(presence) }
+        Task { await self.replayPresenceIfCurrent(presence, generation: generation) }
+    }
+
+    private func replayPresenceIfCurrent(_ presence: DiscordPresence, generation: UInt64) async {
+        guard !closed, !authenticationRejected, sessionReady,
+            presenceGeneration == generation, lastPresence == presence
+        else { return }
+        await sendPresence(presence)
     }
 
     private func handleInvalidSession() async {
@@ -60,6 +69,7 @@ extension DiscordGatewaySocket {
         // resuming against it again would loop.
         forgetSession()
         try? await Task.sleep(nanoseconds: 150_000_000)
+        guard !closed, !authenticationRejected, !Task.isCancelled else { return }
         await sendIdentify()
     }
 
@@ -99,16 +109,16 @@ extension DiscordGatewaySocket {
     }
 
     func send(_ text: String) async {
-        guard let transport = currentTransport else { return }
+        guard !closed, !authenticationRejected, let transport = currentTransport else { return }
         try? await transport.send(text)
     }
 
     func sendPresence(_ presence: DiscordPresence) async {
+        guard !closed, !authenticationRejected, sessionReady, let transport = currentTransport else { return }
         // Discord rate-limits presence updates and both this call and the
         // fresh-session replay fire with the same payload; the second is dropped.
         if deliveredPresence == presence { return }
         guard let text = try? DiscordGatewayFrames.presenceUpdate(presence) else { return }
-        guard let transport = currentTransport else { return }
         // Recorded before the send suspends. A new session reaches here twice at once, from the push
         // that was waiting for it and from the replay, and a check that only saw finished sends let
         // both through.
