@@ -134,5 +134,14 @@ final class LocalizationTests: XCTestCase {
         XCTAssertEqual(DownloadsText.exportUnavailable, "Unavailable")
         XCTAssertEqual(DownloadsText.importFromFiles, "Import from Files")
         XCTAssertEqual(DownloadsText.exportedToFiles("Track.m4a"), "Exported Track.m4a")
+        XCTAssertEqual(DownloadsText.localFileEmpty, "The file is empty")
+        XCTAssertEqual(DownloadsText.localFileUnplayable, "Can't be played on this device")
+        XCTAssertEqual(DownloadsText.localRejectionMessage(.emptyFile), "The file is empty")
+        XCTAssertEqual(
+            DownloadsText.localRejectionMessage(.unsupportedFormat(fileExtension: "dsf", reason: "DSF")),
+            "Can't be played on this device")
+        XCTAssertEqual(
+            DownloadsText.localRejectionMessage(.truncatedOrUnreadable(reason: "truncated")),
+            "Can't be played on this device")
     }
 }

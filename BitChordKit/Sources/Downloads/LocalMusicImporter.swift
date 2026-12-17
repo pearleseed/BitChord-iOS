@@ -173,7 +173,8 @@ public final class LocalMusicImporter {
             result.skipped.append(.init(name: name, reason: "Can't be played on this device"))
             return
         }
-        let durationMs = Int64((tags.durationSeconds ?? 0) * 1_000)
+        let durationSeconds = probe.durationSeconds ?? tags.durationSeconds
+        let durationMs = Int64((durationSeconds ?? 0) * 1_000)
         if fromFolder,
             !LocalMediaFilter.isEligibleLocalMusic(
                 durationMs: durationMs,
@@ -211,7 +212,7 @@ public final class LocalMusicImporter {
             title: tags.title ?? (stem.isBlank ? name : stem),
             artist: tags.artist ?? "Unknown Artist",
             artworkPath: artworkPath,
-            durationText: tags.durationSeconds.map { DurationText.format(seconds: Int($0)) },
+            durationText: durationSeconds.map { DurationText.format(seconds: Int($0)) },
             albumName: tags.album,
             path: path,
             dateAddedSeconds: Int64(Date().timeIntervalSince1970),

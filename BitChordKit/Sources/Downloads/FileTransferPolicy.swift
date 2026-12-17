@@ -70,7 +70,7 @@ public enum FileTransferPolicy {
         guard !isProtected else { return .denied(.protected) }
         guard isSourcePermitted else { return .denied(.sourceNotPermitted) }
         guard !isSegmented else { return .denied(.segmented) }
-        guard let fileURL else { return .denied(.missingFile) }
+        guard let fileURL, fileURL.isFileURL else { return .denied(.missingFile) }
 
         var isDirectory: ObjCBool = false
         let path = fileURL.path(percentEncoded: false)
@@ -85,7 +85,6 @@ public enum FileTransferPolicy {
             && !nonSingleFileExtensions.contains(ext)
             && DownloadStore.fileSize(fileURL) > 0
         guard isSingleFile else { return .denied(.notSingleFile) }
-        guard exportable(singleFile: true, permitted: true) else { return .denied(.sourceNotPermitted) }
 
         let resolvedName = normalizedExportName(preferred: suggestedFileName, fallbackURL: fileURL)
         return .allowed(fileURL: fileURL, suggestedFileName: resolvedName)
@@ -191,13 +190,11 @@ public enum FileTransferPolicy {
                 throw ExportError.copyFailed("Could not create staging file")
             }
             let reader = try FileHandle(forReadingFrom: sourceURL)
-            let writer = try FileHandle(forWritingTo: stagingURL)
             var readerOpen = true
+            defer { if readerOpen { try? reader.close() } }
+            let writer = try FileHandle(forWritingTo: stagingURL)
             var writerOpen = true
-            defer {
-                if readerOpen { try? reader.close() }
-                if writerOpen { try? writer.close() }
-            }
+            defer { if writerOpen { try? writer.close() } }
 
             var totalWritten: Int64 = 0
             while true {

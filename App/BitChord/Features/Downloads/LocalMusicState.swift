@@ -20,8 +20,17 @@ enum DownloadsText {
     static var exportToFiles: String { tr("export_to_files") }
     static var exportUnavailable: String { tr("export_unavailable") }
     static var importFromFiles: String { tr("import_from_files") }
+    static var localFileEmpty: String { tr("local_file_empty") }
+    static var localFileUnplayable: String { tr("local_file_unplayable") }
     static func exportedToFiles(_ fileName: String) -> String {
         String(format: tr("exported_to_files"), fileName)
+    }
+
+    static func localRejectionMessage(_ rejection: FormatEligibility.Rejection) -> String {
+        switch rejection {
+        case .emptyFile: return localFileEmpty
+        case .unsupportedFormat, .truncatedOrUnreadable: return localFileUnplayable
+        }
     }
 }
 

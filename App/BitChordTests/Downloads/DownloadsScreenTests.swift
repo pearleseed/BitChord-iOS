@@ -655,6 +655,9 @@ final class DownloadsScreenTests: XCTestCase {
         let missingDoc = ExportedAudioDocument(
             sourceURL: dir.appending(path: "Missing.m4a"), suggestedFileName: "Missing.m4a")
         XCTAssertThrowsError(try missingDoc.makeFileWrapper())
+        XCTAssertTrue(ExportedAudioDocument.contentType(forExtension: "caf").conforms(to: .audio))
+        XCTAssertTrue(ExportedAudioDocument.contentType(forExtension: "txt").conforms(to: .audio))
+        XCTAssertEqual(ExportedAudioDocument.contentType(forExtension: ""), .audio)
     }
 
     func testSongActionsSheetShowsExportToFilesEnabledForEligibleAndUnavailableForDeniedTracks() async throws {
@@ -690,5 +693,46 @@ final class DownloadsScreenTests: XCTestCase {
             identifier: "songActions.exportToFiles", label: DownloadsText.exportToFiles)
         let deniedButton = try XCTUnwrap(deniedControl)
         XCTAssertTrue(deniedButton.accessibilityTraits.contains(.notEnabled))
+    }
+
+    func testSongActionsSheetExportCompletionClosesOnSuccessAndErrorButStaysOpenOnCancel() {
+        var notices: [(String, String?)] = []
+        var closeCount = 0
+
+        SongActionsSheet.handleExportCompletion(
+            .success(URL(fileURLWithPath: "/tmp/Artist - Signal.m4a")),
+            notify: { notices.append(($0, $1)) },
+            close: { closeCount += 1 }
+        )
+        XCTAssertEqual(notices.count, 1)
+        XCTAssertEqual(notices[0].0, DownloadsText.exportedToFiles("Artist - Signal.m4a"))
+        XCTAssertEqual(notices[0].1, "checkmark.circle")
+        XCTAssertEqual(closeCount, 1)
+
+        notices.removeAll()
+        closeCount = 0
+        SongActionsSheet.handleExportCompletion(
+            .failure(CocoaError(.userCancelled)),
+            notify: { notices.append(($0, $1)) },
+            close: { closeCount += 1 }
+        )
+        SongActionsSheet.handleExportCompletion(
+            .failure(CancellationError()),
+            notify: { notices.append(($0, $1)) },
+            close: { closeCount += 1 }
+        )
+        XCTAssertTrue(notices.isEmpty, "user cancel must not post an error notice")
+        XCTAssertEqual(closeCount, 0, "user cancel must keep SongActionsSheet open")
+
+        let ioError = CocoaError(.fileWriteOutOfSpace)
+        SongActionsSheet.handleExportCompletion(
+            .failure(ioError),
+            notify: { notices.append(($0, $1)) },
+            close: { closeCount += 1 }
+        )
+        XCTAssertEqual(notices.count, 1)
+        XCTAssertEqual(notices[0].0, L10n.exportFailed(ioError.localizedDescription))
+        XCTAssertEqual(notices[0].1, AppSymbol.error)
+        XCTAssertEqual(closeCount, 1)
     }
 }

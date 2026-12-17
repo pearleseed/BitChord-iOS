@@ -1,6 +1,7 @@
 import AudioCache
 import AudioDSP
 import BitChordCore
+import Downloads
 import Foundation
 import Observation
 import Playback
@@ -126,13 +127,13 @@ extension PlayerController {
         var eligible: [Song] = []
         eligible.reserveCapacity(songs.count)
         var mappedIndex = index ?? 0
-        var firstRejectionMessage: String?
-        var tappedRejected = false
+        var firstRejection: FormatEligibility.Rejection?
+        var tappedRejection: FormatEligibility.Rejection?
 
         for (offset, song) in songs.enumerated() {
             if let rejection = sources.localPlaybackRejection(for: song) {
-                if firstRejectionMessage == nil { firstRejectionMessage = rejection.userMessage }
-                if offset == index { tappedRejected = true }
+                if firstRejection == nil { firstRejection = rejection }
+                if offset == index { tappedRejection = rejection }
                 TrackLog.w(
                     PlaybackSourceFactory.logCategory,
                     "rejected local track '\(song.title)' before queueing: \(rejection)",
@@ -143,11 +144,8 @@ extension PlayerController {
             eligible.append(song)
         }
 
-        guard let message = firstRejectionMessage else {
-            return (songs, index ?? 0, false)
-        }
-        notice = QueueNotice(message: message, symbol: AppSymbol.error)
-        if tappedRejected || eligible.isEmpty {
+        if let rejection = tappedRejection ?? (eligible.isEmpty ? firstRejection : nil) {
+            notice = QueueNotice(message: DownloadsText.localRejectionMessage(rejection), symbol: AppSymbol.error)
             return ([], 0, true)
         }
         return (eligible, mappedIndex, false)
@@ -189,14 +187,7 @@ extension PlayerController {
     @discardableResult
     func playSong(_ song: Song, source: QueueSource) -> QueueEditResult {
         noteUserPlaybackCommand()
-        if let rejection = sources.localPlaybackRejection(for: song) {
-            TrackLog.w(
-                PlaybackSourceFactory.logCategory,
-                "rejected local track '\(song.title)' before queueing: \(rejection)",
-                about: song.videoId)
-            notice = QueueNotice(message: rejection.userMessage, symbol: AppSymbol.error)
-            return .ignored
-        }
+        if filterQueueable([song], startAt: 0).rejected { return .ignored }
         let result = queue.playSong(song, source: source)
         announce(result)
         return result
@@ -260,14 +251,7 @@ extension PlayerController {
     @discardableResult
     func queueFromSwipe(_ song: Song) -> QueueEditResult {
         noteUserPlaybackCommand()
-        if let rejection = sources.localPlaybackRejection(for: song) {
-            TrackLog.w(
-                PlaybackSourceFactory.logCategory,
-                "rejected local track '\(song.title)' before queueing: \(rejection)",
-                about: song.videoId)
-            notice = QueueNotice(message: rejection.userMessage, symbol: AppSymbol.error)
-            return .ignored
-        }
+        if filterQueueable([song], startAt: 0).rejected { return .ignored }
         let result = queue.queueFromSwipe(song)
         announce(result, next: settings.swipeToPlayNext)
         return result

@@ -62,9 +62,35 @@ final class FileTransferPolicyTests: XCTestCase {
         XCTAssertEqual(
             FileTransferPolicy.evaluate(fileURL: directoryURL),
             .denied(.notSingleFile))
+
+        XCTAssertEqual(
+            FileTransferPolicy.evaluate(fileURL: URL(string: "https://example.com/track.m4a")),
+            .denied(.missingFile))
     }
 
     func testCancelledExportLeavesNoPartialDestination() async throws {
+        actor Gate {
+            private var released = false
+            private var waiter: CheckedContinuation<Void, Never>?
+
+            func wait() async {
+                guard !released else { return }
+                await withCheckedContinuation { continuation in
+                    if released {
+                        continuation.resume()
+                    } else {
+                        waiter = continuation
+                    }
+                }
+            }
+
+            func release() {
+                released = true
+                waiter?.resume()
+                waiter = nil
+            }
+        }
+
         let dir = try makeTemporaryDirectory()
         let source = dir.appending(path: "Track.m4a")
         // Large enough to span multiple chunks so cancellation happens mid-copy.
@@ -73,6 +99,7 @@ final class FileTransferPolicyTests: XCTestCase {
         try FileManager.default.createDirectory(at: destinationDir, withIntermediateDirectories: true)
 
         let started = expectation(description: "first chunk written")
+        let gate = Gate()
         let exportTask = Task {
             try await FileTransferPolicy.exportFile(
                 from: source,
@@ -82,12 +109,14 @@ final class FileTransferPolicyTests: XCTestCase {
             ) { written in
                 if written == 4 * 1024 {
                     started.fulfill()
-                    throw CancellationError()
+                    await gate.wait()
                 }
             }
         }
 
         await fulfillment(of: [started], timeout: 2.0)
+        exportTask.cancel()
+        await gate.release()
         do {
             _ = try await exportTask.value
             XCTFail("Expected cancelled export to throw")
@@ -244,5 +273,36 @@ final class FileTransferPolicyTests: XCTestCase {
         XCTAssertEqual(
             FileTransferPolicy.evaluate(record: privRecord, in: harness.library.store),
             .denied(.protected))
+    }
+
+    @MainActor
+    func testDownloadManagerAdoptPreservesProvenanceWithoutExistingLibraryEntry() async throws {
+        let dir = try makeTemporaryDirectory()
+        let storeRoot = dir.appending(path: "store")
+        let harness = DownloadHarness(
+            root: storeRoot,
+            resolver: FakeResolver { _, _ in
+                ResolvedStream(
+                    url: URL(string: "https://cdn.example/media.m3u8")!,
+                    origin: .addon,
+                    mimeType: "application/vnd.apple.mpegurl",
+                    format: StreamFormat(codec: "aac"),
+                    sourceConfigId: "addon-adopted"
+                )
+            }
+        )
+        let song = Song(videoId: "adopt1", title: "Adopted", artist: "Artist")
+        try harness.library.store.prepare()
+        let preExisting = harness.library.store.tracksDirectory.appending(
+            path: DownloadStore.fileName(for: song, extension: "m4a"))
+        _ = try TestAudio.m4a(seconds: 1, at: preExisting)
+
+        harness.manager.enqueue(song)
+        await harness.manager.waitUntilIdle()
+
+        let adopted = try XCTUnwrap(harness.library.records["adopt1"])
+        XCTAssertTrue(adopted.isSegmented)
+        XCTAssertEqual(adopted.sourceOrigin, .addon)
+        XCTAssertEqual(adopted.sourceConfigId, "addon-adopted")
     }
 }

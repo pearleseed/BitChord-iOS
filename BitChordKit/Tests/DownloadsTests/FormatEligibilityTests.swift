@@ -260,4 +260,85 @@ final class FormatEligibilityTests: XCTestCase {
             XCTFail("Preflight cache must invalidate when a file is modified/truncated on disk")
         }
     }
+
+    func testPreflightFollowsValidSymlinkHandlesBrokenSymlinkAndRejectsDirectorySymlink() throws {
+        let dir = try makeTemporaryDirectory()
+        let realM4a = try TestAudio.m4a(seconds: 1.0, at: dir.appending(path: "real.m4a"))
+        let validLink = dir.appending(path: "valid_link.m4a")
+        try FileManager.default.createSymbolicLink(at: validLink, withDestinationURL: realM4a)
+        XCTAssertNil(
+            FormatEligibility.preflightLocalFile(at: validLink),
+            "valid symlink to a playable .m4a must pass preflight")
+
+        let brokenLink = dir.appending(path: "broken_link.m4a")
+        try FileManager.default.createSymbolicLink(
+            at: brokenLink, withDestinationURL: dir.appending(path: "does_not_exist.m4a"))
+        XCTAssertNil(
+            FormatEligibility.preflightLocalFile(at: brokenLink),
+            "broken symlink must return nil so missing-file recovery runs")
+
+        let subdir = dir.appending(path: "folder", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: subdir, withIntermediateDirectories: true)
+        let dirLink = dir.appending(path: "dir_link.m4a")
+        try FileManager.default.createSymbolicLink(at: dirLink, withDestinationURL: subdir)
+        XCTAssertEqual(
+            FormatEligibility.preflightLocalFile(at: dirLink),
+            .truncatedOrUnreadable(reason: "Path is a directory"))
+    }
+
+    func testPreflightDoesNotCacheTransientOpenFailure() throws {
+        let dir = try makeTemporaryDirectory()
+        let fileURL = try TestAudio.m4a(seconds: 1.0, at: dir.appending(path: "transient.m4a"))
+        let path = fileURL.path(percentEncoded: false)
+
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: path) }
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: path)
+
+        if case .truncatedOrUnreadable = FormatEligibility.preflightLocalFile(at: fileURL) {
+            // Expected while unreadable.
+        } else {
+            XCTFail("Expected unreadable file to fail preflight with .truncatedOrUnreadable")
+        }
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: path)
+        XCTAssertNil(
+            FormatEligibility.preflightLocalFile(at: fileURL),
+            "transient open failure must not stay cached once the file becomes readable")
+    }
+
+    func testMPEGPreflightScansPast64BytesAndAccountsForID3v24Footer() throws {
+        let dir = try makeTemporaryDirectory()
+
+        // Valid MP3 with 256 bytes of leading zero padding before the first MPEG frame sync.
+        var paddedMP3 = Data(repeating: 0x00, count: 256)
+        paddedMP3.append(contentsOf: [0xFF, 0xFB, 0x90, 0x00])
+        paddedMP3.append(Data(repeating: 0x00, count: 128))
+        let paddedURL = dir.appending(path: "padded.mp3")
+        try paddedMP3.write(to: paddedURL)
+        XCTAssertNil(
+            FormatEligibility.preflightLocalFile(at: paddedURL),
+            "MP3 with >64 bytes of leading padding before frame sync must pass preflight")
+
+        // ID3v2.4 header with footer flag (0x10) and syncsafe tag size = 16:
+        // 10-byte header + 16-byte tag body + 10-byte footer = 36 bytes, with 0 audio bytes after footer.
+        var truncatedID3v24 = Data([0x49, 0x44, 0x33, 0x04, 0x00, 0x10, 0x00, 0x00, 0x00, 0x10])
+        truncatedID3v24.append(Data(repeating: 0x00, count: 16)) // tag body
+        truncatedID3v24.append(Data([0x33, 0x44, 0x49, 0x04, 0x00, 0x10, 0x00, 0x00, 0x00, 0x10])) // 10-byte footer
+        let truncatedID3URL = dir.appending(path: "id3v24_truncated.mp3")
+        try truncatedID3v24.write(to: truncatedID3URL)
+        if case .truncatedOrUnreadable = FormatEligibility.preflightLocalFile(at: truncatedID3URL) {
+            // Expected.
+        } else {
+            XCTFail("ID3v2.4 file with 0 audio bytes after its 10-byte footer must fail preflight")
+        }
+
+        // Same ID3v2.4 tag followed by audio frame bytes passes preflight.
+        var validID3v24 = truncatedID3v24
+        validID3v24.append(contentsOf: [0xFF, 0xFB, 0x90, 0x00])
+        let validID3URL = dir.appending(path: "id3v24_valid.mp3")
+        try validID3v24.write(to: validID3URL)
+        XCTAssertNil(
+            FormatEligibility.preflightLocalFile(at: validID3URL),
+            "ID3v2.4 file with audio bytes after its 10-byte footer must pass preflight")
+    }
 }

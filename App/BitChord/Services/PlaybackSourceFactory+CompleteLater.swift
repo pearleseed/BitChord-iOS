@@ -220,7 +220,8 @@ extension PlaybackSourceFactory {
         }
         if let local = Self.localFileURL(of: song) {
             if let rejection = FormatEligibility.preflightLocalFile(at: local) {
-                return .asset { throw PlaybackSourceError.unsupportedLocalFile(local, rejection.userMessage) }
+                let message = DownloadsText.localRejectionMessage(rejection)
+                return .asset { throw PlaybackSourceError.unsupportedLocalFile(local, message) }
             }
             return .file(local)
         }
@@ -233,7 +234,8 @@ extension PlaybackSourceFactory {
         }
         if let saved = savedFile(song) {
             if let rejection = FormatEligibility.preflightLocalFile(at: saved.url) {
-                return .asset { throw PlaybackSourceError.unsupportedLocalFile(saved.url, rejection.userMessage) }
+                let message = DownloadsText.localRejectionMessage(rejection)
+                return .asset { throw PlaybackSourceError.unsupportedLocalFile(saved.url, message) }
             }
             guard saved.isYouTubeOrigin, let cache else { return .file(saved.url) }
             let key = AudioCacheKey.youtube(videoId: song.videoId, rendition: "download")

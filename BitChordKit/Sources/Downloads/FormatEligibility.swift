@@ -318,14 +318,20 @@ public enum FormatEligibility {
             return .unsupportedFormat(fileExtension: ext, reason: reason)
         }
 
-        let path = url.standardizedFileURL.path(percentEncoded: false)
+        let resolvedURL = url.resolvingSymlinksInPath().standardizedFileURL
+        let path = resolvedURL.path(percentEncoded: false)
         let attributes: [FileAttributeKey: Any]
         do {
             attributes = try FileManager.default.attributesOfItem(atPath: path)
         } catch {
             return nil
         }
-        if (attributes[.type] as? FileAttributeType) == .typeDirectory {
+        let fileType = attributes[.type] as? FileAttributeType
+        if fileType == .typeSymbolicLink {
+            // `resolvingSymlinksInPath()` leaves broken symlinks unresolved; let missing-file recovery handle them.
+            return nil
+        }
+        if fileType == .typeDirectory {
             return .truncatedOrUnreadable(reason: "Path is a directory")
         }
 
@@ -342,32 +348,39 @@ public enum FormatEligibility {
             return cached
         }
 
-        let result = inspectLocalFileHeader(url: url, ext: ext, fileSize: size)
-        preflightCache.store(result, for: cacheKey)
-        return result
+        let inspection = inspectLocalFileHeader(url: resolvedURL, ext: ext, fileSize: size)
+        if inspection.cacheable {
+            preflightCache.store(inspection.rejection, for: cacheKey)
+        }
+        return inspection.rejection
     }
 
-    private static func inspectLocalFileHeader(url: URL, ext: String, fileSize: Int64) -> Rejection? {
+    private static func inspectLocalFileHeader(
+        url: URL, ext: String, fileSize: Int64
+    ) -> (rejection: Rejection?, cacheable: Bool) {
         guard let handle = try? FileHandle(forReadingFrom: url) else {
-            return .truncatedOrUnreadable(reason: "File could not be opened")
+            return (.truncatedOrUnreadable(reason: "File could not be opened"), false)
         }
         defer { try? handle.close() }
 
         guard let header = try? handle.read(upToCount: 64), !header.isEmpty else {
-            return .truncatedOrUnreadable(reason: "File header could not be read")
+            return (.truncatedOrUnreadable(reason: "File header could not be read"), false)
         }
         if let unsupported = detectUnsupportedContainer(in: header) {
-            return .unsupportedFormat(
-                fileExtension: ext,
-                reason: "\(unsupported) container is not natively supported by AVFoundation")
+            return (
+                .unsupportedFormat(
+                    fileExtension: ext,
+                    reason: "\(unsupported) container is not natively supported by AVFoundation"),
+                true
+            )
         }
 
         if let structuralReason = checkContainerIntegrity(
             ext: ext, header: header, fileSize: fileSize, handle: handle)
         {
-            return .truncatedOrUnreadable(reason: structuralReason)
+            return (.truncatedOrUnreadable(reason: structuralReason), true)
         }
-        return nil
+        return (nil, true)
     }
 
     /// Full async validation for importing local files: runs ``preflightLocalFile(at:)`` plus a
@@ -407,7 +420,7 @@ public enum FormatEligibility {
             }
             return nil
         case "mp3", "aac":
-            return checkMPEGHeader(bytes: bytes, fileSize: fileSize)
+            return checkMPEGHeader(bytes: bytes, fileSize: fileSize, handle: handle)
         default:
             return nil
         }
@@ -543,18 +556,27 @@ public enum FormatEligibility {
         return nil
     }
 
-    private static func checkMPEGHeader(bytes: [UInt8], fileSize: Int64) -> String? {
+    private static func checkMPEGHeader(bytes: [UInt8], fileSize: Int64, handle: FileHandle) -> String? {
         guard bytes.count >= 10 else { return "Truncated MPEG audio file" }
         // ID3v2 header: "ID3" + version(2) + flags(1) + syncsafe size(4).
         if bytes[0] == 0x49, bytes[1] == 0x44, bytes[2] == 0x33 {
             let tagSize =
                 (Int64(bytes[6] & 0x7F) << 21) | (Int64(bytes[7] & 0x7F) << 14)
                 | (Int64(bytes[8] & 0x7F) << 7) | Int64(bytes[9] & 0x7F)
-            guard 10 + tagSize < fileSize else { return "Truncated ID3-tagged audio file" }
+            let footerSize: Int64 = (bytes[3] >= 4 && (bytes[5] & 0x10) != 0) ? 10 : 0
+            guard 10 + tagSize + footerSize < fileSize else { return "Truncated ID3-tagged audio file" }
             return nil
         }
-        // Raw MPEG/ADTS frame sync (11 set bits).
-        for index in 0..<(bytes.count - 1) where bytes[index] == 0xFF && (bytes[index + 1] & 0xE0) == 0xE0 {
+        // Raw MPEG/ADTS frame sync (11 set bits) within the first 4096 bytes.
+        var scanBytes = bytes
+        if fileSize > Int64(bytes.count), bytes.count < 4096 {
+            let remaining = min(4096 - bytes.count, Int(min(fileSize - Int64(bytes.count), 4096)))
+            if remaining > 0, let extra = try? handle.read(upToCount: remaining), !extra.isEmpty {
+                scanBytes.append(contentsOf: extra)
+            }
+        }
+        for index in 0..<(scanBytes.count - 1)
+        where scanBytes[index] == 0xFF && (scanBytes[index + 1] & 0xE0) == 0xE0 {
             return nil
         }
         return "Missing MPEG/ADTS audio frame sync"

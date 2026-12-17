@@ -50,7 +50,7 @@ struct ExportedAudioDocument: FileDocument {
         case "mp3": return .mp3
         case "wav": return .wav
         case "aif", "aiff", "aifc": return .aiff
-        default: return UTType(filenameExtension: ext.lowercased()) ?? .audio
+        default: return UTType(filenameExtension: ext.lowercased(), conformingTo: .audio) ?? .audio
         }
     }
 }

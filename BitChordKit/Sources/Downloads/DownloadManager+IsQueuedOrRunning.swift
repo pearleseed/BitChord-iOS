@@ -100,7 +100,13 @@ extension DownloadManager {
             // quality, so the file there may be the AAC an earlier download wrote.
             if stream.format.isLossless != true, !stream.format.isDolbyAtmos, let existing = store.existing(name: name)
             {
-                adopt(job, file: existing)
+                adopt(
+                    job,
+                    file: existing,
+                    isSegmented: route.kind == .hls || route.kind == .dash,
+                    sourceOrigin: stream.origin,
+                    sourceConfigId: stream.sourceConfigId
+                )
                 return
             }
             var transfer = TransferCheckpoint(written: 0, stream: stream, reresolved: false)
@@ -241,9 +247,22 @@ extension DownloadManager {
         return "\(name.dropLast(ext.count + 1)) [\(DownloadStore.sanitise(song.videoId))].\(ext)"
     }
 
-    private func adopt(_ job: DownloadJob, file: URL) {
+    private func adopt(
+        _ job: DownloadJob,
+        file: URL,
+        isSegmented: Bool? = nil,
+        sourceOrigin: StreamOrigin? = nil,
+        sourceConfigId: String? = nil
+    ) {
         DebugLog.d("Downloads", "\(file.lastPathComponent) is already saved; adopting it")
-        library.remember(asked: job.song, fetched: job.song, file: file)
+        library.remember(
+            asked: job.song,
+            fetched: job.song,
+            file: file,
+            isSegmented: isSegmented,
+            sourceOrigin: sourceOrigin,
+            sourceConfigId: sourceConfigId
+        )
         session.done(job.song.videoId)
         active.removeValue(forKey: job.song.videoId)
     }

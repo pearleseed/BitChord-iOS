@@ -41,7 +41,7 @@ final class LocalFormatQueueRejectionTests: XCTestCase {
         XCTAssertEqual(harness.player.play([dsf, dff, webm], startAt: 0), .ignored)
         XCTAssertTrue(harness.player.songs.isEmpty, "unsupported files must never enter the queue")
         XCTAssertNil(harness.engine.currentItem)
-        XCTAssertEqual(harness.player.notice?.message, "Can't be played on this device")
+        XCTAssertEqual(harness.player.notice?.message, DownloadsText.localFileUnplayable)
 
         let source = QueueSource(title: "Local Music", type: .browse)
         XCTAssertEqual(harness.player.playSong(dff, source: source), .ignored)
@@ -72,16 +72,31 @@ final class LocalFormatQueueRejectionTests: XCTestCase {
         XCTAssertFalse(harness.factory.isQueueable(truncatedM4a))
         XCTAssertFalse(harness.factory.isQueueable(truncatedWav))
 
-        // Playing a mixed list at the valid track strips the truncated tracks before queueing.
+        // Playing a mixed list at the valid track strips the truncated tracks before queueing
+        // without flashing a misleading error toast.
         let playResult = harness.player.play([truncatedM4a, validSong, truncatedWav], startAt: 1)
         XCTAssertEqual(playResult, .done)
+        XCTAssertNil(harness.player.notice, "valid mixed-list play must not post an error notice")
         XCTAssertEqual(harness.player.songs.map(\.videoId), [validSong.videoId])
         XCTAssertEqual(harness.player.currentSong?.videoId, validSong.videoId)
         await waitUntil("valid local track plays") { harness.engine.isPlaying }
 
-        // Explicitly tapping the truncated track is refused and does not overwrite the active queue.
+        // Explicitly tapping the truncated track is refused with a localized error notice and does
+        // not overwrite the active queue.
         XCTAssertEqual(harness.player.play([validSong, truncatedM4a], startAt: 1), .ignored)
+        XCTAssertEqual(harness.player.notice?.message, DownloadsText.localFileUnplayable)
         XCTAssertEqual(harness.player.songs.map(\.videoId), [validSong.videoId])
+
+        // An empty local file posts the localized empty-file notice when tapped or all-invalid.
+        let emptyURL = harness.directory.appending(path: "empty.m4a")
+        try Data().write(to: emptyURL)
+        let emptySong = localSong(id: LocalMusicImporter.idPrefix + "empty1", title: "Empty", url: emptyURL)
+        harness.player.notice = nil
+        XCTAssertEqual(harness.player.play([validSong, emptySong], startAt: 1), .ignored)
+        XCTAssertEqual(harness.player.notice?.message, DownloadsText.localFileEmpty)
+        harness.player.notice = nil
+        XCTAssertEqual(harness.player.play([emptySong], startAt: 0), .ignored)
+        XCTAssertEqual(harness.player.notice?.message, DownloadsText.localFileEmpty)
     }
 
     func testPlaybackSourceFactoryRejectsUnsupportedAndTruncatedSavedFilesDirectly() async throws {
@@ -153,17 +168,20 @@ final class LocalFormatQueueRejectionTests: XCTestCase {
             Song(videoId: "shuf-webm", title: "Bad WebM", artist: "Artist")
         ]
 
-        // All-unsupported shuffle is refused cleanly without queueing anything.
+        // All-unsupported shuffle is refused cleanly with a localized error notice.
         XCTAssertEqual(harness.player.shufflePlay(unsupportedSongs), .ignored)
+        XCTAssertEqual(harness.player.notice?.message, DownloadsText.localFileUnplayable)
         XCTAssertTrue(harness.player.songs.isEmpty)
         XCTAssertEqual(lookupCounts["shuf-dsf"], 1)
         XCTAssertEqual(lookupCounts["shuf-webm"], 1)
 
         lookupCounts.removeAll()
+        harness.player.notice = nil
 
-        // Mixed shuffle strips unsupported files and scans each non-playing track only once.
+        // Mixed shuffle strips unsupported files, posts no error notice, and scans each non-playing track only once.
         let mixed = [unsupportedSongs[0], validSongs[0], validSongs[1], unsupportedSongs[1], validSongs[2]]
         XCTAssertEqual(harness.player.shufflePlay(mixed), .done)
+        XCTAssertNil(harness.player.notice, "mixed shuffle with playable tracks must not post an error notice")
         XCTAssertEqual(Set(harness.player.songs.map(\.videoId)), Set(validSongs.map(\.videoId)))
         XCTAssertFalse(harness.player.songs.contains { $0.videoId == "shuf-dsf" || $0.videoId == "shuf-webm" })
         XCTAssertEqual(lookupCounts["shuf-dsf"], 1, "shufflePlay must not scan rejected items twice")

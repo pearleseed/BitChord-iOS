@@ -49,6 +49,30 @@
         }
       }
     },
+    "local_file_empty" : {
+      "comment" : "Notice shown when a local audio file is empty and cannot be queued for playback.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file is empty"
+          }
+        }
+      }
+    },
+    "local_file_unplayable" : {
+      "comment" : "Notice shown when a local audio file is in an unsupported format or unreadable on this device.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can't be played on this device"
+          }
+        }
+      }
+    },
     "no_downloaded_tracks" : {
       "comment" : "The Downloads folder with nothing in it. Android hard-coded this in MainViewModel's openDetail (\"No downloaded tracks\").",
       "extractionState" : "stale",

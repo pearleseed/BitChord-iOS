@@ -118,14 +118,7 @@ extension SongActionsSheet {
             contentType: exportDocument?.contentType ?? .audio,
             defaultFilename: exportDocument?.suggestedFileName
         ) { result in
-            switch result {
-            case .success(let exportedURL):
-                downloads.notify(DownloadsText.exportedToFiles(exportedURL.lastPathComponent), "checkmark.circle")
-            case .failure(let error):
-                if (error as NSError).code != NSUserCancelledError && !(error is CancellationError) {
-                    downloads.notify(L10n.exportFailed(error.localizedDescription), AppSymbol.error)
-                }
-            }
+            Self.handleExportCompletion(result, notify: downloads.notify, close: close)
             exportDocument = nil
         }
     }
@@ -416,6 +409,23 @@ extension SongActionsSheet {
         resolvingLinks = true
         links = try? await model.repository.trackLinks(videoId: song.videoId)
         resolvingLinks = false
+    }
+
+    static func handleExportCompletion(
+        _ result: Result<URL, Error>,
+        notify: (String, String?) -> Void,
+        close: () -> Void
+    ) {
+        switch result {
+        case .success(let exportedURL):
+            notify(DownloadsText.exportedToFiles(exportedURL.lastPathComponent), "checkmark.circle")
+            close()
+        case .failure(let error):
+            if (error as? CocoaError)?.code != .userCancelled && !(error is CancellationError) {
+                notify(L10n.exportFailed(error.localizedDescription), AppSymbol.error)
+                close()
+            }
+        }
     }
 
     func close() {
