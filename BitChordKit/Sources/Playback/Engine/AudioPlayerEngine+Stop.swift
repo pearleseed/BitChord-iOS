@@ -14,6 +14,7 @@ extension AudioPlayerEngine {
         active.pause()
         active.clear()
         standby.retire(rate: rate)
+        resumeAfterInterruption = false
         setPlayWhenReady(false)
         currentItem = nil
         upcomingItem = nil

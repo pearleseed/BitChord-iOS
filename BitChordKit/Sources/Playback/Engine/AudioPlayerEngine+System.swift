@@ -91,9 +91,12 @@ extension AudioPlayerEngine {
         defer { onAudioSessionEvent?(event) }
         switch event {
         case .interruptionBegan:
-            // The system has already silenced us; remember whether to come back.
-            resumeAfterInterruption = playWhenReady
-            if playWhenReady { pausePlayback() }
+            // The system has already silenced us; remember to come back only if we were playing,
+            // so a duplicate notification does not overwrite an existing resume intent.
+            if playWhenReady {
+                resumeAfterInterruption = true
+                pausePlayback()
+            }
         case .interruptionEnded(let shouldResume):
             if shouldResume, resumeAfterInterruption { play() }
             resumeAfterInterruption = false
