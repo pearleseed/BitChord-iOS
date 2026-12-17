@@ -26,7 +26,13 @@ struct WidgetArt {
     /// Loads and bakes the art for a snapshot; nil without a saved cover (the view draws the
     /// placeholder gradient then).
     static func load(for snapshot: NowPlayingSnapshot?) -> WidgetArt? {
-        guard let url = snapshot?.artworkFileURL, let data = try? Data(contentsOf: url), let image = UIImage(data: data)
+        load(for: snapshot, in: NowPlayingSnapshot.containerURL)
+    }
+
+    /// Loads and bakes the art for a snapshot from `container`; nil without a saved cover.
+    static func load(for snapshot: NowPlayingSnapshot?, in container: URL?) -> WidgetArt? {
+        guard let url = snapshot?.artworkFileURL(in: container), let data = try? Data(contentsOf: url),
+            let image = UIImage(data: data)
         else {
             return nil
         }

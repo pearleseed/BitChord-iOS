@@ -83,17 +83,26 @@ final class WidgetSnapshotObserver: PlaybackEventObserver {
     private weak var player: PlayerController?
     private let defaults: UserDefaults?
     private let reloadsWidgets: Bool
+    private let containerURL: URL?
+    private let loadImage: @Sendable (URL) async -> UIImage?
     private var lastArtworkURL: String?
+    private var artworkTask: Task<Void, Never>?
+    private var artworkGeneration: UInt64 = 0
+    private var artworkVideoId: String?
     private(set) var lastWritten: NowPlayingSnapshot?
     private var queueShapeTracker: ChangeTracker?
 
     init(
         player: PlayerController, defaults: UserDefaults? = NowPlayingSnapshot.sharedDefaults,
-        reloadsWidgets: Bool = true
+        reloadsWidgets: Bool = true,
+        containerURL: URL? = NowPlayingSnapshot.containerURL,
+        loadImage: @escaping @Sendable (URL) async -> UIImage? = { await ArtworkImageCache.shared.image(for: $0) }
     ) {
         self.player = player
         self.defaults = defaults
         self.reloadsWidgets = reloadsWidgets
+        self.containerURL = containerURL
+        self.loadImage = loadImage
         // Shuffle, repeat and the ends of the queue change the widget's face (the 4x1's Shuffle,
         // which buttons are dimmed) but aren't playback events, so they are watched here.
         queueShapeTracker = ChangeTracker.track(
@@ -153,16 +162,20 @@ final class WidgetSnapshotObserver: PlaybackEventObserver {
         guard let player else { return }
         guard var snapshot = Self.snapshot(of: player, playing: playing) else {
             let hadSnapshot = lastWritten != nil || NowPlayingSnapshot.load(from: defaults) != nil
+            artworkTask?.cancel()
+            artworkTask = nil
+            artworkGeneration &+= 1
+            artworkVideoId = nil
+            lastArtworkURL = nil
             NowPlayingSnapshot.clear(from: defaults)
             lastWritten = nil
-            lastArtworkURL = nil
             if hadSnapshot { reload() }
             return
         }
-        if snapshot.artworkURL == lastArtworkURL, let previous = lastWritten?.artworkFileName {
-            snapshot.artworkFileName = previous
+        if snapshot.videoId == artworkVideoId && snapshot.artworkURL == lastArtworkURL {
+            snapshot.artworkFileName = lastWritten?.artworkFileName
         } else {
-            saveArtwork(snapshot.artworkURL)
+            saveArtwork(for: snapshot)
         }
         snapshot.save(to: defaults)
         let changedVisibly = lastWritten.map { !$0.sameFace(as: snapshot) } ?? true
@@ -176,21 +189,36 @@ final class WidgetSnapshotObserver: PlaybackEventObserver {
     }
 
     /// Copies the cover into the App Group, then writes the snapshot again pointing at it.
-    private func saveArtwork(_ raw: String?) {
-        lastArtworkURL = raw
-        guard let raw, let url = URL(string: raw), let container = NowPlayingSnapshot.containerURL else { return }
-        Task { [weak self] in
-            guard let image = await ArtworkImageCache.shared.image(for: url),
+    private func saveArtwork(for snapshot: NowPlayingSnapshot) {
+        artworkTask?.cancel()
+        artworkTask = nil
+        artworkGeneration &+= 1
+        artworkVideoId = snapshot.videoId
+        lastArtworkURL = snapshot.artworkURL
+        guard let raw = snapshot.artworkURL, let url = URL(string: raw), let container = containerURL else { return }
+        let generation = artworkGeneration
+        let videoId = snapshot.videoId
+        let loadImage = self.loadImage
+        artworkTask = Task { [weak self] in
+            guard let image = await loadImage(url),
+                !Task.isCancelled,
                 let data = image.jpegData(compressionQuality: 0.85)
             else { return }
             // Checked before the file is touched: after a quick skip an older cover can arrive
             // after the newer one, and must not overwrite the single shared file under it.
-            guard let self, self.lastArtworkURL == raw, var snapshot = self.lastWritten else { return }
+            guard !Task.isCancelled,
+                let self,
+                self.artworkGeneration == generation,
+                var snapshot = self.lastWritten,
+                snapshot.videoId == videoId,
+                snapshot.artworkURL == raw
+            else { return }
             let file = container.appending(path: NowPlayingSnapshot.artworkFileName)
             guard (try? data.write(to: file, options: .atomic)) != nil else { return }
             snapshot.artworkFileName = NowPlayingSnapshot.artworkFileName
             snapshot.save(to: self.defaults)
             self.lastWritten = snapshot
+            self.artworkTask = nil
             self.reload()
         }
     }
@@ -209,7 +237,7 @@ final class WidgetSnapshotObserver: PlaybackEventObserver {
     func playback(progress song: Song, positionMs: Int64, durationMs: Int64, isPlaying: Bool) {
         // Position only: saved for extrapolation, but not worth a widget reload.
         guard let player, var snapshot = Self.snapshot(of: player, playing: isPlaying) else { return }
-        if snapshot.artworkURL == lastWritten?.artworkURL {
+        if snapshot.videoId == lastWritten?.videoId && snapshot.artworkURL == lastWritten?.artworkURL {
             snapshot.artworkFileName = lastWritten?.artworkFileName
         }
         snapshot.save(to: defaults)
