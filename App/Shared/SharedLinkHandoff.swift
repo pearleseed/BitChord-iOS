@@ -36,6 +36,19 @@ enum SharedLinkHandoff {
         defaults?.set(now.timeIntervalSince1970, forKey: savedAtKey)
     }
 
+    /// Opens `url` via `open`; saves it in `defaults` at `now` only when `open` refuses.
+    @discardableResult
+    static func deliver(
+        _ url: URL,
+        open: (URL) async -> Bool,
+        to defaults: UserDefaults? = sharedDefaults,
+        now: Date = Date()
+    ) async -> Bool {
+        let opened = await open(url)
+        if !opened { save(url, to: defaults, now: now) }
+        return opened
+    }
+
     /// The waiting share, removed as it is read (it is served once); nil when there is none or it
     /// has gone stale.
     static func take(from defaults: UserDefaults? = sharedDefaults, now: Date = Date()) -> URL? {

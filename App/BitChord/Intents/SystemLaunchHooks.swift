@@ -41,9 +41,15 @@ final class SharedLinkInbox {
 
     /// Opens the waiting share, if any. Returns whether one was served.
     @discardableResult
-    func drain(defaults: UserDefaults? = SharedLinkHandoff.sharedDefaults, model: AppModel? = nil) -> Bool {
+    func drain(
+        defaults: UserDefaults? = SharedLinkHandoff.sharedDefaults,
+        model: AppModel? = nil,
+        now: Date = Date()
+    ) -> Bool {
         // Built here if the window's hasn't been yet, the way a widget button or Siri would.
-        guard let model = model ?? SystemAppAccess.model(), let url = SharedLinkHandoff.take(from: defaults) else {
+        guard let model = model ?? SystemAppAccess.model(),
+            let url = SharedLinkHandoff.take(from: defaults, now: now)
+        else {
             return false
         }
         model.open(url)

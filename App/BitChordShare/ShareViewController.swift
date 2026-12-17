@@ -23,10 +23,9 @@ final class ShareViewController: UIViewController {
                 extensionContext?.completeRequest(returningItems: nil)
                 return
             }
-            let opened = await openApp(url)
             // Refused (or no way to ask): leave it in the App Group for the app to serve when it is
             // next opened. Only then, so a share that did open the app isn't served twice.
-            if !opened { SharedLinkHandoff.save(url) }
+            await SharedLinkHandoff.deliver(url, open: openApp)
             extensionContext?.completeRequest(returningItems: nil)
         }
     }
