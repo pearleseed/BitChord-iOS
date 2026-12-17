@@ -20,6 +20,7 @@ final class FakeDownloadsService: DownloadsService {
     var remote: [NetworkLibraryKind: LoadState<[Song]>] = [:]
     var webDAVConfigured = true
     var conflictOnUpload = false
+    var exportEligibilityOverride: ((Song) -> FileTransferPolicy.ExportEligibility)?
     private(set) var cancelled: [String] = []
     private(set) var retried: [String] = []
     private(set) var uploaded: [[Song]] = []
@@ -64,6 +65,17 @@ final class FakeDownloadsService: DownloadsService {
     func delete(_ videoIds: [String]) -> DownloadDeletion { library.delete(videoIds) }
     func importFiles(at urls: [URL]) async -> LocalImportResult {
         await LocalMusicImporter(library: library).importItems(at: urls)
+    }
+    func exportEligibility(for song: Song) -> FileTransferPolicy.ExportEligibility {
+        if let exportEligibilityOverride { return exportEligibilityOverride(song) }
+        if let record = library.records[song.videoId] {
+            return FileTransferPolicy.evaluate(
+                record: record, in: library.store, isProtected: song.privateUploadOwner != nil)
+        }
+        let fileURL =
+            library.savedFileURL(for: song.videoId)
+            ?? song.localUri.flatMap(URL.init(string:)).flatMap { $0.isFileURL ? $0 : nil }
+        return FileTransferPolicy.evaluate(fileURL: fileURL, isProtected: song.privateUploadOwner != nil)
     }
     func cancelDownload(_ videoId: String) {
         cancelled.append(videoId)

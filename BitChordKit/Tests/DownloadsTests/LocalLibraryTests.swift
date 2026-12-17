@@ -52,6 +52,45 @@ final class LocalMediaFilterTests: XCTestCase {
         XCTAssertTrue(LocalMediaFilter.isPlayableAudioFileName("take.WAV"))
         XCTAssertFalse(LocalMediaFilter.isPlayableAudioFileName("cover.jpg"))
     }
+
+    func testBoundaryDurationsAndConfigurableFilterToggle() {
+        // Boundary: 29s / 29.999s vs 30s.
+        XCTAssertFalse(
+            LocalMediaFilter.isEligibleLocalMusic(
+                durationMs: 29_000, displayName: "Short.m4a", path: "/Music/Short.m4a",
+                filterNonMusicAudio: true))
+        XCTAssertFalse(
+            LocalMediaFilter.isEligibleLocalMusic(
+                durationMs: 29_999, displayName: "Almost.m4a", path: "/Music/Almost.m4a",
+                filterNonMusicAudio: true))
+        XCTAssertTrue(
+            LocalMediaFilter.isEligibleLocalMusic(
+                durationMs: 30_000, displayName: "Exact.m4a", path: "/Music/Exact.m4a",
+                filterNonMusicAudio: true))
+
+        // With folder filter disabled, short clips, WAVs, and recordings folders are allowed.
+        XCTAssertTrue(
+            LocalMediaFilter.isEligibleLocalMusic(
+                durationMs: 29_000, displayName: "Short.m4a", path: "/Music/Short.m4a",
+                filterNonMusicAudio: false))
+        XCTAssertTrue(
+            LocalMediaFilter.isEligibleLocalMusic(
+                durationMs: 5_000, displayName: "Take.wav", path: "/Users/me/Recordings/Take.wav",
+                filterNonMusicAudio: false))
+        XCTAssertTrue(
+            LocalMediaFilter.isEligibleLocalMusic(
+                durationMs: 12_000, displayName: "Memo.m4a", path: "/Voice Memos/Memo.m4a",
+                filterNonMusicAudio: false))
+
+        // Unsupported formats remain rejected even when filtering is disabled.
+        for name in ["a.ogg", "a.opus", "a.webm", "notes.txt"] {
+            XCTAssertFalse(
+                LocalMediaFilter.isEligibleLocalMusic(
+                    durationMs: 180_000, displayName: name, path: "/Music/\(name)",
+                    filterNonMusicAudio: false),
+                name)
+        }
+    }
 }
 
 /// Sorting, searching and grouping for the Songs / Artists / Albums tabs.

@@ -161,6 +161,15 @@ public struct SavedTrackRecord: Codable, Hashable, Sendable {
     /// Stable creation time, so "Date added" survives a retag.
     public var dateAddedSeconds: Int64?
     public var origin: LocalTrackOrigin
+    /// True when the download came from a segmented package (HLS or DASH), which is not eligible
+    /// for single-file export to Files.
+    public var isSegmented: Bool
+    /// True when the source track is protected (such as a private upload) and must not be exported.
+    public var isProtected: Bool
+    /// Where the downloaded stream originated (YouTube, an add-on, or a built-in source), when known.
+    public var sourceOrigin: StreamOrigin?
+    /// The ``SourceConfig/id`` that served the downloaded stream, when known.
+    public var sourceConfigId: String?
 
     public init(
         videoId: String,
@@ -173,7 +182,11 @@ public struct SavedTrackRecord: Codable, Hashable, Sendable {
         path: String,
         downloadFormat: String? = nil,
         dateAddedSeconds: Int64? = nil,
-        origin: LocalTrackOrigin = .download
+        origin: LocalTrackOrigin = .download,
+        isSegmented: Bool = false,
+        isProtected: Bool = false,
+        sourceOrigin: StreamOrigin? = nil,
+        sourceConfigId: String? = nil
     ) {
         self.videoId = videoId
         self.title = title
@@ -186,15 +199,20 @@ public struct SavedTrackRecord: Codable, Hashable, Sendable {
         self.downloadFormat = downloadFormat
         self.dateAddedSeconds = dateAddedSeconds
         self.origin = origin
+        self.isSegmented = isSegmented
+        self.isProtected = isProtected
+        self.sourceOrigin = sourceOrigin
+        self.sourceConfigId = sourceConfigId
     }
 
     private enum CodingKeys: String, CodingKey {
         case videoId, title, artist, thumbnailUrl, artworkPath, durationText, albumName, path
         case downloadFormat, dateAddedSeconds, origin
+        case isSegmented, isProtected, sourceOrigin, sourceConfigId
     }
 
-    /// Lenient: fields added after the fact (album, date added, origin) decode as absent, so a
-    /// record written before they existed still loads.
+    /// Lenient: fields added after the fact (album, date added, origin, export metadata) decode as
+    /// absent, so a record written before they existed still loads.
     public init(from decoder: Decoder) throws {
         let codingContainer = try decoder.container(keyedBy: CodingKeys.self)
         videoId = try codingContainer.decode(String.self, forKey: .videoId)
@@ -208,6 +226,10 @@ public struct SavedTrackRecord: Codable, Hashable, Sendable {
         downloadFormat = try codingContainer.decodeIfPresent(String.self, forKey: .downloadFormat)
         dateAddedSeconds = try codingContainer.decodeIfPresent(Int64.self, forKey: .dateAddedSeconds)
         origin = (try? codingContainer.decodeIfPresent(LocalTrackOrigin.self, forKey: .origin)) ?? .download
+        isSegmented = try codingContainer.decodeIfPresent(Bool.self, forKey: .isSegmented) ?? false
+        isProtected = try codingContainer.decodeIfPresent(Bool.self, forKey: .isProtected) ?? false
+        sourceOrigin = try? codingContainer.decodeIfPresent(StreamOrigin.self, forKey: .sourceOrigin)
+        sourceConfigId = try codingContainer.decodeIfPresent(String.self, forKey: .sourceConfigId)
     }
 }
 

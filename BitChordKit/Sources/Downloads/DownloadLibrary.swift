@@ -344,13 +344,24 @@ extension DownloadLibrary {
     /// those differ for a music video swapped for its catalogue track; on iOS the queue saves the
     /// exact row asked for (as Android now does too), but the two-id shape is kept so a resolver
     /// that does swap still files under both.
-    func remember(asked: Song, fetched: Song, file: URL, downloadFormat: String? = nil, artworkPath: String? = nil) {
+    func remember(
+        asked: Song,
+        fetched: Song,
+        file: URL,
+        downloadFormat: String? = nil,
+        artworkPath: String? = nil,
+        isSegmented: Bool? = nil,
+        isProtected: Bool? = nil,
+        sourceOrigin: StreamOrigin? = nil,
+        sourceConfigId: String? = nil
+    ) {
         guard let path = store.relativePath(of: file) else {
             DebugLog.e("Downloads", "refusing to record \(file.lastPathComponent): outside the download folder")
             return
         }
         let ids = [asked.videoId, fetched.videoId]
         let existingAdded = ids.lazy.compactMap { self.records[$0]?.dateAddedSeconds }.first
+        let existingByPath = records.values.first { $0.path == path }
         let added =
             resolvedDownloadDates(
                 persistedAddedSeconds: existingAdded,
@@ -359,6 +370,13 @@ extension DownloadLibrary {
             ?? Int64(Date().timeIntervalSince1970)
         // Either row may be the one that knew the release.
         let album = [fetched.albumName, asked.albumName].compactMap { $0 }.first { !$0.isBlank }
+        let protectedFlag =
+            isProtected
+            ?? (asked.privateUploadOwner != nil || fetched.privateUploadOwner != nil
+                || existingByPath?.isProtected == true)
+        let segmentedFlag = isSegmented ?? existingByPath?.isSegmented ?? false
+        let originFlag = sourceOrigin ?? existingByPath?.sourceOrigin
+        let configFlag = sourceConfigId ?? existingByPath?.sourceConfigId
         for song in [asked, fetched] {
             saved[song.videoId] = path
             records[song.videoId] = SavedTrackRecord(
@@ -372,7 +390,11 @@ extension DownloadLibrary {
                 path: path,
                 downloadFormat: downloadFormat,
                 dateAddedSeconds: added,
-                origin: .download
+                origin: .download,
+                isSegmented: segmentedFlag,
+                isProtected: protectedFlag,
+                sourceOrigin: originFlag,
+                sourceConfigId: configFlag
             )
         }
         persist()

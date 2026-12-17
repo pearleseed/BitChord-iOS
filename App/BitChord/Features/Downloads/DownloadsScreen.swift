@@ -54,6 +54,19 @@ struct DownloadsScreen: View {
         }
         .navigationTitle(folder.title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if folder == .localMusic {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        importing = true
+                    } label: {
+                        Image(systemName: "plus")
+                    }
+                    .accessibilityLabel(DownloadsText.importFromFiles)
+                    .accessibilityIdentifier("downloads.importFromFiles")
+                }
+            }
+        }
         .task(id: service.libraryVersion) {
             let listed = await service.songs(in: folder)
             let allLocal = isDownloads ? await service.playlistSongs() : listed

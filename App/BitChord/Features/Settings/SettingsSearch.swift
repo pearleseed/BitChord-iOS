@@ -46,7 +46,7 @@ enum SettingsRowID: String, CaseIterable, Hashable {
     // Audio quality
     case source, onWifi, onMobileData, dolbyAtmos, directSourceStream
     // Downloads
-    case downloadQuality, downloadWifiOnly, autoDownloadLikedSongs, autoSyncSavedPlaylists
+    case downloadQuality, downloadWifiOnly, autoDownloadLikedSongs, autoSyncSavedPlaylists, filterNonMusicAudio
     // Playback
     case preferMusicOnly, loudnessNormalization, crossfade, sleepTimerFadeOut, automix, automixArtTransition,
         automixMiniArtTransition, automixPerformance, skipSilence, spatialAudio, equalizer
@@ -229,7 +229,10 @@ enum SettingsCatalog {
                         "liked", "likes", "sync", "offline", "auto"),
                     row(
                         .autoSyncSavedPlaylists, L10n.autoSyncSavedPlaylists, L10n.autoSyncSavedPlaylistsSubtitle,
-                        "playlist", "downloaded playlists", "sync", "offline", "auto")
+                        "playlist", "downloaded playlists", "sync", "offline", "auto"),
+                    row(
+                        .filterNonMusicAudio, L10n.filterNonMusicAudio, L10n.filterNonMusicAudioSubtitle,
+                        "filter", "import", "local music", "short", "wav", "recordings", "voice notes")
                 ]),
             SettingsGroupSpec(id: "playback", header: L10n.playback, rows: playback),
             SettingsGroupSpec(id: "appearance", header: L10n.appearance, rows: appearance),

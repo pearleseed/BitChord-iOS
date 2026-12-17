@@ -31,14 +31,22 @@ public enum LocalMediaFilter {
 
     /// Whether a file found while importing a folder is music: long enough, a music extension, and
     /// not under a folder of recordings or ringtones. The check leans on the path and the duration
-    /// rather than on tags, so the same bad files stay out whatever wrote them.
-    public static func isEligibleLocalMusic(durationMs: Int64, displayName: String, path: String?) -> Bool {
-        guard durationMs >= minimumMusicMillis else { return false }
+    /// rather than on tags, so the same bad files stay out whatever wrote them. When
+    /// `filterNonMusicAudio` is false, any playable audio extension is accepted while unplayable
+    /// formats still stay out.
+    public static func isEligibleLocalMusic(
+        durationMs: Int64,
+        displayName: String,
+        path: String?,
+        filterNonMusicAudio: Bool = true
+    ) -> Bool {
         let fileName =
             path.flatMap { path -> String? in
                 let last = (path as NSString).lastPathComponent
                 return last.isBlank ? nil : last
             } ?? displayName
+        guard filterNonMusicAudio else { return isPlayableAudioFileName(fileName) }
+        guard durationMs >= minimumMusicMillis else { return false }
         guard musicExtensions.contains((fileName as NSString).pathExtension.lowercased()) else { return false }
         guard let path else { return true }
         let normalized = path.replacingOccurrences(of: "\\", with: "/").lowercased()
@@ -77,9 +85,11 @@ public struct LocalImportResult: Sendable {
 @MainActor
 public final class LocalMusicImporter {
     public let library: DownloadLibrary
+    public let filterNonMusicAudio: Bool
 
-    public init(library: DownloadLibrary) {
+    public init(library: DownloadLibrary, filterNonMusicAudio: Bool = true) {
         self.library = library
+        self.filterNonMusicAudio = filterNonMusicAudio
     }
 
     /// The id an imported track is filed under. Opaque and stable: the file's name or place in the
@@ -92,10 +102,10 @@ public final class LocalMusicImporter {
     /// Imports every picked file, and every music file inside a picked folder.
     ///
     /// Files picked one by one are taken as the user's decision: any playable format, any length.
-    /// Files found by walking a folder go through ``LocalMediaFilter/isEligibleLocalMusic`` first,
-    /// the same gate Android put on MediaStore rows, because a folder is where voice notes and
-    /// ringtones hide.
-    public func importItems(at urls: [URL]) async -> LocalImportResult {
+    /// Files found by walking a folder go through ``LocalMediaFilter/isEligibleLocalMusic`` when
+    /// `filterNonMusicAudio` is enabled, because a folder is where voice notes and ringtones hide.
+    public func importItems(at urls: [URL], filterNonMusicAudio: Bool? = nil) async -> LocalImportResult {
+        let shouldFilter = filterNonMusicAudio ?? self.filterNonMusicAudio
         var result = LocalImportResult()
         for url in urls {
             let scoped = url.startAccessingSecurityScopedResource()
@@ -108,10 +118,10 @@ public final class LocalMusicImporter {
             }
             if isDirectory.boolValue {
                 for file in Self.audioFiles(in: url) {
-                    await importFile(file, fromFolder: true, into: &result)
+                    await importFile(file, fromFolder: true, filterNonMusicAudio: shouldFilter, into: &result)
                 }
             } else {
-                await importFile(url, fromFolder: false, into: &result)
+                await importFile(url, fromFolder: false, filterNonMusicAudio: shouldFilter, into: &result)
             }
         }
         return result
@@ -132,7 +142,9 @@ public final class LocalMusicImporter {
         return files.sorted { $0.path(percentEncoded: false) < $1.path(percentEncoded: false) }
     }
 
-    private func importFile(_ source: URL, fromFolder: Bool, into result: inout LocalImportResult) async {
+    private func importFile(
+        _ source: URL, fromFolder: Bool, filterNonMusicAudio: Bool, into result: inout LocalImportResult
+    ) async {
         let name = source.lastPathComponent
         guard LocalMediaFilter.isPlayableAudioFileName(name) else {
             if !fromFolder { result.skipped.append(.init(name: name, reason: "Can't be played on this device")) }
@@ -159,7 +171,11 @@ public final class LocalMusicImporter {
         let durationMs = Int64((tags.durationSeconds ?? 0) * 1_000)
         if fromFolder,
             !LocalMediaFilter.isEligibleLocalMusic(
-                durationMs: durationMs, displayName: name, path: source.path(percentEncoded: false))
+                durationMs: durationMs,
+                displayName: name,
+                path: source.path(percentEncoded: false),
+                filterNonMusicAudio: filterNonMusicAudio
+            )
         {
             return
         }

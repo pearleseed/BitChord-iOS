@@ -125,4 +125,14 @@ final class LocalizationTests: XCTestCase {
         XCTAssertEqual(L10n.driveSyncUploading(2, 5), "Uploading month 2 of 5")
         XCTAssertEqual(L10n.driveSyncDownloading("iPad", 1, 3), "Downloading from iPad · 1 of 3")
     }
+
+    func testFileImportAndExportStringsResolveInEnglish() {
+        LanguageBundle.override = "en"
+        XCTAssertEqual(L10n.filterNonMusicAudio, "Filter non-music audio")
+        XCTAssertFalse(L10n.filterNonMusicAudioSubtitle.isEmpty)
+        XCTAssertEqual(DownloadsText.exportToFiles, "Export to Files")
+        XCTAssertEqual(DownloadsText.exportUnavailable, "Unavailable")
+        XCTAssertEqual(DownloadsText.importFromFiles, "Import from Files")
+        XCTAssertEqual(DownloadsText.exportedToFiles("Track.m4a"), "Exported Track.m4a")
+    }
 }

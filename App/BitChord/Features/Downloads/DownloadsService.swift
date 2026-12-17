@@ -3,6 +3,7 @@ import Downloads
 import Foundation
 import NetworkLibrary
 import Observation
+import Sources
 
 // The outside world the Downloads screens stand on — the parts of MainActivity.kt and
 // MainViewModel.kt that fed LocalMusicScreen and DownloadManagerSheet: the device folders' track
@@ -85,6 +86,9 @@ protocol DownloadsService: AnyObject {
     @discardableResult func delete(_ videoIds: [String]) -> DownloadDeletion
     /// Copies audio picked in Files into the library (the Local Music folder's source on iOS).
     func importFiles(at urls: [URL]) async -> LocalImportResult
+    /// Whether `song` may be exported as a single file to Files (enforcing T10, protected, and
+    /// segmented rules).
+    func exportEligibility(for song: Song) -> FileTransferPolicy.ExportEligibility
     func cancelDownload(_ videoId: String)
     func retryDownload(_ videoId: String)
     /// Whether the queue is holding for Wi-Fi (Wi-Fi only on, connection metered) — the held row's
@@ -142,11 +146,15 @@ enum NetworkListing {
 final class LiveDownloadsService: DownloadsService {
     private unowned let model: AppModel
     private let covers: RemoteCoverLoader
+    private let registryOverride: SourceRegistry?
 
-    init(model: AppModel) {
+    init(model: AppModel, sourceRegistry: SourceRegistry? = nil) {
         self.model = model
         covers = RemoteCoverLoader.shared
+        registryOverride = sourceRegistry
     }
+
+    private var sourceRegistry: SourceRegistry { registryOverride ?? model.sourceRegistry }
 
     private var library: DownloadLibrary { model.downloadLibrary }
     private var settings: AppSettings { model.settings }
@@ -187,7 +195,59 @@ final class LiveDownloadsService: DownloadsService {
     func delete(_ videoIds: [String]) -> DownloadDeletion { library.delete(videoIds) }
 
     func importFiles(at urls: [URL]) async -> LocalImportResult {
-        await LocalMusicImporter(library: library).importItems(at: urls)
+        await LocalMusicImporter(library: library, filterNonMusicAudio: settings.filterNonMusicAudio).importItems(
+            at: urls)
+    }
+
+    func exportEligibility(for song: Song) -> FileTransferPolicy.ExportEligibility {
+        let record = savedRecord(for: song)
+        let isProtected = song.privateUploadOwner != nil || record?.isProtected == true
+        let isSourcePermitted = isSourcePermittedForExport(song: song, record: record)
+        if let record {
+            return FileTransferPolicy.evaluate(
+                record: record,
+                in: library.store,
+                isProtected: isProtected,
+                isSourcePermitted: isSourcePermitted
+            )
+        }
+        let fileURL =
+            library.savedFileURL(for: song.videoId)
+            ?? song.localUri.flatMap(URL.init(string:)).flatMap { $0.isFileURL ? $0 : nil }
+        let ext = fileURL?.pathExtension.lowercased() ?? ""
+        let suggested =
+            ext.isEmpty ? fileURL?.lastPathComponent : DownloadStore.fileName(for: song, extension: ext)
+        return FileTransferPolicy.evaluate(
+            fileURL: fileURL,
+            suggestedFileName: suggested,
+            isSegmented: false,
+            isProtected: isProtected,
+            isSourcePermitted: isSourcePermitted
+        )
+    }
+
+    private func savedRecord(for song: Song) -> SavedTrackRecord? {
+        if let direct = library.records[song.videoId] { return direct }
+        if let uri = song.localUri, let url = URL(string: uri), let path = library.store.relativePath(of: url) {
+            return library.records.values.first { $0.path == path }
+        }
+        return nil
+    }
+
+    private func isSourcePermittedForExport(song: Song, record: SavedTrackRecord?) -> Bool {
+        let parsedKey = SourceRegistry.parseTrackKey(song.videoId)
+        let configId = record?.sourceConfigId ?? parsedKey?.configId
+        if let configId {
+            if let config = sourceRegistry.config(configId) {
+                guard config.kind == .addon else { return true }
+                return config.addonPolicy.allowDownloads && !config.addonPolicy.accessDenied
+            }
+            if record?.sourceOrigin == .addon || parsedKey != nil {
+                return false
+            }
+        }
+        if record?.sourceOrigin == .addon { return false }
+        return true
     }
 
     func cancelDownload(_ videoId: String) { model.downloads.cancel(videoId) }

@@ -17,6 +17,12 @@ enum DownloadsText {
     static var offlineBackup: String { tr("offline_backup") }
     static var offlineBackupSubtitle: String { tr("offline_backup_subtitle") }
     static var offlineBackupEmpty: String { tr("offline_backup_empty") }
+    static var exportToFiles: String { tr("export_to_files") }
+    static var exportUnavailable: String { tr("export_unavailable") }
+    static var importFromFiles: String { tr("import_from_files") }
+    static func exportedToFiles(_ fileName: String) -> String {
+        String(format: tr("exported_to_files"), fileName)
+    }
 }
 
 /// What one LocalMusicScreen page is showing and what is selected on it.

@@ -1,7 +1,10 @@
 import BitChordCore
 import Downloads
+import InnerTube
 import NetworkLibrary
+import Sources
 import SwiftUI
+import UniformTypeIdentifiers
 import XCTest
 
 @testable import BitChord
@@ -467,5 +470,225 @@ final class DownloadsScreenTests: XCTestCase {
         XCTAssertNotNil(
             emptyNamedMore, "empty editable named playlist should show More menu: \(emptyNamedHost.view.renderedLabels)"
         )
+    }
+
+    func testLiveDownloadsServiceHonorsConfigurableFolderFilterAndEnforcesExportPolicy() async throws {
+        let dir = makeTemporaryDirectory(self)
+        let storeRoot = dir.appending(path: "Downloads", directoryHint: .isDirectory)
+        let store = DownloadStore(root: storeRoot)
+        try store.prepare()
+
+        // Seed files in Tracks/ and persist library.json covering normal, segmented, protected,
+        // T10-disallowed add-on, and T10-permitted add-on downloads.
+        let normalFile = try TestAudio.tone(seconds: 1.0, format: .m4a, in: store.tracksDirectory, name: "Normal")
+        let segFile = try TestAudio.tone(seconds: 1.5, format: .m4a, in: store.tracksDirectory, name: "Segmented")
+        let privFile = try TestAudio.tone(seconds: 2.0, format: .m4a, in: store.tracksDirectory, name: "Private")
+        let blockedFile = try TestAudio.tone(seconds: 2.5, format: .m4a, in: store.tracksDirectory, name: "Blocked")
+        let allowedFile = try TestAudio.tone(seconds: 3.0, format: .m4a, in: store.tracksDirectory, name: "Allowed")
+
+        let persisted: [String: Any] = [
+            "saved": [
+                "norm1": "Tracks/\(normalFile.lastPathComponent)",
+                "seg1": "Tracks/\(segFile.lastPathComponent)",
+                "priv1": "Tracks/\(privFile.lastPathComponent)",
+                "src:addon-blocked::t1": "Tracks/\(blockedFile.lastPathComponent)",
+                "src:addon-allowed::t2": "Tracks/\(allowedFile.lastPathComponent)"
+            ],
+            "records": [
+                "norm1": [
+                    "videoId": "norm1", "title": "Normal", "artist": "Artist",
+                    "path": "Tracks/\(normalFile.lastPathComponent)", "origin": "DOWNLOAD"
+                ],
+                "seg1": [
+                    "videoId": "seg1", "title": "Segmented", "artist": "Artist",
+                    "path": "Tracks/\(segFile.lastPathComponent)", "origin": "DOWNLOAD",
+                    "isSegmented": true
+                ],
+                "priv1": [
+                    "videoId": "priv1", "title": "Private", "artist": "Artist",
+                    "path": "Tracks/\(privFile.lastPathComponent)", "origin": "DOWNLOAD",
+                    "isProtected": true
+                ],
+                "src:addon-blocked::t1": [
+                    "videoId": "src:addon-blocked::t1", "title": "Blocked Addon", "artist": "Artist",
+                    "path": "Tracks/\(blockedFile.lastPathComponent)", "origin": "DOWNLOAD",
+                    "sourceOrigin": "addon", "sourceConfigId": "addon-blocked"
+                ],
+                "src:addon-allowed::t2": [
+                    "videoId": "src:addon-allowed::t2", "title": "Allowed Addon", "artist": "Artist",
+                    "path": "Tracks/\(allowedFile.lastPathComponent)", "origin": "DOWNLOAD",
+                    "sourceOrigin": "addon", "sourceConfigId": "addon-allowed"
+                ]
+            ],
+            "collections": [:]
+        ]
+        let libraryData = try JSONSerialization.data(withJSONObject: persisted)
+        try libraryData.write(to: storeRoot.appending(path: "library.json"))
+
+        let library = DownloadLibrary(store: store)
+        let settings = makeTestSettings()
+        var launch = AppLaunchOptions()
+        launch.restoresQueue = false
+        launch.integratesWithSystem = false
+        let suite = "bitchord.downloads.live.tests.\(UUID().uuidString)"
+        let model = AppModel(
+            settings: settings,
+            likeState: LikeState(),
+            searchHistory: SearchHistory(defaults: UserDefaults(suiteName: suite)!),
+            network: NetworkMonitor(),
+            innerTube: InnerTubeClient(),
+            audioCache: nil,
+            launch: launch,
+            downloadLibrary: library
+        )
+        let engine = model.engine
+        addTeardownBlock { @MainActor in engine.shutdown() }
+
+        let registry = SourceRegistry(
+            store: nil,
+            environment: SourceEnvironment(verifiedLosslessOutput: { true }, dolbyAtmosEnabled: { true }))
+        let blockedJSON = """
+            {
+              "id": "addon-blocked",
+              "kind": "ADDON",
+              "label": "No Export Addon",
+              "baseUrl": "https://blocked.example",
+              "enabled": true,
+              "addonPolicy": {
+                "allowDownloads": false,
+                "checkValidLossless": false,
+                "bitchordAuth": false,
+                "accessDenied": false
+              }
+            }
+            """
+        let allowedJSON = """
+            {
+              "id": "addon-allowed",
+              "kind": "ADDON",
+              "label": "Permitted Addon",
+              "baseUrl": "https://allowed.example",
+              "enabled": true,
+              "addonPolicy": {
+                "allowDownloads": true,
+                "checkValidLossless": false,
+                "bitchordAuth": false,
+                "accessDenied": false
+              }
+            }
+            """
+        registry.add(try JSONDecoder().decode(SourceConfig.self, from: Data(blockedJSON.utf8)))
+        registry.add(try JSONDecoder().decode(SourceConfig.self, from: Data(allowedJSON.utf8)))
+
+        let live = LiveDownloadsService(model: model, sourceRegistry: registry)
+
+        // Export policy: single-file downloads & permitted add-ons allowed; segmented, protected,
+        // and T10 allowDownloads == false add-ons denied.
+        XCTAssertTrue(live.exportEligibility(for: Song(videoId: "norm1", title: "Normal", artist: "Artist")).isAllowed)
+        XCTAssertEqual(
+            live.exportEligibility(for: Song(videoId: "seg1", title: "Segmented", artist: "Artist")),
+            FileTransferPolicy.ExportEligibility.denied(.segmented))
+        XCTAssertEqual(
+            live.exportEligibility(for: Song(videoId: "priv1", title: "Private", artist: "Artist")),
+            FileTransferPolicy.ExportEligibility.denied(.protected))
+        XCTAssertEqual(
+            live.exportEligibility(
+                for: Song(
+                    videoId: "norm1", title: "Normal", artist: "Artist", privateUploadOwner: "acct-1:p1")),
+            FileTransferPolicy.ExportEligibility.denied(.protected))
+        XCTAssertEqual(
+            live.exportEligibility(
+                for: Song(videoId: "src:addon-blocked::t1", title: "Blocked Addon", artist: "Artist")),
+            FileTransferPolicy.ExportEligibility.denied(.sourceNotPermitted))
+        XCTAssertTrue(
+            live.exportEligibility(
+                for: Song(videoId: "src:addon-allowed::t2", title: "Allowed Addon", artist: "Artist")
+            ).isAllowed)
+
+        // Configurable folder import filter: honors settings.filterNonMusicAudio.
+        let importFolder = dir.appending(path: "FolderImport", directoryHint: .isDirectory)
+        let recordings = importFolder.appending(path: "Recordings", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: recordings, withIntermediateDirectories: true)
+        _ = try TestAudio.tone(seconds: 2.0, format: .m4a, in: importFolder, name: "Short Clip")
+        _ = try TestAudio.tone(seconds: 2.5, format: .wav, in: recordings, name: "Voice Note")
+
+        XCTAssertTrue(settings.filterNonMusicAudio, "filter defaults to ON")
+        let filteredOutcome = await live.importFiles(at: [importFolder])
+        XCTAssertTrue(filteredOutcome.imported.isEmpty)
+
+        settings.filterNonMusicAudio = false
+        let unfilteredOutcome = await live.importFiles(at: [importFolder])
+        XCTAssertEqual(Set(unfilteredOutcome.imported.map { $0.title }), ["Short Clip", "Voice Note"])
+    }
+
+    func testExportedAudioDocumentPreservesEmbeddedTagsAndRejectsIneligibleFile() async throws {
+        let dir = makeTemporaryDirectory(self)
+        let source = try TestAudio.tone(seconds: 1.5, format: .m4a, in: dir, name: "Tagged")
+        let tagged = try XCTUnwrap(
+            Mp4Tagger.tag(
+                try Data(contentsOf: source),
+                title: "Signal",
+                artist: "Orbit",
+                album: "Telemetry",
+                lyrics: "[00:00.50]Hello",
+                cover: nil,
+                coverIsPng: false
+            ))
+        try tagged.write(to: source)
+
+        let doc = ExportedAudioDocument(sourceURL: source, suggestedFileName: "Orbit - Signal.m4a")
+        XCTAssertEqual(doc.contentType, .mpeg4Audio)
+        let wrapper = try doc.makeFileWrapper()
+        XCTAssertEqual(wrapper.preferredFilename, "Orbit - Signal.m4a")
+        let exportedBytes = try XCTUnwrap(wrapper.regularFileContents)
+        XCTAssertEqual(exportedBytes, tagged)
+
+        let written = dir.appending(path: "Orbit - Signal.m4a")
+        try exportedBytes.write(to: written)
+        let readBack = await EmbeddedTags.read(from: written)
+        XCTAssertTrue(readBack.isPlayable)
+        XCTAssertEqual(readBack.title, "Signal")
+        XCTAssertEqual(readBack.artist, "Orbit")
+        XCTAssertEqual(readBack.album, "Telemetry")
+        XCTAssertEqual(readBack.lyrics, "[00:00.50]Hello")
+
+        let missingDoc = ExportedAudioDocument(
+            sourceURL: dir.appending(path: "Missing.m4a"), suggestedFileName: "Missing.m4a")
+        XCTAssertThrowsError(try missingDoc.makeFileWrapper())
+    }
+
+    func testSongActionsSheetShowsExportToFilesEnabledForEligibleAndUnavailableForDeniedTracks() async throws {
+        await enableAccessibilityTree()
+        let library = makeTestDownloadLibrary(self)
+        let songs = try await importTones(1, into: library, test: self)
+        let localSong = try XCTUnwrap(songs.first)
+        let service = FakeDownloadsService(library: library)
+        let (model, _) = makeDownloadsTestModel(self, service: service)
+        let fakeCollections = FakeCollectionsService()
+        fakeCollections.downloaded = [localSong.videoId]
+        CollectionsStore.install(CollectionsStore(service: fakeCollections, likeState: model.likeState), for: model)
+
+        let allowedSheet = await host(
+            SongActionsSheet(song: localSong), model: model, inNavigation: false, inScene: true, settle: 0.8)
+        let allowedControl = await allowedSheet.view.control(
+            identifier: "songActions.exportToFiles", label: DownloadsText.exportToFiles)
+        let allowedButton = try XCTUnwrap(
+            allowedControl, "Export to Files row missing: \(allowedSheet.view.renderedLabels)")
+        XCTAssertFalse(allowedButton.accessibilityTraits.contains(.notEnabled))
+
+        service.exportEligibilityOverride = { _ in .denied(.sourceNotPermitted) }
+        let deniedSheet = await host(
+            SongActionsSheet(song: localSong), model: model, inNavigation: false, inScene: true, settle: 0.8)
+        let deniedLabels = deniedSheet.view.renderedLabels
+        XCTAssertTrue(
+            deniedLabels.contains { $0.contains(DownloadsText.exportToFiles) },
+            "Export to Files row missing when denied: \(deniedLabels)")
+        XCTAssertTrue(
+            deniedLabels.contains { $0.contains(DownloadsText.exportUnavailable) },
+            "Unavailable status missing when denied: \(deniedLabels)")
+        let deniedControl = await deniedSheet.view.control(
+            identifier: "songActions.exportToFiles", label: DownloadsText.exportToFiles)
+        let deniedButton = try XCTUnwrap(deniedControl)
+        XCTAssertTrue(deniedButton.accessibilityTraits.contains(.notEnabled))
     }
 }

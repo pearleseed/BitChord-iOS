@@ -1,6 +1,54 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "export_to_files" : {
+      "comment" : "Song actions menu item to copy a single permitted local or downloaded audio file into Files.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Export to Files"
+          }
+        }
+      }
+    },
+    "export_unavailable" : {
+      "comment" : "Trailing status shown when a track cannot be exported to Files (protected, segmented, or disallowed by its source).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unavailable"
+          }
+        }
+      }
+    },
+    "exported_to_files" : {
+      "comment" : "Notice shown after exporting a single audio file to Files. %@ is the saved file name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exported %@"
+          }
+        }
+      }
+    },
+    "import_from_files" : {
+      "comment" : "Toolbar button on Local Music to import audio files or folders from Files.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import from Files"
+          }
+        }
+      }
+    },
     "no_downloaded_tracks" : {
       "comment" : "The Downloads folder with nothing in it. Android hard-coded this in MainViewModel's openDetail (\"No downloaded tracks\").",
       "extractionState" : "stale",

@@ -16,6 +16,7 @@ extension AppSettingsTests {
         settings.wifiOnlyDownloads = false
         settings.autoDownloadLikedSongs = true
         settings.autoSyncSavedPlaylists = true
+        settings.filterNonMusicAudio = false
         settings.crossfadeSeconds = 6
         settings.smartFadeEnabled = true
         settings.automixPerformanceMode = .performance
@@ -117,6 +118,7 @@ extension AppSettingsTests {
         XCTAssertFalse(restored.wifiOnlyDownloads)
         XCTAssertTrue(restored.autoDownloadLikedSongs)
         XCTAssertTrue(restored.autoSyncSavedPlaylists)
+        XCTAssertFalse(restored.filterNonMusicAudio)
         XCTAssertEqual(restored.crossfadeSeconds, 6)
         XCTAssertTrue(restored.smartFadeEnabled)
         XCTAssertEqual(restored.automixPerformanceMode, .performance)

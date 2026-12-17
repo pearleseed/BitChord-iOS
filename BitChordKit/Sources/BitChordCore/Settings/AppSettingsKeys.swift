@@ -15,6 +15,7 @@ extension AppSettings {
         case wifiOnlyDownloads = "wifi_only_downloads"
         case autoDownloadLikedSongs = "auto_download_liked_songs"
         case autoSyncSavedPlaylists = "auto_sync_saved_playlists"
+        case filterNonMusicAudio = "filter_non_music_audio"
 
         // Playback
         case crossfadeSeconds = "crossfade_seconds"

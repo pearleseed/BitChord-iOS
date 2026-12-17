@@ -5,7 +5,7 @@ import Observation
 //
 // Dropped as Android-only (PORTING.md §3 and §4): export_downloads, output_pcm_mode,
 // prefer_usb_dac, high_performance_mode, performance_refresh_rate, liquid_glass,
-// stop_on_task_removed, filter_non_music_audio and local_music_folder_uri (MediaStore scanning),
+// stop_on_task_removed, local_music_folder_uri (MediaStore scanning),
 // audioSessionId. `meteredConnection` is replaced by NetworkMonitor (pass its status to the
 // derived-value methods). The Automix runtime flows (smartMixInProgress, smartAnalysis, …) were
 // never settings and belong to Playback/Automix; their value types live in SettingsEnums.swift.
@@ -134,6 +134,12 @@ public final class AppSettings {
     /// Keep downloaded playlists current by downloading new tracks added remotely. Off by default.
     public var autoSyncSavedPlaylists: Bool = false {
         didSet { write(.autoSyncSavedPlaylists, autoSyncSavedPlaylists) }
+    }
+
+    /// Skip clips under 30 seconds, WAV files, voice notes, and recordings folders during folder
+    /// imports. On by default; individual file picks are always imported.
+    public var filterNonMusicAudio: Bool = true {
+        didSet { write(.filterNonMusicAudio, filterNonMusicAudio) }
     }
 
     // MARK: Playback
@@ -1149,6 +1155,7 @@ public final class AppSettings {
         wifiOnlyDownloads = readBool(.wifiOnlyDownloads, default: true)
         autoDownloadLikedSongs = readBool(.autoDownloadLikedSongs, default: false)
         autoSyncSavedPlaylists = readBool(.autoSyncSavedPlaylists, default: false)
+        filterNonMusicAudio = readBool(.filterNonMusicAudio, default: true)
 
         crossfadeSeconds = readInt(.crossfadeSeconds, default: 0)
         smartFadeEnabled = readBool(.smartFadeEnabled, default: false)

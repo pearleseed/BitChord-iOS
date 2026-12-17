@@ -84,6 +84,10 @@ extension SettingsScreen {
             SettingsToggleRow(
                 symbol: "arrow.triangle.2.circlepath", title: L10n.autoSyncSavedPlaylists,
                 subtitle: L10n.autoSyncSavedPlaylistsSubtitle, isOn: $settings.autoSyncSavedPlaylists)
+        case .filterNonMusicAudio:
+            SettingsToggleRow(
+                symbol: "line.3.horizontal.decrease.circle", title: L10n.filterNonMusicAudio,
+                subtitle: L10n.filterNonMusicAudioSubtitle, isOn: $settings.filterNonMusicAudio)
 
         case .preferMusicOnly:
             SettingsToggleRow(

@@ -94,6 +94,12 @@
             return await LocalMusicImporter(library: DownloadLibrary(store: DownloadStore(root: scratch))).importItems(
                 at: urls)
         }
+
+        func exportEligibility(for song: Song) -> FileTransferPolicy.ExportEligibility {
+            let fileURL = song.localUri.flatMap(URL.init(string:)).flatMap { $0.isFileURL ? $0 : nil }
+            return FileTransferPolicy.evaluate(
+                fileURL: fileURL, isProtected: song.privateUploadOwner != nil)
+        }
         func cancelDownload(_ videoId: String) { session.forget(videoId) }
         func retryDownload(_ videoId: String) {
             guard let item = session.item(videoId) else { return }

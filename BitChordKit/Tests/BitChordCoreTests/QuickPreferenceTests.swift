@@ -14,6 +14,7 @@ final class QuickPreferenceTests: XCTestCase {
         settings.sleepTimerFadeOut = true
         settings.autoDownloadLikedSongs = true
         settings.autoSyncSavedPlaylists = true
+        settings.filterNonMusicAudio = false
         settings.onboardingCompleted = true
         settings.onboardingDisplayName = "Maya"
         settings.homeShowRecents = false
@@ -37,6 +38,7 @@ final class QuickPreferenceTests: XCTestCase {
         XCTAssertEqual(backup["sleep_timer_fade_out"], .bool(true))
         XCTAssertEqual(backup["auto_download_liked_songs"], .bool(true))
         XCTAssertEqual(backup["auto_sync_saved_playlists"], .bool(true))
+        XCTAssertEqual(backup["filter_non_music_audio"], .bool(false))
         XCTAssertEqual(backup["onboarding_display_name"], .string("Maya"))
         XCTAssertEqual(backup["home_show_recents"], .bool(false))
         XCTAssertEqual(backup["home_show_top_picks"], .bool(false))
@@ -60,6 +62,7 @@ final class QuickPreferenceTests: XCTestCase {
         XCTAssertFalse(settings.sleepTimerFadeOut)
         XCTAssertFalse(settings.autoDownloadLikedSongs)
         XCTAssertFalse(settings.autoSyncSavedPlaylists)
+        XCTAssertTrue(settings.filterNonMusicAudio)
         XCTAssertEqual(settings.onboardingDisplayName, "")
         XCTAssertTrue(settings.homeShowRecents)
         XCTAssertTrue(settings.homeShowTopPicks)
@@ -84,6 +87,7 @@ final class QuickPreferenceTests: XCTestCase {
         XCTAssertFalse(settings.showCacheFolder)
         XCTAssertTrue(settings.autoDownloadLikedSongs)
         XCTAssertTrue(settings.autoSyncSavedPlaylists)
+        XCTAssertFalse(settings.filterNonMusicAudio)
         XCTAssertEqual(settings.onboardingDisplayName, "Maya")
         XCTAssertFalse(settings.homeShowRecents)
         XCTAssertFalse(settings.homeShowTopPicks)

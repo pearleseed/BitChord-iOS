@@ -125,6 +125,38 @@ final class LocalMusicImportTests: XCTestCase {
         XCTAssertEqual(deletion.freedBytes, size)
         XCTAssertTrue(library.songs().isEmpty)
     }
+
+    func testFolderImportRespectsConfigurableFilterAndSkipsTruncatedFiles() async throws {
+        let dir = try makeTemporaryDirectory()
+        let folder = dir.appending(path: "LibraryFolder", directoryHint: .isDirectory)
+        let recordings = folder.appending(path: "Recordings", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: recordings, withIntermediateDirectories: true)
+
+        _ = try TestAudio.m4a(seconds: 30.5, at: folder.appending(path: "Full Track.m4a"))
+        _ = try TestAudio.m4a(seconds: 29.0, at: folder.appending(path: "TwentyNine.m4a"))
+        _ = try TestAudio.m4a(seconds: 31.0, at: recordings.appending(path: "Voice Take.m4a"))
+        _ = try TestAudio.wav(seconds: 3.0, at: folder.appending(path: "Clip.wav"))
+
+        // Truncated audio file must never enter the library regardless of filter setting.
+        let validSource = try TestAudio.m4a(seconds: 2.0, at: dir.appending(path: "valid.m4a"))
+        let truncatedBytes = try Data(contentsOf: validSource).prefix(64)
+        try Data(truncatedBytes).write(to: folder.appending(path: "Truncated.m4a"))
+
+        let filteredLibrary = DownloadLibrary(store: DownloadStore(root: dir.appending(path: "store-filtered")))
+        let filteredImporter = LocalMusicImporter(library: filteredLibrary, filterNonMusicAudio: true)
+        let filtered = await filteredImporter.importItems(at: [folder])
+        XCTAssertEqual(filtered.imported.map(\.title), ["Full Track"])
+        XCTAssertTrue(filtered.skipped.contains { $0.name == "Truncated.m4a" })
+
+        let unfilteredLibrary = DownloadLibrary(store: DownloadStore(root: dir.appending(path: "store-unfiltered")))
+        let unfilteredImporter = LocalMusicImporter(library: unfilteredLibrary, filterNonMusicAudio: false)
+        let unfiltered = await unfilteredImporter.importItems(at: [folder])
+        XCTAssertEqual(
+            Set(unfiltered.imported.map(\.title)),
+            ["Full Track", "TwentyNine", "Voice Take", "Clip"])
+        XCTAssertFalse(unfilteredLibrary.songs().contains { $0.title == "Truncated" })
+        XCTAssertTrue(unfiltered.skipped.contains { $0.name == "Truncated.m4a" })
+    }
 }
 
 /// The AVFoundation double-duration fix for fragmented MP4 (no Android counterpart).

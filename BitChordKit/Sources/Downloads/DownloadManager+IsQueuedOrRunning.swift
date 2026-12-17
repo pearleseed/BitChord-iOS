@@ -201,8 +201,18 @@ extension DownloadManager {
             try Task.checkCancellation()
             guard isCurrent(original) else { throw CancellationError() }
             let file = try pendingFile.commit()
+            let isSegmented = route.kind == .hls || route.kind == .dash
             library.remember(
-                asked: song, fetched: song, file: file, downloadFormat: route.downloadFormat, artworkPath: artworkPath)
+                asked: song,
+                fetched: song,
+                file: file,
+                downloadFormat: route.downloadFormat,
+                artworkPath: artworkPath,
+                isSegmented: isSegmented,
+                isProtected: song.privateUploadOwner != nil,
+                sourceOrigin: transfer.stream.origin,
+                sourceConfigId: transfer.stream.sourceConfigId
+            )
             session.done(song.videoId)
             active.removeValue(forKey: song.videoId)
             TrackLog.d("Downloads", "saved \(record.fileName)")

@@ -238,10 +238,18 @@ final class SettingsQualityTests: XCTestCase {
         let downloads = SettingsCatalog.allGroups(visibility: .init()).first { $0.id == "downloads" }!
         XCTAssertEqual(
             downloads.rows.map(\.id),
-            [.downloadQuality, .downloadWifiOnly, .autoDownloadLikedSongs, .autoSyncSavedPlaylists])
+            [
+                .downloadQuality, .downloadWifiOnly, .autoDownloadLikedSongs, .autoSyncSavedPlaylists,
+                .filterNonMusicAudio
+            ])
         XCTAssertTrue(downloads.rows[1].isSubRow)
         XCTAssertFalse(downloads.rows[2].isSubRow)
         XCTAssertFalse(downloads.rows[3].isSubRow)
+        XCTAssertFalse(downloads.rows[4].isSubRow)
+
+        let filterMatches = SettingsCatalog.groups(visibility: .init(), search: SettingsSearch("recordings"))
+            .flatMap(\.rows).map(\.id)
+        XCTAssertTrue(filterMatches.contains(.filterNonMusicAudio))
     }
 
     func testThePickerSheetRenders() {

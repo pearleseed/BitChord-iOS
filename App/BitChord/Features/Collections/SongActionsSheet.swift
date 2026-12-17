@@ -5,6 +5,7 @@ import Playback
 import PlaybackPolicy
 import SwiftUI
 import Theming
+import UniformTypeIdentifiers
 
 /// The song menu (ports ui/components/SongActionsSheet.kt, with the callbacks MainActivity.kt wires
 /// into it).
@@ -29,6 +30,8 @@ struct SongActionsSheet: View {
     @State private var localPlaylistID: String?
     @State private var links: Song?
     @State private var resolvingLinks = false
+    @State private var exportDocument: ExportedAudioDocument?
+    @State private var showingFileExporter = false
 
 }
 
@@ -109,6 +112,22 @@ extension SongActionsSheet {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sheet.songActions")
         .inAppLayoutDirection()
+        .fileExporter(
+            isPresented: $showingFileExporter,
+            document: exportDocument,
+            contentType: exportDocument?.contentType ?? .audio,
+            defaultFilename: exportDocument?.suggestedFileName
+        ) { result in
+            switch result {
+            case .success(let exportedURL):
+                downloads.notify(DownloadsText.exportedToFiles(exportedURL.lastPathComponent), "checkmark.circle")
+            case .failure(let error):
+                if (error as NSError).code != NSUserCancelledError && !(error is CancellationError) {
+                    downloads.notify(L10n.exportFailed(error.localizedDescription), AppSymbol.error)
+                }
+            }
+            exportDocument = nil
+        }
     }
 
     @ViewBuilder
@@ -204,6 +223,22 @@ extension SongActionsSheet {
                     close()
                     downloads.remove(song, fromLocalPlaylist: playlistID)
                 }
+            }
+            let exportEligibility = downloads.service.exportEligibility(for: song)
+            SheetActionRow(
+                symbol: "square.and.arrow.up",
+                label: DownloadsText.exportToFiles,
+                value: exportEligibility.isAllowed ? nil : DownloadsText.exportUnavailable,
+                accent: palette.accentColor,
+                enabled: exportEligibility.isAllowed,
+                identifier: "songActions.exportToFiles"
+            ) {
+                guard case .allowed(let fileURL, let fileName) = downloads.service.exportEligibility(for: song) else {
+                    downloads.notify(DownloadsText.exportUnavailable, AppSymbol.error)
+                    return
+                }
+                exportDocument = ExportedAudioDocument(sourceURL: fileURL, suggestedFileName: fileName)
+                showingFileExporter = true
             }
             SheetDivider(color: palette.dividerColor, vertical: 6)
         }
