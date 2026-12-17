@@ -12,7 +12,7 @@ BitChord is a native SwiftUI music player for iOS 17+. It supports signed-out Yo
 
 ### Backlog
 
-The [21 phase plans](superpowers/plans/2026-12-12-feature-checklist.md#phase-roadmap) group the 50 tasks into updates of two or three tasks each. Phases 01–09, 11–15, 17, T29 and T46 have implementation and automated test evidence below; T30 and T45 have offline verification evidence pending live Spotify / Google Drive OAuth credentials. **11 tasks remain open.** Continue with [playback and widget checks](superpowers/plans/phases/18-playback-and-widget-checks.md). Run `python3 scripts/porting-progress.py` to count the boxes below by phase.
+The [21 phase plans](superpowers/plans/2026-12-12-feature-checklist.md#phase-roadmap) group the 50 tasks into updates of two or three tasks each. Phases 01–09, 11–15, 17, T29 and T46 have implementation and automated test evidence below; T30, T45 and Phases 18–19 (T01–T05) have offline/simulator verification evidence pending live OAuth credentials, physical hardware, remote observation, or domain/signing grants. **11 tasks remain open.** Continue with [Siri and CarPlay](superpowers/plans/phases/20-siri-and-carplay.md) (or close remaining hardware/account checks in Phases 18–19 when equipment and credentials are available). Run `python3 scripts/porting-progress.py` to count the boxes below by phase.
 
 | Work | Open | What to do |
 | --- | ---: | --- |
@@ -116,6 +116,18 @@ The first full iOS simulator run had 3,843 passes, 68 skips and three failures. 
 - **T48 · Evaluate additional audio formats (KEEP FILTERS CLOSED)** — Evaluated spec-valid redistributable fixtures (`sample.dsf`, `sample.dff`, `sample.webm`, plus truncated `.dsf`/`.dff`/`.webm`/`.m4a`/`.wav`/`.flac` and tagged `.m4a`/`.flac` positive controls) natively via `FormatEligibility.probe(url:)` (`AVURLAsset` + `AVAssetReader` PCM decode/seek + `EmbeddedTags.read`) on both macOS host (`MacOSX27.3.sdk`) and iOS Simulator (`BitChord QA`, iOS 27.2). All three additional formats returned `isPlayable=false`, `decodes=false`, `seeks=false`, `readsTags=false` on both platforms while tagged `.m4a`/`.flac` controls passed all three; kept `LocalMediaFilter` and `MediaTagger.taggable` closed without adding third-party dependencies, documented `"DSD → PCM"` / `"Opus → PCM"` conversion labeling in `FormatEligibility`, and wired O(1) symlink-aware, transient-error-safe container preflight and pre-import/pre-queue rejection across `LocalMusicImporter`, `PlaybackSourceFactory`, and `PlayerController` (`FormatEligibilityTests` 13/13 on macOS + iOS Sim, simulator `LocalFormatQueueRejectionTests` 4/4, `PlayerControllerWiringTests` 11/11).
 - **Full Phase 17 regression (`5153bc7`)** — `scripts/lint.sh` (exit 0), `scripts/app-build.sh` (exit 0), `scripts/kit-test.sh` (3,303 passes, 62 skips, 0 failures across 3,365 executed tests in 18 targets, including `DownloadsTests` 216/218 with 2 live skips and `BitChordCoreTests` 160/160), and `BITCHORD_WARM_SIM_UDID=05AF8F18-DC44-44E3-8EB4-0C96D0E839E5 scripts/sim-test.sh` on `BitChord QA` (iOS 27.2: 4,349 passes, 66 skips, 0 failures across 4,415 executed tests in 19 targets, including `BitChordTests` 1,046/1,047 with 1 skip and `DownloadsTests` 216/218 with 2 skips) all passed. Interactive iOS Files `.fileExporter` picker cancel/overwrite UX, physical-device codec confirmation, and remaining live V4 checks remain manual/hardware checks.
 
+**Phase 18 · December 17, 2026** — On `phase-18-19-system-surfaces` (`d149b1f..883dfa3`, kept `[ ]` open pending physical hardware):
+
+- **T01 · Background playback and lock-screen controls (partially verified offline / simulator)** — Fixed `AudioPlayerEngine.stop()` clearing `resumeAfterInterruption = false` and duplicate `.interruptionBegan` preserving `resumeAfterInterruption` without overwriting it to `false` (`d149b1f`). Verified single remote-command registration per engine (`SystemRemoteCommandCenter.activate` / `AudioPlayerEngine.init`) and `UIBackgroundModes` `audio` in `App/Config/BitChord-Info.plist`. `LockedTransportTests`, `RemoteCommandTests`, `AudioSessionEventTests`, and `NowPlayingInfoTests` passed on macOS host (`PlaybackTests` 21/21 standalone, 201/202 with 1 skip in full kit run) and `BitChord QA` simulator (`BitChordTests/LockedTransportTests` 2/2, `PlaybackTests` 204/210 with 6 skips in full sim run). Blocked hardware checks: physical iPhone (`pearle` offline) locked-screen playback, Control Center, real AirPods headset clicks, and OS call interruption.
+- **T02 · Audio output picker (partially verified offline / simulator)** — Characterized paused route loss (`.outputDeviceUnavailable` followed by `.interruptionEnded(shouldResume: true)` preserving pause and playhead position) and live `AudioOutputSheet` updates across speaker → AirPods → AirPlay → speaker transitions without replacing the queue (`4a9be8b`, `RouteContinuityTests` 2/2 + `AudioOutputPickerTests` 2/2). Blocked hardware checks: real `AVRoutePickerView` handoff to physical AirPods/AirPlay receivers and receiver audio verification.
+- **T05 · Home-screen widgets (partially verified offline / simulator)** — Fixed `WidgetSnapshotObserver` stale-artwork race by cancelling superseded `artworkTask`s, bumping `artworkGeneration`, gating writes on `(!Task.isCancelled, artworkGeneration, videoId, artworkURL)`, and adding container/image-loader injection (`NowPlayingSnapshot.artworkFileURL(in:)`, `WidgetArt.load(for:in:)`), while confirming matching `group.com.music.bitchord` entitlements across `BitChord` and `BitChordWidget` (`883dfa3`, `HomeScreenWidgetTests` 9/9, `WidgetSnapshotTests` 3/3, `WidgetDeliveryTests` 3/3, `scripts/app-build.sh` exit 0). Blocked hardware checks: live SpringBoard widget pinning, cross-process WidgetKit timeline refresh, and button wakeup with a suspended host app.
+
+**Phase 19 · December 17, 2026** — On `phase-18-19-system-surfaces` (`11141b7..bdeff80`, kept `[ ]` open pending live account and domain/signing grants):
+
+- **T03 · Discord Rich Presence (partially verified offline / simulator)** — Fixed stale `READY`/artwork/disable/logout/token-swap races across `DiscordGatewaySocket` (`presenceGeneration` + `latestClientGeneration` fencing and `invalidateDisconnectedPresence`), `DiscordPresenceClient` (`OSAllocatedUnfairLock` generation + synchronous `beginTeardown()`), and `DiscordPresenceObserver` (`SettingsSnapshot` `ChangeTracker`, `tearDownClient()`, and `reconcileForeground()` wired into `AppModel.scenePhaseChanged(.active)` without keeping the app awake in background) (`11141b7`, `bdeff80`; `IntegrationsTests` 83/83 on macOS & iOS Sim including `DiscordPresenceStaleCallbackTests` 6/6, `DiscordGatewayPayloadTests`, `DiscordGatewayBackoffTests`, plus `DiscordPresenceScreenTests` 7/7 and `PresenceResumeTests` 7/7). Blocked live checks: authorized Discord test account, live gateway connection, and remote observer verification.
+- **T04 · Deep links and sharing into the app (partially verified offline / simulator)** — Extracted `SharedLinkHandoff.deliver(_:open:to:now:)` for `ShareViewController` and added deterministic `now:` clock injection to `SharedLinkInbox.drain(defaults:model:now:)` while keeping `applinks:` omitted from `App/Config/BitChord.entitlements` (`ad33917`, `bdeff80`; `DeepLinkShareTests` 5/5, `DeepLinkRoutingTests` 7/7, `InviteDeliveryTests` 3/3 verifying direct open vs refused-open 599 s consume-once / 601 s expiry, invalid hosts/codes, and party-switch confirmation). Blocked live/signing checks: `https://bitchord.kushagrasingh.in/invite/*` Universal Links with/without the app installed (requires hosted `apple-app-site-association` + `applinks:` provisioning grant) and physical Share Sheet extension UI.
+- **Phases 18–19 full regression (`bdeff80`)** — `scripts/lint.sh` (exit 0), `scripts/app-build.sh` (exit 0), `scripts/kit-test.sh` (3,309 passes, 62 skips, 0 failures across 3,371 executed tests in 18 targets, including `ListenTogetherTests` 137/138 with 1 live skip, `IntegrationsTests` 83/83, `PlaybackTests` 201/202 with 1 skip), and `BITCHORD_WARM_SIM_UDID=05AF8F18-DC44-44E3-8EB4-0C96D0E839E5 scripts/sim-test.sh` on `BitChord QA` (iOS 27.2: 4,372 passes, 66 skips, 0 failures across 4,438 executed tests in 19 targets, including `BitChordTests` 1,063/1,064 with 1 skip, `IntegrationsTests` 83/83, `ListenTogetherTests` 137/137, `PlaybackTests` 204/210 with 6 skips) all passed. `BITCHORD_PARTY_SERVER` was unset in this shell, so live `V5` `PartyLiveE2ETests` was not rerun alongside offline `ListenTogetherTests` / `ListenTogetherWiringTests`.
+
 **Updating this document**
 
 1. Use the checkbox in §2 for T01–T07 or §7 for T08–T50. Track implementation steps in the linked plan. When starting work, add the owner or PR beside the checkbox if available.
@@ -194,7 +206,9 @@ Android filenames in this section start at the [1.7 source directory](https://gi
   - `PlaybackTests/RemoteCommandTests.testTheDefaultActionsDriveTheEngine`
   - `PlaybackTests/NowPlayingInfoTests.testTheInfoDescribesTheItemAndItsProgress`
   - `PlaybackTests/AudioSessionEventTests.testPullingTheHeadphonesPausesForGood`
-- Remaining check — playing with the screen locked and the real lock screen, Control Center and AirPods controls can't be exercised from tests. The audio background mode, remote commands and now-playing info are implemented and their logic is tested (tests above).
+  - `BitChordTests/LockedTransportTests.testOneAdvancePerCommand`
+  - `BitChordTests/LockedTransportTests.testInterruptionResumeNoResumeAndManualPauseDuringInterruption`
+- Remaining check — **Partially verified (offline / simulator)** (`d149b1f`, `bdeff80`): single remote registration, `audio` background mode, single-advance command handling, interruption resume/no-resume, manual pause during interruption, disconnect pause, and `stop()` clearing Now Playing and `resumeAfterInterruption` are tested. Playing with the screen locked and real lock-screen, Control Center, AirPods, and OS call interruptions remain blocked on physical device hardware (`pearle` offline).
 
 **Queue**
 
@@ -780,8 +794,10 @@ Android filenames in this section start at the [1.7 source directory](https://gi
 - Acceptance — the system route picker opens and switches to AirPods.
 - Tests
   - `BitChordTests/AudioOutputPickerTests.testTheSheetCarriesTheSystemRoutePickerAndTheVolume`
+  - `BitChordTests/RouteContinuityTests.testRouteLossWhilePaused`
+  - `BitChordTests/RouteContinuityTests.testRouteSwitchesRefreshDisplayedOutputWithoutReplacingQueue`
   - `PlaybackPolicyTests/AudioRoutingTests.testOneRowPerDeviceWithTheMediaProfilePreferred`
-- Remaining check — switching to AirPods through the system route picker needs hardware. The sheet with the `AVRoutePickerView` and the volume control, and the output listing, are tested (tests above).
+- Remaining check — **Partially verified (offline / simulator)** (`4a9be8b`, `bdeff80`): the `AVRoutePickerView` sheet, volume control, output listing, paused route loss, and live route-change sheet updates without replacing the queue are tested. Switching to physical AirPods or AirPlay receivers through the system route picker remains blocked on hardware.
 
 **Audio pipeline dialog**
 
@@ -923,8 +939,10 @@ Android filenames in this section start at the [1.7 source directory](https://gi
   - `IntegrationsTests/DiscordGatewayCloseCodeTests.testRejectedTokenStopsTheGatewayForGood`
   - `IntegrationsTests/DiscordGatewayCloseCodeTests.testANewSessionPublishesThePresenceOnce`
   - `IntegrationsTests/DiscordPresenceBuildingTests.testButtonsResolveVariablesAndCarryURLs`
+  - `IntegrationsTests/DiscordPresenceStaleCallbackTests.testStaleSendActivityWaitingForReadyNeverOverwritesLaterClearAndTrackB`
   - `BitChordTests/DiscordPresenceScreenTests.testAPastedTokenIsVerifiedBeforeItIsSaved`
-- Remaining check — a real status on a Discord account needs a live account and gateway, and iOS suspends the socket in the background (section 4). The gateway handshake is tested against a local fake server. Nothing tests `DiscordPresenceObserver`. `DiscordGatewayHandshakeTests.testAReadyOverOneMebibyteStillOpensTheSession` used to flake because the fake gateway's 100 ms heartbeat interval raced its 3 MiB READY. Q3 recommends not shipping this in v1, though it is built.
+  - `BitChordTests/PresenceResumeTests.testLatestPresenceOnly`
+- Remaining check — **Partially verified (offline / simulator)** (`11141b7`, `bdeff80`): the gateway handshake, `DiscordPresenceObserver`, foreground reconciliation, stale callback/artwork cancellation, and disable/logout clearing are verified against local fake transports and HTTP stubs. A real status observed from a second Discord client remains blocked without an authorized live Discord test account (and iOS suspends sockets in the background; Q3 recommends not shipping this in v1, though it is built).
 
 </details>
 
@@ -1078,8 +1096,10 @@ Android filenames in this section start at the [1.7 source directory](https://gi
   - `BitChordTests/DeepLinkRoutingTests.testAYouTubeMusicAlbumLinkOpensThatAlbum`
   - `BitChordTests/DeepLinkRoutingTests.testAPartyInviteOpensListenTogetherWithTheCodeWaiting`
   - `BitChordTests/DeepLinkShareTests.testSharedTextWithALinkInItOpensTheSong`
+  - `BitChordTests/InviteDeliveryTests.testConsumeOnce`
+  - `BitChordTests/InviteDeliveryTests.testPartyInviteRequiresConfirmationBeforeChangingParties`
   - `InnerTubeTests/MusicLinkTests.testWatchLinksOnEveryYouTubeHostPlayTheVideo`
-- Remaining check — Universal Links are not set up: `App/Config/BitChord.entitlements` has no associated-domains entry, so `https://bitchord.kushagrasingh.in/...` party invites can't open the app (Q13: needs the `apple-app-site-association` file hosted). Only the `bitchord://` scheme and the share extension work. Tapping a YouTube Music link in Messages can't open the app on iOS (section 4), so the share extension is the equivalent; the extension is tested only at the handoff logic level.
+- Remaining check — **Partially verified (offline / simulator)** (`ad33917`, `bdeff80`): `SharedLinkHandoff.deliver`, 600-second inbox consume-once / expiry, `bitchord://` deep links, `JamInviteLink` host/code validation, and party-switch confirmation are verified offline. Universal Links remain blocked (`App/Config/BitChord.entitlements` omits `applinks:` without hosted `apple-app-site-association` on `bitchord.kushagrasingh.in` and a matching provisioning grant; Q13), and physical Share Sheet invocation remains a device check.
 
 **Haptics**
 
@@ -1116,7 +1136,9 @@ Android filenames in this section start at the [1.7 source directory](https://gi
   - `BitChordTests/HomeScreenWidgetTests.testEachWidgetIntentReachesTheAppsHandler`
   - `BitChordTests/HomeScreenWidgetTests.testTheWidgetShowsTheCurrentSongAndTheToggleFollowsPlayWhenReady`
   - `BitChordTests/WidgetSnapshotTests.testPlayingWritesWhatTheWidgetShows`
-- Remaining check — the widgets' timelines and the extension-to-app intent hop need a device (or a widget-capable simulator session). The app-side logic and a render smoke test are covered (tests above).
+  - `BitChordTests/WidgetDeliveryTests.testStaleArtworkDoesNotWin`
+  - `BitChordTests/WidgetDeliveryTests.testWidgetIntentActionsAndQueueBoundaries`
+- Remaining check — **Partially verified (offline / simulator)** (`883dfa3`, `bdeff80`): app-group container selection, stale-artwork cancellation, `SystemIntentHandler` / `WidgetTransport`, queue-boundary dimming, unreadable-group fallback, render smoke tests, and `BitChordWidget` compilation are verified. Live SpringBoard widget timelines and suspended-app extension intent delivery remain blocked on a signed widget-capable device session.
 
 **Car integration**
 
