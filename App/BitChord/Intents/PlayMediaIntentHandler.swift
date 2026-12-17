@@ -18,16 +18,21 @@ final class PlayMediaIntentHandler: NSObject, INPlayMediaIntentHandling {
         await SystemIntentBridge.handler?.play(request: query) ?? .unavailable
     }
 
+    private static func normalized(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let collapsed = raw.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return collapsed.isEmpty ? nil : collapsed
+    }
+
     /// The words to search for: the media's name, else its artist or album ("play some Daft Punk").
     static func query(of intent: INPlayMediaIntent) -> String? {
         let search = intent.mediaSearch
-        let candidates = [search?.mediaName, search?.artistName, search?.albumName]
-        let named = candidates.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-        guard var query = named.first else { return nil }
+        let mediaName = normalized(search?.mediaName)
+        let artistName = normalized(search?.artistName)
+        let albumName = normalized(search?.albumName)
+        guard var query = [mediaName, artistName, albumName].compactMap({ $0 }).first else { return nil }
         // "Play Get Lucky by Daft Punk": the artist narrows the search the way typing both would.
-        if search?.mediaName != nil, let artist = search?.artistName, !artist.isEmpty,
-            !query.localizedCaseInsensitiveContains(artist)
-        {
+        if mediaName != nil, let artist = artistName, !query.localizedCaseInsensitiveContains(artist) {
             query += " \(artist)"
         }
         return query
@@ -39,7 +44,7 @@ final class PlayMediaIntentHandler: NSObject, INPlayMediaIntentHandling {
         // The search results need the screen.
         case .showedSearch: return .continueInApp
         case .nothingToPlay: return .failureNoUnplayedContent
-        case .unavailable: return .failure
+        case .searchFailed, .unavailable: return .failure
         }
     }
 }

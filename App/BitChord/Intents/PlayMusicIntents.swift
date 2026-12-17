@@ -64,7 +64,7 @@ enum PlayIntentRunner {
         case .showedSearch:
             throw PlayMusicIntent().needsToContinueInForegroundError()
         // Without an error Siri and Shortcuts would report a run that played nothing as done.
-        case .nothingToPlay, .unavailable:
+        case .nothingToPlay, .searchFailed, .unavailable:
             throw NothingPlayedError()
         }
     }

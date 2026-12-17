@@ -35,6 +35,8 @@ enum SystemPlayOutcome: String, Sendable, Equatable {
     case resumed
     /// Nothing matched; the app opens its search results instead (MainActivity's fallback).
     case showedSearch
+    /// The search itself failed (offline or server error), so nothing was changed or opened.
+    case searchFailed
     /// Nothing was named and there was nothing to resume.
     case nothingToPlay
     /// The request couldn't reach the player (this process isn't the app).

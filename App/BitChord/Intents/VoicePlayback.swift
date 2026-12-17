@@ -7,7 +7,7 @@ import PlaybackQueue
 /// `LinkRequest.Search(play = true)` / `LinkRequest.Resume` branches).
 @MainActor
 enum VoicePlayback {
-    typealias SongSearch = @MainActor (String) async -> [Song]
+    typealias SongSearch = @MainActor (String) async throws -> [Song]
 
     /// A spoken request is an instruction, so the best match starts playing (and AutoPlay carries
     /// on from it) rather than a list waiting on a phone in a pocket. If nothing matches, the
@@ -27,7 +27,13 @@ enum VoicePlayback {
             player.play()
             return .resumed
         }
-        if let top = await search(query).first {
+        let matches: [Song]
+        do {
+            matches = try await search(query)
+        } catch {
+            return .searchFailed
+        }
+        if let top = matches.first {
             player.playSong(top, source: QueueSource(title: L10n.search, type: .search))
             return .playing
         }
@@ -38,7 +44,7 @@ enum VoicePlayback {
     /// Songs only, the way MainActivity searches for a spoken request (`SearchFilter.SONGS`).
     static func searchSongs(_ repository: YTMusicRepository) -> SongSearch {
         { query in
-            let results = (try? await repository.search(query: query, filter: .songs)) ?? []
+            let results = try await repository.search(query: query, filter: .songs)
             return results.compactMap { result in
                 if case .track(let song) = result { return song }
                 return nil
