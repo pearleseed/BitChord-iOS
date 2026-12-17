@@ -611,12 +611,12 @@ final class AppModel {
         }
         let task = Task {
             await accounts.restore()
+            listenerRestored = true
+            installListener()
         }
         restoreTask = task
         await task.value
         restoreTask = nil
-        listenerRestored = true
-        installListener()
     }
 
     func ensureListenerRestored() async {

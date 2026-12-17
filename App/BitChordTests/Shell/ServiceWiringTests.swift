@@ -27,7 +27,8 @@ func makeAppModel(_ test: XCTestCase, settings: AppSettings? = nil, innerTube: I
         network: NetworkMonitor(),
         innerTube: innerTube ?? InnerTubeClient(session: makeAccountOfflineSession()),
         audioCache: nil,
-        launch: launch
+        launch: launch,
+        authStore: YouTubeAuthStore(credentials: InMemoryCredentialStore())
     )
     let engine = model.engine
     test.addTeardownBlock { @MainActor in engine.shutdown() }

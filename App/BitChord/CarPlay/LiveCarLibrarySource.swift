@@ -50,7 +50,8 @@ final class LiveCarLibrarySource: CarLibrarySource {
             let card = try? await repository.libraryPlaylists().first(where: {
                 $0.browseId == "VLLM" || $0.title.localizedCaseInsensitiveContains("liked")
             }),
-            let browseId = card.browseId
+            let browseId = card.browseId,
+            !Task.isCancelled, accountKey == expectedKey
         {
             songs = (try? await repository.browseSongs(browseId: browseId).songs) ?? []
         }

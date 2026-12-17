@@ -323,4 +323,75 @@ final class CompanionSnapshotTests: XCTestCase {
         XCTAssertEqual(bridge.watchState.lastAppliedSequence, 5)
         XCTAssertEqual(bridge.watchState.snapshot, seq5)
     }
+
+    func testBridgeWithPrePopulatedWatchStateStartsSequenceMonotonically() async throws {
+        let harness = PlayerHarness(test: self)
+        let songs = try (1...2).map { try harness.song("companioninit\($0)") }
+        harness.player.play(songs, startAt: 0)
+        await waitUntil("playing initial song") { harness.engine.isPlaying }
+
+        let widgetSnapshot = try XCTUnwrap(WidgetSnapshotObserver.snapshot(of: harness.player))
+        let existing = CompanionSnapshot.from(widgetSnapshot, sequence: 5)
+        let watch = CompanionWatchState()
+        XCTAssertTrue(watch.apply(existing))
+        XCTAssertEqual(watch.lastAppliedSequence, 5)
+
+        let bridge = SimulatedCompanionBridge(player: harness.player, watchState: watch)
+        let emitted = try XCTUnwrap(bridge.publishCurrentSnapshot())
+        XCTAssertEqual(emitted.sequence, 6)
+        XCTAssertEqual(watch.lastAppliedSequence, 6)
+        XCTAssertEqual(watch.snapshot, emitted)
+
+        XCTAssertTrue(bridge.receive(CompanionCommand(commandId: "prepop-next", action: .next)))
+        XCTAssertEqual(watch.lastAppliedSequence, 7)
+        XCTAssertEqual(watch.snapshot?.videoId, songs[1].videoId)
+    }
+
+    func testSameTrackInitialArtworkAppliesAfterStateUpdateUntilNextTrackStarts() throws {
+        let harness = PlayerHarness(test: self)
+        let songA = try makeTrack(
+            "compTrackArtA",
+            title: "Track A",
+            albumName: "Album A",
+            thumbnailUrl: "https://example.com/a.jpg",
+            in: harness.directory
+        )
+        let songB = try makeTrack(
+            "compTrackArtB",
+            title: "Track B",
+            albumName: "Album B",
+            thumbnailUrl: "https://example.com/b.jpg",
+            in: harness.directory
+        )
+        harness.player.play([songA, songB], startAt: 0)
+        let widgetA1 = try XCTUnwrap(WidgetSnapshotObserver.snapshot(of: harness.player))
+        harness.player.pause()
+        let widgetA2 = try XCTUnwrap(WidgetSnapshotObserver.snapshot(of: harness.player))
+        XCTAssertTrue(harness.player.next())
+        let widgetB3 = try XCTUnwrap(WidgetSnapshotObserver.snapshot(of: harness.player))
+
+        let snapA1 = CompanionSnapshot.from(widgetA1, sequence: 1)
+        let snapA2 = CompanionSnapshot.from(widgetA2, sequence: 2)
+        let snapB3 = CompanionSnapshot.from(widgetB3, sequence: 3)
+
+        let redData = try XCTUnwrap(CompanionSnapshot.encodeArtwork(solidImage(.red, side: 120)))
+        let watch = CompanionWatchState()
+        XCTAssertTrue(watch.apply(snapA1))
+        XCTAssertTrue(watch.apply(snapA2))
+        XCTAssertEqual(watch.lastAppliedSequence, 2)
+
+        // Track A initial artwork (seq = 1) still applies after Track A's state update (seq = 2).
+        XCTAssertTrue(
+            watch.applyArtwork(CompanionArtworkPacket(sequence: 1, videoId: songA.videoId, jpegData: redData)))
+        XCTAssertEqual(watch.artworkData, redData)
+        XCTAssertEqual(watch.artworkSequence, 1)
+
+        // Once Track B starts at seq = 3, Track A seq = 1 artwork is cleared and rejected.
+        XCTAssertTrue(watch.apply(snapB3))
+        XCTAssertNil(watch.artworkData)
+        XCTAssertEqual(watch.artworkSequence, 0)
+        XCTAssertFalse(
+            watch.applyArtwork(CompanionArtworkPacket(sequence: 1, videoId: songA.videoId, jpegData: redData)))
+        XCTAssertNil(watch.artworkData)
+    }
 }

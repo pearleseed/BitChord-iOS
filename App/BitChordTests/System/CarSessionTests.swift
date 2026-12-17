@@ -24,11 +24,13 @@ private final class SessionCarSource: CarLibrarySource {
 
     var holdRecents = false
     var holdPlaylists = false
+    var holdPages = false
     var holdSearch = false
 
     private(set) var calls: [String] = []
     private(set) var pendingRecents: [CheckedContinuation<[Song], Never>] = []
     private(set) var pendingPlaylists: [CheckedContinuation<[ShelfItem], Never>] = []
+    private(set) var pendingPages: [CheckedContinuation<[Song], Never>] = []
     private(set) var pendingSearch: [CheckedContinuation<[SearchResult], Never>] = []
 
     func isSignedIn() async -> Bool { signedIn }
@@ -66,6 +68,9 @@ private final class SessionCarSource: CarLibrarySource {
 
     func songs(browseId: String) async throws -> [Song] {
         calls.append("page:\(browseId)")
+        if holdPages {
+            return await withCheckedContinuation { pendingPages.append($0) }
+        }
         return pages[browseId] ?? []
     }
 
@@ -92,6 +97,12 @@ private final class SessionCarSource: CarLibrarySource {
         for continuation in waiting { continuation.resume(returning: items) }
     }
 
+    func resumePendingPages(with songs: [Song]) {
+        let waiting = pendingPages
+        pendingPages = []
+        for continuation in waiting { continuation.resume(returning: songs) }
+    }
+
     func resumePendingSearch(with items: [SearchResult]) {
         let waiting = pendingSearch
         pendingSearch = []
@@ -101,6 +112,7 @@ private final class SessionCarSource: CarLibrarySource {
     func drainPending() {
         resumePendingRecents(with: [])
         resumePendingPlaylists(with: [])
+        resumePendingPages(with: [])
         resumePendingSearch(with: [])
     }
 }
@@ -109,18 +121,29 @@ private final class GatedBrowseStub: URLProtocol {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var held: [(protocol: GatedBrowseStub, url: URL)] = []
     nonisolated(unsafe) private static var holdBrowse = false
+    nonisolated(unsafe) private static var holdBrowseIds: Set<String>?
     nonisolated(unsafe) private static var immediateBrowseData = Data("{}".utf8)
+    nonisolated(unsafe) private static var recordedBrowseIds: [String] = []
 
-    static func reset(holdBrowse: Bool = false, immediateBrowseData: Data = Data("{}".utf8)) {
+    static func reset(
+        holdBrowse: Bool = false,
+        holdBrowseIds: Set<String>? = nil,
+        immediateBrowseData: Data = Data("{}".utf8)
+    ) {
         lock.withLock {
             held = []
             Self.holdBrowse = holdBrowse
+            Self.holdBrowseIds = holdBrowseIds
             Self.immediateBrowseData = immediateBrowseData
+            Self.recordedBrowseIds = []
         }
     }
 
-    static func setHoldBrowse(_ hold: Bool) {
-        lock.withLock { holdBrowse = hold }
+    static func setHoldBrowse(_ hold: Bool, browseIds: Set<String>? = nil) {
+        lock.withLock {
+            holdBrowse = hold
+            holdBrowseIds = browseIds
+        }
     }
 
     static func session() -> URLSession {
@@ -130,6 +153,7 @@ private final class GatedBrowseStub: URLProtocol {
     }
 
     static var heldCount: Int { lock.withLock { held.count } }
+    static var seenBrowseIds: [String] { lock.withLock { recordedBrowseIds } }
 
     static func releaseAll(with data: Data, status: Int = 200) {
         let pending = lock.withLock {
@@ -140,6 +164,21 @@ private final class GatedBrowseStub: URLProtocol {
         for entry in pending {
             deliver(entry.protocol, url: entry.url, data: data, status: status)
         }
+    }
+
+    private static func bodyData(of request: URLRequest) -> Data {
+        if let body = request.httpBody { return body }
+        guard let stream = request.httpBodyStream else { return Data() }
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 16_384)
+        while stream.hasBytesAvailable {
+            let count = stream.read(&buffer, maxLength: buffer.count)
+            if count <= 0 { break }
+            data.append(buffer, count: count)
+        }
+        return data
     }
 
     private static func deliver(_ instance: GatedBrowseStub, url: URL, data: Data, status: Int) {
@@ -157,8 +196,15 @@ private final class GatedBrowseStub: URLProtocol {
     override func startLoading() {
         let url = request.url ?? URL(string: "https://music.youtube.com")!
         if url.path.hasSuffix("/youtubei/v1/browse") {
+            let body = Self.bodyData(of: request)
+            let json = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
+            let browseId = json?["browseId"] as? String
             let immediate: Data? = Self.lock.withLock {
-                if Self.holdBrowse {
+                if let browseId { Self.recordedBrowseIds.append(browseId) }
+                let shouldHold =
+                    Self.holdBrowse
+                    && (Self.holdBrowseIds == nil || browseId.map { Self.holdBrowseIds?.contains($0) == true } ?? false)
+                if shouldHold {
                     Self.held.append((self, url))
                     return nil
                 }
@@ -322,6 +368,7 @@ final class CarSessionTests: XCTestCase {
         let library = CarLibrary(source: source, now: { clock })
         let coordinator = CarPlayCoordinator(
             library: library, player: harness.player, isPinnedToOriginal: { _ in false })
+        addTeardownBlock { @MainActor in coordinator.disconnect() }
 
         source.recentSongs = [makeSong("r_old")]
         let constrainedRoot = coordinator.makeRootTemplate(maximumTabCount: 3)
@@ -377,7 +424,6 @@ final class CarSessionTests: XCTestCase {
 
         clock.addTimeInterval(CarLibrary.recentsTTL + 1)
         let reconnectedRoot = coordinator.makeRootTemplate(maximumTabCount: 5)
-        addTeardownBlock { @MainActor in coordinator.disconnect() }
         let tabs = reconnectedRoot.templates.compactMap { $0 as? CPListTemplate }
         XCTAssertEqual(
             tabs.map(\.tabTitle),
@@ -614,7 +660,7 @@ final class CarSessionTests: XCTestCase {
             """
             {"responseContext":{},"contents":{"twoColumnBrowseResultsRenderer":{"secondaryContents":{"sectionListRenderer":{"contents":[{"musicPlaylistShelfRenderer":{"playlistId":"LM","contents":[{"musicResponsiveListItemRenderer":{"overlay":{"musicItemThumbnailOverlayRenderer":{"content":{"musicPlayButtonRenderer":{"playNavigationEndpoint":{"watchEndpoint":{"videoId":"H9gERrxL78U"}}}}}},"flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Daftendirekt","navigationEndpoint":{"watchEndpoint":{"videoId":"H9gERrxL78U"}}}]}}},{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Daft Punk"}]}}}],"playlistItemData":{"videoId":"H9gERrxL78U"}}}]}}]}}}}}
             """.utf8)
-        GatedBrowseStub.reset(holdBrowse: true, immediateBrowseData: likedJSON)
+        GatedBrowseStub.reset(holdBrowse: false, immediateBrowseData: likedJSON)
         addTeardownBlock { GatedBrowseStub.reset() }
 
         let store = YouTubeAuthStore(credentials: InMemoryCredentialStore())
@@ -642,6 +688,7 @@ final class CarSessionTests: XCTestCase {
         await app.restoreListener()
         XCTAssertEqual(app.accounts.listenerKey, "acct-a:p-personal")
 
+        GatedBrowseStub.setHoldBrowse(true)
         let source = LiveCarLibrarySource(model: app)
         let likedTask = Task { try await source.likedSongs() }
         await waitUntil("VLLM request held in flight") { GatedBrowseStub.heldCount == 1 }
@@ -671,5 +718,117 @@ final class CarSessionTests: XCTestCase {
         await waitUntil("ChangeTracker cleared nested playlist on account switch") {
             itemTexts(in: nestedPlaylist).isEmpty
         }
+    }
+
+    func testPoppedNestedListPrunedOnTemplateDidDisappearAndByActiveTemplates() async throws {
+        let harness = PlayerHarness(test: self)
+        let source = SessionCarSource()
+        addTeardownBlock { @MainActor in source.drainPending() }
+
+        source.recentSongs = [makeSong("r_tab")]
+        source.pages = [
+            "VLPL_KEEP": [makeSong("keep_song")],
+            "ALBUM_POP": [makeSong("pop_album_song")]
+        ]
+
+        let library = CarLibrary(source: source)
+        let coordinator = CarPlayCoordinator(
+            library: library, player: harness.player, isPinnedToOriginal: { _ in false })
+        addTeardownBlock { @MainActor in coordinator.disconnect() }
+
+        let root = coordinator.makeRootTemplate(maximumTabCount: 5)
+        let tabs = root.templates.compactMap { $0 as? CPListTemplate }
+        await waitUntil("root recents loaded") { itemTexts(in: tabs[1]) == ["Song r_tab"] }
+
+        // 1. templateDidDisappear cancels in-flight task, prunes popped template, and blocks late/refresh writes.
+        source.holdPages = true
+        let poppedInFlight = coordinator.makeList(for: "playlist:PL_POP", title: "Popped In Flight")
+        await waitUntil("popped nested load in flight") { source.pendingPages.count == 1 }
+
+        coordinator.templateDidDisappear(poppedInFlight, animated: true)
+        source.resumePendingPages(with: [makeSong("late_pop_song")])
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertTrue(itemTexts(in: poppedInFlight).isEmpty)
+
+        source.holdPages = false
+        source.pages["VLPL_POP"] = [makeSong("refreshed_pop_song")]
+        let callsBeforeRefresh = source.calls.count
+        coordinator.refresh(poppedInFlight)
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(source.calls.count, callsBeforeRefresh, "pruned template must not refresh")
+        XCTAssertTrue(itemTexts(in: poppedInFlight).isEmpty)
+
+        // 2. Active-template pruning removes popped nested lists while preserving active stack + tab lists.
+        let keptNested = coordinator.makeList(for: "playlist:PL_KEEP", title: "Keep PL")
+        let poppedLoaded = coordinator.makeList(for: "browse:ALBUM_POP", title: "Popped Album")
+        await waitUntil("both nested lists loaded") {
+            itemTexts(in: keptNested) == ["Song keep_song"]
+                && itemTexts(in: poppedLoaded) == ["Song pop_album_song"]
+        }
+
+        let active = Set(tabs.map(ObjectIdentifier.init) + [ObjectIdentifier(keptNested)])
+        coordinator.pruneOpenLists(activeTemplates: active)
+
+        source.accountKey = "account:b"
+        source.recentSongs = [makeSong("r_tab_b")]
+        coordinator.handleAccountChange()
+
+        XCTAssertTrue(itemTexts(in: keptNested).isEmpty, "active nested list must clear on account switch")
+        XCTAssertEqual(
+            itemTexts(in: poppedLoaded), ["Song pop_album_song"],
+            "already-pruned popped list must not be tracked or cleared on later account switch")
+        await waitUntil("active root tab reloads") { itemTexts(in: tabs[1]) == ["Song r_tab_b"] }
+    }
+
+    func testLiveCarLibrarySourceSkipsBrowseSongsAfterLibraryPlaylistsWhenAccountChanges() async throws {
+        let playlistsCardJSON = Data(
+            """
+            {"responseContext":{},"contents":{"singleColumnBrowseResultsRenderer":{"tabs":[{"tabRenderer":{"content":{"sectionListRenderer":{"contents":[{"gridRenderer":{"items":[{"musicTwoRowItemRenderer":{"title":{"runs":[{"text":"Liked Music"}]},"navigationEndpoint":{"browseEndpoint":{"browseId":"VLLM_FALLBACK"}}}}]}}]}}}}]}}}
+            """.utf8)
+        GatedBrowseStub.reset(
+            holdBrowse: true,
+            holdBrowseIds: ["FEmusic_liked_playlists"],
+            immediateBrowseData: Data("{}".utf8)
+        )
+        addTeardownBlock { GatedBrowseStub.reset() }
+
+        let store = YouTubeAuthStore(credentials: InMemoryCredentialStore())
+        store.replaceSessions(makeAccountTestSessions())
+        store.select(accountId: "acct-a", profileId: "p-personal")
+
+        let client = InnerTubeClient(
+            session: GatedBrowseStub.session(), language: { "en" }, retryBaseDelay: .milliseconds(1))
+        var launch = AppLaunchOptions()
+        launch.restoresQueue = false
+        launch.integratesWithSystem = false
+        launch.isUITest = true
+        let searchSuite = "bitchord.car.likedfallback.\(UUID().uuidString)"
+        let searchDefaults = try XCTUnwrap(UserDefaults(suiteName: searchSuite))
+        addTeardownBlock { searchDefaults.removePersistentDomain(forName: searchSuite) }
+        let app = AppModel(
+            settings: makeTestSettings(),
+            likeState: LikeState(),
+            searchHistory: SearchHistory(defaults: searchDefaults),
+            network: NetworkMonitor(),
+            innerTube: client,
+            audioCache: nil,
+            launch: launch,
+            authStore: store
+        )
+        let engine = app.engine
+        addTeardownBlock { @MainActor in engine.shutdown() }
+        await app.restoreListener()
+
+        let source = LiveCarLibrarySource(model: app)
+        let likedTask = Task { try await source.likedSongs() }
+        await waitUntil("libraryPlaylists fallback held in flight") { GatedBrowseStub.heldCount == 1 }
+
+        await app.accounts.selectProfile(accountId: "acct-a", profileId: "p-brand")
+        GatedBrowseStub.setHoldBrowse(false)
+        GatedBrowseStub.releaseAll(with: playlistsCardJSON)
+
+        let songs = try await likedTask.value
+        XCTAssertTrue(songs.isEmpty)
+        XCTAssertEqual(GatedBrowseStub.seenBrowseIds, ["VLLM", "LM", "FEmusic_liked_playlists"])
     }
 }

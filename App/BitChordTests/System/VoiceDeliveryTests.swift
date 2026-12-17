@@ -1,4 +1,5 @@
 import BitChordCore
+import CryptoKit
 import InnerTube
 import Intents
 import PlaybackQueue
@@ -313,5 +314,144 @@ final class VoiceDeliveryTests: XCTestCase {
         XCTAssertEqual(app.player.currentSong?.videoId, "khnokW3Mw24")
         XCTAssertEqual(app.player.playingFromSource?.type, .search)
         await waitUntil("top match plays") { app.engine.isPlaying }
+    }
+
+    func testColdStartVoiceIntentsRestoreSavedQueueAndPreserveNamedPlayback() async throws {
+        addTeardownBlock { @MainActor in
+            SystemIntentBridge.handlerOverride = nil
+            SystemAppAccess.override = nil
+        }
+        SystemIntentBridge.handlerOverride = nil
+
+        let playbackDirectory = makeTemporaryDirectory(self)
+        let guestFolder = SHA256.hash(data: Data("guest".utf8)).map { String(format: "%02x", $0) }.joined()
+        let guestStore = LastPlayedStore(
+            store: JSONFileStore(directory: playbackDirectory.appending(path: guestFolder)))
+        let savedSong = Song(videoId: "coldVoiceSaved1", title: "Saved Track", artist: "Saved Artist")
+        let nextSong = Song(videoId: "coldVoiceSaved2", title: "Next Track", artist: "Next Artist")
+        guestStore.saveQueueImmediately([savedSong, nextSong], index: 0, positionMs: 3_500)
+
+        let toneDir = makeTemporaryDirectory(self)
+        let savedTone = try TestAudio.tone(seconds: 8, in: toneDir, name: savedSong.videoId)
+        let nextTone = try TestAudio.tone(seconds: 8, in: toneDir, name: nextSong.videoId)
+        let searchTone = try TestAudio.tone(seconds: 8, in: toneDir, name: "khnokW3Mw24")
+        let localFiles = [
+            savedSong.videoId: savedTone,
+            nextSong.videoId: nextTone,
+            "khnokW3Mw24": searchTone
+        ]
+
+        // 1. Cold bare SystemIntentHandler.play(request: nil) waits for listener restore and resumes saved queue.
+        do {
+            var launch = AppLaunchOptions()
+            launch.restoresQueue = true
+            launch.integratesWithSystem = false
+            launch.isUITest = true
+            let bareSuite = "bitchord.voice.coldbare.\(UUID().uuidString)"
+            let bareDefaults = try XCTUnwrap(UserDefaults(suiteName: bareSuite))
+            bareDefaults.removePersistentDomain(forName: bareSuite)
+            addTeardownBlock { bareDefaults.removePersistentDomain(forName: bareSuite) }
+
+            let offlineHTTP = HTTPRecordingStub { _ in .status(404) }
+            let offlineClient = InnerTubeClient(
+                session: offlineHTTP.session, language: { "en" }, retryBaseDelay: .milliseconds(1))
+            let bareApp = AppModel(
+                settings: makeTestSettings(),
+                likeState: LikeState(),
+                searchHistory: SearchHistory(defaults: bareDefaults),
+                network: NetworkMonitor(),
+                innerTube: offlineClient,
+                audioCache: nil,
+                launch: launch,
+                authStore: YouTubeAuthStore(credentials: InMemoryCredentialStore()),
+                playbackDirectory: playbackDirectory
+            )
+            defer {
+                for tracker in bareApp.trackers { tracker.cancel() }
+                bareApp.trackers = []
+                bareApp.currentLyrics.stopFollowing()
+                bareApp.engine.shutdown()
+                SystemAppAccess.override = nil
+            }
+            bareApp.player.sources.savedFile = { song in
+                localFiles[song.videoId].map { SavedAudioFile(url: $0, isYouTubeOrigin: false) }
+            }
+
+            SystemAppAccess.override = bareApp
+            bareApp.start()
+            XCTAssertNil(bareApp.player.currentSong)
+            XCTAssertFalse(bareApp.listenerRestored)
+
+            let bareOutcome = await SystemIntentHandler.play(request: nil)
+            XCTAssertEqual(bareOutcome, .resumed)
+            XCTAssertTrue(bareApp.listenerRestored)
+            XCTAssertEqual(bareApp.player.currentSong?.videoId, savedSong.videoId)
+            XCTAssertTrue(bareApp.player.playWhenReady)
+            await waitUntil("cold bare intent plays restored track") { bareApp.engine.isPlaying }
+            XCTAssertGreaterThanOrEqual(bareApp.player.position, 3.0)
+            XCTAssertTrue(offlineHTTP.requests(toPath: "/youtubei/v1/search").isEmpty)
+        }
+
+        // 2. Cold named SystemIntentHandler.play(request: "Daft Punk") is not overwritten when restoreListener finishes.
+        guestStore.saveQueueImmediately([savedSong, nextSong], index: 0, positionMs: 3_500)
+        do {
+            let searchData = try BrowseFixtures.data("search_songs.json")
+            let http = HTTPRecordingStub { request in
+                if request.path == "/youtubei/v1/search" {
+                    return StubbedHTTPResponse(
+                        status: 200, headers: ["Content-Type": "application/json"], body: searchData)
+                }
+                return .status(404)
+            }
+            let client = InnerTubeClient(session: http.session, language: { "en" }, retryBaseDelay: .milliseconds(1))
+
+            var launch = AppLaunchOptions()
+            launch.restoresQueue = true
+            launch.integratesWithSystem = false
+            launch.isUITest = true
+            let namedSuite = "bitchord.voice.coldnamed.\(UUID().uuidString)"
+            let namedDefaults = try XCTUnwrap(UserDefaults(suiteName: namedSuite))
+            namedDefaults.removePersistentDomain(forName: namedSuite)
+            addTeardownBlock { namedDefaults.removePersistentDomain(forName: namedSuite) }
+
+            let namedApp = AppModel(
+                settings: makeTestSettings(),
+                likeState: LikeState(),
+                searchHistory: SearchHistory(defaults: namedDefaults),
+                network: NetworkMonitor(),
+                innerTube: client,
+                audioCache: nil,
+                launch: launch,
+                authStore: YouTubeAuthStore(credentials: InMemoryCredentialStore()),
+                playbackDirectory: playbackDirectory
+            )
+            defer {
+                for tracker in namedApp.trackers { tracker.cancel() }
+                namedApp.trackers = []
+                namedApp.currentLyrics.stopFollowing()
+                namedApp.engine.shutdown()
+                SystemAppAccess.override = nil
+            }
+            namedApp.player.sources.savedFile = { song in
+                localFiles[song.videoId].map { SavedAudioFile(url: $0, isYouTubeOrigin: false) }
+            }
+
+            SystemAppAccess.override = namedApp
+            namedApp.start()
+            await Task.yield()
+
+            let namedOutcome = await SystemIntentHandler.play(request: "Daft Punk")
+            XCTAssertEqual(namedOutcome, .playing)
+            XCTAssertTrue(namedApp.listenerRestored)
+            XCTAssertEqual(namedApp.player.currentSong?.videoId, "khnokW3Mw24")
+            XCTAssertEqual(namedApp.player.playingFromSource?.type, .search)
+
+            await waitUntil("cold named playback runs and restoreListener finishes") {
+                namedApp.engine.isPlaying && namedApp.listenerRestored && namedApp.restoreTask == nil
+            }
+            try? await Task.sleep(for: .milliseconds(100))
+            XCTAssertEqual(namedApp.player.currentSong?.videoId, "khnokW3Mw24")
+            XCTAssertTrue(namedApp.engine.isPlaying)
+        }
     }
 }

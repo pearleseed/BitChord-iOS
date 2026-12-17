@@ -102,6 +102,7 @@ final class CompanionWatchState {
     private(set) var snapshot: CompanionSnapshot?
     private(set) var artworkData: Data?
     private(set) var artworkSequence = 0
+    @ObservationIgnored private var trackStartSequence = 0
 
     @discardableResult
     func apply(_ incoming: CompanionSnapshot) -> Bool {
@@ -110,6 +111,7 @@ final class CompanionWatchState {
         }
         lastAppliedSequence = incoming.sequence
         if incoming.videoId != snapshot?.videoId {
+            trackStartSequence = incoming.sequence
             artworkData = nil
             artworkSequence = 0
         }
@@ -123,7 +125,7 @@ final class CompanionWatchState {
             packet.jpegData.count <= CompanionSnapshot.maxArtworkBytes,
             let current = snapshot,
             packet.videoId == current.videoId,
-            packet.sequence >= lastAppliedSequence,
+            packet.sequence >= trackStartSequence,
             packet.sequence > artworkSequence
         else {
             return false
@@ -174,10 +176,12 @@ final class SimulatedCompanionBridge {
         isConnected: Bool = true,
         commandCapacity: Int = 128
     ) {
+        let resolvedWatchState = watchState ?? CompanionWatchState()
         self.player = player
-        self.watchState = watchState ?? CompanionWatchState()
+        self.watchState = resolvedWatchState
         self.isConnected = isConnected
         self.deduplicator = CompanionCommandDeduplicator(capacity: commandCapacity)
+        self.nextSequence = max(1, resolvedWatchState.lastAppliedSequence + 1)
     }
 
     @discardableResult

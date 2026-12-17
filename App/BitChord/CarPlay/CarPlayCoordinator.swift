@@ -72,6 +72,7 @@ final class CarPlayCoordinator: NSObject {
     @MainActor
     func handleAccountChange() {
         cancelActiveTasks()
+        pruneInactiveOpenLists()
 
         if !library.dropAccountFoldersIfAccountChanged() {
             library.forgetAccountFolders()
@@ -121,6 +122,49 @@ final class CarPlayCoordinator: NSObject {
         for task in artworkTasks.values { task.cancel() }
         artworkTasks.removeAll()
         loading.removeAll()
+    }
+
+    private func removeOpenList(_ id: String) {
+        listTasks[id]?.cancel()
+        listTasks.removeValue(forKey: id)
+        listTaskTokens.removeValue(forKey: id)
+        loading.remove(id)
+        openLists.removeValue(forKey: id)
+    }
+
+    private func pruneInactiveOpenLists() {
+        guard let interfaceController else { return }
+        let stack = interfaceController.templates
+        guard !stack.isEmpty else { return }
+        var active = Set(stack.map(ObjectIdentifier.init))
+        for template in stack {
+            if let tabBar = template as? CPTabBarTemplate {
+                for tab in tabBar.templates {
+                    active.insert(ObjectIdentifier(tab))
+                }
+            }
+        }
+        pruneOpenLists(activeTemplates: active)
+    }
+
+    func pruneOpenLists(activeTemplates: Set<ObjectIdentifier>) {
+        let staleIds = openLists.compactMap { id, template in
+            activeTemplates.contains(ObjectIdentifier(template)) ? nil : id
+        }
+        for id in staleIds {
+            removeOpenList(id)
+        }
+    }
+
+    private func handleTemplateDidDisappear(_ aTemplate: CPTemplate) {
+        if interfaceController != nil {
+            pruneInactiveOpenLists()
+        } else if let list = aTemplate as? CPListTemplate {
+            let matchingIds = openLists.compactMap { $0.value === list ? $0.key : nil }
+            for id in matchingIds {
+                removeOpenList(id)
+            }
+        }
     }
 
     // MARK: - Browse templates
@@ -386,6 +430,10 @@ extension CarPlayCoordinator: CPTabBarTemplateDelegate, CPInterfaceControllerDel
 
     nonisolated func templateWillAppear(_ aTemplate: CPTemplate, animated: Bool) {
         MainActor.assumeIsolated { refresh(aTemplate) }
+    }
+
+    nonisolated func templateDidDisappear(_ aTemplate: CPTemplate, animated: Bool) {
+        MainActor.assumeIsolated { handleTemplateDidDisappear(aTemplate) }
     }
 }
 

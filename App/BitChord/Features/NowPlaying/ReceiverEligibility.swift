@@ -136,8 +136,11 @@ enum ReceiverEligibility {
     }
 
     private static func isSupportedMedia(_ stream: ResolvedStream) -> Bool {
+        if unsupportedExtensions.contains(stream.url.pathExtension.lowercased()) {
+            return false
+        }
         if let codec = stream.format.codec?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-            unsupportedCodecs.contains(codec)
+            unsupportedCodecs.contains(codec) || codec.hasPrefix("dsd")
         {
             return false
         }
@@ -151,7 +154,7 @@ enum ReceiverEligibility {
                 .trimmingCharacters(in: .whitespacesAndNewlines) ?? lower
             return allowedMimeTypes.contains(base)
         }
-        return !unsupportedExtensions.contains(stream.url.pathExtension.lowercased())
+        return true
     }
 }
 
@@ -243,9 +246,13 @@ final class CastPrototypeSession {
             isDiscovering = false
             transport.cancelDiscovery()
         }
-        let wasPlaying = player.playWhenReady
-        let position = max(0, player.position)
-        player.pause()
+        let wasPlaying = isConnected ? isRemotePlaying : player.playWhenReady
+        let position = isConnected ? max(0, remotePosition) : max(0, player.position)
+        if isConnected {
+            transport.disconnect()
+        } else {
+            player.pause()
+        }
         let payload = makePayload(for: song, stream: stream, startPosition: position)
         transport.load(payload, autoplay: wasPlaying)
         isConnected = true

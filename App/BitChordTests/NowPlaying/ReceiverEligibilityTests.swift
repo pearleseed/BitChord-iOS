@@ -179,7 +179,7 @@ final class ReceiverEligibilityTests: XCTestCase {
             ReceiverEligibility.evaluate(song: publicSong, stream: expiredStream, now: now),
             .init(isEligible: false, reason: .expiredStream))
 
-        // Unsupported media types (DSF, DFF, DSD, non-audio)
+        // Unsupported media types (DSF, DFF, DSD, MPD, non-audio)
         for badMime in ["audio/dsf", "audio/x-dsf", "audio/dff", "audio/dsd", "video/mp4", "application/dash+xml"] {
             let badStream = ResolvedStream(
                 url: publicURL, origin: .addon, mimeType: badMime, expiresAt: validExpiry)
@@ -187,6 +187,33 @@ final class ReceiverEligibilityTests: XCTestCase {
                 ReceiverEligibility.evaluate(song: publicSong, stream: badStream, now: now),
                 .init(isEligible: false, reason: .unsupportedMediaType),
                 "Expected rejection for \(badMime)")
+        }
+
+        let dsfURL = try XCTUnwrap(URL(string: "https://cdn.example/track.dsf"))
+        for mime in [nil, "audio/flac"] as [String?] {
+            let mislabeledDsf = ResolvedStream(
+                url: dsfURL, origin: .addon, mimeType: mime, expiresAt: validExpiry)
+            XCTAssertEqual(
+                ReceiverEligibility.evaluate(song: publicSong, stream: mislabeledDsf, now: now),
+                .init(isEligible: false, reason: .unsupportedMediaType),
+                "Expected rejection for .dsf with mime \(mime ?? "nil")")
+        }
+
+        let mpdURL = try XCTUnwrap(URL(string: "https://cdn.example/manifest.mpd"))
+        let mislabeledMpd = ResolvedStream(
+            url: mpdURL, origin: .addon, mimeType: "application/x-mpegURL", expiresAt: validExpiry)
+        XCTAssertEqual(
+            ReceiverEligibility.evaluate(song: publicSong, stream: mislabeledMpd, now: now),
+            .init(isEligible: false, reason: .unsupportedMediaType))
+
+        for codec in ["dsd", "dsd64"] {
+            let dsdCodecStream = ResolvedStream(
+                url: publicURL, origin: .addon, mimeType: "audio/flac",
+                format: StreamFormat(codec: codec), expiresAt: validExpiry)
+            XCTAssertEqual(
+                ReceiverEligibility.evaluate(song: publicSong, stream: dsdCodecStream, now: now),
+                .init(isEligible: false, reason: .unsupportedMediaType),
+                "Expected rejection for codec \(codec)")
         }
 
         // Eligible public HTTP(S) audio and HLS types, including nil mimeType
@@ -623,5 +650,62 @@ final class ReceiverEligibilityTests: XCTestCase {
             XCTAssertFalse(harness.player.isPlaying)
             XCTAssertEqual(harness.player.position, 3.0, accuracy: 0.7)
         }
+    }
+
+    func testConnectingWhileAlreadyConnectedDisconnectsPriorReceiverAndPreservesRemoteState() async throws {
+        let harness = PlayerHarness(test: self)
+        let songA = try harness.song("switchCastA", seconds: 12)
+        let publicURL = try XCTUnwrap(URL(string: "https://cdn.example/switchCastA.m4a"))
+        let streamA = ResolvedStream(url: publicURL, origin: .addon, mimeType: "audio/mp4")
+
+        let transport = FakeCastReceiverTransport()
+        let session = CastPrototypeSession(
+            player: harness.player,
+            transport: transport,
+            isEnabled: true,
+            resolveStream: { _ in streamA }
+        )
+
+        harness.player.play([songA])
+        await waitUntil("song A plays locally") { harness.player.isPlaying }
+        harness.player.seek(to: 1.5)
+        await waitUntil("song A reaches 1.2s") {
+            harness.player.isPlaying && harness.player.position >= 1.2
+        }
+
+        session.connect(receiverName: "Living Room Speaker")
+        await waitUntil("local deck pauses on initial connect") { !harness.player.isPlaying }
+        XCTAssertTrue(session.isConnected)
+        XCTAssertTrue(session.isRemotePlaying)
+        XCTAssertEqual(transport.disconnectCount, 0)
+
+        // Advance remote position while local deck stays paused at ~1.5s, then switch while playing remotely.
+        session.seek(to: 4.5)
+        session.connect(receiverName: "Kitchen Speaker")
+        XCTAssertEqual(transport.disconnectCount, 1)
+        XCTAssertTrue(session.isConnected)
+        XCTAssertTrue(session.isRemotePlaying)
+        XCTAssertEqual(session.remotePosition, 4.5, accuracy: 0.001)
+        XCTAssertEqual(session.activeReceiverName, "Kitchen Speaker")
+        XCTAssertEqual(transport.loadedPayloads.count, 2)
+        XCTAssertEqual(transport.loadedPayloads.last?.autoplay, true)
+        XCTAssertEqual(transport.loadedPayloads.last?.payload.startPosition ?? -1, 4.5, accuracy: 0.001)
+        XCTAssertFalse(harness.player.playWhenReady)
+        XCTAssertFalse(harness.player.isPlaying)
+
+        // Pause remotely, seek, and switch again: preserved paused remote state, zero local speaker leak.
+        session.setPlaying(false)
+        session.seek(to: 6.0)
+        session.connect(receiverName: "Bedroom Speaker")
+        XCTAssertEqual(transport.disconnectCount, 2)
+        XCTAssertTrue(session.isConnected)
+        XCTAssertFalse(session.isRemotePlaying)
+        XCTAssertEqual(session.remotePosition, 6.0, accuracy: 0.001)
+        XCTAssertEqual(session.activeReceiverName, "Bedroom Speaker")
+        XCTAssertEqual(transport.loadedPayloads.count, 3)
+        XCTAssertEqual(transport.loadedPayloads.last?.autoplay, false)
+        XCTAssertEqual(transport.loadedPayloads.last?.payload.startPosition ?? -1, 6.0, accuracy: 0.001)
+        XCTAssertFalse(harness.player.playWhenReady)
+        XCTAssertFalse(harness.player.isPlaying)
     }
 }
