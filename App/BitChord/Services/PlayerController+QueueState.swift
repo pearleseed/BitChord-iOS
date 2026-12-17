@@ -153,6 +153,22 @@ extension PlayerController {
         return (eligible, mappedIndex, false)
     }
 
+    private func commitPlay(
+        _ songs: [Song],
+        startAt index: Int,
+        source: QueueSource?,
+        continuation: QueueContinuation.Source?
+    ) -> QueueEditResult {
+        let result: QueueEditResult
+        if let source {
+            result = queue.playFrom(songs, index: index, source: source, continuation: continuation)
+        } else {
+            result = queue.play(songs, index: index, continuation: continuation)
+        }
+        announce(result)
+        return result
+    }
+
     /// Plays `songs` (an album, playlist, artist's songs, history…) from `startAt`, with the rest of
     /// the list around it as context. `source` names where it was started, for "Playing from".
     @discardableResult
@@ -165,14 +181,7 @@ extension PlayerController {
         noteUserPlaybackCommand()
         let filtered = filterQueueable(songs, startAt: index)
         if filtered.rejected { return .ignored }
-        let result: QueueEditResult
-        if let source {
-            result = queue.playFrom(filtered.songs, index: filtered.startAt, source: source, continuation: continuation)
-        } else {
-            result = queue.play(filtered.songs, index: filtered.startAt, continuation: continuation)
-        }
-        announce(result)
-        return result
+        return commitPlay(filtered.songs, startAt: filtered.startAt, source: source, continuation: continuation)
     }
 
     /// A song picked on its own (a search hit, a home card, a shared link): it plays, the user's
@@ -200,10 +209,12 @@ extension PlayerController {
         source: QueueSource? = nil,
         continuation: QueueContinuation.Source? = nil
     ) -> QueueEditResult {
+        guard !songs.isEmpty else { return .ignored }
+        noteUserPlaybackCommand()
         let filtered = filterQueueable(songs)
         guard !filtered.rejected, !filtered.songs.isEmpty else { return .ignored }
         queue.enableShuffleForNextQueue()
-        return play(
+        return commitPlay(
             filtered.songs, startAt: Int.random(in: filtered.songs.indices), source: source, continuation: continuation)
     }
 

@@ -209,4 +209,55 @@ final class FormatEligibilityTests: XCTestCase {
         XCTAssertEqual(result.skipped.count, 5)
         XCTAssertTrue(library.songs().isEmpty)
     }
+
+    /// Fragmented MP4 downloads contain hundreds of `moof`/`mdat` pairs; synchronous preflight must
+    /// accept a valid multi-fragment file via O(1) bounded header inspection, reject truncated
+    /// fragments, and invalidate its cache automatically if a file changes on disk.
+    func testPreflightHandlesLongFragmentedMP4InBoundedReadsAndInvalidatesCacheOnChange() throws {
+        let dir = try makeTemporaryDirectory()
+        let initSegment = try FixtureLoader(bundle: .module).data("itag140_init_segment.mp4")
+
+        func box(type: String, payloadCount: Int) -> Data {
+            var bytes = Data()
+            var size = UInt32(8 + payloadCount).bigEndian
+            bytes.append(Data(bytes: &size, count: 4))
+            bytes.append(contentsOf: type.utf8)
+            bytes.append(Data(repeating: 0x00, count: payloadCount))
+            return bytes
+        }
+
+        // Build a 500-fragment fMP4 (1,003 top-level boxes: ftyp + moov + sidx + 500*(moof+mdat)).
+        var fmp4 = Data(initSegment)
+        let moof = box(type: "moof", payloadCount: 16)
+        let mdat = box(type: "mdat", payloadCount: 32)
+        for _ in 0..<500 {
+            fmp4.append(moof)
+            fmp4.append(mdat)
+        }
+        let fmp4URL = dir.appending(path: "long_fragmented.m4a")
+        try fmp4.write(to: fmp4URL)
+
+        XCTAssertNil(FormatEligibility.preflightLocalFile(at: fmp4URL), "valid multi-fragment fMP4 must pass preflight")
+        XCTAssertNil(FormatEligibility.preflightLocalFile(at: fmp4URL), "cached preflight hit must still pass")
+
+        // A fragmented MP4 truncated inside its first `mdat` box must fail preflight.
+        var truncatedFirstMdat = Data(initSegment)
+        truncatedFirstMdat.append(moof)
+        truncatedFirstMdat.append(mdat.prefix(12))
+        let truncatedFragmentURL = dir.appending(path: "truncated_fragment.m4a")
+        try truncatedFirstMdat.write(to: truncatedFragmentURL)
+        if case .truncatedOrUnreadable = FormatEligibility.preflightLocalFile(at: truncatedFragmentURL) {
+            // Expected.
+        } else {
+            XCTFail("Fragmented MP4 truncated inside its initial mdat box must fail preflight")
+        }
+
+        // Overwriting the previously cached URL with truncated bytes must invalidate the cache.
+        try Data(fmp4.prefix(64)).write(to: fmp4URL)
+        if case .truncatedOrUnreadable = FormatEligibility.preflightLocalFile(at: fmp4URL) {
+            // Expected.
+        } else {
+            XCTFail("Preflight cache must invalidate when a file is modified/truncated on disk")
+        }
+    }
 }

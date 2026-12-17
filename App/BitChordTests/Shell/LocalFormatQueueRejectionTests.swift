@@ -119,4 +119,69 @@ final class LocalFormatQueueRejectionTests: XCTestCase {
             XCTFail("Expected .file source for valid saved file")
         }
     }
+
+    func testShufflePlayFiltersUnsupportedFilesWithoutDoubleScanning() throws {
+        let harness = PlayerHarness(test: self)
+        let valid1URL = try TestAudio.tone(seconds: 2, format: .m4a, in: harness.directory, name: "shufValid1")
+        let valid2URL = try TestAudio.tone(seconds: 2, format: .m4a, in: harness.directory, name: "shufValid2")
+        let valid3URL = try TestAudio.tone(seconds: 2, format: .m4a, in: harness.directory, name: "shufValid3")
+        let dsfURL = harness.directory.appending(path: "shufBad.dsf")
+        let webmURL = harness.directory.appending(path: "shufBad.webm")
+        try Data("DSD ".utf8 + Data(count: 64)).write(to: dsfURL)
+        try Data([0x1A, 0x45, 0xDF, 0xA3] + [UInt8](repeating: 0, count: 64)).write(to: webmURL)
+
+        let filesByID: [String: URL] = [
+            "shuf-v1": valid1URL,
+            "shuf-v2": valid2URL,
+            "shuf-v3": valid3URL,
+            "shuf-dsf": dsfURL,
+            "shuf-webm": webmURL
+        ]
+        var lookupCounts: [String: Int] = [:]
+        harness.factory.savedFile = { song in
+            lookupCounts[song.videoId, default: 0] += 1
+            return filesByID[song.videoId].map { SavedAudioFile(url: $0, isYouTubeOrigin: false) }
+        }
+
+        let validSongs = [
+            Song(videoId: "shuf-v1", title: "Valid 1", artist: "Artist"),
+            Song(videoId: "shuf-v2", title: "Valid 2", artist: "Artist"),
+            Song(videoId: "shuf-v3", title: "Valid 3", artist: "Artist")
+        ]
+        let unsupportedSongs = [
+            Song(videoId: "shuf-dsf", title: "Bad DSF", artist: "Artist"),
+            Song(videoId: "shuf-webm", title: "Bad WebM", artist: "Artist")
+        ]
+
+        // All-unsupported shuffle is refused cleanly without queueing anything.
+        XCTAssertEqual(harness.player.shufflePlay(unsupportedSongs), .ignored)
+        XCTAssertTrue(harness.player.songs.isEmpty)
+        XCTAssertEqual(lookupCounts["shuf-dsf"], 1)
+        XCTAssertEqual(lookupCounts["shuf-webm"], 1)
+
+        lookupCounts.removeAll()
+
+        // Mixed shuffle strips unsupported files and scans each non-playing track only once.
+        let mixed = [unsupportedSongs[0], validSongs[0], validSongs[1], unsupportedSongs[1], validSongs[2]]
+        XCTAssertEqual(harness.player.shufflePlay(mixed), .done)
+        XCTAssertEqual(Set(harness.player.songs.map(\.videoId)), Set(validSongs.map(\.videoId)))
+        XCTAssertFalse(harness.player.songs.contains { $0.videoId == "shuf-dsf" || $0.videoId == "shuf-webm" })
+        XCTAssertEqual(lookupCounts["shuf-dsf"], 1, "shufflePlay must not scan rejected items twice")
+        XCTAssertEqual(lookupCounts["shuf-webm"], 1, "shufflePlay must not scan rejected items twice")
+
+        let currentID = try XCTUnwrap(harness.player.currentSong?.videoId)
+        let upcomingID = harness.engine.upcomingItem?.song?.videoId
+        let nextIndex = harness.player.currentIndex + 1
+        let nextQueuedID =
+            harness.player.songs.indices.contains(nextIndex) ? harness.player.songs[nextIndex].videoId : nil
+        let unpreloaded = validSongs.filter {
+            $0.videoId != currentID && $0.videoId != upcomingID && $0.videoId != nextQueuedID
+        }
+        XCTAssertFalse(unpreloaded.isEmpty, "expected at least one queued track beyond current and preloaded next")
+        for song in unpreloaded {
+            XCTAssertEqual(
+                lookupCounts[song.videoId], 1,
+                "shufflePlay must run preflight once per queued track, not twice")
+        }
+    }
 }

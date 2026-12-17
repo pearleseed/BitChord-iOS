@@ -255,6 +255,32 @@ public enum FormatEligibility {
 
     // MARK: - Pre-Queue & Pre-Import Validation
 
+    private struct PreflightCacheKey: Hashable {
+        let path: String
+        let size: Int64
+        let modificationTime: TimeInterval?
+        let fileNumber: UInt64?
+    }
+
+    private final class PreflightCache: @unchecked Sendable {
+        private let lock = NSLock()
+        private var entries: [PreflightCacheKey: Rejection?] = [:]
+        private static let capacity = 512
+
+        func value(for key: PreflightCacheKey) -> Rejection?? {
+            lock.withLock { entries[key] }
+        }
+
+        func store(_ value: Rejection?, for key: PreflightCacheKey) {
+            lock.withLock {
+                if entries.count >= Self.capacity { entries.removeAll(keepingCapacity: true) }
+                entries[key] = value
+            }
+        }
+    }
+
+    private static let preflightCache = PreflightCache()
+
     /// Sniffs leading magic bytes for unsupported container formats (DSF, DFF, WebM/EBML, Ogg)
     /// so disguised files are caught even if given a playable extension.
     public static func detectUnsupportedContainer(in header: Data) -> String? {
@@ -281,9 +307,10 @@ public enum FormatEligibility {
     /// the playback queue.
     ///
     /// Rejects unsupported extensions (DSF, DFF, WebM, Opus, Ogg, non-audio), disguised unsupported
-    /// containers by magic bytes, empty files, and structurally truncated containers. Returns `nil`
-    /// when the file passes preflight (or when a file with a playable extension is missing on disk,
-    /// leaving missing-file recovery to the playback engine).
+    /// containers by magic bytes, empty files, and structurally truncated containers using O(1)
+    /// bounded header reads cached by `(path, size, mtime, inode)`. Returns `nil` when the file
+    /// passes preflight (or when a file with a playable extension is missing on disk, leaving
+    /// missing-file recovery to the playback engine).
     public static func preflightLocalFile(at url: URL) -> Rejection? {
         let ext = url.pathExtension.lowercased()
         if !LocalMediaFilter.isPlayableAudioFileName(url.lastPathComponent) {
@@ -291,18 +318,36 @@ public enum FormatEligibility {
             return .unsupportedFormat(fileExtension: ext, reason: reason)
         }
 
-        let path = url.path(percentEncoded: false)
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else {
+        let path = url.standardizedFileURL.path(percentEncoded: false)
+        let attributes: [FileAttributeKey: Any]
+        do {
+            attributes = try FileManager.default.attributesOfItem(atPath: path)
+        } catch {
             return nil
         }
-        guard !isDirectory.boolValue else {
+        if (attributes[.type] as? FileAttributeType) == .typeDirectory {
             return .truncatedOrUnreadable(reason: "Path is a directory")
         }
 
-        let size = DownloadStore.fileSize(url)
+        let size = (attributes[.size] as? NSNumber)?.int64Value ?? 0
         guard size > 0 else { return .emptyFile }
 
+        let cacheKey = PreflightCacheKey(
+            path: path,
+            size: size,
+            modificationTime: (attributes[.modificationDate] as? Date)?.timeIntervalSinceReferenceDate,
+            fileNumber: (attributes[.systemFileNumber] as? NSNumber)?.uint64Value
+        )
+        if let cached = preflightCache.value(for: cacheKey) {
+            return cached
+        }
+
+        let result = inspectLocalFileHeader(url: url, ext: ext, fileSize: size)
+        preflightCache.store(result, for: cacheKey)
+        return result
+    }
+
+    private static func inspectLocalFileHeader(url: URL, ext: String, fileSize: Int64) -> Rejection? {
         guard let handle = try? FileHandle(forReadingFrom: url) else {
             return .truncatedOrUnreadable(reason: "File could not be opened")
         }
@@ -317,7 +362,9 @@ public enum FormatEligibility {
                 reason: "\(unsupported) container is not natively supported by AVFoundation")
         }
 
-        if let structuralReason = checkContainerIntegrity(ext: ext, header: header, fileSize: size, handle: handle) {
+        if let structuralReason = checkContainerIntegrity(
+            ext: ext, header: header, fileSize: fileSize, handle: handle)
+        {
             return .truncatedOrUnreadable(reason: structuralReason)
         }
         return nil
@@ -366,14 +413,17 @@ public enum FormatEligibility {
         }
     }
 
+    /// O(1) bounded top-level MP4 box check: validates `ftyp`, `moov`, and the initial media box
+    /// without walking every `moof`/`mdat` pair in long fragmented MP4 downloads.
     private static func checkMP4Integrity(fileSize: Int64, handle: FileHandle) -> String? {
         guard fileSize >= 16 else { return "Truncated MP4 container" }
         var offset: UInt64 = 0
         var sawFtyp = false
         var sawMoov = false
+        var sawMedia = false
         let limit = UInt64(fileSize)
 
-        for _ in 0..<4096 where offset < limit {
+        for _ in 0..<16 where offset < limit {
             guard offset + 8 <= limit else { return "Truncated MP4 box header" }
             do {
                 try handle.seek(toOffset: offset)
@@ -397,7 +447,9 @@ public enum FormatEligibility {
                 guard boxSize <= limit - offset else { return "Truncated MP4 \(type) box" }
                 if type == "ftyp" { sawFtyp = true }
                 if type == "moov" { sawMoov = true }
+                if type == "mdat" { sawMedia = true }
                 offset += boxSize
+                if sawFtyp && sawMoov && sawMedia { break }
             } catch {
                 return "Unreadable MP4 container"
             }
@@ -431,6 +483,7 @@ public enum FormatEligibility {
                 guard size <= limit - (offset + 8) else { return "Truncated WAV chunk" }
                 if raw[0] == 0x64, raw[1] == 0x61, raw[2] == 0x74, raw[3] == 0x61, size > 0 {
                     sawData = true
+                    break
                 }
                 let padded = size + (size & 1)
                 offset += 8 + padded
