@@ -295,3 +295,33 @@ struct SettingsCenteredActionRow: View {
         .disabled(!enabled)
     }
 }
+
+/// A top-level category row on the Settings hub linking to its detail screen.
+struct SettingsCategoryRow: View {
+    let category: SettingsCategoryID
+    var subtitle: String?
+    var value: String?
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let stacked = typeSize.isAccessibilitySize
+        HStack(spacing: 0) {
+            SettingsIcon(symbol: category.symbol)
+            Spacer().frame(width: SettingsMetrics.iconGap)
+            SettingsRowText(
+                title: category.title,
+                subtitle: subtitle,
+                stackedValue: stacked ? value : nil
+            )
+            if let value, !stacked {
+                Spacer(minLength: 12)
+                Text(value)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+        .frame(minHeight: 28)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(category.accessibilityID)
+    }
+}

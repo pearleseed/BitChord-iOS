@@ -113,7 +113,7 @@ struct CollectionsSectionHeader: View {
             }
         }
         .padding(.horizontal, CollectionsMetrics.gutter)
-        .padding(.vertical, 10)
+        .padding(.vertical, 6)
     }
 }
 
@@ -224,17 +224,20 @@ struct NewShelfCard: View {
                 Text(label)
                     .font(CollectionsType.title)
                     .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .padding(.top, 10)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 8)
                 Text(subtitle)
                     .font(CollectionsType.bodySmall)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(width: width)
             .frame(maxWidth: width == nil ? .infinity : nil, alignment: .leading)
         }
         .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
         .accessibilityIdentifier(identifier)
     }
 }
@@ -255,6 +258,7 @@ struct MessageState: View {
             if let actionLabel, let action {
                 Button(actionLabel, action: action)
                     .buttonStyle(.borderedProminent)
+                    .tint(AppTheme.prominentAction)
                     .buttonBorderShape(.capsule)
             }
         }

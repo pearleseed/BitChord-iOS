@@ -43,7 +43,7 @@ struct YouTubeStreamResolving: StreamResolving {
         switch request.purpose {
         case .download:
             guard song.privateUploadOwner == nil else {
-                throw StreamResolutionError.downloadUnavailable(message: "Private uploads are streaming only")
+                throw StreamResolutionError.downloadUnavailable(message: tr(.privateUploadsStreamingOnly))
             }
             // AVPlayer can't play WebM, so a download is always AAC in MP4 (StreamResolution
             // report); the ceiling is the download quality's.

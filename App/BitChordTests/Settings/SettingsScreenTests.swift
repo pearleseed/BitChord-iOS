@@ -1,6 +1,7 @@
 import AudioCache
 import BitChordCore
 import SwiftUI
+import UIKit
 import XCTest
 
 @testable import BitChord
@@ -16,7 +17,7 @@ final class SettingsSearchTests: XCTestCase {
         XCTAssertTrue(ids(groups).contains(.crossfade))
         // Automix answers too: "crossfade" is one of its keywords.
         XCTAssertTrue(ids(groups).contains(.automix))
-        XCTAssertEqual(groups.map(\.header), [tr(.playback)])
+        XCTAssertEqual(groups.map(\.header), [SettingsCategoryID.audioAndAutomix.title])
     }
 
     func testSearchingForTheDirectSourceStreamFindsItByTitleOrByWhatItDoes() {
@@ -32,26 +33,88 @@ final class SettingsSearchTests: XCTestCase {
             ids(SettingsCatalog.groups(visibility: .init(), search: SettingsSearch("crossfade"))))
     }
 
-    func testABlankQueryShowsEveryGroupInAndroidsOrder() {
+    func testABlankQueryShowsAllTenCategoriesAndEverySettingRow() {
+        let hubIDs = SettingsCatalog.hubSections.flatMap(\.categories)
+        XCTAssertEqual(hubIDs, SettingsCategoryID.allCases)
+
         let groups = SettingsCatalog.groups(visibility: .init(), search: SettingsSearch(""))
+        XCTAssertEqual(groups.map(\.id), SettingsCategoryID.allCases.map(\.rawValue))
+        XCTAssertEqual(groups.first?.rows.map(\.id), [.account, .listenTogether, .showPartyShortcut])
+        XCTAssertEqual(groups[1].rows.map(\.id), [.onWifi, .onMobileData, .dolbyAtmos, .source, .directSourceStream])
+        XCTAssertEqual(groups[3].rows.first?.id, .equalizer)
         XCTAssertEqual(
-            groups.map(\.id),
+            groups[7].rows.map(\.id),
             [
-                "account", "audioQuality", "downloads", "playback", "appearance",
-                "storage", "yourData", "miscellaneous", "language", "advanced"
+                .downloadQuality, .downloadWifiOnly, .autoDownloadLikedSongs, .autoSyncSavedPlaylists,
+                .filterNonMusicAudio, .songCacheLimit, .showCacheFolder, .clearSongCache, .clearImageCache
             ])
-        XCTAssertEqual(groups.first?.rows.map(\.id), [.account, .listenTogether])
-        XCTAssertEqual(groups[1].rows.map(\.id), [.source, .onWifi, .onMobileData, .dolbyAtmos, .directSourceStream])
-        XCTAssertEqual(groups[3].rows.last?.id, .equalizer)
-        XCTAssertEqual(groups[5].rows.map(\.id), [.showCacheFolder, .songCacheLimit, .clearSongCache, .clearImageCache])
         XCTAssertEqual(
-            groups[6].rows.map(\.id), [.replay, .workOutGenres, .googleDriveBackup, .exportData, .importData])
+            groups[8].rows.map(\.id),
+            ReplayFeature.isEnabled
+                ? [.replay, .workOutGenres, .googleDriveBackup, .exportData, .importData]
+                : [.googleDriveBackup, .exportData, .importData])
+
+        // Every one of the 70 SettingsRowID cases appears exactly once across default + automix-on + replay-on views.
+        let defaultIDs = Set(ids(groups))
+        let automixOnIDs = Set(
+            ids(SettingsCatalog.groups(visibility: SettingsVisibility(automix: true), search: SettingsSearch(""))))
+        let replayOnIDs = Set(
+            ids(SettingsCatalog.groups(visibility: SettingsVisibility(replay: true), search: SettingsSearch(""))))
+        XCTAssertEqual(defaultIDs.union(automixOnIDs).union(replayOnIDs), Set(SettingsRowID.allCases))
     }
 
-    /// Searching a group's header turns up the group entire.
+    func testReplayRowsAreHiddenWhenReplayFeatureIsDisabled() throws {
+        try XCTSkipIf(ReplayFeature.isEnabled, "Only applies when ReplayFeature is disabled")
+        XCTAssertEqual(SettingsCategoryID.replayAndBackup.title, tr(.settingsGroupBackup))
+
+        let defaultRows = Set(ids(SettingsCatalog.groups(visibility: .init(), search: SettingsSearch(""))))
+        XCTAssertFalse(defaultRows.contains(.replay))
+        XCTAssertFalse(defaultRows.contains(.workOutGenres))
+        XCTAssertTrue(defaultRows.contains(.googleDriveBackup))
+        XCTAssertTrue(defaultRows.contains(.exportData))
+        XCTAssertTrue(defaultRows.contains(.importData))
+
+        XCTAssertTrue(SettingsCatalog.groups(visibility: .init(), search: SettingsSearch("wrapped")).isEmpty)
+        let replayMatches = Set(ids(SettingsCatalog.groups(visibility: .init(), search: SettingsSearch("replay"))))
+        XCTAssertFalse(replayMatches.contains(.replay))
+        XCTAssertFalse(replayMatches.contains(.workOutGenres))
+        XCTAssertFalse(replayMatches.contains(.googleDriveBackup))
+
+        let enabledRows = Set(
+            ids(SettingsCatalog.groups(visibility: SettingsVisibility(replay: true), search: SettingsSearch(""))))
+        XCTAssertTrue(enabledRows.contains(.replay))
+        XCTAssertTrue(enabledRows.contains(.workOutGenres))
+    }
+
+    func testSettingsCategoryIconsUseUniformOutlineSymbols() {
+        for category in SettingsCategoryID.allCases {
+            XCTAssertNotNil(UIImage(systemName: category.symbol), category.symbol)
+            XCTAssertFalse(category.symbol.hasSuffix(".fill"), category.symbol)
+        }
+    }
+
+    /// Searching a category's header turns up every row in that category.
     func testAHeaderMatchesEveryRowUnderIt() {
-        let groups = SettingsCatalog.groups(visibility: .init(), search: SettingsSearch(tr(.storage)))
-        XCTAssertEqual(groups.first { $0.id == "storage" }?.rows.count, 4)
+        let groups = SettingsCatalog.groups(
+            visibility: .init(), search: SettingsSearch(SettingsCategoryID.downloadsAndStorage.title))
+        XCTAssertEqual(groups.first { $0.id == SettingsCategoryID.downloadsAndStorage.rawValue }?.rows.count, 9)
+    }
+
+    func testVietnameseDiacriticAndDStrokeSearchMatchesSettings() {
+        let saved = LanguageBundle.override
+        LanguageBundle.override = "vi"
+        defer { LanguageBundle.override = saved }
+
+        XCTAssertTrue(
+            ids(SettingsCatalog.groups(visibility: .init(), search: SettingsSearch("dong bo"))).contains(.syncedLyrics))
+        XCTAssertTrue(
+            ids(SettingsCatalog.groups(visibility: .init(), search: SettingsSearch("bo nho"))).contains(.songCacheLimit)
+        )
+        XCTAssertTrue(
+            ids(SettingsCatalog.groups(visibility: .init(), search: SettingsSearch("am thanh"))).contains(.equalizer))
+        XCTAssertTrue(
+            ids(SettingsCatalog.groups(visibility: .init(), search: SettingsSearch("loi bai hat"))).contains(
+                .syncedLyrics))
     }
 
     func testSleepTimerAndSpotifySearch() {
@@ -175,6 +238,24 @@ final class SettingsSearchTests: XCTestCase {
         settingsHostAndLayOut(
             NavigationStack { SettingsScreen() }.settingsTestEnvironment(app), size: CGSize(width: 820, height: 1180))
     }
+
+    func testAllTenCategoryScreensRenderInLightAndDarkModes() {
+        let settings = makeSettingsTestSettings()
+        let app = makeSettingsTestApp(settings: settings)
+        for category in SettingsCategoryID.allCases {
+            settingsHostAndLayOut(
+                NavigationStack { SettingsCategoryScreen(category: category) }.settingsTestEnvironment(app))
+        }
+    }
+
+    func testSettingsCategoryRouteResolvesAndHidesBottomChrome() {
+        for category in SettingsCategoryID.allCases {
+            let route = AppRoute.settingsCategory(category)
+            _ = RouteDestination(route: route).body
+            XCTAssertTrue(TabStack.hidesBottomChrome(for: [route]))
+            XCTAssertTrue(TabStack.hidesBottomChrome(for: [.settings, route]))
+        }
+    }
 }
 
 /// PORTING §2.11 "Theme": System / Light / Dark, reduce animation and blur, full-screen cover art.
@@ -189,9 +270,18 @@ final class SettingsThemeTests: XCTestCase {
         XCTAssertNil(settings.themeMode.colorScheme)
     }
 
-    func testTheAppearanceGroupCarriesTheThemeSwitches() {
-        let appearance = SettingsCatalog.allGroups(visibility: .init()).first { $0.id == "appearance" }!.rows.map(\.id)
-        XCTAssertEqual(Array(appearance.prefix(4)), [.theme, .reduceAnimation, .reduceDynamicBlur, .fullScreenCoverArt])
+    func testTheAppearanceGroupCarriesTheThemeSwitches() throws {
+        let appSection = try XCTUnwrap(
+            SettingsCatalog.sections(for: .appearanceAndLanguage, visibility: .init()).first { $0.id == "app" }
+        ).rows.map(\.id)
+        XCTAssertEqual(appSection.first, .theme)
+        XCTAssertTrue(appSection.contains(.reduceAnimation))
+        XCTAssertTrue(appSection.contains(.reduceDynamicBlur))
+
+        let artworkSection = try XCTUnwrap(
+            SettingsCatalog.sections(for: .playerAndArtwork, visibility: .init()).first { $0.id == "artwork" }
+        ).rows.map(\.id)
+        XCTAssertTrue(artworkSection.contains(.fullScreenCoverArt))
     }
 
     func testTheScreenRendersInDarkAndLight() {
@@ -230,22 +320,24 @@ final class SettingsQualityTests: XCTestCase {
         XCTAssertTrue(tr(.qualityHourly(AudioQuality.low.detail, AudioQuality.low.hourly)).contains("29 MB/hr"))
     }
 
-    func testWifiOnlyDownloadsWaitOnCellularAndSitsUnderDownloadQuality() {
+    func testWifiOnlyDownloadsWaitOnCellularAndSitsUnderDownloadQuality() throws {
         let settings = makeSettingsTestSettings()
         settings.wifiOnlyDownloads = true
         XCTAssertFalse(settings.downloadsAllowed(on: .cellular))
         XCTAssertTrue(settings.downloadsAllowed(on: .wifi))
-        let downloads = SettingsCatalog.allGroups(visibility: .init()).first { $0.id == "downloads" }!
+        let offline = try XCTUnwrap(
+            SettingsCatalog.sections(for: .downloadsAndStorage, visibility: .init()).first { $0.id == "offline" }
+        )
         XCTAssertEqual(
-            downloads.rows.map(\.id),
+            offline.rows.map(\.id),
             [
                 .downloadQuality, .downloadWifiOnly, .autoDownloadLikedSongs, .autoSyncSavedPlaylists,
                 .filterNonMusicAudio
             ])
-        XCTAssertTrue(downloads.rows[1].isSubRow)
-        XCTAssertFalse(downloads.rows[2].isSubRow)
-        XCTAssertFalse(downloads.rows[3].isSubRow)
-        XCTAssertFalse(downloads.rows[4].isSubRow)
+        XCTAssertTrue(offline.rows[1].isSubRow)
+        XCTAssertFalse(offline.rows[2].isSubRow)
+        XCTAssertFalse(offline.rows[3].isSubRow)
+        XCTAssertFalse(offline.rows[4].isSubRow)
 
         let filterMatches = SettingsCatalog.groups(visibility: .init(), search: SettingsSearch("recordings"))
             .flatMap(\.rows).map(\.id)

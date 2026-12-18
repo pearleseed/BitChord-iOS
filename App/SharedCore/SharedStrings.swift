@@ -15,10 +15,10 @@ enum SharedStrings {
         return Bundle(url: appURL) ?? main
     }
 
-    /// The in-app language key (`LanguageBundle.overrideKey`). The app keeps it in its own defaults;
+    /// The in-app language key (`LanguageBundle.preferenceKey`). The app keeps it in its own defaults;
     /// the app mirrors it into the App Group under the same key (``WidgetLanguageMirror``) so the
-    /// widget, which can't read the app's defaults, speaks the language the app does.
-    static let languageOverrideKey = "app_language_override"
+    /// widget and extensions, which can't read the app's defaults, speak the language the app does.
+    static let languageOverrideKey = "app_language"
 
     static var isExtension: Bool { Bundle.main.bundleURL.pathExtension == "appex" }
 
@@ -70,4 +70,6 @@ enum SharedStrings {
     static var shuffleOn: String { tr("shuffle_on", "Shuffle on") }
     static var shuffleOff: String { tr("shuffle_off", "Shuffle off") }
     static var appName: String { tr("app_name", "BitChord") }
+    static var shareOpeningInBitChord: String { tr("share_opening_in_bitchord", "Opening in BitChord…") }
+    static var shareSavedToBitChord: String { tr("share_saved_to_bitchord", "Saved to BitChord") }
 }

@@ -14,7 +14,7 @@ struct DriveBackupSettingsRow: View {
         SettingsRow(
             symbol: "icloud",
             title: tr(.driveBackupTitle),
-            subtitle: tr(.driveBackupRowSubtitle),
+            subtitle: ReplayFeature.isEnabled ? tr(.driveBackupRowSubtitle) : nil,
             value: Self.summaryValue(for: state),
             action: action
         )

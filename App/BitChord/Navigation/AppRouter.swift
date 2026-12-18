@@ -65,11 +65,13 @@ final class AppRouter {
 
     /// Pushes `route` on the current tab.
     func open(_ route: AppRoute) {
+        if route == .replay, !ReplayFeature.isEnabled { return }
         paths[selectedTab, default: []].append(route)
     }
 
     /// Pushes `route` on `tab`, switching to it.
     func open(_ route: AppRoute, in tab: AppTab) {
+        if route == .replay, !ReplayFeature.isEnabled { return }
         selectedTab = tab
         paths[tab, default: []].append(route)
     }
@@ -102,6 +104,7 @@ final class AppRouter {
         case .history:
             returnTo(.history)
         case .replay:
+            guard ReplayFeature.isEnabled else { return }
             returnTo(.replay)
         case .sharedLink:
             // The id is a video id, not a browse id: Android sends it to the track's own page on

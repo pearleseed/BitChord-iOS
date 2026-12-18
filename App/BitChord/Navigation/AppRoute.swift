@@ -82,6 +82,7 @@ enum AppRoute: Hashable {
     case folder(LocalFolder)
     case networkLibrary(NetworkLibraryKind)
     case settings
+    case settingsCategory(SettingsCategoryID)
     case driveBackup
     case driveDevices
     case equalizer
@@ -112,6 +113,7 @@ enum AppRoute: Hashable {
         case .folder: return "folder"
         case .networkLibrary: return "networkLibrary"
         case .settings: return "settings"
+        case .settingsCategory: return "settingsCategory"
         case .driveBackup: return "driveBackup"
         case .driveDevices: return "driveDevices"
         case .equalizer: return "equalizer"

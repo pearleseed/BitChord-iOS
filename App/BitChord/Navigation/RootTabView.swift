@@ -198,7 +198,12 @@ struct TabStack: View {
     }
 
     static func hidesBottomChrome(for path: [AppRoute]) -> Bool {
-        path.contains(.settings)
+        path.contains { route in
+            switch route {
+            case .settings, .settingsCategory: return true
+            default: return false
+            }
+        }
     }
 
     private var pathBinding: Binding<[AppRoute]> {
@@ -252,9 +257,15 @@ private struct BottomAccessory: View {
 /// The screen for a pushed route.
 struct RouteDestination: View {
     let route: AppRoute
+    @Environment(\.locale) private var locale
+
+    private var localizedRoute: AppRoute {
+        _ = locale
+        return route
+    }
 
     var body: some View {
-        switch route {
+        switch localizedRoute {
         case .album(let browseId, let seed), .playlist(let browseId, let seed):
             AlbumPlaylistScreen(browseId: browseId, seed: seed)
         case .artist(let browseId, let seed):
@@ -273,6 +284,8 @@ struct RouteDestination: View {
             NetworkLibraryScreen(kind: kind)
         case .settings:
             SettingsScreen()
+        case .settingsCategory(let category):
+            SettingsCategoryScreen(category: category)
         case .driveBackup:
             DriveBackupScreen()
         case .driveDevices:

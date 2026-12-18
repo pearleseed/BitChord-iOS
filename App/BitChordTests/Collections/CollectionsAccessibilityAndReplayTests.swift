@@ -29,21 +29,42 @@ final class LibraryReplayEntryTests: XCTestCase {
     /// PORTING.md "Library": before there is listening to show, the Library leads with the Replay
     /// banner; once there is, with the Replay page's own wallet cards.
     func testTheLibraryLeadsWithTheBannerAndThenTheCards() async {
-        let empty = FakeCollectionsService()
-        let (emptyModel, emptyStore, _) = makeCollectionsTestModel(self, service: empty)
-        let bannerHost = await host(LibraryScreen(), model: emptyModel)
-        XCTAssertTrue(emptyStore.replayCards.isEmpty)
-        XCTAssertGreaterThan(bannerHost.view.bounds.height, 0)
+        if ReplayFeature.isEnabled {
+            let empty = FakeCollectionsService()
+            let (emptyModel, emptyStore, _) = makeCollectionsTestModel(self, service: empty)
+            let bannerHost = await host(LibraryScreen(), model: emptyModel)
+            XCTAssertTrue(emptyStore.replayCards.isEmpty)
+            XCTAssertGreaterThan(bannerHost.view.bounds.height, 0)
 
-        let listened = FakeCollectionsService()
-        listened.cards = [
-            ReplayHeroCard(label: "Minutes listened", value: "5,231", detail: "Mostly Daft Punk", page: .minutes),
-            ReplayHeroCard(label: "Top artist", value: "Daft Punk", page: .artists)
-        ]
-        let (model, store, _) = makeCollectionsTestModel(self, service: listened)
-        let cardsHost = await host(LibraryScreen(), model: model, colorScheme: .light)
-        XCTAssertEqual(store.replayCards.map(\.page), [.minutes, .artists])
-        XCTAssertGreaterThan(cardsHost.view.bounds.height, 0)
+            let listened = FakeCollectionsService()
+            listened.cards = [
+                ReplayHeroCard(label: "Minutes listened", value: "5,231", detail: "Mostly Daft Punk", page: .minutes),
+                ReplayHeroCard(label: "Top artist", value: "Daft Punk", page: .artists)
+            ]
+            let (model, store, _) = makeCollectionsTestModel(self, service: listened)
+            let cardsHost = await host(LibraryScreen(), model: model, colorScheme: .light)
+            XCTAssertEqual(store.replayCards.map(\.page), [.minutes, .artists])
+            XCTAssertGreaterThan(cardsHost.view.bounds.height, 0)
+        } else {
+            let listened = FakeCollectionsService()
+            listened.cards = [
+                ReplayHeroCard(label: "Minutes listened", value: "5,231", detail: "Mostly Daft Punk", page: .minutes),
+                ReplayHeroCard(label: "Top artist", value: "Daft Punk", page: .artists)
+            ]
+            let (model, store, _) = makeCollectionsTestModel(self, service: listened)
+            let libraryHost = await host(LibraryScreen(), model: model)
+            XCTAssertTrue(store.replayCards.isEmpty, "LibraryScreen skips loading Replay while disabled")
+            XCTAssertGreaterThan(libraryHost.view.bounds.height, 0)
+
+            let bannerHost = await host(
+                ReplayEntry(cards: [], holder: "Listener", memberSince: nil) { _ in },
+                model: model)
+            XCTAssertGreaterThan(bannerHost.view.bounds.height, 0)
+            let cardsHost = await host(
+                ReplayEntry(cards: listened.cards, holder: "Listener", memberSince: nil) { _ in },
+                model: model, colorScheme: .light)
+            XCTAssertGreaterThan(cardsHost.view.bounds.height, 0)
+        }
         // Which of the two is drawn, and that the rows inside `screen.*` keep their own identifiers,
         // is checked on the running app (SearchAndPlayE2ETests and the screenshots): SwiftUI builds
         // its accessibility tree only for a live accessibility client.

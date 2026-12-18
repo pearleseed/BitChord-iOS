@@ -7,7 +7,7 @@ import SwiftUI
 /// through ``localized(_:)`` / ``tr(_:)`` against ``locale`` rather than baking the system locale in
 /// at startup.
 enum LanguageBundle {
-    private static let preferenceKey = "app_language"
+    static let preferenceKey = "app_language"
     private static let defaultCode = "en"
     /// Stored when no language has been picked (Android's `SYSTEM_DEFAULT`), or as an invalid pick.
     static let systemCode = "system"

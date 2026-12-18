@@ -50,10 +50,15 @@ enum PreferredSampleRatePolicy {
     /// routing so AirPlay and the system route picker treat the app as a music player.
     @MainActor
     final class AudioSessionController {
+        typealias Activator = @MainActor (@escaping @Sendable (Bool, Error?) -> Void) -> Void
+
         private let session = AVAudioSession.sharedInstance()
         private let observers = OSAllocatedUnfairLock(initialState: [UncheckedSendableBox<NSObjectProtocol>]())
         private let onEvent: @MainActor (AudioSessionEvent) -> Void
-        private var isActive = false
+        private let activator: Activator?
+        private(set) var isActive = false
+        private var generation: UInt64 = 0
+        private var inFlightGeneration: UInt64?
         /// What the session's preferred rate was before the engine asked for a track's rate, restored
         /// when the route stops being USB.
         private var originalPreferredSampleRate: Double?
@@ -66,8 +71,12 @@ enum PreferredSampleRatePolicy {
             }
         }
 
-        init(onEvent: @escaping @MainActor (AudioSessionEvent) -> Void) {
+        init(
+            onEvent: @escaping @MainActor (AudioSessionEvent) -> Void,
+            activator: Activator? = nil
+        ) {
             self.onEvent = onEvent
+            self.activator = activator
             configure()
             observe()
         }
@@ -80,12 +89,43 @@ enum PreferredSampleRatePolicy {
             }
         }
 
-        /// Activated when playback starts rather than at launch, so opening the app doesn't stop what
-        /// another app is playing.
+        /// Activated asynchronously when playback starts rather than at launch, so opening the app
+        /// doesn't stop what another app is playing or block the main thread.
         func activate() {
-            guard !isActive else { return }
-            do {
-                try session.setActive(true)
+            guard !isActive, inFlightGeneration == nil else { return }
+            generation &+= 1
+            let expected = generation
+            inFlightGeneration = expected
+            startActivation { [weak self] activated, error in
+                Task { @MainActor [weak self] in
+                    self?.finishActivation(activated: activated, error: error, expected: expected)
+                }
+            }
+        }
+
+        private func startActivation(completion: @escaping @Sendable (Bool, Error?) -> Void) {
+            if let activator {
+                activator(completion)
+                return
+            }
+            if #available(iOS 27.0, *) {
+                session.activate(options: [], completionHandler: completion)
+            } else {
+                Task.detached(priority: .userInitiated) {
+                    do {
+                        try AVAudioSession.sharedInstance().setActive(true)
+                        completion(true, nil)
+                    } catch {
+                        completion(false, error)
+                    }
+                }
+            }
+        }
+
+        private func finishActivation(activated: Bool, error: Error?, expected: UInt64) {
+            guard expected == generation else { return }
+            inFlightGeneration = nil
+            if activated, error == nil {
                 isActive = true
                 // A USB rate asked for while inactive only lands now.
                 let outputs = currentOutputs()
@@ -94,9 +134,17 @@ enum PreferredSampleRatePolicy {
                 {
                     logSampleRateReadBack(requested: rate, on: outputs)
                 }
-            } catch {
+            } else if let error {
                 PlaybackLog.warning("audio session activation refused: \(error)")
+            } else {
+                PlaybackLog.warning("audio session activation refused")
             }
+        }
+
+        private func invalidateActivation() {
+            generation &+= 1
+            inFlightGeneration = nil
+            isActive = false
         }
 
         /// Declares that the app plays multichannel content, so Dolby Atmos reaches an HDMI or AirPlay
@@ -113,7 +161,7 @@ enum PreferredSampleRatePolicy {
         /// What a media-services reset leaves: a session that is no longer active, with its category and
         /// preferred rate gone. Set up again here, and activated by the next ``activate()``.
         func mediaServicesWereReset() {
-            isActive = false
+            invalidateActivation()
             configure()
             applyPreferredSampleRate()
         }
@@ -160,7 +208,7 @@ enum PreferredSampleRatePolicy {
             ) { [weak self] note in
                 guard let event = Self.interruptionEvent(note.userInfo) else { return }
                 MainActor.assumeIsolated {
-                    if case .interruptionBegan = event { self?.isActive = false }
+                    if case .interruptionBegan = event { self?.invalidateActivation() }
                     self?.onEvent(event)
                 }
             }

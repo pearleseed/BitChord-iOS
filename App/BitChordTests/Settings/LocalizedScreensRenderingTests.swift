@@ -66,14 +66,29 @@ final class LocalizedScreensRenderingTests: XCTestCase {
         let settings = makeSettingsTestSettings()
         settings.crossfadeSeconds = 12
         let app = makeSettingsTestApp(settings: settings)
-        // Tall enough that the list draws the Playback rows without scrolling.
         let controller = settingsHostAndLayOut(
-            NavigationStack { SettingsScreen() }.settingsTestEnvironment(app),
-            size: CGSize(width: 393, height: 3_000))
+            NavigationStack { SettingsCategoryScreen(category: .audioAndAutomix) }.settingsTestEnvironment(app),
+            size: CGSize(width: 393, height: 1_800))
         addTeardownBlock { @MainActor in controller.view.window?.isHidden = true }
 
         let values = await settledRenderedValues(controller, until: "12秒")
         XCTAssertTrue(values.contains("12秒"), values.description)
+    }
+
+    func testSettingsHubAndCategoryScreenRenderVietnamese() async {
+        LanguageBundle.override = "vi"
+        XCTAssertEqual(tr(.settings), "Cài đặt")
+        XCTAssertEqual(SettingsCategoryID.audioAndAutomix.title, "Âm thanh & Automix")
+
+        let settings = makeSettingsTestSettings()
+        let app = makeSettingsTestApp(settings: settings)
+        let hub = await host(SettingsScreen(), model: app)
+        let hubText = renderedText(in: hub.view)
+        XCTAssertTrue(hubText.contains("Cài đặt"), hubText.description)
+
+        let category = await host(SettingsCategoryScreen(category: .audioAndAutomix), model: app)
+        let categoryText = renderedText(in: category.view)
+        XCTAssertTrue(categoryText.contains("Âm thanh & Automix"), categoryText.description)
     }
 
     /// The Equalizer screen renders under the override with its catalog title, not the English one.

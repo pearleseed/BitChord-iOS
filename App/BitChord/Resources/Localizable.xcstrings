@@ -1,6 +1,108 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "" : {
+
+    },
+    "#%lld %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "#%1$lld %2$@"
+          }
+        }
+      }
+    },
+    "%@ · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "%@ / %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ / %2$@"
+          }
+        }
+      }
+    },
+    "%@ %@ %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$@ %3$@"
+          }
+        }
+      }
+    },
+    "%@ %@, %@ %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$@, %3$@ %4$@"
+          }
+        }
+      }
+    },
+    "%@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, %2$@"
+          }
+        }
+      }
+    },
+    "%lld" : {
+
+    },
+    "%lld / %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld / %2$lld"
+          }
+        }
+      }
+    },
+    "%lld %@ · %lld %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld %2$@ · %3$lld %4$@"
+          }
+        }
+      }
+    },
+    "%lld. %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld. %2$@"
+          }
+        }
+      }
+    },
+    "%lld%%" : {
+
+    },
+    "• %@" : {
+
+    },
     "about_album" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8869,7 +8971,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Audio output"
+            "value" : "Đầu ra âm thanh"
           }
         },
         "zh-Hans" : {
@@ -8970,7 +9072,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Playing here"
+            "value" : "Đang phát tại đây"
           }
         },
         "zh-Hans" : {
@@ -9071,7 +9173,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Audio Pipeline"
+            "value" : "Đường dẫn âm thanh"
           }
         },
         "zh-Hans" : {
@@ -9172,7 +9274,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Live signal path, decoder to output"
+            "value" : "Luồng tín hiệu trực tiếp, từ bộ giải mã đến đầu ra"
           }
         },
         "zh-Hans" : {
@@ -9677,7 +9779,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tap the heart on a song to save it here"
+            "value" : "Chạm vào biểu tượng trái tim trên bài hát để lưu tại đây"
           }
         },
         "zh-Hans" : {
@@ -9778,7 +9880,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No liked songs"
+            "value" : "Chưa có bài hát đã thích"
           }
         },
         "zh-Hans" : {
@@ -9879,7 +9981,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Download songs on your phone to listen here"
+            "value" : "Tải bài hát trên điện thoại để nghe tại đây"
           }
         },
         "zh-Hans" : {
@@ -9980,7 +10082,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No offline songs"
+            "value" : "Không có bài hát ngoại tuyến"
           }
         },
         "zh-Hans" : {
@@ -10081,7 +10183,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Check your connection and try again"
+            "value" : "Kiểm tra kết nối rồi thử lại"
           }
         },
         "zh-Hans" : {
@@ -10182,7 +10284,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No playlists available"
+            "value" : "Không có danh sách phát nào"
           }
         },
         "zh-Hans" : {
@@ -10283,7 +10385,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Check your connection and try again"
+            "value" : "Kiểm tra kết nối rồi thử lại"
           }
         },
         "zh-Hans" : {
@@ -10384,7 +10486,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No suggestions"
+            "value" : "Không có đề xuất nào"
           }
         },
         "zh-Hans" : {
@@ -10485,7 +10587,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Songs you play will appear here"
+            "value" : "Các bài hát bạn phát sẽ xuất hiện tại đây"
           }
         },
         "zh-Hans" : {
@@ -10586,7 +10688,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No recent songs"
+            "value" : "Chưa có bài hát gần đây"
           }
         },
         "zh-Hans" : {
@@ -10687,7 +10789,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Liked songs"
+            "value" : "Bài hát đã thích"
           }
         },
         "zh-Hans" : {
@@ -10788,7 +10890,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open BitChord on your phone to sign in"
+            "value" : "Mở BitChord trên điện thoại để đăng nhập"
           }
         },
         "zh-Hans" : {
@@ -10889,7 +10991,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sign in to YouTube on your phone"
+            "value" : "Đăng nhập YouTube trên điện thoại"
           }
         },
         "zh-Hans" : {
@@ -10990,7 +11092,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Quick picks"
+            "value" : "Lựa chọn nhanh"
           }
         },
         "zh-Hans" : {
@@ -11091,7 +11193,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Recent"
+            "value" : "Gần đây"
           }
         },
         "zh-Hans" : {
@@ -11394,7 +11496,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reopen the folder and try again"
+            "value" : "Mở lại thư mục và thử lại"
           }
         },
         "zh-Hans" : {
@@ -11495,7 +11597,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Content unavailable"
+            "value" : "Nội dung không khả dụng"
           }
         },
         "zh-Hans" : {
@@ -14128,6 +14230,309 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "将在未来版本中回归"
+          }
+        }
+      }
+    },
+    "backup_error_foreign" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Sicherung stammt aus einer anderen App"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That backup is from another app"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esa copia de seguridad es de otra aplicación"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette sauvegarde provient d'une autre application"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הגיבוי הזה שייך לאפליקציה אחרת"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "यह बैकअप किसी अन्य ऐप का है"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cadangan ini berasal dari aplikasi lain"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo backup proviene da un'altra app"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このバックアップは別のアプリからのものです"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ta kopia zapasowa pochodzi z innej aplikacji"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esse backup é de outro aplicativo"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Эта резервная копия создана в другом приложении"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ข้อมูลสำรองนี้มาจากแอปอื่น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu yedek başka bir uygulamadan alınmış"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bản sao lưu này đến từ ứng dụng khác"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "该备份来自其他应用"
+          }
+        }
+      }
+    },
+    "backup_error_newer_schema" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Sicherung wurde von einer neueren Version von BitChord erstellt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That backup was written by a newer version of BitChord"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esa copia fue creada por una versión más nueva de BitChord"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette sauvegarde a été créée par une version plus récente de BitChord"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הגיבוי הזה נוצר בגרסה חדשה יותר של BitChord"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "यह बैकअप BitChord के नए संस्करण द्वारा बनाया गया था"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cadangan ini dibuat oleh versi BitChord yang lebih baru"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo backup è stato creato da una versione più recente di BitChord"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このバックアップは新しいバージョンの BitChord で作成されました"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ta kopia została utworzona przez nowszą wersję BitChord"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esse backup foi criado por uma versão mais recente do BitChord"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Эта резервная копия создана более новой версией BitChord"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ข้อมูลสำรองนี้สร้างโดย BitChord เวอร์ชันที่ใหม่กว่า"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu yedek BitChord'un daha yeni bir sürümüyle oluşturulmuş"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bản sao lưu này được tạo bởi phiên bản BitChord mới hơn"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "该备份由更新版本的 BitChord 创建"
+          }
+        }
+      }
+    },
+    "backup_error_not_bitchord" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das sieht nicht nach einer BitChord-Sicherung aus"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That doesn't look like a BitChord backup"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esto no parece una copia de seguridad de BitChord"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce fichier ne ressemble pas à une sauvegarde BitChord"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "זה לא נראה כמו גיבוי של BitChord"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "यह BitChord बैकअप जैसा नहीं दिखता"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File ini tidak terlihat seperti cadangan BitChord"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non sembra un backup di BitChord"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BitChord のバックアップではないようです"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To nie wygląda na kopię zapasową BitChord"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Isso não parece um backup do BitChord"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Это не похоже на резервную копию BitChord"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ไฟล์นี้ไม่เหมือนข้อมูลสำรองของ BitChord"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu bir BitChord yedeğine benzemiyor"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tệp này không giống bản sao lưu BitChord"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这看起来不是 BitChord 备份文件"
           }
         }
       }
@@ -18464,7 +18869,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Copy code"
+            "value" : "Sao chép mã"
           }
         },
         "zh-Hans" : {
@@ -19979,7 +20384,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Data-Saver"
+            "value" : "Tiết kiệm dữ liệu"
           }
         },
         "zh-Hans" : {
@@ -20080,7 +20485,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Decrease lyrics offset"
+            "value" : "Giảm độ trễ lời bài hát"
           }
         },
         "zh-Hans" : {
@@ -35316,7 +35721,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bass boost"
+            "value" : "Tăng âm trầm"
           }
         },
         "zh-Hans" : {
@@ -35417,7 +35822,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bass cut"
+            "value" : "Giảm âm trầm"
           }
         },
         "zh-Hans" : {
@@ -35518,7 +35923,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Classical"
+            "value" : "Cổ điển"
           }
         },
         "zh-Hans" : {
@@ -35619,7 +36024,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Custom"
+            "value" : "Tùy chỉnh"
           }
         },
         "zh-Hans" : {
@@ -35720,7 +36125,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Electronic"
+            "value" : "Điện tử"
           }
         },
         "zh-Hans" : {
@@ -35821,7 +36226,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Flat"
+            "value" : "Phẳng"
           }
         },
         "zh-Hans" : {
@@ -36124,7 +36529,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Late night"
+            "value" : "Ban đêm"
           }
         },
         "zh-Hans" : {
@@ -36225,7 +36630,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Loudness"
+            "value" : "Âm lượng lớn"
           }
         },
         "zh-Hans" : {
@@ -36427,7 +36832,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Small speakers"
+            "value" : "Loa nhỏ"
           }
         },
         "zh-Hans" : {
@@ -36528,7 +36933,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Spoken word"
+            "value" : "Giọng nói"
           }
         },
         "zh-Hans" : {
@@ -36629,7 +37034,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Treble boost"
+            "value" : "Tăng âm bổng"
           }
         },
         "zh-Hans" : {
@@ -36730,7 +37135,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Treble cut"
+            "value" : "Giảm âm bổng"
           }
         },
         "zh-Hans" : {
@@ -36831,7 +37236,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vocal"
+            "value" : "Giọng hát"
           }
         },
         "zh-Hans" : {
@@ -37033,7 +37438,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Balance"
+            "value" : "Cân bằng"
           }
         },
         "zh-Hans" : {
@@ -37134,7 +37539,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shifts the sound towards one ear by quietening the other."
+            "value" : "Dịch âm thanh về một bên tai bằng cách giảm âm lượng bên còn lại."
           }
         },
         "zh-Hans" : {
@@ -37437,7 +37842,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bands"
+            "value" : "Các dải tần"
           }
         },
         "zh-Hans" : {
@@ -37538,7 +37943,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Moving a band leaves the preset behind and the curve becomes your own."
+            "value" : "Kéo một dải tần sẽ tách khỏi cấu hình có sẵn và lưu thành đường cong của riêng bạn."
           }
         },
         "zh-Hans" : {
@@ -37942,7 +38347,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Broad"
+            "value" : "Rộng"
           }
         },
         "zh-Hans" : {
@@ -38043,7 +38448,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Drag left for a warmer sound and right for a brighter one; down scoops the middle, up brings it forward. Broad moves wide stretches of the spectrum at once."
+            "value" : "Kéo sang trái để âm ấm hơn và sang phải để sáng hơn; xuống dưới để giảm dải trung, lên trên để đẩy dải trung nổi bật hơn. Chế độ Rộng tác động lên vùng tần số rộng cùng lúc."
           }
         },
         "zh-Hans" : {
@@ -38144,7 +38549,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Contour"
+            "value" : "Đường viền âm"
           }
         },
         "zh-Hans" : {
@@ -38245,7 +38650,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dynamic"
+            "value" : "Động"
           }
         },
         "zh-Hans" : {
@@ -38346,7 +38751,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Focused"
+            "value" : "Tập trung"
           }
         },
         "zh-Hans" : {
@@ -38447,7 +38852,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Drag left for a warmer sound and right for a brighter one; down scoops the middle, up brings it forward. Focused works on narrower stretches, so it changes less around what it moves."
+            "value" : "Kéo sang trái để âm ấm hơn và sang phải để sáng hơn; xuống dưới để giảm dải trung, lên trên để đẩy dải trung nổi bật hơn. Chế độ Tập trung tác động lên dải tần hẹp hơn nên ít ảnh hưởng vùng xung quanh."
           }
         },
         "zh-Hans" : {
@@ -38548,7 +38953,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shapes the sound inside BitChord, before it reaches the system."
+            "value" : "Tinh chỉnh âm thanh ngay bên trong BitChord trước khi đưa ra hệ thống."
           }
         },
         "zh-Hans" : {
@@ -38649,7 +39054,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Manual"
+            "value" : "Thủ công"
           }
         },
         "zh-Hans" : {
@@ -38750,7 +39155,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Preset"
+            "value" : "Cấu hình"
           }
         },
         "zh-Hans" : {
@@ -38851,7 +39256,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reset all bands"
+            "value" : "Đặt lại tất cả dải tần"
           }
         },
         "zh-Hans" : {
@@ -39053,7 +39458,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tilt"
+            "value" : "Độ nghiêng"
           }
         },
         "zh-Hans" : {
@@ -39154,7 +39559,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tone"
+            "value" : "Âm sắc"
           }
         },
         "zh-Hans" : {
@@ -45899,7 +46304,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Increase lyrics offset"
+            "value" : "Tăng độ trễ lời bài hát"
           }
         },
         "zh-Hans" : {
@@ -49333,7 +49738,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Listen together"
+            "value" : "Nghe cùng nhau"
           }
         },
         "zh-Hans" : {
@@ -49434,7 +49839,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Recent activity"
+            "value" : "Hoạt động gần đây"
           }
         },
         "zh-Hans" : {
@@ -49535,7 +49940,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Added to the queue"
+            "value" : "Đã thêm vào hàng đợi"
           }
         },
         "zh-Hans" : {
@@ -49636,7 +50041,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Changed party size"
+            "value" : "Đã đổi kích thước phòng"
           }
         },
         "zh-Hans" : {
@@ -49737,7 +50142,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cleared upcoming tracks"
+            "value" : "Đã xóa các bài sắp phát"
           }
         },
         "zh-Hans" : {
@@ -49838,7 +50243,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This session only · latest first · up to 100 actions"
+            "value" : "Chỉ trong phiên này · mới nhất trước · tối đa 100 thao tác"
           }
         },
         "zh-Hans" : {
@@ -49939,7 +50344,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Paused playback"
+            "value" : "Đã tạm dừng phát"
           }
         },
         "zh-Hans" : {
@@ -50040,7 +50445,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Started playback"
+            "value" : "Đã bắt đầu phát"
           }
         },
         "zh-Hans" : {
@@ -50141,7 +50546,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Removed a listener"
+            "value" : "Đã xóa một người nghe"
           }
         },
         "zh-Hans" : {
@@ -50242,7 +50647,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Removed a queued track"
+            "value" : "Đã xóa bài hát khỏi hàng đợi"
           }
         },
         "zh-Hans" : {
@@ -50343,7 +50748,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reordered the queue"
+            "value" : "Đã sắp xếp lại hàng đợi"
           }
         },
         "zh-Hans" : {
@@ -50444,7 +50849,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sought in the track"
+            "value" : "Đã tua bài hát"
           }
         },
         "zh-Hans" : {
@@ -50545,7 +50950,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Skipped ahead"
+            "value" : "Đã chuyển bài tiếp theo"
           }
         },
         "zh-Hans" : {
@@ -50646,7 +51051,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Updated the party"
+            "value" : "Đã cập nhật phòng"
           }
         },
         "zh-Hans" : {
@@ -50747,7 +51152,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Went back"
+            "value" : "Đã quay lại bài trước"
           }
         },
         "zh-Hans" : {
@@ -50848,7 +51253,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Away — their slot is held"
+            "value" : "Tạm vắng — chỗ của họ vẫn được giữ"
           }
         },
         "zh-Hans" : {
@@ -50949,7 +51354,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Party code"
+            "value" : "Mã phòng"
           }
         },
         "zh-Hans" : {
@@ -51050,7 +51455,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Read it out or send it. O and I aren’t used, so an “oh” is always a zero."
+            "value" : "Đọc to hoặc gửi mã này. Không dùng chữ O và I, nên ký tự tròn luôn là số 0."
           }
         },
         "zh-Hans" : {
@@ -51151,7 +51556,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Six letters or digits"
+            "value" : "Sáu chữ cái hoặc chữ số"
           }
         },
         "zh-Hans" : {
@@ -51252,7 +51657,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Create a party"
+            "value" : "Tạo phòng nghe"
           }
         },
         "zh-Hans" : {
@@ -51656,7 +52061,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Get a code to share with friends"
+            "value" : "Nhận mã để chia sẻ với bạn bè"
           }
         },
         "zh-Hans" : {
@@ -51858,7 +52263,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Use your own server"
+            "value" : "Dùng máy chủ riêng"
           }
         },
         "zh-Hans" : {
@@ -52060,7 +52465,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This party is hosted on an external server:\n\n%1$@\n\nDo you want to switch your party server and join party %2$@?"
+            "value" : "Phòng này được lưu trữ trên máy chủ bên ngoài:\n\n%1$@\n\nBạn có muốn chuyển máy chủ phòng và tham gia phòng %2$@ không?"
           }
         },
         "zh-Hans" : {
@@ -52161,7 +52566,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Join party on custom server?"
+            "value" : "Tham gia phòng trên máy chủ tùy chỉnh?"
           }
         },
         "zh-Hans" : {
@@ -52464,7 +52869,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Switch & Join"
+            "value" : "Chuyển & Tham gia"
           }
         },
         "zh-Hans" : {
@@ -53373,7 +53778,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Host"
+            "value" : "Chủ phòng"
           }
         },
         "zh-Hans" : {
@@ -53474,7 +53879,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Only you can change capacity or remove listeners"
+            "value" : "Chỉ bạn mới có thể đổi số lượng hoặc xóa người nghe"
           }
         },
         "zh-Hans" : {
@@ -53878,7 +54283,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "In a party · %1$@"
+            "value" : "Trong phòng · %1$@"
           }
         },
         "zh-Hans" : {
@@ -53979,7 +54384,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "In sync · %1$lld ms round trip"
+            "value" : "Đã đồng bộ · %1$lld ms khứ hồi"
           }
         },
         "zh-Hans" : {
@@ -54383,7 +54788,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@’s Jam"
+            "value" : "Phòng nghe của %1$@"
           }
         },
         "zh-Hans" : {
@@ -54484,7 +54889,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Listening together"
+            "value" : "Đang nghe cùng nhau"
           }
         },
         "zh-Hans" : {
@@ -54585,7 +54990,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Join a party"
+            "value" : "Tham gia phòng"
           }
         },
         "zh-Hans" : {
@@ -54686,7 +55091,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Join"
+            "value" : "Tham gia"
           }
         },
         "zh-Hans" : {
@@ -55393,7 +55798,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Leave the party"
+            "value" : "Rời phòng"
           }
         },
         "zh-Hans" : {
@@ -55494,7 +55899,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The others carry on listening"
+            "value" : "Những người khác vẫn tiếp tục nghe"
           }
         },
         "zh-Hans" : {
@@ -55595,7 +56000,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Listening · %1$lld of %2$lld"
+            "value" : "Đang nghe · %1$lld/%2$lld"
           }
         },
         "zh-Hans" : {
@@ -55797,7 +56202,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A party holds %1$lld devices. Anyone in it can control the music."
+            "value" : "Một phòng chứa tối đa %1$lld thiết bị. Bất kỳ ai trong phòng đều có thể điều khiển nhạc."
           }
         },
         "zh-Hans" : {
@@ -55898,7 +56303,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nickname for this party"
+            "value" : "Biệt danh cho phòng này"
           }
         },
         "zh-Hans" : {
@@ -56100,7 +56505,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nothing playing yet"
+            "value" : "Chưa có bài nào đang phát"
           }
         },
         "zh-Hans" : {
@@ -56201,7 +56606,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Now playing"
+            "value" : "Đang phát"
           }
         },
         "zh-Hans" : {
@@ -56302,7 +56707,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This party is hosted on the official BitChord server.\n\nDo you want to switch back to the official server and join party %1$@?"
+            "value" : "Phòng này được lưu trữ trên máy chủ chính thức của BitChord.\n\nBạn có muốn chuyển về máy chủ chính thức và tham gia phòng %1$@ không?"
           }
         },
         "zh-Hans" : {
@@ -56403,7 +56808,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Switch to official server?"
+            "value" : "Chuyển sang máy chủ chính thức?"
           }
         },
         "zh-Hans" : {
@@ -56504,7 +56909,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Listen together"
+            "value" : "Nghe cùng nhau"
           }
         },
         "zh-Hans" : {
@@ -56605,7 +57010,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Listening together · %1$lld"
+            "value" : "Đang nghe cùng nhau · %1$lld"
           }
         },
         "zh-Hans" : {
@@ -56706,7 +57111,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Party size"
+            "value" : "Kích thước phòng"
           }
         },
         "zh-Hans" : {
@@ -56807,7 +57212,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choose 2–10 listeners"
+            "value" : "Chọn 2–10 người nghe"
           }
         },
         "zh-Hans" : {
@@ -57110,7 +57515,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your party profile"
+            "value" : "Hồ sơ phòng của bạn"
           }
         },
         "zh-Hans" : {
@@ -57211,7 +57616,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reconnecting…"
+            "value" : "Đang kết nối lại…"
           }
         },
         "zh-Hans" : {
@@ -57312,7 +57717,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Remove"
+            "value" : "Xóa"
           }
         },
         "zh-Hans" : {
@@ -57716,7 +58121,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Party server"
+            "value" : "Máy chủ phòng"
           }
         },
         "zh-Hans" : {
@@ -57817,7 +58222,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Checking…"
+            "value" : "Đang kiểm tra…"
           }
         },
         "zh-Hans" : {
@@ -57918,7 +58323,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Can’t be reached right now"
+            "value" : "Hiện không thể kết nối"
           }
         },
         "zh-Hans" : {
@@ -58120,7 +58525,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Online · %1$lld ms"
+            "value" : "Trực tuyến · %1$lld ms"
           }
         },
         "zh-Hans" : {
@@ -58322,7 +58727,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tap to check"
+            "value" : "Chạm để kiểm tra"
           }
         },
         "zh-Hans" : {
@@ -58524,7 +58929,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Listen with me on BitChord — party code %1$@"
+            "value" : "Nghe nhạc cùng tôi trên BitChord — mã phòng %1$@"
           }
         },
         "zh-Hans" : {
@@ -58625,7 +59030,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Listening together needs an account, so everyone in the party can see who else is in it."
+            "value" : "Nghe cùng nhau cần có tài khoản để mọi người trong phòng biết ai đang tham gia."
           }
         },
         "zh-Hans" : {
@@ -59029,7 +59434,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Share a code and play the same music, in time"
+            "value" : "Chia sẻ mã và phát cùng một bản nhạc, đồng bộ từng nhịp"
           }
         },
         "zh-Hans" : {
@@ -59130,7 +59535,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn’t join party: %1$@."
+            "value" : "Không thể tham gia phòng: %1$@."
           }
         },
         "zh-Hans" : {
@@ -59231,7 +59636,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn’t join party: %1$@. Remaining in party %2$@."
+            "value" : "Không thể tham gia phòng: %1$@. Vẫn ở lại phòng %2$@."
           }
         },
         "zh-Hans" : {
@@ -59433,7 +59838,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Measuring the clock…"
+            "value" : "Đang đo đồng hồ đồng bộ…"
           }
         },
         "zh-Hans" : {
@@ -59736,7 +60141,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You"
+            "value" : "Bạn"
           }
         },
         "zh-Hans" : {
@@ -63025,7 +63430,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "These lyrics are already in %1$@"
+            "value" : "Lời bài hát này đã là %1$@"
           }
         },
         "zh-Hans" : {
@@ -63934,7 +64339,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lyrics offset"
+            "value" : "Độ trễ lời bài hát"
           }
         },
         "zh-Hans" : {
@@ -64035,7 +64440,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Positive values show lyrics later"
+            "value" : "Giá trị dương sẽ hiển thị lời bài hát trễ hơn"
           }
         },
         "zh-Hans" : {
@@ -64136,7 +64541,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reset"
+            "value" : "Đặt lại"
           }
         },
         "zh-Hans" : {
@@ -65853,7 +66258,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Translated to %1$@"
+            "value" : "Đã dịch sang %1$@"
           }
         },
         "zh-Hans" : {
@@ -65954,7 +66359,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Translation is unavailable right now"
+            "value" : "Hiện không thể dịch lời bài hát"
           }
         },
         "zh-Hans" : {
@@ -66863,7 +67268,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Medium Quality"
+            "value" : "Chất lượng trung bình"
           }
         },
         "zh-Hans" : {
@@ -70376,7 +70781,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No languages match"
+            "value" : "Không có ngôn ngữ phù hợp"
           }
         },
         "zh-Hans" : {
@@ -72306,6 +72711,107 @@
         }
       }
     },
+    "oauth_start_session_failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anmeldesitzung konnte nicht gestartet werden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not start sign-in session"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo iniciar la sesión de acceso"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de démarrer la session de connexion"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לא ניתן להפעיל את סשן ההתחברות"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "साइन-इन सत्र शुरू नहीं किया जा सका"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tidak dapat memulai sesi masuk"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile avviare la sessione di accesso"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サインインセッションを開始できませんでした"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nie udało się rozpocząć sesji logowania"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível iniciar a sessão de login"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось начать сеанс входа"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ไม่สามารถเริ่มเซสชันลงชื่อเข้าใช้ได้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oturum açma işlemi başlatılamadı"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không thể bắt đầu phiên đăng nhập"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法启动登录会话"
+          }
+        }
+      }
+    },
     "off" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -74214,7 +74720,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lyrics"
+            "value" : "Lời bài hát"
           }
         },
         "zh-Hans" : {
@@ -74820,7 +75326,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Queue is full (maximum %lld songs in party)"
+            "value" : "Hàng đợi đã đầy (tối đa %lld bài trong phòng)"
           }
         },
         "zh-Hans" : {
@@ -75426,7 +75932,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PaxSenix API key"
+            "value" : "Khóa API PaxSenix"
           }
         },
         "zh-Hans" : {
@@ -75527,7 +76033,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PaxSenix API key — configured"
+            "value" : "Khóa API PaxSenix — đã cấu hình"
           }
         },
         "zh-Hans" : {
@@ -75628,7 +76134,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PaxSenix API key — optional, not configured"
+            "value" : "Khóa API PaxSenix — tùy chọn, chưa cấu hình"
           }
         },
         "zh-Hans" : {
@@ -75931,7 +76437,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@’s Phone"
+            "value" : "Điện thoại của %1$@"
           }
         },
         "zh-Hans" : {
@@ -76436,7 +76942,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bit Depth"
+            "value" : "Độ sâu bit"
           }
         },
         "zh-Hans" : {
@@ -76537,7 +77043,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bit-exact"
+            "value" : "Chuẩn từng bit"
           }
         },
         "zh-Hans" : {
@@ -76638,7 +77144,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bitrate"
+            "value" : "Tốc độ bit"
           }
         },
         "zh-Hans" : {
@@ -76739,7 +77245,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Buffers"
+            "value" : "Bộ đệm"
           }
         },
         "zh-Hans" : {
@@ -76941,7 +77447,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Channels"
+            "value" : "Số kênh"
           }
         },
         "zh-Hans" : {
@@ -77042,7 +77548,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cutoff"
+            "value" : "Tần số cắt"
           }
         },
         "zh-Hans" : {
@@ -77143,7 +77649,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Decoder"
+            "value" : "Bộ giải mã"
           }
         },
         "zh-Hans" : {
@@ -77244,7 +77750,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Decoder Name"
+            "value" : "Tên bộ giải mã"
           }
         },
         "zh-Hans" : {
@@ -77345,7 +77851,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Device Name"
+            "value" : "Tên thiết bị"
           }
         },
         "zh-Hans" : {
@@ -77547,7 +78053,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "EQ Preset"
+            "value" : "Cấu hình EQ"
           }
         },
         "zh-Hans" : {
@@ -77648,7 +78154,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Format"
+            "value" : "Định dạng"
           }
         },
         "zh-Hans" : {
@@ -77749,7 +78255,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "I/O Rate"
+            "value" : "Tần số I/O"
           }
         },
         "zh-Hans" : {
@@ -77850,7 +78356,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Loudness"
+            "value" : "Độ lớn âm"
           }
         },
         "zh-Hans" : {
@@ -77951,7 +78457,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gain"
+            "value" : "Mức khuếch đại"
           }
         },
         "zh-Hans" : {
@@ -78052,7 +78558,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Measured"
+            "value" : "Mức đo được"
           }
         },
         "zh-Hans" : {
@@ -78254,7 +78760,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Output API"
+            "value" : "API đầu ra"
           }
         },
         "zh-Hans" : {
@@ -78355,7 +78861,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Output Device"
+            "value" : "Thiết bị đầu ra"
           }
         },
         "zh-Hans" : {
@@ -78456,7 +78962,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PCM Format"
+            "value" : "Định dạng PCM"
           }
         },
         "zh-Hans" : {
@@ -78557,7 +79063,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Quality"
+            "value" : "Chất lượng"
           }
         },
         "zh-Hans" : {
@@ -78658,7 +79164,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Resampler"
+            "value" : "Bộ lấy mẫu lại"
           }
         },
         "zh-Hans" : {
@@ -78759,7 +79265,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sample Rate"
+            "value" : "Tần số lấy mẫu"
           }
         },
         "zh-Hans" : {
@@ -78860,7 +79366,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Source"
+            "value" : "Nguồn"
           }
         },
         "zh-Hans" : {
@@ -78961,7 +79467,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stereo Expand"
+            "value" : "Mở rộng stereo"
           }
         },
         "zh-Hans" : {
@@ -79062,7 +79568,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Track Info"
+            "value" : "Thông tin bản nhạc"
           }
         },
         "zh-Hans" : {
@@ -79163,7 +79669,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Type"
+            "value" : "Loại"
           }
         },
         "zh-Hans" : {
@@ -79971,7 +80477,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Played by %1$@"
+            "value" : "Phát bởi %1$@"
           }
         },
         "zh-Hans" : {
@@ -80072,7 +80578,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Playing from %1$@"
+            "value" : "Đang phát từ %1$@"
           }
         },
         "zh-Hans" : {
@@ -82351,7 +82857,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Prefer music-only version"
+            "value" : "Ưu tiên bản chỉ có âm thanh"
           }
         },
         "zh-Hans" : {
@@ -82452,7 +82958,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "For music videos, show the video details while finding and loading the catalogue audio version"
+            "value" : "Với video nhạc, hiển thị thông tin video trong khi tìm và tải bản âm thanh gốc"
           }
         },
         "zh-Hans" : {
@@ -83267,6 +83773,107 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "即使已找到逐行同步的歌词，也继续搜索逐字歌词"
+          }
+        }
+      }
+    },
+    "private_uploads_streaming_only" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Private Uploads können nur gestreamt werden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Private uploads are streaming only"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las subidas privadas solo se pueden reproducir en streaming"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les importations privées sont uniquement disponibles en streaming"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "העלאות פרטיות זמינות להזרמה בלבד"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "निजी अपलोड केवल स्ट्रीमिंग के लिए हैं"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unggahan pribadi hanya dapat diputar secara streaming"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I caricamenti privati sono solo in streaming"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プライベートアップロードはストリーミング再生のみです"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prywatne przesłane utwory są dostępne tylko w streamingu"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envios privados estão disponíveis apenas por streaming"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приватные загрузки доступны только для стриминга"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "เพลงที่อัปโหลดส่วนตัวรองรับเฉพาะการสตรีมเท่านั้น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Özel yüklemeler yalnızca akış içindir"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nội dung tải lên riêng tư chỉ hỗ trợ phát trực tuyến"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "私人上传内容仅支持流媒体播放"
           }
         }
       }
@@ -97858,6 +98465,9 @@
         }
       }
     },
+    "REPLAY'%@" : {
+
+    },
     "reset_to_default" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -101281,7 +101891,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Search languages"
+            "value" : "Tìm ngôn ngữ"
           }
         },
         "zh-Hans" : {
@@ -102201,6 +102811,2733 @@
         }
       }
     },
+    "settings_cat_account_connections" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konto & Verbindungen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Account & connections"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuenta y conexiones"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compte et connexions"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "חשבון וחיבורים"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "खाता और कनेक्शन"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Akun & koneksi"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Account e connessioni"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アカウントと接続"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konto i połączenia"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conta e conexões"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Аккаунт и подключения"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "บัญชีและการเชื่อมต่อ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hesap ve bağlantılar"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tài khoản & kết nối"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "账号与连接"
+          }
+        }
+      }
+    },
+    "settings_cat_account_connections_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anmelden und Dienste verwalten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in and manage services"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inicia sesión y gestiona servicios"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se connecter et gérer les services"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "התחברות וניהול שירותים"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "साइन इन करें और सेवाएं प्रबंधित करें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Masuk dan kelola layanan"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accedi e gestisci i servizi"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サインインとサービスの管理"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zaloguj się i zarządzaj usługami"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entre e gerencie serviços"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вход и управление сервисами"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ลงชื่อเข้าใช้และจัดการบริการ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giriş yapın ve hizmetleri yönetin"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đăng nhập và quản lý dịch vụ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "登录并管理服务"
+          }
+        }
+      }
+    },
+    "settings_cat_advanced" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erweitert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Advanced"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avanzado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avancé"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מתקדם"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "उन्नत"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lanjutan"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avanzate"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "詳細"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zaawansowane"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avançado"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дополнительно"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ขั้นสูง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gelişmiş"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nâng cao"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "高级"
+          }
+        }
+      }
+    },
+    "settings_cat_appearance_language" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erscheinungsbild & Sprache"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appearance & language"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apariencia e idioma"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apparence et langue"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מראה ושפה"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "रूप और भाषा"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tampilan & bahasa"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aspetto e lingua"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "外観と言語"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wygląd i język"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aparência e idioma"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оформление и язык"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "รูปลักษณ์และภาษา"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Görünüm ve dil"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giao diện & ngôn ngữ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "外观与语言"
+          }
+        }
+      }
+    },
+    "settings_cat_audio_automix" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio & Automix"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio & Automix"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio y Automix"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio et Automix"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שמע ו-Automix"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ऑडियो और Automix"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio & Automix"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio e Automix"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オーディオとAutomix"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dźwięk i Automix"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Áudio e Automix"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Звук и Automix"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "เสียงและ Automix"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ses ve Automix"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Âm thanh & Automix"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音频与 Automix"
+          }
+        }
+      }
+    },
+    "settings_cat_downloads_storage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloads & Speicher"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloads & storage"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descargas y almacenamiento"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Téléchargements et stockage"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הורדות ואחסון"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "डाउनलोड और स्टोरेज"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unduhan & penyimpanan"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download e archiviazione"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ダウンロードとストレージ"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pobrane i pamięć"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloads e armazenamento"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загрузки и хранилище"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "การดาวน์โหลดและพื้นที่เก็บข้อมูล"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İndirmeler ve depolama"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tải xuống & bộ nhớ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下载与存储"
+          }
+        }
+      }
+    },
+    "settings_cat_playback_queue" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wiedergabe & Warteschlange"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playback & queue"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reproducción y cola"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lecture et file d'attente"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ניגון ותור"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "प्लेबैक और कतार"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pemutaran & antrean"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riproduzione e coda"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再生とキュー"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Odtwarzanie i kolejka"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reprodução e fila"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Воспроизведение и очередь"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "การเล่นและคิว"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oynatma ve sıra"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phát nhạc & hàng đợi"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放与队列"
+          }
+        }
+      }
+    },
+    "settings_cat_player_artwork" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Player & Cover"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Player & artwork"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reproductor y carátula"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lecteur et pochette"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "נגן ועטיפה"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "प्लेयर और आर्टवर्क"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pemutar & sampul"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lettore e copertina"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プレイヤーとアートワーク"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Odtwarzacz i okładka"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reprodutor e capa"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Плеер и обложка"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "เครื่องเล่นและภาพปก"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oynatıcı ve kapak"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trình phát & ảnh bìa"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放器与封面"
+          }
+        }
+      }
+    },
+    "settings_cat_quality_sources" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qualität & Quellen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quality & sources"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calidad y fuentes"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qualité et sources"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "איכות ומקורות"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "गुणवत्ता और स्रोत"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kualitas & sumber"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qualità e sorgenti"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音質とソース"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jakość i źródła"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qualidade e fontes"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Качество и источники"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "คุณภาพและแหล่งที่มา"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kalite ve kaynaklar"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chất lượng & nguồn nhạc"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音质与音源"
+          }
+        }
+      }
+    },
+    "settings_cat_replay_backup" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replay & Sicherung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replay & backup"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replay y copia de seguridad"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replay et sauvegarde"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replay וגיבוי"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replay और बैकअप"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replay & cadangan"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replay e backup"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replayとバックアップ"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replay i kopia zapasowa"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replay e backup"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replay и резервная копия"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replay และการสำรองข้อมูล"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replay ve yedekleme"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replay & sao lưu"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replay 与备份"
+          }
+        }
+      }
+    },
+    "settings_group_app" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aplicación"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Application"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אפליקציה"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ऐप"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aplikasi"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アプリ"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aplikacja"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aplicativo"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приложение"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "แอป"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uygulama"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ứng dụng"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "应用"
+          }
+        }
+      }
+    },
+    "settings_group_artwork" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cover"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Artwork"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Carátula"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pochette"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "עטיפה"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "आर्टवर्क"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sampul"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copertina"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アートワーク"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Okładka"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capa"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обложка"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ภาพปก"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kapak resmi"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ảnh bìa"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "封面"
+          }
+        }
+      }
+    },
+    "settings_group_audio" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שמע"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ऑडियो"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オーディオ"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dźwięk"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Áudio"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Звук"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "เสียง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ses"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Âm thanh"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音频"
+          }
+        }
+      }
+    },
+    "settings_group_backup" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sicherung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backup"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copia de seguridad"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sauvegarde"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "גיבוי"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "बैकअप"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cadangan"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backup"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "バックアップ"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopia zapasowa"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backup"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Резервная копия"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "การสำรองข้อมูล"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yedekleme"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sao lưu"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "备份"
+          }
+        }
+      }
+    },
+    "settings_group_cache" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cache"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cache"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Caché"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cache"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מטמון"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "कैश"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cache"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cache"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キャッシュ"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pamięć podręczna"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cache"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кэш"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "แคช"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Önbellek"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bộ nhớ đệm"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "缓存"
+          }
+        }
+      }
+    },
+    "settings_group_diagnostics" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diagnose"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diagnostics"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diagnóstico"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diagnostics"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "אבחון"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "निदान"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diagnostik"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diagnostica"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "診断"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diagnostyka"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diagnóstico"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Диагностика"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "การวินิจฉัย"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tanılama"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chẩn đoán"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "诊断"
+          }
+        }
+      }
+    },
+    "settings_group_display" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anzeige"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Display"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visualización"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Affichage"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תצוגה"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "प्रदर्शन"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tampilan"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visualizzazione"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "表示"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wyświetlanie"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exibição"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отображение"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "การแสดงผล"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Görünüm"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiển thị"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示"
+          }
+        }
+      }
+    },
+    "settings_group_imagery" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilder"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imagery"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imágenes"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Images"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תמונות"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "चित्र"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gambar"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Immagini"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画像"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Obrazy"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imagens"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изображения"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "รูปภาพ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Görseller"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hình ảnh"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "图像"
+          }
+        }
+      }
+    },
+    "settings_group_listening_history" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hörverlauf"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listening history"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Historial de escucha"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Historique d'écoute"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "היסטוריית האזנה"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "सुनने का इतिहास"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riwayat mendengarkan"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cronologia di ascolto"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再生履歴"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Historia słuchania"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Histórico de audição"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "История прослушивания"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ประวัติการฟัง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dinleme geçmişi"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lịch sử nghe"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "收听历史"
+          }
+        }
+      }
+    },
+    "settings_group_offline" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin conexión"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hors ligne"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לא מקוון"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ऑफ़लाइन"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オフライン"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Офлайн"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ออฟไลน์"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Çevrimdışı"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ngoại tuyến"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "离线"
+          }
+        }
+      }
+    },
+    "settings_group_player" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Player"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Player"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reproductor"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lecteur"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "נגן"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "प्लेयर"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pemutar"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lettore"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プレイヤー"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Odtwarzacz"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reprodutor"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Плеер"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "เครื่องเล่น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oynatıcı"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trình phát"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放器"
+          }
+        }
+      }
+    },
+    "settings_group_profile" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profil"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profile"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Perfil"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profil"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פרופיל"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "प्रोफ़ाइल"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profil"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profilo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロフィール"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profil"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Perfil"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Профиль"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "โปรไฟล์"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profil"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hồ sơ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "个人资料"
+          }
+        }
+      }
+    },
+    "settings_group_queue" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Warteschlange"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Queue"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cola"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File d'attente"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "תור"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "कतार"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antrean"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coda"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キュー"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kolejka"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fila"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Очередь"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "คิว"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sıra"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hàng đợi"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "队列"
+          }
+        }
+      }
+    },
+    "settings_group_sources" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quellen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sources"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fuentes"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sources"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מקורות"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "स्रोत"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sumber"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sorgenti"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ソース"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Źródła"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fontes"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Источники"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "แหล่งที่มา"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kaynaklar"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nguồn nhạc"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音源"
+          }
+        }
+      }
+    },
+    "settings_group_sources_translation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quellen & Übersetzung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sources & translation"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fuentes y traducción"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sources et traduction"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מקורות ותרגום"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "स्रोत और अनुवाद"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sumber & terjemahan"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sorgenti e traduzione"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ソースと翻訳"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Źródła i tłumaczenie"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fontes e tradução"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Источники и перевод"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "แหล่งที่มาและการแปล"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kaynaklar ve çeviri"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nguồn và bản dịch"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "来源与翻译"
+          }
+        }
+      }
+    },
+    "settings_group_streaming" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Streaming"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Streaming"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Streaming"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Streaming"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הזרמה"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "स्ट्रीमिंग"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Streaming"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Streaming"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ストリーミング"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strumieniowanie"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Streaming"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Потоковая передача"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "การสตรีม"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Akış"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phát trực tuyến"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "流媒体播放"
+          }
+        }
+      }
+    },
+    "settings_group_transitions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übergänge"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transitions"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transiciones"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transitions"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מעברים"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ट्रांज़िशन"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transisi"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transizioni"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "トランジション"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Przejścia"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transições"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переходы"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "การเปลี่ยนเพลง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geçişler"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chuyển bài"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "过渡效果"
+          }
+        }
+      }
+    },
     "settings_search_empty" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -102291,7 +105628,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No settings match “%1$@”"
+            "value" : "Không tìm thấy cài đặt cho “%1$@”"
           }
         },
         "zh-Hans" : {
@@ -102392,13 +105729,316 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Search settings"
+            "value" : "Tìm trong cài đặt"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Search settings"
+          }
+        }
+      }
+    },
+    "settings_section_data_system" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Daten & System"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Data & system"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datos y sistema"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Données et système"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "נתונים ומערכת"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "डेटा और सिस्टम"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Data & sistem"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dati e sistema"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "データとシステム"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dane i system"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dados e sistema"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Данные и система"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ข้อมูลและระบบ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Veri ve sistem"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dữ liệu & hệ thống"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "数据与系统"
+          }
+        }
+      }
+    },
+    "settings_section_listening" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wiedergabe"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listening"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escucha"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Écoute"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "האזנה"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "सुनना"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mendengarkan"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ascolto"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リスニング"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Słuchanie"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audição"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прослушивание"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "การฟัง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dinleme"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nghe nhạc"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "聆听"
+          }
+        }
+      }
+    },
+    "settings_section_personalization" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personalisierung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personalization"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personalización"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personnalisation"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "התאמה אישית"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "वैयक्तिकरण"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personalisasi"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personalizzazione"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "パーソナライズ"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personalizacja"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personalização"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Персонализация"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ปรับแต่งส่วนตัว"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kişiselleştirme"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cá nhân hóa"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "个性化"
           }
         }
       }
@@ -102807,6 +106447,208 @@
         }
       }
     },
+    "share_opening_in_bitchord" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In BitChord öffnen…"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opening in BitChord…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abriendo en BitChord…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouverture dans BitChord…"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "פותח ב-BitChord…"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BitChord में खोल रहे हैं…"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Membuka di BitChord…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apertura in BitChord…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BitChord で開いています…"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otwieranie w BitChord…"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrindo no BitChord…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открытие в BitChord…"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "กำลังเปิดใน BitChord…"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BitChord'da açılıyor…"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đang mở trong BitChord…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在 BitChord 中打开…"
+          }
+        }
+      }
+    },
+    "share_saved_to_bitchord" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In BitChord gespeichert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved to BitChord"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardado en BitChord"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistré dans BitChord"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "נשמר ב-BitChord"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BitChord में सहेजा गया"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disimpan ke BitChord"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salvato in BitChord"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BitChord に保存しました"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zapisano w BitChord"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salvo no BitChord"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранено в BitChord"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "บันทึกไปยัง BitChord แล้ว"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BitChord'a kaydedildi"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã lưu vào BitChord"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已保存到 BitChord"
+          }
+        }
+      }
+    },
     "share_your_lyrics" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -103099,7 +106941,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shared link"
+            "value" : "Liên kết đã chia sẻ"
           }
         },
         "zh-Hans" : {
@@ -108351,7 +112193,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Show original lyrics"
+            "value" : "Hiện lời bài hát gốc"
           }
         },
         "zh-Hans" : {
@@ -110876,7 +114718,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Smart audio alignment"
+            "value" : "Căn chỉnh âm thanh thông minh"
           }
         },
         "zh-Hans" : {
@@ -110977,7 +114819,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Analyze audio waveforms to match the exact corresponding playback moment"
+            "value" : "Phân tích dạng sóng âm thanh để khớp chính xác thời điểm phát tương ứng"
           }
         },
         "zh-Hans" : {
@@ -112290,7 +116132,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Added to playlist"
+            "value" : "Đã thêm vào danh sách phát"
           }
         },
         "zh-Hans" : {
@@ -112391,7 +116233,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Song added to queue"
+            "value" : "Đã thêm bài hát vào hàng đợi"
           }
         },
         "zh-Hans" : {
@@ -112492,7 +116334,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Already in playlist"
+            "value" : "Đã có trong danh sách phát"
           }
         },
         "zh-Hans" : {
@@ -114787,7 +118629,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Song will play next"
+            "value" : "Bài hát sẽ phát tiếp theo"
           }
         },
         "zh-Hans" : {
@@ -127166,7 +131008,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "System equalizer"
+            "value" : "Bộ chỉnh âm hệ thống"
           }
         },
         "zh-Hans" : {
@@ -127267,7 +131109,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Runs after BitChord's, on the whole audio session. Using both applies both."
+            "value" : "Chạy sau bộ chỉnh âm của BitChord trên toàn phiên âm thanh. Bật cả hai sẽ áp dụng cả hai."
           }
         },
         "zh-Hans" : {
@@ -127368,7 +131210,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your device's own panel"
+            "value" : "Bảng điều khiển âm thanh của thiết bị"
           }
         },
         "zh-Hans" : {
@@ -128176,7 +132018,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Thai"
+            "value" : "Tiếng Thái"
           }
         },
         "zh-Hans" : {
@@ -128479,7 +132321,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This phone"
+            "value" : "Điện thoại này"
           }
         },
         "zh-Hans" : {
@@ -129877,7 +133719,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Translate lyrics"
+            "value" : "Dịch lời bài hát"
           }
         },
         "zh-Hans" : {
@@ -129978,7 +133820,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Translating to %1$@…"
+            "value" : "Đang dịch sang %1$@…"
           }
         },
         "zh-Hans" : {
@@ -130079,7 +133921,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Translation language"
+            "value" : "Ngôn ngữ dịch"
           }
         },
         "zh-Hans" : {
@@ -130180,7 +134022,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "App language"
+            "value" : "Ngôn ngữ ứng dụng"
           }
         },
         "zh-Hans" : {
@@ -130281,7 +134123,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The language the translate button turns lyrics into."
+            "value" : "Ngôn ngữ mà nút dịch sẽ chuyển lời bài hát sang."
           }
         },
         "zh-Hans" : {
@@ -130382,7 +134224,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Follows the app language"
+            "value" : "Theo ngôn ngữ ứng dụng"
           }
         },
         "zh-Hans" : {
@@ -133325,7 +137167,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "USB audio"
+            "value" : "Âm thanh USB"
           }
         },
         "zh-Hans" : {
@@ -138779,7 +142621,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wired headphones"
+            "value" : "Tai nghe có dây"
           }
         },
         "zh-Hans" : {

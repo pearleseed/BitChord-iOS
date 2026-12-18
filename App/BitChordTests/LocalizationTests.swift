@@ -156,4 +156,25 @@ final class LocalizationTests: XCTestCase {
         LanguageBundle.override = "he"
         XCTAssertEqual(DownloadsText.exportToFiles, "ייצא לקבצים")
     }
+
+    func testVietnameseLocalizationCoversCatalogsExtensionsAndCategories() {
+        XCTAssertEqual(SharedStrings.languageOverrideKey, LanguageBundle.preferenceKey)
+        LanguageBundle.override = "vi"
+
+        XCTAssertEqual(tr(.settings), "Cài đặt")
+        XCTAssertEqual(tr(.openLyrics), "Lời bài hát")
+        XCTAssertEqual(tr(.listenTogether), "Nghe cùng nhau")
+        XCTAssertEqual(tr(.equalizerPreset), "Cấu hình")
+        XCTAssertEqual(tr(.audioPipeline), "Đường dẫn âm thanh")
+        XCTAssertEqual(tr(.autoLiked), "Bài hát đã thích")
+        XCTAssertEqual(tr(.settingsSearchHint), "Tìm trong cài đặt")
+        XCTAssertEqual(tr(.backupErrorNotBitchord), "Tệp này không giống bản sao lưu BitChord")
+        XCTAssertEqual(tr(.settingsCatAudioAutomix), "Âm thanh & Automix")
+        XCTAssertEqual(tr(.settingsCatDownloadsStorage), "Tải xuống & bộ nhớ")
+        XCTAssertEqual(BrowseStrings.topResult, "Kết quả hàng đầu")
+        XCTAssertEqual(BrowseStrings.filterLabel(.all), "Tất cả")
+        XCTAssertEqual(BrowseStrings.filterLabel(.videos), "Video")
+        XCTAssertEqual(BrowseStrings.sectionMore, "Thêm")
+        XCTAssertEqual(DownloadsText.exportToFiles, "Xuất ra Tệp")
+    }
 }

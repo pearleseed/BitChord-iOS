@@ -1,32 +1,37 @@
 import BitChordCore
-import Lyrics
+import Observation
 import Replay
-import Sources
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-extension SettingsScreen {
+/// Shared transient UI state and sheet presentation for `SettingsScreen` and `SettingsCategoryScreen`.
+@MainActor
+@Observable
+final class SettingsRowController {
+    var metered: Bool?
+    var picking: QualityTarget?
+    var pickingDownloadQuality = false
+    var pickingAutomixPerformance = false
+    var pickingLoudnessMode = false
+    var pickingDirectSourceStream = false
+    var pickingLanguage = false
+    var pickingAppFont = false
+    var openingSpotifyCanvas = false
+    var editingArtistSignature = false
+    // What the last export or import did, shown on the row that did it rather than as a toast: a
+    // backup is the one action here whose outcome nobody can check by looking at the app
+    // afterwards. Held per direction, or an import's result reports itself under "Export".
+    var backupInProgress = false
+    var exportStatus: String?
+    var importStatus: String?
+    var confirmImport = false
+    var exportDocument: SettingsBackupDocument?
+    var exportMonths = 0
+    var showExporter = false
+    var showImporter = false
 
-    var exportRow: some View {
-        SettingsRow(
-            symbol: "square.and.arrow.up", title: tr(.exportData),
-            subtitle: exportStatus ?? tr(.exportDataSubtitle)
-        ) { startExport() }
-        .disabled(backupInProgress)
-        .accessibilityIdentifier("settings.export")
-    }
-
-    var importRow: some View {
-        SettingsRow(
-            symbol: "square.and.arrow.down", title: tr(.importData),
-            subtitle: importStatus ?? tr(.importDataSubtitle)
-        ) { confirmImport = true }
-        .disabled(backupInProgress)
-        .accessibilityIdentifier("settings.import")
-    }
-
-    func startExport() {
+    func startExport(backup: SettingsBackup) {
         guard !backupInProgress else { return }
         backupInProgress = true
         Task {
@@ -42,7 +47,7 @@ extension SettingsScreen {
         }
     }
 
-    func startImport(_ url: URL) {
+    func startImport(_ url: URL, backup: SettingsBackup) {
         guard !backupInProgress else { return }
         backupInProgress = true
         Task {
@@ -56,9 +61,81 @@ extension SettingsScreen {
         }
     }
 
+    nonisolated static func read(_ url: URL) throws -> Data {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        if let fileSize = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize {
+            try BackupRestorePolicy.validateImportSize(fileSize)
+        }
+        let data = try Data(contentsOf: url)
+        try BackupRestorePolicy.validateImportSize(data.count)
+        return data
+    }
+}
+
+/// Attaches the shared Settings picker sheets, backup exporter/importer, and network observer.
+struct SettingsRowsModifier: ViewModifier {
+    @Environment(AppModel.self) private var app
+    @Environment(AppSettings.self) private var settings
+    @Bindable var controller: SettingsRowController
+
+    private var backup: SettingsBackup {
+        SettingsBackup(settings: settings, stats: app.replayStats, searchHistory: app.searchHistory)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .navigationDestination(isPresented: $controller.openingSpotifyCanvas) { SpotifyCanvasSetupScreen() }
+            .task {
+                for await status in app.network.statusUpdates() {
+                    controller.metered = status.isMetered
+                }
+            }
+            .sheet(item: $controller.picking) { target in qualitySheet(target) }
+            .sheet(isPresented: $controller.pickingDownloadQuality) { downloadQualitySheet }
+            .sheet(isPresented: $controller.pickingAutomixPerformance) { automixPerformanceSheet }
+            .sheet(isPresented: $controller.pickingLoudnessMode) { loudnessModeSheet }
+            .sheet(isPresented: $controller.pickingDirectSourceStream) { directSourceStreamSheet }
+            .sheet(isPresented: $controller.editingArtistSignature) { SignatureApiEditorSheet() }
+            .sheet(isPresented: $controller.pickingAppFont) { appFontSheet }
+            .sheet(isPresented: $controller.pickingLanguage) {
+                AppLanguagePicker(selected: AppLanguage.current()) { language in
+                    app.setLanguage(language.code)
+                }
+            }
+            // Asked before the picker opens rather than after a file is chosen: what is being
+            // confirmed is that this device's own history is about to be replaced, whichever file.
+            .alert(tr(.importBackupTitle), isPresented: $controller.confirmImport) {
+                Button(tr(.chooseFile)) { controller.showImporter = true }
+                Button(tr(.cancel), role: .cancel) {}
+            } message: {
+                Text(tr(.importBackupWarning))
+            }
+            .fileExporter(
+                isPresented: $controller.showExporter, document: controller.exportDocument, contentType: .json,
+                defaultFilename: ReplayBackup.suggestedName()
+            ) { result in
+                switch result {
+                case .success: controller.exportStatus = SettingsBackup.exportStatus(.success(controller.exportMonths))
+                case .failure(let error):
+                    // Cancelling the picker is not a failed export.
+                    if (error as NSError).code != NSUserCancelledError {
+                        controller.exportStatus = SettingsBackup.exportStatus(.failure(error))
+                    }
+                }
+                controller.exportDocument = nil
+            }
+            .fileImporter(
+                isPresented: $controller.showImporter, allowedContentTypes: SettingsBackupDocument.readableContentTypes
+            ) { result in
+                guard case .success(let url) = result else { return }
+                controller.startImport(url, backup: backup)
+            }
+    }
+
     // MARK: - Sheets
 
-    func qualitySheet(_ target: QualityTarget) -> some View {
+    private func qualitySheet(_ target: QualityTarget) -> some View {
         let selected = target == .wifi ? settings.audioQualityWifi : settings.audioQualityCellular
         // Best first — the option most people want shouldn't be last.
         return SettingsChoiceSheet(
@@ -79,7 +156,7 @@ extension SettingsScreen {
         }
     }
 
-    var downloadQualitySheet: some View {
+    private var downloadQualitySheet: some View {
         // Priced per track rather than per hour: a download is paid for once.
         SettingsChoiceSheet(
             symbol: "arrow.down.circle",
@@ -92,7 +169,7 @@ extension SettingsScreen {
         ) { settings.downloadQuality = $0 }
     }
 
-    var directSourceStreamSheet: some View {
+    private var directSourceStreamSheet: some View {
         SettingsChoiceSheet(
             symbol: "arrow.triangle.branch",
             title: tr(.directSourceStream),
@@ -104,7 +181,7 @@ extension SettingsScreen {
         ) { settings.directSourceStream = $0 }
     }
 
-    var automixPerformanceSheet: some View {
+    private var automixPerformanceSheet: some View {
         SettingsChoiceSheet(
             symbol: "slider.horizontal.3",
             title: tr(.automixPerformance),
@@ -116,9 +193,9 @@ extension SettingsScreen {
         ) { settings.automixPerformanceMode = $0 }
     }
 
-    var loudnessModeSheet: some View {
+    private var loudnessModeSheet: some View {
         SettingsChoiceSheet(
-            symbol: "speaker.wave.2.fill",
+            symbol: "speaker.wave.2",
             title: tr(.loudnessNormalization),
             subtitle: tr(.loudnessNormalizationModeDetail),
             options: LoudnessMode.allCases.map { SettingsChoice(value: $0, label: $0.settingsLabel) },
@@ -126,7 +203,7 @@ extension SettingsScreen {
         ) { settings.loudnessMode = $0 }
     }
 
-    var appFontSheet: some View {
+    private var appFontSheet: some View {
         SettingsChoiceSheet(
             symbol: "textformat",
             title: tr(.appFont),

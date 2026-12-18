@@ -181,6 +181,43 @@ final class AudioSessionEventTests: EngineTestCase {
             XCTAssertEqual(session.resets, 1)
             XCTAssertEqual(session.activations, activations + 1)
         }
+
+        func testAsyncActivationCoalescesRetriesAndDropsStaleCompletions() async throws {
+            var completions: [@Sendable (Bool, Error?) -> Void] = []
+            let controller = AudioSessionController(
+                onEvent: { _ in },
+                activator: { completion in
+                    completions.append(completion)
+                }
+            )
+
+            controller.activate()
+            controller.activate()
+            XCTAssertEqual(completions.count, 1, "in-flight activation coalesces duplicate calls")
+            XCTAssertFalse(controller.isActive)
+
+            completions[0](false, NSError(domain: "AudioSessionEventTests", code: 1))
+            await Task.yield()
+            await Task.yield()
+            XCTAssertFalse(controller.isActive)
+
+            controller.activate()
+            XCTAssertEqual(completions.count, 2, "failed activation allows a retry")
+
+            controller.mediaServicesWereReset()
+            completions[1](true, nil)
+            await Task.yield()
+            await Task.yield()
+            XCTAssertFalse(controller.isActive, "stale completion after reset must be dropped")
+
+            controller.activate()
+            XCTAssertEqual(completions.count, 3)
+            completions[2](true, nil)
+            await waitUntil("async activation completes") { controller.isActive }
+
+            controller.activate()
+            XCTAssertEqual(completions.count, 3, "active session ignores redundant activate()")
+        }
     #endif
 
     /// A decoder taken away for now is the system's fault as well, with no player lost: an ordinary

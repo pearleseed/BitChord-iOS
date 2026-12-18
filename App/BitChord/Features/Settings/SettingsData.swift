@@ -149,13 +149,13 @@ struct SettingsBackup {
         }
     }
 
-    /// Backup.kt's reasons, which Android never localised either (they are `error()` messages).
+    /// Backup.kt's reasons, localized for display in Settings.
     private static func message(of error: Error) -> String {
         if let backup = error as? ReplayBackupError {
             switch backup {
-            case .notABitChordBackup: return "That doesn't look like a BitChord backup"
-            case .foreignBackup: return "That backup is from another app"
-            case .newerSchema: return "That backup was written by a newer version of BitChord"
+            case .notABitChordBackup: return tr(.backupErrorNotBitchord)
+            case .foreignBackup: return tr(.backupErrorForeign)
+            case .newerSchema: return tr(.backupErrorNewerSchema)
             }
         }
         let text = error.localizedDescription

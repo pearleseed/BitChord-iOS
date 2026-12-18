@@ -100,7 +100,7 @@ struct HomeScreen: View {
                 .environment(settings)
         }
         .fullScreenCover(isPresented: $presentingAnnualReplay) {
-            if let annualReplayYear {
+            if ReplayFeature.isEnabled, let annualReplayYear {
                 ReplayYearStories(
                     year: annualReplayYear,
                     highlights: model.replayHighlights,
@@ -115,7 +115,7 @@ struct HomeScreen: View {
             }
         }
         .toolbar {
-            if let annualReplayYear {
+            if ReplayFeature.isEnabled, let annualReplayYear {
                 ToolbarItem(placement: .topBarTrailing) {
                     ReplayYearButton(year: annualReplayYear.year) {
                         presentingAnnualReplay = true
@@ -126,7 +126,7 @@ struct HomeScreen: View {
         .navigationTitle(tr(.listenNow))
         .navigationBarTitleDisplayMode(.large)
         .task {
-            if let yearNumber = ReplayYear.yearShown(today: Date()) {
+            if ReplayFeature.isEnabled, let yearNumber = ReplayYear.yearShown(today: Date()) {
                 let stats = model.replayStats
                 let facts = model.replayFacts
                 let data = await Task.detached(priority: .utility) { stats.year(yearNumber) }.value

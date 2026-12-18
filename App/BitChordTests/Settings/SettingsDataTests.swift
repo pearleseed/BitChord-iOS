@@ -66,7 +66,7 @@ final class SettingsBackupTests: XCTestCase {
         XCTAssertEqual(stats.exportAll().map(\.month), ["2026-07"])
         XCTAssertEqual(
             SettingsBackup.importStatus(result.map { $0 }),
-            tr(.importFailed("That doesn't look like a BitChord backup")))
+            tr(.importFailed(tr(.backupErrorNotBitchord))))
     }
 
     func testTheRowsSayHowManyMonthsWent() {
@@ -160,6 +160,10 @@ final class AppLanguageTests: XCTestCase {
         XCTAssertEqual(app.languageRevision, revision + 1)
         XCTAssertEqual(LanguageBundle.layoutDirection, .rightToLeft)
         XCTAssertEqual(AppLanguage.current().code, "he")
+        app.setLanguage("vi")
+        XCTAssertEqual(app.languageRevision, revision + 2)
+        XCTAssertEqual(LanguageBundle.layoutDirection, .leftToRight)
+        XCTAssertEqual(AppLanguage.current().code, "vi")
         app.setLanguage("en")
         XCTAssertEqual(LanguageBundle.layoutDirection, .leftToRight)
     }

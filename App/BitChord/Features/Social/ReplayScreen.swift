@@ -11,6 +11,11 @@ import SwiftUI
 // "Share my Replay". The stories and the share sheet are presented over it, the share sheet over
 // the stories too.
 
+/// Master switch for temporarily hiding the Replay UI and background listening-history recording.
+enum ReplayFeature {
+    nonisolated static let isEnabled = false
+}
+
 struct ReplayScreen: View {
     /// Which chart the page opens scrolled to (a Library card for songs, artists or albums), or
     /// the top.

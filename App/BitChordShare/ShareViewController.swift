@@ -66,11 +66,10 @@ private struct ShareStatusCard: View {
     let model: ShareViewController.StatusModel
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
-    private var titleKey: LocalizedStringResource {
+    private var titleText: String {
         switch model.openedInApp {
-        case nil: return "Opening in BitChord..."
-        case true?: return "Opening in BitChord..."
-        case false?: return "Saved to BitChord"
+        case nil, true?: return SharedStrings.shareOpeningInBitChord
+        case false?: return SharedStrings.shareSavedToBitChord
         }
     }
 
@@ -87,7 +86,7 @@ private struct ShareStatusCard: View {
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(Color.accentColor)
             }
-            Text(titleKey)
+            Text(titleText)
                 .font(.headline)
                 .foregroundStyle(.primary)
         }

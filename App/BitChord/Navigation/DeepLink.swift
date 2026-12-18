@@ -89,7 +89,7 @@ enum DeepLink: Hashable {
         case "equalizer": return .route(.equalizer)
         case "downloads": return .route(.downloads)
         case "history": return .route(.history)
-        case "replay": return .route(.replay)
+        case "replay": return ReplayFeature.isEnabled ? .route(.replay) : nil
         case "listen-together", "listentogether": return .route(.listenTogether)
         case "sources": return .route(.sources)
         case "account": return .route(.account)

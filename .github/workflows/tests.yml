@@ -44,6 +44,12 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Ensure SwiftLint is installed
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: command -v swiftlint >/dev/null || brew install --quiet swiftlint
+
       - name: Run SwiftLint and swift-format
         run: bash scripts/lint.sh
 
@@ -157,6 +163,15 @@ jobs:
       - name: Select Xcode
         run: sudo xcode-select -s "$DEVELOPER_DIR"
 
+      - name: Boot iOS simulator
+        run: |
+          version=$(xcrun --sdk iphonesimulator --show-sdk-version)
+          runtime="com.apple.CoreSimulator.SimRuntime.iOS-${version//./-}"
+          udid=$(xcrun simctl create "$SIM_NAME" com.apple.CoreSimulator.SimDeviceType.iPhone-16 "$runtime")
+          echo "SIM_UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b >/dev/null
+
       - name: Run offline UI & accessibility audit tests
         run: >-
           xcodebuild test
@@ -164,7 +179,7 @@ jobs:
           -scheme BitChord
           -testPlan BitChordE2E
           -only-testing:BitChordUITests/OfflineModernizationUITests
-          -destination "platform=iOS Simulator,name=$SIM_NAME"
+          -destination "id=$SIM_UDID"
           -resultBundlePath "${RUNNER_TEMP}/ui-offline.xcresult"
 
       - name: Upload offline UI test results
@@ -188,6 +203,15 @@ jobs:
       - name: Select Xcode
         run: sudo xcode-select -s "$DEVELOPER_DIR"
 
+      - name: Boot iOS simulator
+        run: |
+          version=$(xcrun --sdk iphonesimulator --show-sdk-version)
+          runtime="com.apple.CoreSimulator.SimRuntime.iOS-${version//./-}"
+          udid=$(xcrun simctl create "$SIM_NAME" com.apple.CoreSimulator.SimDeviceType.iPhone-16 "$runtime")
+          echo "SIM_UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b >/dev/null
+
       - name: Run BitChordKit ThreadSanitizer suite
         run: >-
           swift test
@@ -202,5 +226,5 @@ jobs:
           -testPlan BitChordSanitizers
           -enableThreadSanitizer YES
           -only-testing:BitChordTests
-          -destination "platform=iOS Simulator,name=$SIM_NAME"
+          -destination "id=$SIM_UDID"
           -resultBundlePath "${RUNNER_TEMP}/sanitizers.xcresult"

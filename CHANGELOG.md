@@ -2,18 +2,24 @@
 
 ## 1.2 (13) · December 18, 2026
 
+### Settings and localization
+
+- Redesigned Settings into a cleaner Apple Settings-style 10-category layout with full-catalog search and contextual sections, while keeping all settings and saved preferences intact.
+- Simplified numbered rows under **Sources, tried in this order** by removing per-source icons while keeping controls, ordering and WebDAV/SMB icons intact.
+- Added complete Vietnamese localization alongside English across the app, search, Home Screen widgets and Share Extension, with live in-app language switching and Vietnamese diacritic/`đ`-insensitive settings search.
+
 ### Listening
 
 - Jump to **Best Part** from Now Playing when a track has a highlight. The player uses available listening peaks or timed lyrics to locate it.
 - See the transition waveform during Automix and control artwork blending independently on the main player and mini player. The beat and vocal models stay bundled for offline analysis.
-- Open **Replay** to explore a year of listening, hear short clips, find your busiest day and share a poster.
+- Moved audio session activation off the main thread for smoother playback startup.
 
 ### Library and backup
 
 - Add files directly from Local Music. Filter short clips and recordings during scans while keeping individual file picks available.
 - Export eligible tracks from the song menu. Protected, segmented and source-restricted tracks stay in the app.
-- Review a JSON restore before replacing local data. Replay migrates legacy history to SQLite and retains a file fallback.
-- Builds configured for Google Drive can back up app data and merge listening history across devices. The public IPA omits OAuth configuration. Keep a local backup before changing devices.
+- Review a JSON restore before replacing local data. Replay UI is temporarily hidden in this release while backup and listening-history storage stay intact.
+- Builds configured for Google Drive can back up app data across devices. The public IPA omits OAuth configuration. Keep a local backup before changing devices.
 
 ### Reliability and accessibility
 

@@ -103,7 +103,7 @@ final class SystemOAuthAuthorizer: NSObject, ASWebAuthenticationPresentationCont
 
                 if !webSession.start() {
                     clearActiveSession(attemptID: attemptID)
-                    gate.resume(with: .failure(Failure.failed("Could not start sign-in session")))
+                    gate.resume(with: .failure(Failure.failed(tr(.oauthStartSessionFailed))))
                 }
             }
         } onCancel: {

@@ -152,7 +152,12 @@ struct SourcesList: View {
     }
 }
 
-/// Number, glyph, name and status line, then the switch (or "Always on"). The list's edit mode
+private enum SourceLayout {
+    static let positionWidth: CGFloat = 18
+    static let spacing: CGFloat = 6
+}
+
+/// Number, name and status line, then the switch (or "Always on"). The list's edit mode
 /// draws the grip after it for a row whose position is the user's to set. Dimmed while off or
 /// skipped by the ceiling; an off source still has a position worth setting.
 private struct SourceRow: View {
@@ -169,14 +174,11 @@ private struct SourceRow: View {
     var body: some View {
         let large = typeSize.isAccessibilitySize
         HStack(spacing: 0) {
-            HStack(spacing: 0) {
+            HStack(spacing: SourceLayout.spacing) {
                 Text(verbatim: "\(position)")
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
-                    .frame(width: 18, alignment: .leading)
-                Spacer().frame(width: 6)
-                SettingsIcon(symbol: symbol)
-                Spacer().frame(width: SettingsMetrics.iconGap)
+                    .frame(width: SourceLayout.positionWidth, alignment: .leading)
                 VStack(alignment: .leading, spacing: 2) {
                     // Android's 1 + 2 lines, relaxed at accessibility sizes where they would
                     // truncate to a word.
@@ -227,14 +229,6 @@ private struct SourceRow: View {
         // Android's source rows: 60 pt tall, 10 above and below.
         .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
     }
-
-    private var symbol: String {
-        switch config.kind {
-        case .addon, .customModule, .module: return "puzzlepiece.extension.fill"
-        case .jioSaavn: return "waveform"
-        case .youtube: return "play.circle.fill"
-        }
-    }
 }
 
 /// The one row that adds something: at the foot of the numbered list, since what it adds goes
@@ -244,13 +238,11 @@ private struct AddSourceRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 0) {
-                Spacer().frame(width: 24)
+            HStack(spacing: SourceLayout.spacing) {
                 Image(systemName: "plus")
                     .font(.body.weight(.semibold))
                     .foregroundStyle(Color.accentColor)
-                    .frame(width: SettingsMetrics.iconSize)
-                Spacer().frame(width: SettingsMetrics.iconGap)
+                    .frame(width: SourceLayout.positionWidth, alignment: .leading)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(tr(.addAddon)).foregroundStyle(Color.accentColor)
                     Text(tr(.addAddonDetail))

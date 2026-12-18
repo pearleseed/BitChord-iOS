@@ -24,14 +24,19 @@ struct LibraryScreen: View {
         let store = store
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                ReplayEntry(
-                    cards: store.replayCards, holder: store.service.accountName,
-                    memberSince: store.replayMemberSince
-                ) { _ in
-                    // Android opens Replay at the tapped card's chart (the banner: the intro). The
-                    // shell's route carries no landing page yet — requested change in the
-                    // Collections report: `.replay(landing: page)`.
-                    model.router.open(.replay)
+                if ReplayFeature.isEnabled {
+                    ReplayEntry(
+                        cards: store.replayCards, holder: store.service.accountName,
+                        memberSince: store.replayMemberSince
+                    ) { _ in
+                        // Android opens Replay at the tapped card's chart (the banner: the intro). The
+                        // shell's route carries no landing page yet — requested change in the
+                        // Collections report: `.replay(landing: page)`.
+                        model.router.open(.replay)
+                    }
+                }
+                if !store.service.isSignedIn {
+                    SignInBanner { model.router.present(.googleSignIn) }
                 }
                 let onDevice = LibraryShelves.onDevice(
                     settings: settings, downloadedPlaylists: store.service.downloadedPlaylists)
@@ -82,11 +87,7 @@ struct LibraryScreen: View {
                         onShowAll: { model.router.open(.spotifyLibrary()) }
                     )
                 }
-                if !store.service.isSignedIn {
-                    MessageState(message: tr(.librarySignInDescription), actionLabel: tr(.signIn)) {
-                        model.router.present(.googleSignIn)
-                    }
-                } else {
+                if store.service.isSignedIn {
                     switch store.library {
                     case .loading:
                         ForEach(0..<3, id: \.self) { _ in ShelfSkeleton().padding(.bottom, 26) }
@@ -104,7 +105,7 @@ struct LibraryScreen: View {
         .navigationTitle(tr(.library))
         .navigationBarTitleDisplayMode(.large)
         .refreshable {
-            async let replay: Void = store.loadReplay()
+            async let replay: Void = ReplayFeature.isEnabled ? store.loadReplay() : ()
             if store.service.isSignedIn { await store.refreshLibrary() }
             if model.spotifyLibrary.isConnected { await model.spotifyLibrary.refreshLibrary() }
             await replay
@@ -118,7 +119,7 @@ struct LibraryScreen: View {
                 await model.spotifyLibrary.loadLibraryIfNeeded()
             }
         }
-        .task { await store.loadReplay() }
+        .task { if ReplayFeature.isEnabled { await store.loadReplay() } }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen.library")
     }
@@ -301,7 +302,7 @@ struct LibraryGridShelf<Leading: View>: View {
             }
             .scrollClipDisabled()
         }
-        .padding(.bottom, 26)
+        .padding(.bottom, 16)
         // A container, so the heading's Show all and the cards keep their own identifiers.
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("libraryShelf")

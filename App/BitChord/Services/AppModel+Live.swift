@@ -81,8 +81,10 @@ extension AppModel {
         started = true
         bindSettingsTrackers()
         listenTogether.start()
-        let facts = replayFacts
-        Task.detached(priority: .utility) { facts.load() }
+        if ReplayFeature.isEnabled {
+            let facts = replayFacts
+            Task.detached(priority: .utility) { facts.load() }
+        }
         currentLyrics.follow(player: player, settings: settings)
         currentCanvas.follow(app: self)
 
@@ -97,13 +99,12 @@ extension AppModel {
             }
         )
         self.discordObserver = discord
-        let list: [PlaybackEventObserver] = [
+        var list: [PlaybackEventObserver] = [
             ScrobblingObserver(
                 settings: settings,
                 listener: { [weak self] in self?.confirmedListener },
                 online: { [network] in network.status.isOnline }),
             discord,
-            ReplayObserver(recorder: replayRecorder, enrichment: replayEnrichment),
             YouTubeHistoryObserver(tracker: historyTracker),
             WidgetSnapshotObserver(player: player),
             OfflineBackupObserver(
@@ -112,6 +113,9 @@ extension AppModel {
                     Array((self?.player.queue.state.upcoming ?? []).prefix(AudioStreamCache.queueDepth))
                 })
         ]
+        if ReplayFeature.isEnabled {
+            list.append(ReplayObserver(recorder: replayRecorder, enrichment: replayEnrichment))
+        }
         list.forEach(player.addObserver)
         self.observers = list
 
@@ -171,6 +175,10 @@ extension AppModel {
                         _ = await self?.savedListSync.handleOptInChanged(likedSongs: false, savedPlaylists: true)
                     }
                 }))
+        bindPlaybackSettingsTrackers()
+    }
+
+    private func bindPlaybackSettingsTrackers() {
         trackers.append(
             ChangeTracker.track(
                 { [settings, player] in !settings.smartFadeEnabled || player.isInParty },
@@ -183,11 +191,13 @@ extension AppModel {
             ChangeTracker.track(
                 { [settings] in settings.automixPerformanceMode },
                 apply: { [automixBudget] mode in automixBudget.value = AutomixAnalysisBudget(mode) }))
-        let facts = replayFacts
-        trackers.append(
-            ChangeTracker.track(
-                { [settings] in ReplayText.genresAvailable(settings: settings) },
-                apply: { enabled in facts.genresEnabled = enabled }))
+        if ReplayFeature.isEnabled {
+            let facts = replayFacts
+            trackers.append(
+                ChangeTracker.track(
+                    { [settings] in ReplayText.genresAvailable(settings: settings) },
+                    apply: { enabled in facts.genresEnabled = enabled }))
+        }
         trackers.append(
             ChangeTracker.track(
                 { [player] in PlayerArtworkWarmer.targets(in: player.queueState).map(\.videoId) },
@@ -325,6 +335,7 @@ extension AppModel {
     func setLanguage(_ code: String?) {
         LanguageBundle.override = code
         languageRevision += 1
+        WidgetLanguageMirror.shared.sync()
     }
 
     nonisolated static let atmosSetting = AtomicFlag(true)
