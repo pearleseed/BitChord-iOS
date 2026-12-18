@@ -91,10 +91,10 @@ final class LocalizationTests: XCTestCase {
     func testBestPartStringsResolveInEnglish() {
         LanguageBundle.override = "en"
         XCTAssertEqual(tr(.bestPart), "Best Part")
-        XCTAssertEqual(tr(.showBestPart), "Best Part button")
+        XCTAssertEqual(tr(.showBestPart), "Best Part")
         XCTAssertEqual(
             tr(.showBestPartSubtitle),
-            "A button on the artwork that skips to the part of the song people replay most")
+            "An option in the song menu that skips to the part of the song people replay most")
     }
 
     func testAnnualReplayStringsAndPluralsResolveInEnglish() {

@@ -114,7 +114,7 @@ extension SettingsCatalog {
                         "layout"),
                     row(
                         .showBestPart, tr(.showBestPart), tr(.showBestPartSubtitle), "best part", "highlight",
-                        "chorus", "most replayed", "artwork", "player"),
+                        "chorus", "most replayed", "song menu", "menu", "player"),
                     row(.showLyricsPreview, tr(.showLyricsPreview), "lyrics preview", "strip", "player"),
                     row(.hidePlayerStatusBar, tr(.hidePlayerStatusBar), "status bar", "fullscreen", "player"),
                     row(.hideVolumeBar, tr(.hideVolumeBar), "volume", "player"),

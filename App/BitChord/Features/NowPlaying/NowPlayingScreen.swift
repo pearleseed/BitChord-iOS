@@ -279,8 +279,9 @@ struct NowPlayingScreen: View {
         case .songActions:
             if let song = player.currentSong {
                 // The song menu knows it was opened from the player (the player is up and this is
-                // its track) and adds the player's rows: versions, sleep timer, lyrics offset, log.
-                SongActionsSheet(song: song)
+                // its track) and adds the player's rows: versions, Best Part, sleep timer, lyrics
+                // offset, log.
+                SongActionsSheet(song: song, nowPlaying: model)
                     .presentationDetents([.medium, .large])
             }
         case .lyricsProvider:

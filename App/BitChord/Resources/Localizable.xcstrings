@@ -111099,97 +111099,97 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Taste „Bester Teil“"
+            "value" : "Bester Teil"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Best Part button"
+            "value" : "Best Part"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Botón Mejor parte"
+            "value" : "Mejor parte"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bouton Meilleur moment"
+            "value" : "Meilleur moment"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "כפתור החלק הטוב ביותר"
+            "value" : "החלק הטוב ביותר"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "सर्वश्रेष्ठ भाग बटन"
+            "value" : "सर्वश्रेष्ठ भाग"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tombol Bagian Terbaik"
+            "value" : "Bagian Terbaik"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pulsante Parte migliore"
+            "value" : "Parte migliore"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ベストパートボタン"
+            "value" : "ベストパート"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Przycisk Najlepszy moment"
+            "value" : "Najlepszy moment"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Botão Melhor parte"
+            "value" : "Melhor parte"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Кнопка «Лучший момент»"
+            "value" : "Лучший момент"
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ปุ่มท่อนที่ดีที่สุด"
+            "value" : "ท่อนที่ดีที่สุด"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "En İyi Kısım düğmesi"
+            "value" : "En İyi Kısım"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nút Đoạn hay nhất"
+            "value" : "Đoạn hay nhất"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“高潮片段”按钮"
+            "value" : "高潮片段"
           }
         }
       }
@@ -111200,97 +111200,97 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eine Taste auf dem Cover, die zur meistgehörten Stelle des Songs springt"
+            "value" : "Eine Option im Song-Menü, die zur meistgehörten Stelle des Songs springt"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A button on the artwork that skips to the part of the song people replay most"
+            "value" : "An option in the song menu that skips to the part of the song people replay most"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Un botón en la carátula que salta a la parte más repetida"
+            "value" : "Una opción en el menú de la canción que salta a la parte más repetida"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Un bouton sur la pochette qui va au passage le plus réécouté"
+            "value" : "Une option dans le menu du titre qui va au passage le plus réécouté"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "כפתור על העטיפה המדלג לחלק המושמע ביותר בשיר"
+            "value" : "אפשרות בתפריט השיר המדלגת לחלק המושמע ביותר בשיר"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "आर्टवर्क पर एक बटन जो गाने के सबसे ज़्यादा दोहराए जाने वाले हिस्से पर ले जाता है"
+            "value" : "गाने के मेन्यू में एक विकल्प जो सबसे ज़्यादा दोहराए जाने वाले हिस्से पर ले जाता है"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tombol di sampul untuk melompat ke bagian lagu yang paling sering diputar ulang"
+            "value" : "Opsi di menu lagu untuk melompat ke bagian lagu yang paling sering diputar ulang"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Un pulsante sulla copertina per saltare al punto più riascoltato"
+            "value" : "Un'opzione nel menu del brano per saltare al punto più riascoltato"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ジャケット上のボタンから曲中で最も再生される箇所へ移動します"
+            "value" : "曲メニューの項目から曲中で最も再生される箇所へ移動します"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Przycisk na okładce przenoszący do najczęściej powtarzanego fragmentu"
+            "value" : "Opcja w menu utworu przenosząca do najczęściej powtarzanego fragmentu"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Um botão na capa que pula para a parte mais repetida da música"
+            "value" : "Uma opção no menu da música que pula para a parte mais repetida"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Кнопка на обложке, перематывающая к самому популярному фрагменту трека"
+            "value" : "Пункт в меню трека, перематывающий к самому популярному фрагменту"
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ปุ่มบนภาพปกสำหรับข้ามไปยังท่อนที่คนฟังซ้ำบ่อยที่สุดของเพลง"
+            "value" : "ตัวเลือกในเมนูเพลงสำหรับข้ามไปยังท่อนที่คนฟังซ้ำบ่อยที่สุดของเพลง"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kapak üzerinde şarkının en çok tekrarlanan kısmına atlayan düğme"
+            "value" : "Şarkı menüsünde şarkının en çok tekrarlanan kısmına atlayan seçenek"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nút trên ảnh bìa giúp nhảy đến đoạn được nghe lại nhiều nhất"
+            "value" : "Tùy chọn trong menu bài hát giúp nhảy đến đoạn được nghe lại nhiều nhất"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "封面上的按钮，可跳转至歌曲中大家重听最多的片段"
+            "value" : "歌曲菜单中的选项，可跳转至歌曲中大家重听最多的片段"
           }
         }
       }

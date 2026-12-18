@@ -511,17 +511,17 @@ extension UIView {
     /// Every accessibility identifier in the hierarchy SwiftUI built, for asserting what rendered.
     var renderedIdentifiers: Set<String> {
         var found = Set<String>()
+        let selector = NSSelectorFromString("accessibilityIdentifier")
         func walk(_ element: Any) {
-            if let view = element as? UIView {
-                if let id = view.accessibilityIdentifier, !id.isEmpty { found.insert(id) }
-                view.subviews.forEach(walk)
-            }
-            if let object = element as? NSObject {
-                if let id = (object as? UIAccessibilityIdentification)?.accessibilityIdentifier, !id.isEmpty {
-                    found.insert(id)
-                }
-                for child in object.accessibilityElements ?? [] { walk(child) }
-            }
+            if let view = element as? UIView, let id = view.accessibilityIdentifier, !id.isEmpty { found.insert(id) }
+            (element as? UIView)?.subviews.forEach(walk)
+            guard let object = element as? NSObject else { return }
+            let id =
+                (object as? UIAccessibilityIdentification)?.accessibilityIdentifier
+                ?? (object.responds(to: selector)
+                    ? object.perform(selector)?.takeUnretainedValue() as? String : nil)
+            if let id, !id.isEmpty { found.insert(id) }
+            for child in object.accessibilityElements ?? [] { walk(child) }
         }
         walk(self)
         return found

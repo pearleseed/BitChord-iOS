@@ -1,5 +1,10 @@
 # Release notes
 
+## 1.2.1 (14) · December 18, 2026
+
+- Moved **Best Part** off the Now Playing artwork (portrait and landscape) into the song `...` menu so album artwork stays unobstructed.
+- Shows the Best Part highlight timestamp in the song menu and updates the **Best Part** setting copy across all 16 languages.
+
 ## 1.2 (13) · December 18, 2026
 
 ### Settings and localization

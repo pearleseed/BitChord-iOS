@@ -61,19 +61,11 @@ extension PortraitPlayer {
         return GeometryReader { proxy in
             if let slot = slots.last(where: { $0.surface == surface }) {
                 let rect = proxy[slot.bounds]
-                let image = cover
-                let pose =
-                    main && !hero
-                    ? ArtworkPose(
-                        scale: PlayerArtworkPose.portraitScale(isPlaying: player.playWhenReady),
-                        offset: CGSize(
-                            width: PlayerSkipSwipe.artworkOffset(translation: model.swipeTranslation),
-                            height: -model.queuePull * 36)
-                    ) : .rest
+                let pose = portraitPose(main: main, hero: hero)
                 ZStack {
                     if !(main && hero) {
                         PlayerSleeve(
-                            image: image,
+                            image: cover,
                             mixOutgoingImage: main ? model.activeMixOutgoingImage : nil,
                             mixProgress: main ? model.activeMixProgress : 0,
                             canvas: main ? model.canvas.canvas : nil,
@@ -83,7 +75,7 @@ extension PortraitPlayer {
                             onCanvasFrame: canvasFrameHandler(main: true)
                         )
                         .docked(
-                            open: rect, shape: ArtworkShape(corner: main ? 8 : 6, castsShadow: image != nil), pose: pose
+                            open: rect, shape: ArtworkShape(corner: main ? 8 : 6, castsShadow: cover != nil), pose: pose
                         )
                         .animation(
                             reduceAnimation ? nil : .spring(response: 0.55, dampingFraction: 0.62),
@@ -105,28 +97,19 @@ extension PortraitPlayer {
                         .dockStats()
                         .transition(.opacity)
                     }
-                    if main, !settings.simplePlayerLayout,
-                        model.highlightStartMs(for: song.videoId, showBestPart: settings.showBestPart) != nil
-                    {
-                        Color.clear
-                            .allowsHitTesting(false)
-                            .overlay(alignment: .bottomTrailing) {
-                                PlayerHighlightButton {
-                                    jumpToHighlight()
-                                }
-                                .padding(.trailing, 10)
-                                .padding(.bottom, settings.showNerdStats ? 32 : 10)
-                            }
-                            .frame(width: rect.width, height: rect.height)
-                            .scaleEffect(pose.scale)
-                            .offset(pose.offset)
-                            .position(x: rect.midX, y: rect.midY)
-                            .dockStats()
-                            .transition(.opacity)
-                    }
                 }
             }
         }
+    }
+
+    private func portraitPose(main: Bool, hero: Bool) -> ArtworkPose {
+        guard main && !hero else { return .rest }
+        return ArtworkPose(
+            scale: PlayerArtworkPose.portraitScale(isPlaying: player.playWhenReady),
+            offset: CGSize(
+                width: PlayerSkipSwipe.artworkOffset(translation: model.swipeTranslation),
+                height: -model.queuePull * 36)
+        )
     }
 
     /// A glyph under the sleeve that fades in with the drag to say which way a release would skip.
@@ -319,10 +302,6 @@ extension PortraitPlayer {
 
     func openPlaybackOrigin() {
         PlayerPlaybackOrigin.open(song: song, player: player, router: router, model: model)
-    }
-
-    func jumpToHighlight() {
-        model.jumpToHighlight(for: song, player: player, showBestPart: settings.showBestPart)
     }
 
     /// Frames off a playing clip re-tint the mesh, while the mesh is what's on screen.

@@ -6,14 +6,14 @@ import XCTest
 
 @testable import BitChord
 
-/// Verifies T33 ("Jump to the highlight"): reliable-only artwork shortcut, `show_best_part`
+/// Verifies T33 ("Jump to the highlight"): reliable-only song actions menu item, `show_best_part`
 /// preference gating, clamped seeking to `[0, duration]`, stale-track rejection, and disk-cached
 /// `ReplayHighlights` coordination.
 @MainActor
 final class HighlightJumpTests: XCTestCase {
     private static let segment: Int64 = 2_400
 
-    private func makeHeatmapJSON(bumpRange: ClosedRange<Int>?) throws -> Data {
+    func makeHeatmapJSON(bumpRange: ClosedRange<Int>?) throws -> Data {
         let markers: [[String: Any]] = (0..<100).map { index in
             let base: Double = index == 0 ? 1.0 : 0.6 - 0.003 * Double(index)
             let bump: Double = bumpRange.map { $0.contains(index) ? 0.25 : 0.0 } ?? 0.0
@@ -44,7 +44,7 @@ final class HighlightJumpTests: XCTestCase {
         return try JSONSerialization.data(withJSONObject: payload)
     }
 
-    private func makeYouTubeSong(id: String = "5NV6Rdv1a3I", durationText: String = "4:00") -> Song {
+    func makeYouTubeSong(id: String = "5NV6Rdv1a3I", durationText: String = "4:00") -> Song {
         Song(videoId: id, title: "Highlight Track", artist: "Artist", durationText: durationText)
     }
 
@@ -206,7 +206,28 @@ final class HighlightJumpTests: XCTestCase {
         XCTAssertFalse(sought, "a late result for the previous track must never seek the next track")
     }
 
-    // MARK: - Service: disk cache, TTL, failure handling, fallback exclusion
+    func makeApp(settings: AppSettings, highlights: ReplayHighlights) -> AppModel {
+        var launch = AppLaunchOptions()
+        launch.restoresQueue = false
+        launch.integratesWithSystem = false
+        launch.isUITest = true
+        let suite = "bitchord.highlights.history.\(UUID().uuidString)"
+        return AppModel(
+            settings: settings,
+            likeState: LikeState(),
+            searchHistory: SearchHistory(defaults: UserDefaults(suiteName: suite) ?? .standard),
+            network: NetworkMonitor(),
+            innerTube: InnerTubeClient(),
+            audioCache: nil,
+            launch: launch,
+            replayHighlights: highlights
+        )
+    }
+}
+
+// MARK: - Service: disk cache, TTL, failure handling, fallback exclusion
+
+extension HighlightJumpTests {
 
     func testReplayHighlightsRejectsFlatFallbackAndCachesReliableCurvesOnDisk() async throws {
         let dir = makeTemporaryDirectory(self)
@@ -358,204 +379,5 @@ final class HighlightJumpTests: XCTestCase {
         blockCues.value = false
         let snapped = await serviceB.reliableStartMs(for: songB)
         XCTAssertEqual(snapped, lyricLineMs - 250, "subsequent uncancelled lookup should snap to the lyric line")
-    }
-
-    // MARK: - Rendered Now Playing view
-
-    func testNowPlayingScreenKeepsBestPartButtonAcrossConsecutiveDuplicateQueueEntries() async throws {
-        await enableAccessibilityTree()
-        let harness = PlayerHarness(test: self)
-        var first = try harness.playerSong("5NV6Rdv1a3I", seconds: 8)
-        first.title = "First Spin"
-        first.durationText = "4:00"
-        first.queueEntryId = "dup-entry-1"
-        var second = first
-        second.title = "Second Spin"
-        second.queueEntryId = "dup-entry-2"
-
-        let peakedData = try makeHeatmapJSON(bumpRange: 40...50)
-        let fetches = HighlightFetchCounter()
-        let highlights = ReplayHighlights(
-            directory: nil,
-            fetchWebNext: { _ in
-                fetches.increment()
-                return peakedData
-            },
-            fetchSyncedCues: { _, _ in [] }
-        )
-        let app = makeApp(settings: harness.settings, highlights: highlights)
-        app.router.nowPlaying.open()
-        AppSettings.shared.lastPlayerScreen = .main
-        harness.settings.showBestPart = true
-        harness.player.play([first, second])
-        await waitUntil("first duplicate starts") { harness.player.currentSong?.videoId == first.videoId }
-        let firstEntryID = try XCTUnwrap(harness.player.currentSong?.id)
-        let secondEntryID = try XCTUnwrap(harness.player.songs.last?.id)
-        XCTAssertNotEqual(firstEntryID, secondEntryID, "consecutive duplicates must have distinct Song.id")
-
-        let host = hostAndLayOut(NowPlayingScreen().nowPlayingEnvironment(app: app, harness: harness))
-        defer { host.view.window?.isHidden = true }
-
-        await waitUntil("first entry and Best Part button render") {
-            host.view.renderedLabels.contains("First Spin") && host.view.renderedLabels.contains(tr(.bestPart))
-        }
-
-        // Advance to the back-to-back duplicate (same videoId, new queueEntryId): wait until
-        // SwiftUI has flushed the new entry to the rendered tree and settled past onChange
-        // (which calls clearHighlight) + .task(id: highlightKey) before checking the button.
-        XCTAssertTrue(harness.player.next())
-        await waitUntil("second duplicate starts") { harness.player.currentSong?.id == secondEntryID }
-
-        await waitUntil("SwiftUI renders Second Spin") {
-            host.view.renderedLabels.contains("Second Spin")
-        }
-
-        // Settle past onChange(of: currentSong?.id) -> clearHighlight() and .task(id: highlightKey)
-        // reload so a stale pre-update label cannot produce a false green.
-        await settleAsyncTasks(ticks: 16)
-        host.view.setNeedsLayout()
-        host.view.layoutIfNeeded()
-
-        XCTAssertTrue(
-            host.view.renderedLabels.contains(tr(.bestPart)),
-            "expected '\(tr(.bestPart))' to stay visible after settling on consecutive duplicate entry: \(host.view.renderedLabels)"
-        )
-        XCTAssertEqual(fetches.value, 1, "consecutive duplicate should hit ReplayHighlights in-memory cache")
-    }
-
-    func testNowPlayingScreenShowsBestPartButtonOnlyWhenEnabledAndReliable() async throws {
-        await enableAccessibilityTree()
-        let harness = PlayerHarness(test: self)
-        var song = try harness.playerSong("5NV6Rdv1a3I", seconds: 8)
-        song.durationText = "4:00"
-        let peakedData = try makeHeatmapJSON(bumpRange: 40...50)
-
-        let reliableHighlights = ReplayHighlights(
-            directory: nil,
-            fetchWebNext: { _ in peakedData },
-            fetchSyncedCues: { _, _ in [] }
-        )
-        let app = makeApp(settings: harness.settings, highlights: reliableHighlights)
-        app.router.nowPlaying.open()
-        AppSettings.shared.lastPlayerScreen = .main
-        harness.settings.showBestPart = true
-        harness.player.play([song])
-        await waitUntil("song starts") { harness.player.currentSong?.videoId == song.videoId }
-
-        let host = hostAndLayOut(NowPlayingScreen().nowPlayingEnvironment(app: app, harness: harness))
-        defer { host.view.window?.isHidden = true }
-
-        // Wait for async highlight task to attach the Best Part button.
-        await waitUntil("Best Part button appears") {
-            host.view.renderedLabels.contains(tr(.bestPart))
-        }
-
-        // Turning off showBestPart hides the button.
-        harness.settings.showBestPart = false
-        await waitUntil("Best Part button hides when showBestPart is false") {
-            !host.view.renderedLabels.contains(tr(.bestPart))
-        }
-    }
-
-    func testNowPlayingScreenHidesBestPartButtonOnFlatCurve() async throws {
-        await enableAccessibilityTree()
-        let harness = PlayerHarness(test: self)
-        var song = try harness.playerSong("5NV6Rdv1a3I", seconds: 8)
-        song.durationText = "4:00"
-        let flatData = try makeHeatmapJSON(bumpRange: nil)
-
-        let flatHighlights = ReplayHighlights(
-            directory: nil,
-            fetchWebNext: { _ in flatData },
-            fetchSyncedCues: { _, _ in [] }
-        )
-        let app = makeApp(settings: harness.settings, highlights: flatHighlights)
-        app.router.nowPlaying.open()
-        AppSettings.shared.lastPlayerScreen = .main
-        harness.settings.showBestPart = true
-        harness.player.play([song])
-        await waitUntil("song starts") { harness.player.currentSong?.videoId == song.videoId }
-
-        let host = hostAndLayOut(NowPlayingScreen().nowPlayingEnvironment(app: app, harness: harness))
-        defer { host.view.window?.isHidden = true }
-
-        await settleAsyncTasks(ticks: 16)
-        XCTAssertFalse(
-            host.view.renderedLabels.contains(tr(.bestPart)),
-            "flat curve must never show Best Part button: \(host.view.renderedLabels)")
-    }
-
-    private func makeApp(settings: AppSettings, highlights: ReplayHighlights) -> AppModel {
-        var launch = AppLaunchOptions()
-        launch.restoresQueue = false
-        launch.integratesWithSystem = false
-        launch.isUITest = true
-        let suite = "bitchord.highlights.history.\(UUID().uuidString)"
-        return AppModel(
-            settings: settings,
-            likeState: LikeState(),
-            searchHistory: SearchHistory(defaults: UserDefaults(suiteName: suite)!),
-            network: NetworkMonitor(),
-            innerTube: InnerTubeClient(),
-            audioCache: nil,
-            launch: launch,
-            replayHighlights: highlights
-        )
-    }
-}
-
-// MARK: - Test helpers
-
-private actor HighlightAsyncGate<Value: Sendable> {
-    private var continuation: CheckedContinuation<Value, Never>?
-    private var parkedContinuation: CheckedContinuation<Void, Never>?
-    private var parked = false
-
-    func wait() async -> Value {
-        await withCheckedContinuation { continuation in
-            self.continuation = continuation
-            self.parked = true
-            self.parkedContinuation?.resume()
-            self.parkedContinuation = nil
-        }
-    }
-
-    func waitUntilParked() async {
-        if parked { return }
-        await withCheckedContinuation { continuation in
-            self.parkedContinuation = continuation
-        }
-    }
-
-    func resume(with value: Value) {
-        continuation?.resume(returning: value)
-        continuation = nil
-    }
-}
-
-private final class HighlightFetchCounter: @unchecked Sendable {
-    private let lock = NSLock()
-    private var count = 0
-    func increment() { lock.withLock { count += 1 } }
-    var value: Int { lock.withLock { count } }
-}
-
-private final class HighlightLockedBool: @unchecked Sendable {
-    private let lock = NSLock()
-    private var storage: Bool
-    init(_ initial: Bool) { storage = initial }
-    var value: Bool {
-        get { lock.withLock { storage } }
-        set { lock.withLock { storage = newValue } }
-    }
-}
-
-private final class HighlightMutableClock: @unchecked Sendable {
-    private let lock = NSLock()
-    private var date: Date
-    init(_ date: Date) { self.date = date }
-    var now: Date { lock.withLock { date } }
-    func advance(days: Double) {
-        lock.withLock { date = date.addingTimeInterval(days * 86_400) }
     }
 }

@@ -228,25 +228,6 @@ struct LandscapePlayer: View {
                         .position(x: rect.midX, y: rect.midY)
                         .dockStats()
                     }
-                    if !settings.simplePlayerLayout && !model.panes.panelOpen,
-                        model.highlightStartMs(for: song.videoId, showBestPart: settings.showBestPart) != nil
-                    {
-                        Color.clear
-                            .allowsHitTesting(false)
-                            .overlay(alignment: .bottomTrailing) {
-                                PlayerHighlightButton {
-                                    model.jumpToHighlight(
-                                        for: song, player: player, showBestPart: settings.showBestPart)
-                                }
-                                .padding(.trailing, 10)
-                                .padding(.bottom, settings.showNerdStats ? 32 : 10)
-                            }
-                            .frame(width: rect.width, height: rect.height)
-                            .scaleEffect(pose.scale)
-                            .offset(pose.offset)
-                            .position(x: rect.midX, y: rect.midY)
-                            .dockStats()
-                    }
                 }
             }
         }

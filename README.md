@@ -15,20 +15,20 @@ Play your library offline, blend tracks with Automix and revisit your year in mu
 [![License](https://img.shields.io/github/license/pearleseed/BitChord-iOS?style=for-the-badge&labelColor=0d1117)](LICENSE)
 [![Platform](https://img.shields.io/badge/iOS-17%2B-0d1117?style=for-the-badge)](#requirements)
 
-[Install](#install) · [What’s new](#version-12) · [Features](#features) · [Build](#building-from-source) · [Credits](#credits)
+[Install](#install) · [What’s new](#version-121) · [Features](#features) · [Build](#building-from-source) · [Credits](#credits)
 
 </div>
 
-## Version 1.2
+## Version 1.2.1
 
 | Try it | Where to look |
 | --- | --- |
-| Jump to a highlight | Tap **Best Part** on the cover in Now Playing when a highlight is available. |
+| Jump to a highlight | Open **...** in Now Playing and tap **Best Part** when a highlight is available. |
 | Relive a year | Open **Replay** from Home. Explore monthly patterns, listen to short clips and share a year poster. |
 | Follow a mix | Watch the waveform during an Automix transition. Choose artwork transitions separately for the full player and mini player in Settings. |
 | Bring your own music | Use **+** in Local Music to choose files. Export eligible single-file tracks from the song menu. |
 
-[Release notes](CHANGELOG.md) · [Download 1.2](https://github.com/pearleseed/BitChord-iOS/releases/tag/v1.2)
+[Release notes](CHANGELOG.md) · [Download 1.2.1](https://github.com/pearleseed/BitChord-iOS/releases/tag/v1.2.1)
 
 ## Requirements
 

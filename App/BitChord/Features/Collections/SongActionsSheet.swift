@@ -10,16 +10,18 @@ import UniformTypeIdentifiers
 /// The song menu (ports ui/components/SongActionsSheet.kt, with the callbacks MainActivity.kt wires
 /// into it).
 ///
-/// Painted in the track's own colours. From the top: the track; the player's version rows (revert /
-/// upgrade quality, song ↔ video — only for the playing track opened from the player); the account
-/// rows (like, dislike, add to playlist, remove from this playlist on an editable playlist page) —
-/// hidden signed out and for a file on the device, which has no YouTube identity to rate; the
-/// download row carrying the download's whole life; start radio, play next, add to queue; open
-/// album and open artist when the track knows them (resolved on the fly from the player); the
-/// player's sleep timer and lyrics offset; share; and the player's copy-log row.
+/// Painted in the track's own colours. From the top: the track; the player's version and Best Part
+/// rows (revert / upgrade quality, song ↔ video, jump to Best Part — only for the playing track
+/// opened from the player); the account rows (like, dislike, add to playlist, remove from this
+/// playlist on an editable playlist page) — hidden signed out and for a file on the device, which
+/// has no YouTube identity to rate; the download row carrying the download's whole life; start
+/// radio, play next, add to queue; open album and open artist when the track knows them (resolved on
+/// the fly from the player); the player's sleep timer and lyrics offset; share; and the player's
+/// copy-log row.
 struct SongActionsSheet: View {
     let song: Song
     var historyEntryID: UUID?
+    var nowPlaying: NowPlayingModel?
 
     @Environment(AppModel.self) var model
     @Environment(PlayerController.self) var player
@@ -42,8 +44,8 @@ extension SongActionsSheet {
     private var downloads: DownloadsContext { model.downloadsContext }
 
     /// "Opened from the player": the player is up and this is its track. Only that copy of the menu
-    /// carries the player's rows (sleep timer, lyrics offset, versions, the log).
-    private var fromPlayer: Bool {
+    /// carries the player's rows (sleep timer, lyrics offset, versions, Best Part, the log).
+    var fromPlayer: Bool {
         model.router.nowPlaying.isPresented && player.currentSong?.videoId == song.videoId
     }
 
@@ -341,74 +343,9 @@ extension SongActionsSheet {
             }
         }
     }
-
-    /// The version rows: which recording is playing, answered before anything else on the menu.
-    @ViewBuilder
-    private func versionRows(palette: ArtworkPalette) -> some View {
-        let quality = PlayerQualityMenu.row(
-            for: song, openedFromPlayer: fromPlayer,
-            currentItem: player.currentSong.map { PlayerQualityMenu.CurrentItem(mediaId: $0.videoId, playbackURI: nil) }
-        )
-        // Offered from the player outside a party (every member plays the same cut). Android showed
-        // it only once the other cut was known to exist; the iOS player looks for it when asked and
-        // says so if there is none.
-        let offersVersion = fromPlayer && !player.isInParty && !isOffline
-        if quality != nil || offersVersion {
-            switch quality {
-            case .revertToOriginal:
-                SheetActionRow(
-                    symbol: "arrow.uturn.backward", label: tr(.revertToOriginal), accent: palette.accentColor
-                ) {
-                    player.revertToOriginal()
-                    close()
-                }
-            case .upgradeQuality(let enabled):
-                SheetActionRow(
-                    symbol: "sparkles", label: tr(.upgradeQuality), accent: palette.accentColor, enabled: enabled
-                ) {
-                    player.upgradeQuality()
-                    close()
-                }
-            case nil:
-                EmptyView()
-            }
-            if offersVersion {
-                SheetActionRow(
-                    symbol: song.isVideo ? AppSymbol.musicNote : "video",
-                    label: song.isVideo ? tr(.convertToAudio) : tr(.convertToVideo), accent: palette.accentColor
-                ) {
-                    close()
-                    Task { await player.switchVersion() }
-                }
-            }
-            SheetDivider(color: palette.dividerColor, vertical: 6)
-        }
-    }
-
-    private func loadingRow(symbol: String, label: String, palette: ArtworkPalette) -> some View {
-        SheetActionRowLabel(
-            symbol: symbol, label: label, enabled: false, trailing: AnyView(ProgressView().controlSize(.small)))
-    }
 }
 
 extension SongActionsSheet {
-
-    /// "Remove from this playlist": only on a playlist page the account can edit, for a row that
-    /// carries the per-entry id a removal is expressed in, and never from the player.
-    private var editablePlaylist: UserPlaylist? {
-        guard !fromPlayer, song.setVideoId != nil else { return nil }
-        guard let top = model.router.path(for: model.router.selectedTab).last, case .playlist(let browseId, _) = top
-        else { return nil }
-        return store.editablePlaylist(browseId)
-    }
-
-    private var sleepTimerStatus: String? {
-        guard let timer = player.sleepTimer else { return nil }
-        if timer.afterTrack { return tr(.afterThisSong) }
-        guard let remaining = player.sleepTimerRemaining else { return nil }
-        let seconds = Int(remaining.rounded(.up))
-        return String(format: "%d:%02d", seconds / 60, seconds % 60)
-    }
 
     /// Only the player's copy of a track is ever missing its album and artist ids and backfills them
     /// — a row opened from a list already has whatever it will ever have.
@@ -419,149 +356,8 @@ extension SongActionsSheet {
         resolvingLinks = false
     }
 
-    static func handleExportCompletion(
-        _ result: Result<URL, Error>,
-        notify: (String, String?) -> Void,
-        close: () -> Void
-    ) {
-        switch result {
-        case .success(let exportedURL):
-            notify(DownloadsText.exportedToFiles(exportedURL.lastPathComponent), "checkmark.circle")
-            close()
-        case .failure(let error):
-            if (error as? CocoaError)?.code != .userCancelled && !(error is CancellationError) {
-                notify(tr(.exportFailed(error.localizedDescription)), AppSymbol.error)
-                close()
-            }
-        }
-    }
-
     func close() {
         model.router.dismissSheet()
         dismiss()
-    }
-
-    /// Navigating takes the player down with the sheet, or the page lands behind a still-covering
-    /// player.
-    private func openPage(_ route: AppRoute) {
-        close()
-        model.router.nowPlaying.close()
-        model.router.open(route)
-    }
-
-    private func nonEmpty(_ value: String?) -> String? {
-        guard let value, !value.isEmpty else { return nil }
-        return value
-    }
-}
-
-private struct LocalPlaylistPickerPanel: View {
-    let song: Song
-    let accent: Color
-    let divider: Color
-    let onBack: () -> Void
-
-    @Environment(AppModel.self) private var model
-    @State private var creating = false
-    @State private var newName = ""
-    @FocusState private var focused: Bool
-
-    private var downloads: DownloadsContext { DownloadsContext.shared(for: model) }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            if creating {
-                VStack(spacing: 0) {
-                    SheetPanelHeader(title: tr(.newPlaylist), subtitle: tr(.savedOnThisDevice)) {
-                        creating = false
-                    }
-                    SheetDivider(color: divider)
-                    PillNameField(
-                        placeholder: tr(.playlistName), text: $newName, focused: $focused, onSubmit: createPlaylist)
-                    Button(action: createPlaylist) {
-                        Text(tr(.createPlaylist))
-                            .font(CollectionsType.title)
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .buttonBorderShape(.capsule)
-                    .tint(accent)
-                    .disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .padding(.horizontal, 22)
-                    .accessibilityIdentifier("localPicker.create")
-                    Spacer(minLength: 24)
-                }
-                .onAppear { focused = true }
-            } else {
-                SheetPanelHeader(title: tr(.offlinePlaylists), subtitle: tr(.savedOnThisDevice), onBack: onBack)
-                SheetDivider(color: divider)
-                SheetActionRow(
-                    symbol: AppSymbol.plus, label: tr(.newPlaylist), accent: accent,
-                    identifier: "localPicker.newPlaylist"
-                ) {
-                    creating = true
-                    focused = true
-                }
-                let named = downloads.service.localPlaylists.namedPlaylists
-                if named.isEmpty {
-                    Text(tr(.noPlaylistsYet))
-                        .font(CollectionsType.bodySmall)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 22)
-                        .padding(.vertical, 18)
-                } else {
-                    SheetDivider(color: divider, vertical: 6)
-                    let present = downloads.service.presentTrackIDs
-                    ForEach(named) { playlist in
-                        let selected = downloads.contains(song, inLocalPlaylist: playlist.id)
-                        let visibleCount =
-                            present.isEmpty
-                            ? playlist.trackIDs.count
-                            : LocalPlaylistIndex.visibleIDs(saved: playlist.trackIDs, present: Array(present)).count
-                        Button {
-                            Haptics.shared.play(.select)
-                            _ = downloads.toggle(song, inLocalPlaylist: playlist.id)
-                        } label: {
-                            HStack(spacing: 16) {
-                                LocalPlaylistArtwork(isFavorites: false, artworkUrl: nil)
-                                    .frame(width: 44, height: 44)
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(playlist.title)
-                                        .font(CollectionsType.body)
-                                        .lineLimit(1)
-                                    Text(tr(.songCountPlural(visibleCount)))
-                                        .font(CollectionsType.bodySmall)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                                    .font(.title3.weight(.regular))
-                                    .foregroundStyle(selected ? accent : .secondary)
-                            }
-                            .padding(.horizontal, 22)
-                            .padding(.vertical, 8)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(SheetRowButtonStyle())
-                        .accessibilityAddTraits(selected ? .isSelected : [])
-                        .accessibilityIdentifier("localPicker.playlist")
-                    }
-                }
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("sheet.localPlaylistPicker")
-    }
-
-    private func createPlaylist() {
-        let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        focused = false
-        _ = downloads.service.localPlaylists.createPlaylist(title: trimmed, trackIDs: [song.videoId])
-        newName = ""
-        creating = false
     }
 }

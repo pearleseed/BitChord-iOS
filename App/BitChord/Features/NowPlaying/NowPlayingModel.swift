@@ -358,7 +358,7 @@ extension NowPlayingModel {
         return target
     }
 
-    /// Shared Best Part tap handler for portrait and landscape Now Playing surfaces.
+    /// Shared Best Part tap handler for the player's song actions menu.
     @discardableResult
     func jumpToHighlight(for song: Song, player: PlayerController, showBestPart: Bool) -> TimeInterval? {
         let effectiveDuration = player.duration > 0 ? player.duration : Double(song.durationMillis) / 1_000.0
