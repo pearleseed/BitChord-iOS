@@ -13,6 +13,15 @@
       "tintColor": "#E5404F",
       "versions": [
         {
+          "localizedDescription": "## What's new in 1.2.1\n\n- Moved **Best Part** off the Now Playing artwork (portrait and landscape) into the song `...` menu so album artwork stays unobstructed.\n- Shows the Best Part highlight timestamp in the song menu and updates the **Best Part** setting copy across all 16 languages.\n\n## Install on iOS 17 or later\n\nDownload `BitChord-1.2.1-14.ipa` and sideload it with AltStore, SideStore or Sideloadly. The sideloading tool re-signs the app and both extensions with your Apple ID.\n\n**SHA-256**\n\n`151c4aa77b16706a150c5b412be83ee8605e8f0ace17b2d3a794008209a3a317`",
+          "version": "1.2.1",
+          "buildVersion": "14",
+          "date": "2026-12-18T12:54:36Z",
+          "downloadURL": "https://github.com/pearleseed/BitChord-iOS/releases/download/v1.2.1/BitChord-1.2.1-14.ipa",
+          "size": 67737988,
+          "minOSVersion": "17.0"
+        },
+        {
           "localizedDescription": "## What's new in 1.2\n\n- Redesigned Settings into a cleaner Apple Settings-style 10-category layout with full-catalog search, contextual sections and simplified Sources rows.\n- Full Vietnamese localization alongside English across the app, search, Home Screen widgets and Share Extension, with live in-app language switching and Vietnamese diacritic/`đ`-insensitive settings search.\n- Jump to **Best Part** from Now Playing, see the transition waveform during Automix, and control artwork blending independently on the main player and mini player.\n- Import local files directly in Local Music with non-music filtering, export eligible downloads, and confirm JSON restores before replacing local data (with optional Google Drive backup in configured builds).\n- Migrated to Swift 6, moved audio session activation off the main thread, improved Library accessibility/layout and fixed playback, lyrics and integration edge cases.\n\n## Install on iOS 17 or later\n\nDownload `BitChord-1.2-13.ipa` and sideload it with AltStore, SideStore or Sideloadly. The sideloading tool re-signs the app and both extensions with your Apple ID.\n\n**SHA-256**\n\n`e1860e46d7e6139b5c4dfb900557fcf6391f473bdbd3a77fc7d457e91b05a1cb`",
           "version": "1.2",
           "buildVersion": "13",
