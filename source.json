@@ -13,6 +13,15 @@
       "tintColor": "#E5404F",
       "versions": [
         {
+          "localizedDescription": "## What's new in 1.2.2\n\n- Now Playing brings the playback buttons closer to the volume slider, softens the glass controls and improves text contrast on bright artwork.\n- Added a large Home Screen widget and a Lock Screen widget. On iOS 18 or later, you can also play or pause, skip ahead and like tracks from Control Center.\n- Follow Listen Together sessions with a Live Activity on supported iPhones.\n- Simplified the Account and Listen Together screens and updated percentage formatting to follow the selected language.\n\n## Install on iOS 17 or later\n\nDownload `BitChord-1.2.2-15.ipa` and sideload it with AltStore, SideStore or Sideloadly. Keep the widget and share extensions enabled when signing.\n\n**SHA-256**\n\n`0a610583b3c58e63b49d891f12a4629d4da2c39a8f3bbee685e3cf4b52f621f9`",
+          "version": "1.2.2",
+          "buildVersion": "15",
+          "date": "2026-12-18T16:37:26Z",
+          "downloadURL": "https://github.com/pearleseed/BitChord-iOS/releases/download/v1.2.2/BitChord-1.2.2-15.ipa",
+          "size": 68213749,
+          "minOSVersion": "17.0"
+        },
+        {
           "localizedDescription": "## What's new in 1.2.1\n\n- Moved **Best Part** off the Now Playing artwork (portrait and landscape) into the song `...` menu so album artwork stays unobstructed.\n- Shows the Best Part highlight timestamp in the song menu and updates the **Best Part** setting copy across all 16 languages.\n\n## Install on iOS 17 or later\n\nDownload `BitChord-1.2.1-14.ipa` and sideload it with AltStore, SideStore or Sideloadly. The sideloading tool re-signs the app and both extensions with your Apple ID.\n\n**SHA-256**\n\n`151c4aa77b16706a150c5b412be83ee8605e8f0ace17b2d3a794008209a3a317`",
           "version": "1.2.1",
           "buildVersion": "14",
