@@ -44,9 +44,9 @@ final class LyricsShareModel {
     var canToggleStory: Bool { ready && !saving }
     /// Once the picture is in the gallery the button says so itself, rather than sitting there
     /// offering to do it again.
-    var saveLabel: String { saved ? L10n.savedBang : L10n.save }
+    var saveLabel: String { saved ? tr(.savedBang) : tr(.save) }
     /// What the story button offers: the other shape.
-    var storyLabel: String { story ? L10n.lyricsShareStoryRevert : L10n.lyricsShareStory }
+    var storyLabel: String { story ? tr(.lyricsShareStoryRevert) : tr(.lyricsShareStory) }
 
     func render() async {
         card = nil
@@ -96,11 +96,11 @@ struct LyricsShareSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(L10n.lyricsShareTitle)
+            Text(tr(.lyricsShareTitle))
                 .font(.title.weight(.heavy))
                 .accessibilityAddTraits(.isHeader)
                 .padding(.bottom, 4)
-            Text(L10n.lyricsShareDescription)
+            Text(tr(.lyricsShareDescription))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
 
@@ -127,7 +127,7 @@ struct LyricsShareSheet: View {
             }
 
             if model.failed {
-                Text(L10n.couldntDrawPicture)
+                Text(tr(.couldntDrawPicture))
                     .font(.subheadline)
                     .foregroundStyle(.red)
                     .multilineTextAlignment(.center)
@@ -150,14 +150,14 @@ struct LyricsShareSheet: View {
                 if let card = model.card {
                     ShareLink(
                         item: Image(uiImage: card),
-                        preview: SharePreview(L10n.shareYourLyrics, image: Image(uiImage: card))
+                        preview: SharePreview(tr(.shareYourLyrics), image: Image(uiImage: card))
                     ) {
-                        ShareActionLabel(title: L10n.share, symbol: "square.and.arrow.up", accent: true, enabled: true)
+                        ShareActionLabel(title: tr(.share), symbol: "square.and.arrow.up", accent: true, enabled: true)
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("lyricsShare.share")
                 } else {
-                    ShareActionButton(title: L10n.share, symbol: "square.and.arrow.up", accent: true, enabled: false) {}
+                    ShareActionButton(title: tr(.share), symbol: "square.and.arrow.up", accent: true, enabled: false) {}
                 }
             }
             .padding(.top, 22)
@@ -211,10 +211,10 @@ struct LyricsShareSheet: View {
                 Image(uiImage: card)
                     .resizable()
                     .scaledToFit()
-                    .accessibilityLabel(L10n.yourLyricsCard)
+                    .accessibilityLabel(tr(.yourLyricsCard))
                     .accessibilityIdentifier("lyricsShare.card")
             } else if model.failed {
-                Text(L10n.couldntDrawPicture)
+                Text(tr(.couldntDrawPicture))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -231,31 +231,31 @@ extension LyricsShareSheet {
         HStack {
             if rendering {
                 ProgressView()
-                Button(L10n.cancel) { rendering = false }
+                Button(tr(.cancel)) { rendering = false }
             } else {
                 Button {
                     movieFailed = false
                     rendering = true
                 } label: {
-                    Label(L10n.tr("lyrics_share_video"), systemImage: "video")
+                    Label(tr(.lyricsShareVideo), systemImage: "video")
                         .font(.headline)
                 }
                 .disabled(!model.canShare)
                 .accessibilityIdentifier("lyricsShare.video")
                 Menu {
-                    Toggle(L10n.tr("lyrics_video_logo"), isOn: $logo)
+                    Toggle(tr(.lyricsVideoLogo), isOn: $logo)
                     if request.importedAudio != nil {
-                        Toggle(L10n.tr("lyrics_video_audio"), isOn: $audio)
+                        Toggle(tr(.lyricsVideoAudio), isOn: $audio)
                     }
                 } label: {
                     Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44)
                 }
-                .accessibilityLabel(L10n.tr("lyrics_video_options"))
+                .accessibilityLabel(tr(.lyricsVideoOptions))
             }
         }
         .frame(minHeight: 44)
         if movieFailed {
-            Text(L10n.tr("lyrics_video_failed")).foregroundStyle(.red)
+            Text(tr(.lyricsVideoFailed)).foregroundStyle(.red)
         }
     }
 }

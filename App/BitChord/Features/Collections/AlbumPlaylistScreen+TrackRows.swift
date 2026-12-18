@@ -21,7 +21,7 @@ extension AlbumPlaylistScreen {
             // Every row on an album carries the same sleeve, so an album numbers its rows instead.
             let numbered = page.type == .album
             if queue.isEmpty && !all.isEmpty {
-                MessageState(message: L10n.nothingMatches(query), textColor: palette.onBackgroundVariantColor)
+                MessageState(message: tr(.nothingMatches(query)), textColor: palette.onBackgroundVariantColor)
             }
             ForEach(queue.indices, id: \.self) { position in
                 let song = queue[position]
@@ -140,11 +140,11 @@ extension AlbumPlaylistScreen {
     ) -> some View {
         let canSave = store.canSavePlaylistReorder(browseId)
         let stale = store.isReorderSessionStale(browseId)
-        let bannerText = session.errorMessage ?? (stale ? L10n.playlistOrderChanged : nil)
+        let bannerText = session.errorMessage ?? (stale ? tr(.playlistOrderChanged) : nil)
 
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Button(L10n.cancel) {
+                Button(tr(.cancel)) {
                     Haptics.shared.play(.tap)
                     store.cancelPlaylistReorder(browseId)
                 }
@@ -158,11 +158,11 @@ extension AlbumPlaylistScreen {
                 Spacer(minLength: 8)
 
                 VStack(spacing: 1) {
-                    Text(L10n.editOrder)
+                    Text(tr(.editOrder))
                         .font(CollectionsType.title)
                         .foregroundStyle(palette.onBackgroundColor)
                         .lineLimit(1)
-                    Text(session.isSaving ? L10n.saving : reorderSubtitle(session: session))
+                    Text(session.isSaving ? tr(.saving) : reorderSubtitle(session: session))
                         .font(CollectionsType.labelSmall)
                         .foregroundStyle(palette.onBackgroundVariantColor)
                         .lineLimit(1)
@@ -178,7 +178,7 @@ extension AlbumPlaylistScreen {
                         ProgressView()
                             .tint(palette.accentColor)
                     } else {
-                        Text(L10n.save)
+                        Text(tr(.save))
                             .font(CollectionsType.titleSmall)
                             .foregroundStyle(
                                 canSave ? palette.accentColor : palette.onBackgroundVariantColor.opacity(0.45)
@@ -186,7 +186,7 @@ extension AlbumPlaylistScreen {
                     }
                 }
                 .disabled(!canSave)
-                .accessibilityLabel(L10n.save)
+                .accessibilityLabel(tr(.save))
                 .accessibilityIdentifier("detail.reorderSave")
             }
             .padding(.horizontal, CollectionsMetrics.gutter)
@@ -243,9 +243,9 @@ extension AlbumPlaylistScreen {
 
     private func reorderSubtitle(session: PlaylistReorderSession) -> String {
         let desired = session.draftSongs.compactMap { $0.setVideoId?.trimmingCharacters(in: .whitespacesAndNewlines) }
-        guard desired.count == session.snapshot.setVideoIds.count else { return L10n.playlistOrderNoChanges }
+        guard desired.count == session.snapshot.setVideoIds.count else { return tr(.playlistOrderNoChanges) }
         let count = PlaylistMoves.moveCount(original: session.snapshot.setVideoIds, desired: desired)
-        return count > 0 ? L10n.playlistOrderMovesCount(count) : L10n.playlistOrderNoChanges
+        return count > 0 ? tr(.playlistOrderMovesCount(count)) : tr(.playlistOrderNoChanges)
     }
 
     private func reorderRow(song: Song, fallbackArtwork: String?, palette: ArtworkPalette) -> some View {
@@ -273,7 +273,7 @@ extension AlbumPlaylistScreen {
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityLabel(DetailText.songRowLabel(song))
-        .accessibilityHint(L10n.dragToReorder)
+        .accessibilityHint(tr(.dragToReorder))
         .accessibilityIdentifier("detail.reorderRow")
     }
 }
@@ -311,9 +311,9 @@ struct DetailSearchField: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: AppSymbol.search)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(palette.onBackgroundVariantColor)
-            TextField(L10n.searchThisList, text: $query)
+            TextField(tr(.searchThisList), text: $query)
                 .font(CollectionsType.body)
                 .foregroundStyle(palette.onBackgroundColor)
                 .tint(palette.accentColor)
@@ -326,13 +326,13 @@ struct DetailSearchField: View {
                 if query.isEmpty { onClose() } else { query = "" }
             } label: {
                 Image(systemName: AppSymbol.close)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(palette.onBackgroundVariantColor)
                     .frame(width: 30, height: 30)
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(query.isEmpty ? L10n.closeSearch : L10n.clearSearch)
+            .accessibilityLabel(query.isEmpty ? tr(.closeSearch) : tr(.clearSearch))
         }
         .padding(.horizontal, 12)
         .frame(height: 46)

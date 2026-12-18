@@ -187,7 +187,7 @@ extension SegmentedAudioSourceTests {
             deliver(bytes(Int64(sent)))
             if let failure { throw failure }
             // Cut, it ends quietly, as a read of URLSession's events does.
-            try? await Task.sleep(for: .seconds(3_600))
+            try? await SyncSignal().wait()
         }
     }
 

@@ -1,51 +1,56 @@
-import Darwin
+import AudioDSPAtomics
+import Foundation
 import os
 
 // Hand-off between whoever changes a setting (the main actor, a settings
 // observer) and the audio thread that reads it.
 //
 // The audio thread must never wait, so nothing it touches here takes a lock:
-// it reads a 64-bit word with an atomic barrier load, or swaps a buffer index.
+// it reads a 64-bit word with a C11 atomic load, or swaps a triple-buffer index.
 // Writers may take a lock among themselves (several settings observers can
 // race each other), because the audio thread never contends for it.
-//
-// `Synchronization.Atomic` would be the obvious tool, but it needs iOS 18 /
-// macOS 15 and this package deploys to iOS 17 / macOS 14. libkern's OSAtomic
-// barrier functions are available on both, compile to the same hardware
-// atomics, and never block.
 
 /// A 64-bit word shared between a control thread and the audio thread.
-final class AtomicWord: @unchecked Sendable {
-    private let cell: UnsafeMutablePointer<Int64>
+///
+/// SAFETY: All accesses delegate to C11 `<stdatomic.h>` operations on the heap-allocated cell.
+public final class AtomicWord: @unchecked Sendable {
+    private let cell: BitchordAtomicI64Ref
 
-    init(_ value: Int64 = 0) {
-        cell = .allocate(capacity: 1)
-        cell.initialize(to: value)
+    public init(_ value: Int64 = 0) {
+        cell = bitchord_atomic_i64_create(value)
     }
 
     deinit {
-        cell.deallocate()
-    }
-
-    /// Full-barrier load. Adding zero is the cheapest barrier read OSAtomic offers.
-    @inline(__always)
-    func load() -> Int64 {
-        OSAtomicAdd64Barrier(0, cell)
+        bitchord_atomic_i64_destroy(cell)
     }
 
     @inline(__always)
-    func store(_ value: Int64) {
-        exchange(value)
+    public func load() -> Int64 {
+        bitchord_atomic_i64_load(cell)
+    }
+
+    @inline(__always)
+    public func store(_ value: Int64) {
+        bitchord_atomic_i64_store(cell, value)
     }
 
     /// Stores [value] and returns what it replaced.
     @inline(__always)
     @discardableResult
-    func exchange(_ value: Int64) -> Int64 {
-        while true {
-            let current = load()
-            if OSAtomicCompareAndSwap64Barrier(current, value, cell) { return current }
-        }
+    public func exchange(_ value: Int64) -> Int64 {
+        bitchord_atomic_i64_exchange(cell, value)
+    }
+
+    @inline(__always)
+    @discardableResult
+    public func compareExchange(expected: Int64, desired: Int64) -> Bool {
+        bitchord_atomic_i64_cas(cell, expected, desired)
+    }
+
+    @inline(__always)
+    @discardableResult
+    public func fetchAdd(_ delta: Int64) -> Int64 {
+        bitchord_atomic_i64_fetch_add(cell, delta)
     }
 }
 
@@ -74,6 +79,8 @@ enum FloatPair {
 /// something new has arrived. Every slot is touched by one side at a time, so
 /// there is no torn read and no data race, and the reader's cost is one atomic
 /// load per block (plus one swap when a change is waiting).
+///
+/// SAFETY: Disjoint slot ownership enforced by atomic middle-slot exchange and writer-side lock.
 final class FloatTripleBuffer: @unchecked Sendable {
     let count: Int
 
@@ -88,7 +95,7 @@ final class FloatTripleBuffer: @unchecked Sendable {
     /// The writers' slot, and the lock that serialises writers against each other.
     private let writerSlot = OSAllocatedUnfairLock(initialState: 2)
 
-    private static let fresh: Int64 = 4
+    private static var fresh: Int64 { 4 }
 
     init(initial values: [Float]) {
         let count = values.count
@@ -109,7 +116,7 @@ final class FloatTripleBuffer: @unchecked Sendable {
     }
 
     /// Control side: [fill] writes the new values into the slot it is handed.
-    func publish(_ fill: (UnsafeMutablePointer<Float>) -> Void) {
+    func publish(_ fill: @Sendable (UnsafeMutablePointer<Float>) -> Void) {
         writerSlot.withLock { back in
             fill(slots + back * count)
             let previous = middle.exchange(Int64(back) | Self.fresh)
@@ -128,5 +135,55 @@ final class FloatTripleBuffer: @unchecked Sendable {
         let previous = middle.exchange(Int64(readerSlot.pointee))
         readerSlot.pointee = Int(previous & 3)
         return (UnsafePointer(slots + readerSlot.pointee * count), true)
+    }
+}
+
+/// Wait-free single-producer / single-reader triple buffer for small `Sendable` value structs.
+///
+/// The producer (e.g. render thread) publishes without locks or allocations; the consumer
+/// (e.g. main actor) reads without blocking or tearing.
+///
+/// SAFETY: Slots are strictly partitioned between writer (producer) and readers via atomic state;
+/// reader access is serialized under `readerLock` on the non-real-time control side.
+public final class ValueTripleBuffer<Value: Sendable>: @unchecked Sendable {
+    private let slots: UnsafeMutablePointer<Value>
+    private let middle = AtomicWord(1)
+    private let writerSlot: UnsafeMutablePointer<Int>
+    private let readerState = OSAllocatedUnfairLock(initialState: 0)
+    private static var fresh: Int64 { 4 }
+
+    public init(initial: Value) {
+        slots = .allocate(capacity: 3)
+        for index in 0..<3 {
+            (slots + index).initialize(to: initial)
+        }
+        writerSlot = .allocate(capacity: 1)
+        writerSlot.initialize(to: 2)
+    }
+
+    deinit {
+        slots.deinitialize(count: 3)
+        slots.deallocate()
+        writerSlot.deallocate()
+    }
+
+    /// Producer side (wait-free, lock-free, allocation-free).
+    @inline(__always)
+    public func publish(_ value: Value) {
+        let back = writerSlot.pointee
+        slots[back] = value
+        let previous = middle.exchange(Int64(back) | Self.fresh)
+        writerSlot.pointee = Int(previous & 3)
+    }
+
+    /// Consumer side (non-real-time; never blocks the producer).
+    public func acquire() -> Value {
+        readerState.withLock { readerSlot in
+            if middle.load() & Self.fresh != 0 {
+                let previous = middle.exchange(Int64(readerSlot))
+                readerSlot = Int(previous & 3)
+            }
+            return slots[readerSlot]
+        }
     }
 }

@@ -21,26 +21,26 @@ enum LyricsStatus {
         loadingText: String
     ) -> String {
         let language = translation.targetLanguageName
-        if translation.translationState == .loading { return L10n.translatingLyricsTo(language) }
-        if translation.romanizationState == .loading { return L10n.romanizingLyrics }
-        if translation.showingTranslation { return L10n.lyricsTranslatedTo(language) }
-        if translation.showingRomanization { return L10n.lyricsRomanized }
-        if translation.translationState == .sameLanguage { return L10n.lyricsAlreadyInLanguage(language) }
-        if translation.romanizationState == .sameLanguage { return L10n.lyricsAlreadyRomanized }
-        if let source { return L10n.lyricsBy(source.label) }
-        if unavailable { return L10n.noLyricsFound }
+        if translation.translationState == .loading { return tr(.translatingLyricsTo(language)) }
+        if translation.romanizationState == .loading { return tr(.romanizingLyrics) }
+        if translation.showingTranslation { return tr(.lyricsTranslatedTo(language)) }
+        if translation.showingRomanization { return tr(.lyricsRomanized) }
+        if translation.translationState == .sameLanguage { return tr(.lyricsAlreadyInLanguage(language)) }
+        if translation.romanizationState == .sameLanguage { return tr(.lyricsAlreadyRomanized) }
+        if let source { return tr(.lyricsBy(source.label)) }
+        if unavailable { return tr(.noLyricsFound) }
         if !hasLyrics { return loadingText }
-        return L10n.lyricsSavedWithDownload
+        return tr(.lyricsSavedWithDownload)
     }
 
     /// What a translation notice says (Android showed these as toasts; here they go through the
     /// player's notice).
     static func message(for kind: LyricsTranslationController.Notice.Kind) -> String {
         switch kind {
-        case .alreadyInLanguage(let name): return L10n.lyricsAlreadyInLanguage(name)
-        case .translationUnavailable: return L10n.lyricsTranslationUnavailable
-        case .alreadyRomanized: return L10n.lyricsAlreadyRomanized
-        case .romanizationUnavailable: return L10n.lyricsRomanizationUnavailable
+        case .alreadyInLanguage(let name): return tr(.lyricsAlreadyInLanguage(name))
+        case .translationUnavailable: return tr(.lyricsTranslationUnavailable)
+        case .alreadyRomanized: return tr(.lyricsAlreadyRomanized)
+        case .romanizationUnavailable: return tr(.lyricsRomanizationUnavailable)
         }
     }
 }

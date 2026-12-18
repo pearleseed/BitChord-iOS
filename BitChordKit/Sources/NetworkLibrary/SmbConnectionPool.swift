@@ -15,6 +15,7 @@ public actor SmbConnectionPool {
     private let factory: any SmbSessionFactory
     private var credentials: SmbCredentials
     private var live: (credentials: SmbCredentials, session: any SmbShareSession)?
+    private var connecting: (credentials: SmbCredentials, task: Task<any SmbShareSession, Error>)?
 
     public init(credentials: SmbCredentials, factory: any SmbSessionFactory) {
         self.credentials = credentials
@@ -31,6 +32,8 @@ public actor SmbConnectionPool {
     }
 
     public func invalidate() async {
+        connecting?.task.cancel()
+        connecting = nil
         if let live {
             await live.session.close()
             self.live = nil
@@ -45,7 +48,23 @@ public actor SmbConnectionPool {
             return live.session
         }
         let wanted = credentials
-        let session = try await factory.connect(wanted)
+        let task: Task<any SmbShareSession, Error>
+        if let inFlight = connecting, inFlight.credentials == wanted {
+            task = inFlight.task
+        } else {
+            let factory = self.factory
+            let newTask = Task { try await factory.connect(wanted) }
+            connecting = (wanted, newTask)
+            task = newTask
+        }
+        let session: any SmbShareSession
+        do {
+            session = try await task.value
+        } catch {
+            if connecting?.task == task { connecting = nil }
+            throw error
+        }
+        if connecting?.task == task { connecting = nil }
         // While this connect was suspended, `update` may have swapped the settings, or a
         // concurrent caller may have connected already.
         if credentials != wanted {
@@ -62,7 +81,7 @@ public actor SmbConnectionPool {
 
     /// Runs `block` on the pooled session, reconnecting once when the wire
     /// died mid-flight.
-    public func withSession<T>(_ block: (any SmbShareSession) async throws -> T) async throws -> T {
+    public func withSession<T: Sendable>(_ block: @Sendable (any SmbShareSession) async throws -> T) async throws -> T {
         // A failed connect (a wrong password, a missing share) is final: retrying it would
         // authenticate twice.
         let current = try await session()
@@ -74,8 +93,22 @@ public actor SmbConnectionPool {
         } catch is CancellationError {
             throw CancellationError()
         } catch {
+            if Self.isAuthError(error) { throw error }
             await invalidate()
             return try await block(session())
         }
+    }
+
+    private static func isAuthError(_ error: Error) -> Bool {
+        let nsError = error as NSError
+        if nsError.domain == NSPOSIXErrorDomain,
+            [Int(EACCES), Int(EPERM), Int(EAUTH)].contains(nsError.code)
+        {
+            return true
+        }
+        if let underlying = nsError.userInfo[NSUnderlyingErrorKey] as? Error {
+            return isAuthError(underlying)
+        }
+        return false
     }
 }

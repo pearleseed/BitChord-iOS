@@ -11,14 +11,14 @@ import XCTest
 final class LocalizedScreensRenderingTests: XCTestCase {
     private var savedOverride: String?
 
-    override func setUp() {
-        super.setUp()
+    @MainActor
+    override func setUp() async throws {
         savedOverride = LanguageBundle.override
     }
 
-    override func tearDown() {
+    @MainActor
+    override func tearDown() async throws {
         LanguageBundle.override = savedOverride
-        super.tearDown()
     }
 
     /// Every string UIKit actually put on screen — navigation titles, field placeholders and
@@ -43,9 +43,9 @@ final class LocalizedScreensRenderingTests: XCTestCase {
     func testSettingsScreenRendersGerman() async {
         LanguageBundle.override = "de"
         // The audit's expectation: the catalog really does translate these.
-        XCTAssertEqual(L10n.settings, "Einstellungen")
-        XCTAssertNotEqual(L10n.settings, "Settings")
-        XCTAssertEqual(L10n.crossfade, "Überblendung")
+        XCTAssertEqual(tr(.settings), "Einstellungen")
+        XCTAssertNotEqual(tr(.settings), "Settings")
+        XCTAssertEqual(tr(.crossfade), "Überblendung")
 
         let settings = makeSettingsTestSettings()
         let app = makeSettingsTestApp(settings: settings)
@@ -60,7 +60,7 @@ final class LocalizedScreensRenderingTests: XCTestCase {
     /// English one).
     func testTheCrossfadeValueIsTranslated() async {
         LanguageBundle.override = "ja"
-        XCTAssertEqual(L10n.secondsShort(12), "12秒")
+        XCTAssertEqual(tr(.secondsShort(12)), "12秒")
         await enableAccessibilityTree()
 
         let settings = makeSettingsTestSettings()
@@ -80,7 +80,7 @@ final class LocalizedScreensRenderingTests: XCTestCase {
     /// French, because German spells it "Equalizer" too and so could not tell the two apart.
     func testEqualizerScreenRendersUnderFrench() async {
         LanguageBundle.override = "fr"
-        XCTAssertEqual(L10n.equalizer, "Égaliseur")
+        XCTAssertEqual(tr(.equalizer), "Égaliseur")
         let settings = makeSettingsTestSettings()
         let app = makeSettingsTestApp(settings: settings)
         let controller = await host(EqualizerScreen(), model: app)
@@ -92,7 +92,7 @@ final class LocalizedScreensRenderingTests: XCTestCase {
     /// The Library screen's title comes from the same catalog.
     func testLibraryScreenRendersGerman() async {
         LanguageBundle.override = "de"
-        XCTAssertEqual(L10n.library, "Bibliothek")
+        XCTAssertEqual(tr(.library), "Bibliothek")
 
         let (app, _, _) = makeCollectionsTestModel(self)
         let controller = await host(LibraryScreen(), model: app)

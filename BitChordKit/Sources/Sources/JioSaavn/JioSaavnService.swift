@@ -167,10 +167,12 @@ public struct JioSaavnService: Sendable {
     /// Selects the highest rendition without losing URL parameters. CDN URLs need not end at `.mp4`
     /// (cache-busting or access parameters may follow), and an unrecognised URL is never labelled
     /// 320 merely because the catalogue says that rendition exists.
+    private static let streamQualityPattern = Pattern(
+        #"_(48|96|160|320)\.(mp4|aac|mp3)(?=[?#]|$)"#, caseInsensitive: true)
+
     public static func selectBestStream(decryptedURL: String, supports320: Bool) -> JioSaavnStream? {
         guard decryptedURL.nonBlank != nil else { return nil }
-        let pattern = Pattern(#"_(48|96|160|320)\.(mp4|aac|mp3)(?=[?#]|$)"#, caseInsensitive: true)
-        guard let match = pattern.firstMatch(in: decryptedURL),
+        guard let match = streamQualityPattern.firstMatch(in: decryptedURL),
             let whole = Range(match.range, in: decryptedURL),
             let rateRange = Range(match.range(at: 1), in: decryptedURL),
             let extRange = Range(match.range(at: 2), in: decryptedURL),
@@ -228,7 +230,9 @@ public struct JioSaavnService: Sendable {
     // MARK: Transport
 
     private func get(_ call: [(String, String)]) async throws -> Data {
-        var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false)!
+        guard var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else {
+            throw URLError(.badURL)
+        }
         let common: [(String, String)] = [
             ("_format", "json"), ("_marker", "0"), ("api_version", "4"), ("ctx", "android")
         ]
@@ -237,7 +241,8 @@ public struct JioSaavnService: Sendable {
         }
         // `+` must not reach the server as a space-meaning literal.
         components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
-        var request = URLRequest(url: components.url!)
+        guard let requestURL = components.url else { throw URLError(.badURL) }
+        var request = URLRequest(url: requestURL)
         request.timeoutInterval = Self.requestTimeout
         for (name, value) in Self.headers { request.setValue(value, forHTTPHeaderField: name) }
         let (data, response) = try await withDeadline(Self.requestTimeout) { [session, request] in

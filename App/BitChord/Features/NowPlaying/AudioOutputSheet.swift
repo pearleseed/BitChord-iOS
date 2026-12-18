@@ -14,7 +14,7 @@ struct AudioOutputSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 6) {
-                Text(L10n.audioOutput)
+                Text(tr(.audioOutput))
                     .font(.title3.weight(.bold))
                     .foregroundStyle(.white)
                     .padding(.leading, 4)
@@ -61,7 +61,7 @@ private struct OutputRow: View {
     var body: some View {
         HStack(spacing: 13) {
             Image(systemName: PlayerOutputLabel.symbol(for: device.kind))
-                .font(.system(size: 18, weight: .medium))
+                .font(.headline.weight(.medium))
                 .foregroundStyle(.white.opacity(device.isActive ? 1 : 0.7))
                 .frame(width: 40, height: 40)
                 .background(Circle().fill(Color.white.opacity(device.isActive ? 0.16 : 0.08)))
@@ -71,7 +71,7 @@ private struct OutputRow: View {
                     .foregroundStyle(.white)
                     .lineLimit(1)
                 if device.isActive {
-                    Text(L10n.audioOutputPlaying)
+                    Text(tr(.audioOutputPlaying))
                         .font(.footnote)
                         .foregroundStyle(.white.opacity(0.55))
                 }
@@ -128,12 +128,12 @@ private struct PipelineRow: View {
             label: {
                 HStack(spacing: 13) {
                     Image(systemName: "waveform")
-                        .font(.system(size: 17, weight: .medium))
+                        .font(.body.weight(.medium))
                         .foregroundStyle(.white.opacity(0.7))
                         .frame(width: 40, height: 40)
                         .background(Circle().fill(Color.white.opacity(0.08)))
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(L10n.audioPipeline)
+                        Text(tr(.audioPipeline))
                             .font(.body)
                             .foregroundStyle(.white.opacity(0.85))
                         Text(summary)

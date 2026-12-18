@@ -32,7 +32,7 @@ extension SearchTests {
         await waitUntil("results") { search.results?.value != nil }
         let rows = try XCTUnwrap(search.results?.value)
         let sections = SearchSection.sections(rows, filter: .all)
-        XCTAssertEqual(sections.first?.title, L10n.songs)
+        XCTAssertEqual(sections.first?.title, tr(.songs))
         XCTAssertTrue(sections.allSatisfy { !$0.rows.isEmpty })
         XCTAssertFalse(
             sections.contains { $0.rows.contains { if case .topTrack = $0 { true } else { false } } },
@@ -70,8 +70,8 @@ extension SearchTests {
         await waitUntil("the first page") { search.results?.value != nil }
 
         search.rowAppeared(at: 9, of: 20)
-        // Asserting that nothing is asked: give a request the time it would take to go out.
-        try await Task.sleep(for: .milliseconds(200))
+        // Asserting that nothing is asked before the threshold.
+        await settleAsyncTasks(ticks: 16)
         XCTAssertFalse(catalog.calls.contains("continuation:page-2"), "eleven rows from the end is too soon")
 
         search.rowAppeared(at: 10, of: 20)
@@ -142,16 +142,22 @@ extension SearchTests {
 
     func testCompletionsForTextThatWasTypedPastAreDropped() async throws {
         let catalog = ScriptedCatalog()
+        let startedBl = AppAsyncSignal()
+        let releaseBl = AsyncGate()
         catalog.suggestionsAnswer = { input in
-            if input == "bl" { try await Task.sleep(for: .milliseconds(80)) }
+            if input == "bl" {
+                await startedBl.signal()
+                await releaseBl.wait()
+            }
             return ["\(input)!"]
         }
         let search = model(catalog)
         search.onQueryChange("bl")
-        try await Task.sleep(for: .milliseconds(20))
+        await startedBl.wait()
         search.onQueryChange("blu")
         await waitUntil("suggestions for blu") { search.suggestions.first == "blu" }
-        try await Task.sleep(for: .milliseconds(120))
+        await releaseBl.open()
+        await settleAsyncTasks()
         XCTAssertEqual(search.suggestions, ["blu", "blu!"])
     }
 
@@ -249,17 +255,24 @@ extension SearchTests {
 
     func testOnlyTheNewestSearchLands() async throws {
         let catalog = ScriptedCatalog()
+        let startedSlow = AppAsyncSignal()
+        let releaseSlow = AsyncGate()
         catalog.searchAnswer = { query, _ in
-            if query == "slow" { try await Task.sleep(for: .milliseconds(120)) }
+            if query == "slow" {
+                await startedSlow.signal()
+                await releaseSlow.wait()
+            }
             return .init(rows: [track(query)], continuation: nil)
         }
         let search = model(catalog)
         search.onQueryChange("slow")
         search.submit()
+        await startedSlow.wait()
         search.onQueryChange("quick")
         search.submit()
         await waitUntil("quick") { search.results?.value?.first?.song?.videoId == "quick" }
-        try await Task.sleep(for: .milliseconds(200))
+        await releaseSlow.open()
+        await settleAsyncTasks()
         XCTAssertEqual(search.results?.value?.first?.song?.videoId, "quick")
     }
 }
@@ -272,13 +285,13 @@ extension SearchTests {
         search.onQueryChange("zzzz")
         search.submit()
         await waitUntil("no results") { search.results?.errorMessage != nil }
-        XCTAssertEqual(search.results?.errorMessage, L10n.noResults)
+        XCTAssertEqual(search.results?.errorMessage, tr(.noResults))
         XCTAssertTrue(search.showsFilters, "the pills stay so a filter that finds nothing can be left")
 
         catalog.searchAnswer = { _, _ in throw URLError(.notConnectedToInternet) }
         search.onQueryChange("offline")
         search.submit()
-        await waitUntil("failure") { search.results?.errorMessage == L10n.noInternetConnection }
+        await waitUntil("failure") { search.results?.errorMessage == tr(.noInternetConnection) }
 
         search.onQueryChange("")
         XCTAssertNil(search.results, "an empty field shows recent searches again")
@@ -395,10 +408,10 @@ extension SearchTests {
         let hosted = await host(SearchScreen(search: search), app: app, timeout: 0.5)
 
         let editButton = await hosted.view.control(
-            identifier: "search.recent.edit", label: L10n.recentSearchEdit("daft punk"))
+            identifier: "search.recent.edit", label: tr(.recentSearchEdit("daft punk")))
         XCTAssertNotNil(editButton)
         let removeButton = await hosted.view.control(
-            identifier: "search.recent.remove", label: L10n.recentSearchRemove("daft punk"))
+            identifier: "search.recent.remove", label: tr(.recentSearchRemove("daft punk")))
         XCTAssertNotNil(removeButton)
         XCTAssertTrue(try XCTUnwrap(editButton).accessibilityActivate())
 
@@ -622,12 +635,14 @@ extension SearchTests {
         let network = FakeNetworkStatusProvider(.wifi)
         let ceiling = PlaybackQualityCeiling(settings: settings, network: network)
 
+        let staleFirstStarted = AppAsyncSignal()
         let staleGate = AsyncGate()
         let registry = makeTestSourceRegistry { config in
             switch config.kind {
             case .addon:
                 return TestSearchSource(config) { query, _ in
                     if query == "first" || query == "midflight" {
+                        await staleFirstStarted.signal()
                         await staleGate.wait()
                     }
                     return [Song(videoId: "a-\(query)", title: "Addon \(query)", artist: "Artist")]
@@ -655,7 +670,7 @@ extension SearchTests {
         // 1. New query cancels/discards stale rows from an earlier slow provider.
         search.onQueryChange("first")
         search.onFilterChange(.songs)
-        try await Task.sleep(for: .milliseconds(20))
+        await staleFirstStarted.wait()
 
         search.searchFor("second")
         await waitUntil("second settles") {
@@ -664,16 +679,18 @@ extension SearchTests {
                 && rows.compactMap(\.song?.videoId).contains("src:nas::a-second")
         }
         await staleGate.open()
-        try await Task.sleep(for: .milliseconds(50))
+        await settleAsyncTasks()
         let afterStale = try XCTUnwrap(search.results?.value).compactMap(\.song?.videoId)
         XCTAssertFalse(afterStale.contains("src:nas::a-first"))
 
         // 2. Network change mid-search (Wi-Fi Lossless -> Cellular High) excludes addon and discards late rows.
         let gate2 = AsyncGate()
+        let midflightStarted = AppAsyncSignal()
         let midSearchRegistry = makeTestSourceRegistry { config in
             switch config.kind {
             case .addon:
                 return TestSearchSource(config) { query, _ in
+                    await midflightStarted.signal()
                     await gate2.wait()
                     return [Song(videoId: "late-\(query)", title: "Late Addon", artist: "Artist")]
                 }
@@ -699,7 +716,7 @@ extension SearchTests {
 
         search2.onQueryChange("midflight")
         search2.onFilterChange(.songs)
-        try await Task.sleep(for: .milliseconds(20))
+        await midflightStarted.wait()
 
         network.send(.cellular)
         await waitUntil("cellular high drops addon") {
@@ -708,7 +725,7 @@ extension SearchTests {
             return titles == [SourceKind.jioSaavn.label, SourceKind.youtube.label]
         }
         await gate2.open()
-        try await Task.sleep(for: .milliseconds(50))
+        await settleAsyncTasks()
         XCTAssertFalse((search2.results?.value ?? []).compactMap(\.song?.videoId).contains("src:nas::late-midflight"))
 
         // 3. Changing cellular quality to Medium excludes JioSaavn too, leaving YouTube only.

@@ -11,8 +11,8 @@ import Foundation
 
 /// "Play music": carries on with what was playing, or plays what it is given.
 struct PlayMusicIntent: AudioPlaybackIntent, ForegroundContinuableIntent {
-    static var title = LocalizedStringResource("play", defaultValue: "Play", table: "Localizable")
-    static var openAppWhenRun = false
+    static let title = LocalizedStringResource("play", defaultValue: "Play", table: "Localizable")
+    static let openAppWhenRun = false
 
     @Parameter(title: LocalizedStringResource("search", defaultValue: "Search", table: "Localizable"))
     var query: String?
@@ -25,15 +25,15 @@ struct PlayMusicIntent: AudioPlaybackIntent, ForegroundContinuableIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        try await PlayIntentRunner.run(query)
+        try await PlayIntentRunner.run(query, intent: self)
         return .result()
     }
 }
 
 /// "Play something": Siri asks for the words, then plays the best match.
 struct PlaySearchIntent: AudioPlaybackIntent, ForegroundContinuableIntent {
-    static var title = LocalizedStringResource("search", defaultValue: "Search", table: "Localizable")
-    static var openAppWhenRun = false
+    static let title = LocalizedStringResource("search", defaultValue: "Search", table: "Localizable")
+    static let openAppWhenRun = false
 
     @Parameter(
         title: LocalizedStringResource("search", defaultValue: "Search", table: "Localizable"),
@@ -47,14 +47,14 @@ struct PlaySearchIntent: AudioPlaybackIntent, ForegroundContinuableIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        try await PlayIntentRunner.run(query)
+        try await PlayIntentRunner.run(query, intent: self)
         return .result()
     }
 }
 
 @MainActor
 enum PlayIntentRunner {
-    static func run(_ query: String?) async throws {
+    static func run<Intent: ForegroundContinuableIntent>(_ query: String?, intent: Intent) async throws {
         let handler = SystemIntentBridge.handler
         let outcome = await handler?.play(request: query) ?? .unavailable
         switch outcome {
@@ -62,7 +62,7 @@ enum PlayIntentRunner {
             break
         // Nothing matched: the app has opened its search on the words, which needs the screen.
         case .showedSearch:
-            throw PlayMusicIntent().needsToContinueInForegroundError()
+            throw intent.needsToContinueInForegroundError()
         // Without an error Siri and Shortcuts would report a run that played nothing as done.
         case .nothingToPlay, .searchFailed, .unavailable:
             throw NothingPlayedError()

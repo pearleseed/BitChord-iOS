@@ -73,14 +73,12 @@ extension VersionAudioAligner {
 
     /// The playback cache the aligner reads openings from.
     public var renditions: AutomixRenditionProvider? {
-        get { withLock { renditionProvider } }
-        set { withLock { renditionProvider = newValue } }
+        get { withLock { $0.renditionProvider } }
+        set { withLock { $0.renditionProvider = newValue } }
     }
 
-    private func withLock<T>(_ body: () -> T) -> T {
-        lock.lock()
-        defer { lock.unlock() }
-        return body()
+    private func withLock<T>(_ body: (inout State) -> T) -> T {
+        state.withLockUnchecked(body)
     }
 
     private static func cacheKey(_ source: String, _ target: String) -> String { "\(source)\u{1F}\(target)" }
@@ -88,28 +86,28 @@ extension VersionAudioAligner {
     // MARK: - Status
 
     /// The latest status, or nil before any switch.
-    public var status: AlignmentStatus? { withLock { currentStatus } }
+    public var status: AlignmentStatus? { withLock { $0.currentStatus } }
 
     /// The current status and every change after it, for a view's `.task { for await ... }`.
     public func statusUpdates() -> AsyncStream<AlignmentStatus?> {
         AsyncStream { continuation in
             let id = UUID()
-            let current = withLock { () -> AlignmentStatus? in
-                observers[id] = continuation
-                return currentStatus
+            let current = withLock { state -> AlignmentStatus? in
+                state.observers[id] = continuation
+                return state.currentStatus
             }
             continuation.yield(current)
             continuation.onTermination = { [weak self] _ in
                 guard let self else { return }
-                _ = self.withLock { self.observers.removeValue(forKey: id) }
+                _ = self.withLock { $0.observers.removeValue(forKey: id) }
             }
         }
     }
 
     private func publish(_ status: AlignmentStatus?) {
-        let targets = withLock { () -> [AsyncStream<AlignmentStatus?>.Continuation] in
-            currentStatus = status
-            return Array(observers.values)
+        let targets = withLock { state -> [AsyncStream<AlignmentStatus?>.Continuation] in
+            state.currentStatus = status
+            return Array(state.observers.values)
         }
         for observer in targets { observer.yield(status) }
     }
@@ -119,9 +117,9 @@ extension VersionAudioAligner {
     /// A switch is only cancelled at its next suspension point, so the pass that already lost can
     /// still publish; the token is what stops it describing the replacement's switch.
     public func beginAttempt(sourceId: String, targetId: String) -> Int64 {
-        let token = withLock { () -> Int64 in
-            attempt += 1
-            return attempt
+        let token = withLock { state -> Int64 in
+            state.attempt += 1
+            return state.attempt
         }
         publish(AlignmentStatus(sourceId: sourceId, targetId: targetId, phase: .fetching))
         return token
@@ -130,8 +128,8 @@ extension VersionAudioAligner {
     /// Moves the attempt named by `token` on to `phase`; does nothing if a later attempt has
     /// taken over since. Non-suspending, so a cancelled task can still record its outcome.
     public func publishPhase(_ token: Int64, phase: CutPhase, offsetMs: Int64? = nil, fromCache: Bool = false) {
-        let next = withLock { () -> AlignmentStatus? in
-            guard attempt == token, var status = currentStatus else { return nil }
+        let next = withLock { state -> AlignmentStatus? in
+            guard state.attempt == token, var status = state.currentStatus else { return nil }
             status.phase = phase
             status.offsetMs = offsetMs
             status.fromCache = fromCache
@@ -145,7 +143,7 @@ extension VersionAudioAligner {
     /// The cached offset in milliseconds, 0 for the same id, or nil if never measured.
     public func cachedOffsetMs(sourceVideoId: String, targetVideoId: String) -> Int64? {
         if sourceVideoId == targetVideoId { return 0 }
-        return withLock { offsetCache[Self.cacheKey(sourceVideoId, targetVideoId)] }
+        return withLock { $0.offsetCache[Self.cacheKey(sourceVideoId, targetVideoId)] }
     }
 
     /// Where to start `target` so it carries on from `sourcePositionMs` of the source version.
@@ -163,7 +161,7 @@ extension VersionAudioAligner {
         if source.videoId == target.videoId { return 0 }
         if let cached = cachedOffsetMs(sourceVideoId: source.videoId, targetVideoId: target.videoId) { return cached }
         guard let sourceURL = audioURL(for: source), let targetURL = audioURL(for: target) else {
-            Self.logger.warning("Alignment for '\(source.title, privacy: .public)': no audio to measure against")
+            Self.logger.warning("Alignment for '\(source.title, privacy: .private)': no audio to measure against")
             return nil
         }
         // Headers belong to the remote copy only; a cached or local file ignores them.
@@ -226,7 +224,7 @@ extension VersionAudioAligner {
         }.value
         Self.logger.debug(
             """
-            Alignment for '\(label, privacy: .public)': decode=\(decodeMs)ms\
+            Alignment for '\(label, privacy: .private)': decode=\(decodeMs)ms\
              lagFrames=\(correlation.lagFrames) conf=\(correlation.confidence)\
              range=\(correlation.floor)..\(correlation.ceiling)
             """
@@ -235,7 +233,7 @@ extension VersionAudioAligner {
         guard let lagFrames = Self.acceptedLag(correlation) else {
             Self.logger.warning(
                 """
-                Alignment for '\(label, privacy: .public)': no believable peak (conf\
+                Alignment for '\(label, privacy: .private)': no believable peak (conf\
                  \(correlation.confidence), lag \(correlation.lagFrames) of\
                  \(correlation.floor)..\(correlation.ceiling)) — no shift measured
                 """
@@ -246,9 +244,9 @@ extension VersionAudioAligner {
         let lagMs = Int64(Double(lagFrames) * Self.hopMs)
         let startDifferenceMs = Int64((targetPCM.startSeconds - sourcePCM.startSeconds) * 1000)
         let offset = lagMs + startDifferenceMs
-        withLock {
-            offsetCache[Self.cacheKey(sourceId, targetId)] = offset
-            offsetCache[Self.cacheKey(targetId, sourceId)] = -offset
+        withLock { state in
+            state.offsetCache[Self.cacheKey(sourceId, targetId)] = offset
+            state.offsetCache[Self.cacheKey(targetId, sourceId)] = -offset
         }
         return offset
     }

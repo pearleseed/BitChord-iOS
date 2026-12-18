@@ -26,20 +26,14 @@ public enum ScrobbleTiming {
         return min(thresholdMs, maxDelaySeconds * 1000)
     }
 
-    /// Parses an `"M:SS"` duration label to seconds (0 when unparseable).
+    /// Parses an `"M:SS"` or `"H:MM:SS"` duration label to seconds (0 when unparseable).
     public static func parseDurationSeconds(_ text: String?) -> Int {
-        guard let text else { return 0 }
-        let parts = text.split(separator: ":")
-        guard parts.count == 2,
-            let minutes = Int(parts[0]),
-            let seconds = Int(parts[1])
-        else { return 0 }
-        return minutes * 60 + seconds
+        DurationText.millis(from: text) / 1_000
     }
 
-    /// Parses an `"M:SS"` duration label to milliseconds (0 when unparseable).
+    /// Parses an `"M:SS"` or `"H:MM:SS"` duration label to milliseconds (0 when unparseable).
     public static func parseDurationMs(_ text: String?) -> Int64 {
-        Int64(parseDurationSeconds(text)) * 1000
+        Int64(DurationText.millis(from: text))
     }
 }
 
@@ -100,6 +94,7 @@ public actor ScrobbleTracker {
     private let scrobble: @Sendable (ScrobbleEvent) async -> Void
 
     private var pendingTask: Task<Void, Never>?
+    private var nowPlayingTask: Task<Void, Never>?
     private var remainingMillis: Int64 = 0
     private var timerStartedAt: Date?
     private var trackStartedAt: Int64 = 0
@@ -128,9 +123,11 @@ public actor ScrobbleTracker {
         trackStartedAt = Int64(date.timeIntervalSince1970)
         trackStarted = true
         startTimer(song: song, durationMs: durationMs, at: date)
+        nowPlayingTask?.cancel()
+        nowPlayingTask = nil
         if configuration.useNowPlaying {
             let event = event(for: song, durationSeconds: resolvedDurationSeconds(song: song, durationMs: durationMs))
-            Task { await nowPlaying(event) }
+            nowPlayingTask = Task { await nowPlaying(event) }
         }
     }
 
@@ -143,6 +140,8 @@ public actor ScrobbleTracker {
     }
 
     public func noteStopped() {
+        nowPlayingTask?.cancel()
+        nowPlayingTask = nil
         stopTimer()
         trackStarted = false
     }

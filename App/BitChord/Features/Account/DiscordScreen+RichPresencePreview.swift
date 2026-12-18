@@ -26,12 +26,12 @@ struct RichPresencePreview: View {
                     // Discord bolds whichever line `status_display_type` names — the one it also
                     // repeats next to the name in a member list — which is the whole point of
                     // "Lead with the song".
-                    Text(song?.title ?? L10n.widgetPreviewTitle)
-                        .font(.system(size: 15, weight: useDetails ? .bold : .regular))
+                    Text(song?.title ?? tr(.widgetPreviewTitle))
+                        .font(.subheadline.weight(useDetails ? .bold : .regular))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                    Text(song?.artist ?? L10n.widgetPreviewArtist)
-                        .font(.system(size: 14, weight: useDetails ? .regular : .bold))
+                    Text(song?.artist ?? tr(.widgetPreviewArtist))
+                        .font(.subheadline.weight(useDetails ? .regular : .bold))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                     if let quality {

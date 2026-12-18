@@ -83,11 +83,11 @@ final class RouteContinuityTests: XCTestCase {
         XCTAssertEqual(AudioOutputStatus.shared.current.outputs.map(\.portType), [.builtInSpeaker])
         XCTAssertEqual(
             PlayerOutputLabel.activeName(of: AudioOutputStatus.shared.current.outputs, accountName: nil),
-            L10n.thisPhone
+            tr(.thisPhone)
         )
 
         harness.engine.handleAudioSessionEvent(.interruptionEnded(shouldResume: true))
-        try? await Task.sleep(for: .milliseconds(150))
+        await settleAsyncTasks(ticks: 16)
         XCTAssertFalse(harness.player.playWhenReady)
         XCTAssertFalse(harness.player.isPlaying)
         XCTAssertEqual(harness.player.position, pausedPosition, accuracy: 0.2)
@@ -132,7 +132,7 @@ final class RouteContinuityTests: XCTestCase {
 
         try await assertPresentedSheetShows(
             host: host,
-            expectedDeviceName: L10n.thisPhone,
+            expectedDeviceName: tr(.thisPhone),
             expectedSummary: AudioOutputStatus.shared.current.summary,
             description: "initial speaker route"
         )
@@ -151,7 +151,7 @@ final class RouteContinuityTests: XCTestCase {
             host: host,
             expectedDeviceName: "Alex's AirPods Pro",
             expectedSummary: "44.1 kHz · 2 ch",
-            unexpectedDeviceName: L10n.thisPhone,
+            unexpectedDeviceName: tr(.thisPhone),
             description: "live switch to AirPods"
         )
 
@@ -189,7 +189,7 @@ final class RouteContinuityTests: XCTestCase {
         )
         XCTAssertEqual(
             PlayerOutputLabel.activeName(of: AudioOutputStatus.shared.current.outputs, accountName: nil),
-            L10n.thisPhone
+            tr(.thisPhone)
         )
 
         sheetModel.isPresented = true
@@ -200,7 +200,7 @@ final class RouteContinuityTests: XCTestCase {
 
         try await assertPresentedSheetShows(
             host: host,
-            expectedDeviceName: L10n.thisPhone,
+            expectedDeviceName: tr(.thisPhone),
             expectedSummary: "44.1 kHz · 2 ch",
             unexpectedDeviceName: "Living Room HomePod",
             description: "reopened sheet after switching back to speaker"

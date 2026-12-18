@@ -1,18 +1,19 @@
 import BitChordCore
 import Foundation
+import os
 
 // MARK: - Persistence
 
 /// Party server configs live here — not in `AppSettings`, which holds only audio/playback/
 /// appearance preferences on both platforms. (Ports the `SharedPreferences` half of
 /// `ListenTogether`: server URL, nickname, device id, membership destination, kick ledger.)
-public final class PartyServerStore: @unchecked Sendable {
-    private struct Slot: Codable, Hashable {
+public final class PartyServerStore: Sendable {
+    private struct Slot: Codable, Hashable, Sendable {
         let server: String
         let code: String
     }
 
-    private struct Record: Codable {
+    private struct Record: Codable, Sendable {
         var customServer: String = ""
         var nickname: String = ""
         var deviceId: String?
@@ -26,31 +27,32 @@ public final class PartyServerStore: @unchecked Sendable {
     let vault: PartyMembershipVault
     private let files: JSONFileStore
     private let fileName = "party-server.json"
-    private let lock = NSLock()
-    private var record: Record
+    private let state: OSAllocatedUnfairLock<Record>
+    private let ioLock = OSAllocatedUnfairLock<Void>()
     public let defaultServer: String
-    private let wallNowMs: () -> Int64
+    private let wallNowMs: @Sendable () -> Int64
 
     public init(
         files: JSONFileStore,
         defaultServer: String,
         credentials: any CredentialStoring = KeychainStore(),
-        wallNowMs: @escaping () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1_000) }
+        wallNowMs: @escaping @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1_000) }
     ) {
         self.files = files
         self.vault = PartyMembershipVault(credentials: credentials)
         self.defaultServer = defaultServer
         self.wallNowMs = wallNowMs
-        self.record = (try? files.load(Record.self, from: fileName)) ?? Record()
-        if record.pendingRemoval != nil { saveLocked() }
-        migrateLegacyMembership()
+        var initial = (try? files.load(Record.self, from: fileName)) ?? Record()
         // Normalize a saved address once, so an upgrade that tightens validation
         // cannot wedge the install on its own stored preference.
-        if case .valid(let url) = PartyServerConfig.parseAndNormalizeServerUrl(record.customServer) {
-            record.customServer = url
+        if case .valid(let url) = PartyServerConfig.parseAndNormalizeServerUrl(initial.customServer) {
+            initial.customServer = url
         } else {
-            record.customServer = ""
+            initial.customServer = ""
         }
+        self.state = OSAllocatedUnfairLock(initialState: initial)
+        if initial.pendingRemoval != nil { flushToDisk() }
+        migrateLegacyMembership()
     }
 
     public static func standard(defaultServer: String) -> PartyServerStore {
@@ -58,71 +60,73 @@ public final class PartyServerStore: @unchecked Sendable {
     }
 
     public var customServer: String {
-        lock.withLock { record.customServer }
+        state.withLock { $0.customServer }
     }
 
     public func setCustomServer(_ normalizedUrl: String) {
-        lock.withLock {
-            record.customServer = normalizedUrl
-            saveLocked()
-        }
+        state.withLock { $0.customServer = normalizedUrl }
+        flushToDisk()
     }
 
     public var nickname: String {
-        lock.withLock { record.nickname }
+        state.withLock { $0.nickname }
     }
 
     public func setNickname(_ value: String) {
-        lock.withLock {
-            record.nickname = String(value.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
-            saveLocked()
-        }
+        let cleaned = String(value.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
+        state.withLock { $0.nickname = cleaned }
+        flushToDisk()
     }
 
     /// This install's identity to the party, independent of who is signed in: it has to
     /// survive sign-outs, account switches and process death (so a rejoin reclaims a slot
     /// instead of taking a sixth), and must not survive an uninstall.
     public var deviceId: String {
-        lock.withLock {
-            if let id = record.deviceId { return id }
+        let (id, created) = state.withLock { record -> (String, Bool) in
+            if let id = record.deviceId { return (id, false) }
             let id = UUID().uuidString
             record.deviceId = id
-            saveLocked()
-            return id
+            return (id, true)
         }
+        if created { flushToDisk() }
+        return id
     }
 
     private func migrateLegacyMembership() {
-        guard let token = record.partyToken else { return }
+        let snapshot = state.withLock { $0 }
+        guard let token = snapshot.partyToken else { return }
+        var resolvedServer = snapshot.partyServer
         // Old builds could silently fall back to the default on create. With two
         // possible destinations, expire the slot locally without sending a bearer.
-        if record.partyServer == nil {
-            guard case .valid(let custom) = PartyServerConfig.parseAndNormalizeServerUrl(record.customServer),
+        if resolvedServer == nil {
+            guard case .valid(let custom) = PartyServerConfig.parseAndNormalizeServerUrl(snapshot.customServer),
                 case .valid(let standard) = PartyServerConfig.parseAndNormalizeServerUrl(defaultServer),
                 custom.isEmpty || standard.isEmpty || custom == standard
             else {
                 clearMembership()
                 return
             }
-            record.partyServer = custom.isEmpty ? standard : custom
+            let selected = custom.isEmpty ? standard : custom
+            resolvedServer = selected
+            state.withLock { $0.partyServer = selected }
         }
-        guard let server = record.partyServer, !server.isEmpty,
-            let code = record.partyCode, PartyCode.isValid(code), !token.isEmpty
+        guard let server = resolvedServer, !server.isEmpty,
+            let code = snapshot.partyCode, PartyCode.isValid(code), !token.isEmpty
         else {
             clearMembership()
             return
         }
         do {
-            try vault.save(token, server: server, code: code)
-            record.partyToken = nil
-            saveLocked()
+            try ioLock.withLock { try vault.save(token, server: server, code: code) }
+            state.withLock { $0.partyToken = nil }
+            flushToDisk()
         } catch {
             // Keep the legacy input and its original destination for retry.
             return
         }
     }
 
-    private func retireSlotLocked() {
+    private static func retireSlotLocked(_ record: inout Record) {
         if let server = record.partyServer, let code = record.partyCode {
             var pending = record.pendingRemoval ?? []
             pending.insert(Slot(server: server, code: code))
@@ -134,89 +138,94 @@ public final class PartyServerStore: @unchecked Sendable {
     }
 
     func saveMembership(server: String, code: String, token: String) {
-        lock.withLock {
-            retireSlotLocked()
-            let slot = Slot(server: server, code: code)
-            do {
-                try vault.save(token, server: server, code: code)
+        let slot = Slot(server: server, code: code)
+        state.withLock { Self.retireSlotLocked(&$0) }
+        do {
+            try ioLock.withLock { try vault.save(token, server: server, code: code) }
+            state.withLock { record in
                 record.pendingRemoval?.remove(slot)
                 record.partyServer = server
                 record.partyCode = code
-            } catch {
-                // A failed read-back may still have left a key. Never restore it.
+            }
+        } catch {
+            // A failed read-back may still have left a key. Never restore it.
+            state.withLock { record in
                 record.pendingRemoval = (record.pendingRemoval ?? []).union([slot])
             }
-            saveLocked()
         }
+        flushToDisk()
     }
 
     public func clearMembership() {
-        lock.withLock {
-            retireSlotLocked()
-            saveLocked()
-        }
+        state.withLock { Self.retireSlotLocked(&$0) }
+        flushToDisk()
     }
 
     func savedMembership() -> (server: String, code: String, token: String)? {
-        lock.withLock {
+        let coords = state.withLock { record -> (server: String, code: String)? in
             guard record.partyToken == nil, let server = record.partyServer,
-                let code = record.partyCode, PartyCode.isValid(code),
-                let token = try? vault.load(server: server, code: code), !token.isEmpty
+                let code = record.partyCode, PartyCode.isValid(code)
             else { return nil }
-            return (server, code, token)
+            return (server, code)
+        }
+        guard let coords else { return nil }
+        return ioLock.withLock {
+            guard let token = try? vault.load(server: coords.server, code: coords.code), !token.isEmpty else {
+                return nil
+            }
+            return (coords.server, coords.code, token)
         }
     }
 
     /// Parties this device was removed from, as code → lapse epoch ms, pruned on every read.
     /// Held here rather than on the server, which forgets a party minutes after it empties.
     public func recentKicks() -> [String: Int64] {
-        lock.withLock {
-            let now = wallNowMs()
+        let now = wallNowMs()
+        let (live, changed) = state.withLock { record -> ([String: Int64], Bool) in
             let live = record.kickedUntil.filter { $0.value > now }
-            if live.count != record.kickedUntil.count {
-                record.kickedUntil = live
-                saveLocked()
-            }
-            return live
+            let changed = live.count != record.kickedUntil.count
+            if changed { record.kickedUntil = live }
+            return (live, changed)
         }
+        if changed { flushToDisk() }
+        return live
     }
 
     public func recordKick(code: String) {
         let normalized = PartyCode.normalize(code)
         guard !normalized.isEmpty else { return }
-        lock.withLock {
-            // Read without re-locking: NSLock is not re-entrant.
-            let now = wallNowMs()
+        let now = wallNowMs()
+        state.withLock { record in
             let live = record.kickedUntil.filter { $0.value > now }
             record.kickedUntil = live.merging(
                 [normalized: now + PartyLimits.kickBlockMs], uniquingKeysWith: { _, new in new })
-            saveLocked()
         }
+        flushToDisk()
     }
 
     public func isKickedOut(of code: String) -> Bool {
         recentKicks()[PartyCode.normalize(code)] != nil
     }
 
-    private func saveLocked() {
-        // Keep only non-secret slot coordinates until deletion succeeds.
-        if let pending = record.pendingRemoval {
-            let remaining = pending.filter { slot in
-                do {
-                    try vault.remove(server: slot.server, code: slot.code)
-                    return false
-                } catch { return true }
+    private func flushToDisk() {
+        ioLock.withLock {
+            let pending = state.withLock { $0.pendingRemoval }
+            if let pending {
+                let remaining = pending.filter { slot in
+                    do {
+                        try vault.remove(server: slot.server, code: slot.code)
+                        return false
+                    } catch { return true }
+                }
+                state.withLock { record in
+                    if let current = record.pendingRemoval {
+                        record.pendingRemoval = current.subtracting(pending.subtracting(remaining))
+                        if record.pendingRemoval?.isEmpty == true { record.pendingRemoval = nil }
+                    }
+                }
             }
-            record.pendingRemoval = remaining.isEmpty ? nil : remaining
+            let snapshot = state.withLock { $0 }
+            try? files.save(snapshot, to: fileName)
         }
-        try? files.save(record, to: fileName)
-    }
-}
-
-extension NSLock {
-    fileprivate func withLock<T>(_ body: () throws -> T) rethrows -> T {
-        lock()
-        defer { unlock() }
-        return try body()
     }
 }

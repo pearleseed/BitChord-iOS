@@ -48,16 +48,55 @@ enum TrackFeatures {
     static func analyze(_ samples: [Float], durationSeconds: Double) -> Features? {
         if samples.isEmpty { return nil }
         let pointer = samples.withUnsafeBufferPointer { buffer in
-            bc_automix_analyze_json(buffer.baseAddress, buffer.count, sampleRate, durationSeconds)
+            bc_automix_analyze(buffer.baseAddress, buffer.count, sampleRate, durationSeconds)
         }
         guard let pointer else { return nil }
-        defer { bc_automix_free(pointer) }
-        let data = Data(bytes: pointer, count: strlen(pointer))
-        guard let features = parse(data) else {
-            logger.warning("Could not parse analysis output")
-            return nil
+        defer { bc_automix_free_result(pointer) }
+        let raw = pointer.pointee
+        func doubles(_ ptr: UnsafePointer<Double>?, count: Int) -> [Double] {
+            guard let ptr, count > 0 else { return [] }
+            return UnsafeBufferPointer(start: ptr, count: count).filter(\.isFinite)
         }
-        return features
+        func energyCurve(_ ptr: UnsafePointer<bc_automix_energy_point>?, count: Int) -> [EnergySample] {
+            guard let ptr, count > 0 else { return [] }
+            return UnsafeBufferPointer(start: ptr, count: count).compactMap { point in
+                guard point.time.isFinite, point.energy.isFinite else { return nil }
+                return EnergySample(time: point.time, energy: point.energy)
+            }
+        }
+        func cuePoints(_ ptr: UnsafePointer<bc_automix_cue_point>?, count: Int) -> [MixCandidate] {
+            guard let ptr, count > 0 else { return [] }
+            return UnsafeBufferPointer(start: ptr, count: count).compactMap { point in
+                guard point.time.isFinite else { return nil }
+                let type = point.type.map { String(cString: $0) } ?? ""
+                return MixCandidate(time: point.time, score: point.score.orZero, type: type)
+            }
+        }
+
+        return Features(
+            duration: raw.duration.orZero,
+            bpm: raw.bpm.orZero,
+            beatInterval: raw.beat_interval.orZero,
+            firstBeat: raw.first_beat.orZero,
+            beatConfidence: raw.beat_confidence.orZero,
+            key: raw.key.map { String(cString: $0) } ?? "",
+            keyConfidence: raw.key_confidence.orZero,
+            audibleStartTime: raw.audible_start_time.orZero,
+            pickupTime: raw.pickup_time.orZero,
+            introEndTime: raw.intro_end_time.orZero,
+            outroStartTime: raw.outro_start_time.orZero,
+            contentEndTime: raw.content_end_time.orZero,
+            mixInTime: raw.mix_in_time.orZero,
+            mixOutTime: raw.mix_out_time.orZero,
+            vocalProbability: raw.vocal_probability.orZero,
+            downbeats: doubles(raw.downbeats, count: raw.downbeats_count),
+            phraseBoundaries: doubles(raw.phrase_boundaries, count: raw.phrase_boundaries_count),
+            vocalActivityMask: doubles(raw.vocal_activity_mask, count: raw.vocal_activity_mask_count),
+            energyCurve: energyCurve(raw.energy_curve, count: raw.energy_curve_count),
+            lowEnergyCurve: energyCurve(raw.low_energy_curve, count: raw.low_energy_curve_count),
+            mixInCandidates: cuePoints(raw.mix_in_candidates, count: raw.mix_in_candidates_count),
+            mixOutCandidates: cuePoints(raw.mix_out_candidates, count: raw.mix_out_candidates_count)
+        )
     }
 
     /// The subset of the analyzer's output the transition policy reads.

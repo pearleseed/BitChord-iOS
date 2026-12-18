@@ -41,9 +41,11 @@ final class ScrobbleTimingTests: XCTestCase {
     func testDurationLabelParsing() {
         XCTAssertEqual(ScrobbleTiming.parseDurationSeconds("3:47"), 227)
         XCTAssertEqual(ScrobbleTiming.parseDurationSeconds("1:04"), 64)
+        XCTAssertEqual(ScrobbleTiming.parseDurationSeconds("1:05:30"), 3_930)
         XCTAssertEqual(ScrobbleTiming.parseDurationSeconds(nil), 0)
         XCTAssertEqual(ScrobbleTiming.parseDurationSeconds("bogus"), 0)
         XCTAssertEqual(ScrobbleTiming.parseDurationMs("3:47"), 227_000)
+        XCTAssertEqual(ScrobbleTiming.parseDurationMs("1:05:30"), 3_930_000)
     }
 
     func testTrackerDoesNotScheduleShortTracks() async {
@@ -82,11 +84,8 @@ final class ScrobbleTimingTests: XCTestCase {
         )
         let song = Song(videoId: "v", title: "T", artist: "Anitta & Shakira", durationText: "4:00")
         await tracker.noteStarted(song: song)
-        // Zero delay scrobbles on the next runloop turn; poll briefly.
-        for _ in 0..<50 {
-            if seen.withLock({ !$0.isEmpty }) { break }
-            try? await Task.sleep(nanoseconds: 10_000_000)
-        }
+        // Zero delay scrobbles on the next runloop turn; wait deterministically.
+        _ = await eventually(timeout: .milliseconds(500)) { seen.withLock { !$0.isEmpty } }
         XCTAssertEqual(seen.withLock { $0.first?.artist }, "Anitta")
     }
 }

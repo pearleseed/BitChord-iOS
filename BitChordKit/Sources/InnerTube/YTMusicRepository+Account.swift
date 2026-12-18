@@ -178,8 +178,11 @@ extension YTMusicRepository {
     /// arrives through ``moreSongs(token:)`` behind a page that is already being read.
     public func browseSongs(browseId: String) async throws -> SongPage {
         try await call("browse:\(browseId)") {
-            let response = try await self.client.browse(browseId)
-            var page = browseId.hasPrefix("MPREb") ? try await self.albumPage(response) : Self.page(of: response)
+            let (response, uploads) = try await self.client.browseWithUploads(browseId)
+            var page =
+                browseId.hasPrefix("MPREb")
+                ? try await self.albumPage(response, uploads: uploads)
+                : Self.page(of: response, uploads: uploads)
             // Only a playlist has an owner in the sense that matters, and only its own first
             // response can be asked.
             if browseId.hasPrefix("VL") { page.owned = InnerTubeParser.parsePlaylistOwned(response) }
@@ -191,10 +194,13 @@ extension YTMusicRepository {
     /// sometimes carry only a handful of preview rows; their header play action names a backing
     /// playlist containing every track, so songs and paging come from there while the richer album
     /// header and controls come from the album response.
-    private func albumPage(_ albumResponse: InnerTubeJSON) async throws -> SongPage {
-        let metadata = Self.page(of: albumResponse)
+    private func albumPage(
+        _ albumResponse: InnerTubeJSON, uploads: PrivateUploadContext
+    ) async throws -> SongPage {
+        let metadata = Self.page(of: albumResponse, uploads: uploads)
         guard let playlistId = InnerTubeParser.parseAlbumPlaylistId(albumResponse) else { return metadata }
-        var tracks = Self.page(of: try await client.browse("VL\(playlistId.removingPrefix("VL"))"))
+        let (tracksResponse, tracksUploads) = try await client.browseWithUploads("VL\(playlistId.removingPrefix("VL"))")
+        var tracks = Self.page(of: tracksResponse, uploads: tracksUploads)
         tracks.library = metadata.library
         tracks.header = metadata.header
         tracks.description = metadata.description
@@ -203,7 +209,10 @@ extension YTMusicRepository {
 
     /// The page ``SongPage/continuation`` points at.
     public func moreSongs(token: String) async throws -> SongPage {
-        try await call("browse:more") { Self.page(of: try await self.client.browseContinuation(token)) }
+        try await call("browse:more") {
+            let (response, uploads) = try await self.client.browseContinuationWithUploads(token)
+            return Self.page(of: response, uploads: uploads)
+        }
     }
 
     /// Whether `browseId` is a playlist the account made — asked on its own by whatever needs it
@@ -282,21 +291,21 @@ extension YTMusicRepository {
         return order.compactMap { byKey[$0] }
     }
 
-    static func page(of response: InnerTubeJSON) -> SongPage {
+    static func page(of response: InnerTubeJSON, uploads: PrivateUploadContext = .empty) -> SongPage {
         let library = InnerTubeParser.parseLibraryState(response)
         let header = InnerTubeParser.parseBrowseHeader(response)
         // A playlist page is scoped to its own shelf so its suggestions never read as songs the user
         // added. Anything else (album, library, history, or a continuation delivered as
         // onResponseReceivedActions) falls back to the layout-agnostic walk.
-        if let shelf = InnerTubeParser.parsePlaylistShelf(response) {
+        if let shelf = InnerTubeParser.parsePlaylistShelf(response, uploads: uploads) {
             return SongPage(
                 songs: shelf.songs, continuation: shelf.continuation, suggested: shelf.suggested, library: library,
                 header: header)
         }
         let songs =
             response.a("onResponseReceivedActions") != nil
-            ? InnerTubeParser.collectPlaylistContinuationSongs(response)
-            : InnerTubeParser.collectSongsDeep(response).distinct(by: \.videoId)
+            ? InnerTubeParser.collectPlaylistContinuationSongs(response, uploads: uploads)
+            : InnerTubeParser.collectSongsDeep(response, uploads: uploads).distinct(by: \.videoId)
         return SongPage(
             // One response can name the same track twice — an album page with a "you might also
             // like" shelf, say.
@@ -326,21 +335,21 @@ extension YTMusicRepository {
         var order: [String] = []
         var byKey: [String: Song] = [:]
         let isPlaylist = browseId.hasPrefix("VL")
-        var response = try await client.browse(browseId)
+        var (response, uploads) = try await client.browseWithUploads(browseId)
         if browseId.hasPrefix("MPREb"), let playlistId = InnerTubeParser.parseAlbumPlaylistId(response) {
-            response = try await client.browse("VL\(playlistId.removingPrefix("VL"))")
+            (response, uploads) = try await client.browseWithUploads("VL\(playlistId.removingPrefix("VL"))")
         }
         var seen = Set<String>()
         var page = 1
         while true {
             // Same shelf-scoping as page(of:): a playlist (Liked Music and the library songs feed
             // included) is read from its own shelf so a trailing suggestions shelf never joins in.
-            let shelf = InnerTubeParser.parsePlaylistShelf(response)
+            let shelf = InnerTubeParser.parsePlaylistShelf(response, uploads: uploads)
             let pageSongs =
                 shelf?.songs
                 ?? (isPlaylist
-                    ? InnerTubeParser.collectPlaylistContinuationSongs(response)
-                    : InnerTubeParser.collectSongsDeep(response))
+                    ? InnerTubeParser.collectPlaylistContinuationSongs(response, uploads: uploads)
+                    : InnerTubeParser.collectSongsDeep(response, uploads: uploads))
             for song in pageSongs {
                 let key = isPlaylist ? InnerTubeParser.playlistEntryIdentity(song) : song.videoId
                 let previous = byKey.updateValue(song, forKey: key)
@@ -351,9 +360,9 @@ extension YTMusicRepository {
                 page < Self.maxPages
             else { break }
             page += 1
-            guard let next = try? await client.browseContinuation(token) else { break }
+            guard let next = try? await client.browseContinuationWithUploads(token) else { break }
             try Task.checkCancellation()
-            response = next
+            (response, uploads) = next
         }
         return order.compactMap { byKey[$0] }
     }

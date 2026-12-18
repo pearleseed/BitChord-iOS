@@ -17,22 +17,25 @@ extension WebDavClient {
     /// servers only speak GET).
     public func audioContentInfo(fileURL: String, credentials: WebDavCredentials) async throws -> RemoteContentInfo {
         guard let url = URL(string: fileURL) else { throw WebDavError("Bad URL: \(fileURL)") }
-        var head = URLRequest(url: url)
-        head.httpMethod = "HEAD"
-        if let auth = credentials.authHeader {
-            head.setValue(auth, forHTTPHeaderField: "Authorization")
-        }
+        let head = try authorizedRequest(for: url, method: "HEAD", credentials: credentials)
         if let info = try? await contentInfoFromHead(head, fileURL: fileURL) {
             return info
         }
         // Fallback: `bytes=0-0` answers the total in Content-Range.
-        let probe = try await getRange(url: url, range: 0..<1, credentials: credentials)
-        if let range = probe.response.value(forHTTPHeaderField: "Content-Range"),
+        var request = try authorizedRequest(for: url, method: "GET", credentials: credentials)
+        request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
+        let (bytes, rawResponse) = try await session.bytes(for: request)
+        guard let http = rawResponse as? HTTPURLResponse,
+            http.statusCode == 206 || http.statusCode == 200
+        else { throw WebDavError("Range read failed") }
+        var iterator = bytes.makeAsyncIterator()
+        _ = try? await iterator.next()
+        if let range = http.value(forHTTPHeaderField: "Content-Range"),
             let total = range.split(separator: "/").last.flatMap({ Int64($0) })
         {
             return RemoteContentInfo(
                 contentLength: total,
-                mimeType: probe.response.mimeType ?? RemoteMimeTypes.mimeType(forFileName: fileURL),
+                mimeType: http.mimeType ?? RemoteMimeTypes.mimeType(forFileName: fileURL),
                 fileExtension: String(fileURL.split(separator: ".").last?.lowercased() ?? "")
             )
         }
@@ -64,27 +67,25 @@ extension WebDavClient {
     public func readRange(fileURL: String, range: Range<Int64>, credentials: WebDavCredentials) async throws -> Data {
         guard let url = URL(string: fileURL) else { throw WebDavError("Bad URL: \(fileURL)") }
         guard !range.isEmpty else { return Data() }
-        let probe = try await getRange(url: url, range: range, credentials: credentials)
-        if probe.response.statusCode == 206 { return probe.data }
-        // 200 without range support: only the front is usable.
-        guard range.lowerBound == 0 else { return Data() }
-        return probe.data.prefix(Int(range.count))
-    }
-
-    private func getRange(url: URL, range: Range<Int64>, credentials: WebDavCredentials) async throws -> (
-        data: Data, response: HTTPURLResponse
-    ) {
-        var request = URLRequest(url: url)
+        var request = try authorizedRequest(for: url, method: "GET", credentials: credentials)
         request.setValue("bytes=\(range.lowerBound)-\(range.upperBound - 1)", forHTTPHeaderField: "Range")
-        if let auth = credentials.authHeader {
-            request.setValue(auth, forHTTPHeaderField: "Authorization")
-        }
-        let (data, response) = try await session.data(for: request)
+        let (bytes, response) = try await session.bytes(for: request)
         guard let http = response as? HTTPURLResponse else { throw WebDavError("Bad response") }
         guard http.statusCode == 206 || http.statusCode == 200 else {
             throw WebDavError("Range read failed with \(http.statusCode)")
         }
-        return (data, http)
+        if http.statusCode == 200, range.lowerBound > 0 {
+            // 200 without range support: only the front is usable.
+            return Data()
+        }
+        let targetCount = Int(range.count)
+        var out = Data()
+        out.reserveCapacity(targetCount)
+        for try await byte in bytes {
+            out.append(byte)
+            if http.statusCode == 200, out.count >= targetCount { break }
+        }
+        return out
     }
 }
 
@@ -92,7 +93,7 @@ extension WebDavClient {
 
 /// Namespace-tolerant `multistatus` parser: matches elements by local name,
 /// so `d:`, `D:` and default-namespace answers all parse.
-final class MultistatusParser: NSObject, XMLParserDelegate, @unchecked Sendable {
+final class MultistatusParser: NSObject, XMLParserDelegate {
     let dirUrl: String
     var entries: [WebDavClient.Entry] = []
 

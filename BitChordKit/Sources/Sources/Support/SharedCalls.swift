@@ -1,3 +1,4 @@
+import BitChordCore
 import Foundation
 
 // Ports data/sources/module/SharedCalls.kt.
@@ -108,14 +109,14 @@ actor SharedCalls<Value: Sendable> {
     }
 
     private static func wait(for task: Task<Result<Value, Error>, Never>) async -> Result<Value, Error> {
-        let gate = ResumeOnce<Result<Value, Error>>()
+        let once = OneShotContinuation<Result<Value, Error>>()
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
-                gate.install(continuation)
-                Task { gate.resume(with: await task.value) }
+                once.wait(continuation)
+                Task { once.resume(returning: await task.value) }
             }
         } onCancel: {
-            gate.resume(with: .failure(CancellationError()))
+            once.resume(returning: .failure(CancellationError()))
         }
     }
 
@@ -156,43 +157,5 @@ extension Result {
     var isFailure: Bool {
         if case .failure = self { return true }
         return false
-    }
-}
-
-/// A continuation resumed exactly once, whichever of a result or a cancellation arrives first —
-/// including a cancellation that arrives before the continuation is installed.
-final class ResumeOnce<Value: Sendable>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var continuation: CheckedContinuation<Value, Never>?
-    private var pending: Value?
-    private var done = false
-
-    func install(_ continuation: CheckedContinuation<Value, Never>) {
-        lock.lock()
-        if let pending, !done {
-            done = true
-            lock.unlock()
-            continuation.resume(returning: pending)
-            return
-        }
-        self.continuation = continuation
-        lock.unlock()
-    }
-
-    func resume(with value: Value) {
-        lock.lock()
-        guard !done else {
-            lock.unlock()
-            return
-        }
-        guard let continuation else {
-            if pending == nil { pending = value }
-            lock.unlock()
-            return
-        }
-        done = true
-        self.continuation = nil
-        lock.unlock()
-        continuation.resume(returning: value)
     }
 }

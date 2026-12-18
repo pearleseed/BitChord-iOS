@@ -1,3 +1,4 @@
+import BitChordTestSupport
 import XCTest
 
 @testable import StreamResolution
@@ -352,25 +353,17 @@ extension PlaybackHistoryTrackerTests {
     /// A task cancelled while queued on the gate throws instead of leaking a waiter, and the
     /// gate keeps serving afterwards.
     func testCancelledGateWaiterThrowsAndTheGateKeepsWorking() async throws {
-        final class Flag: @unchecked Sendable {
-            private let lock = NSLock()
-            private var value = false
-            func set() { lock.withLock { value = true } }
-            func get() -> Bool { lock.withLock { value } }
-        }
         let gate = SerialGate()
-        let holding = Flag()
+        let holding = AsyncSignal()
+        let releaseGate = AsyncSignal()
         let holder = Task<Int, Error> {
             try await gate.run {
-                holding.set()
-                try await Task.sleep(nanoseconds: 300_000_000)
+                await holding.signal()
+                try await releaseGate.wait()
                 return 7
             }
         }
-        for _ in 0..<1000 where !holding.get() {
-            try await Task.sleep(nanoseconds: 1_000_000)
-        }
-        XCTAssertTrue(holding.get(), "holder never took the gate")
+        try await holding.wait()
         let waiter = Task<Int, Error> { try await gate.run { 42 } }
         waiter.cancel()
         do {
@@ -378,6 +371,7 @@ extension PlaybackHistoryTrackerTests {
             XCTFail("cancelled waiter should throw")
         } catch is CancellationError {
         }
+        await releaseGate.signal()
         let held = try await holder.value
         XCTAssertEqual(held, 7)
         let reopened = try await gate.run { 1 }

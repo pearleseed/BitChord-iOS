@@ -242,16 +242,16 @@ extension QualityUpgradeWiringTests {
         let second = try harness.song("replanB00001", seconds: 30)
         harness.player.play([first, second], startAt: 0)
         await waitUntil("playing, with the plan made") { harness.engine.isPlaying && counter.value > 0 }
-        try? await Task.sleep(for: .milliseconds(300))
+        await settleAsyncTasks(ticks: 16)
 
-        var seen = counter.value
+        let seenBeforeCellular = counter.value
         connection.unmetered = false
-        await waitUntil("going onto cellular plans again") { counter.value > seen }
+        await waitUntil("going onto cellular plans again") { counter.value > seenBeforeCellular }
 
-        try? await Task.sleep(for: .milliseconds(300))
-        seen = counter.value
+        await settleAsyncTasks(ticks: 16)
+        let seenBeforeStreamChange = counter.value
         harness.settings.directSourceStream = .queueOnly
-        await waitUntil("changing Direct source stream plans again") { counter.value > seen }
+        await waitUntil("changing Direct source stream plans again") { counter.value > seenBeforeStreamChange }
     }
 
     /// Repeat one replays the same row in place, so nothing is held for it and starting it clears

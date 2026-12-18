@@ -73,7 +73,7 @@ final class DownloadEmbeddingTests: XCTestCase {
         let harness = DownloadHarness(
             root: dir.appending(path: "store"), lyricsTimeout: 0.3,
             lyrics: { _ in
-                try await Task.sleep(for: .seconds(30))
+                try await AsyncSignal().wait(timeout: .seconds(30))
                 return DownloadLyrics(plain: "[00:01.00]too late")
             })
         harness.serveYouTube(body)

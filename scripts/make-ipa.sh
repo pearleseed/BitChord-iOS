@@ -25,18 +25,21 @@ cp -R "$APP" "$STAGE/Payload/"
 STAGED="$STAGE/Payload/BitChord.app"
 
 # Inside out: embedded frameworks, then each extension with its entitlements, then the app.
-find "$STAGED" -name "*.framework" -type d -prune | while read -r fw; do
+while IFS= read -r -d '' fw; do
   codesign --force --sign - --timestamp=none "$fw"
-done
+done < <(find "$STAGED" -name "*.framework" -type d -prune -print0)
 codesign --force --sign - --timestamp=none --entitlements App/Config/BitChordWidget.entitlements \
   "$STAGED/PlugIns/BitChordWidgetExtension.appex"
 codesign --force --sign - --timestamp=none --entitlements App/Config/BitChordShare.entitlements \
   "$STAGED/PlugIns/BitChordShareExtension.appex"
 codesign --force --sign - --timestamp=none --entitlements App/Config/BitChord.entitlements "$STAGED"
 
-mkdir -p build
-OUT="build/BitChord-$VERSION-$BUILD.ipa"
-rm -f "$OUT"
-(cd "$STAGE" && zip -qry - Payload) > "$OUT"
+# Keep independent QA builds separate from an existing release with the same version.
+OUTPUT_DIR=${BITCHORD_IPA_DIR:-build}
+mkdir -p "$OUTPUT_DIR"
+OUT="$OUTPUT_DIR/BitChord-$VERSION-$BUILD.ipa"
+# Preserve the previous artifact if packaging or verification fails.
+(cd "$STAGE" && zip -qry candidate.ipa Payload)
+scripts/verify-ipa.sh "$STAGE/candidate.ipa"
+mv -f "$STAGE/candidate.ipa" "$OUT"
 echo "$OUT ($(du -h "$OUT" | cut -f1))"
-scripts/verify-ipa.sh "$OUT"

@@ -44,7 +44,7 @@ final class SettingsReviewTests: XCTestCase {
     /// A value row's text grows to three lines and takes its value under it, rather than
     /// truncating the title, once the text size is an accessibility one.
     func testAValueRowStacksAtAccessibilitySizes() {
-        let row = SettingsRow(symbol: "wifi", title: L10n.onWifi, value: L10n.lossless, badge: L10n.inUse) {}
+        let row = SettingsRow(symbol: "wifi", title: tr(.onWifi), value: tr(.lossless), badge: tr(.inUse)) {}
         let regular = UIHostingController(rootView: row.dynamicTypeSize(.large))
         let large = UIHostingController(rootView: row.dynamicTypeSize(.accessibility3))
         let regularHeight = regular.sizeThatFits(in: CGSize(width: 361, height: 1_000)).height

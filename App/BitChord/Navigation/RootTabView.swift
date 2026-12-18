@@ -19,52 +19,79 @@ struct RootTabView: View {
 
     var body: some View {
         @Bindable var router = router
-        TabView(selection: tabSelection) {
-            ForEach(AppTab.allCases) { tab in
-                TabStack(tab: tab, hostsMiniPlayer: !usesNativeTabAccessory)
-                    .toolbar(TabStack.hidesBottomChrome(for: router.path(for: tab)) ? .hidden : .visible, for: .tabBar)
-                    .tabItem { Label(tab.title, systemImage: tab.symbol) }
-                    .tag(tab)
+        tabContent
+            .sheet(item: $router.sheet) { sheet in
+                presented(SheetDestination(sheet: sheet))
             }
-        }
-        .modifier(NativeMiniPlayerAccessory(isEnabled: showsNativeMiniPlayer, tab: router.selectedTab))
-        .sheet(item: $router.sheet) { sheet in
-            presented(SheetDestination(sheet: sheet))
-        }
-        .fullScreenCover(isPresented: router.nowPlaying.presentation) {
-            // Not themed: the player is always dark, and a forced Light theme from here would
-            // compete with its own `.preferredColorScheme(.dark)`.
-            presented(NowPlayingScreen(), themed: false)
+            .fullScreenCover(isPresented: router.nowPlaying.presentation) {
+                // Not themed: the player is always dark, and a forced Light theme from here would
+                // compete with its own `.preferredColorScheme(.dark)`.
+                presented(
+                    NowPlayingScreen(
+                        restoring: settings.lastPlayerScreen,
+                        lyrics: model.currentLyrics,
+                        initialArtworkURL: PlayerArtworkLoader.url(for: player.currentSong)),
+                    themed: false
+                )
                 // The tabs stay drawn under the player, so pulling it down shows them.
                 .presentationBackground(.clear)
-        }
-        .onGeometryChange(
-            for: CGFloat.self, of: { $0.size.height + $0.safeAreaInsets.top + $0.safeAreaInsets.bottom },
-            action: {
-                router.nowPlaying.travel = $0
             }
-        )
-        .onChange(of: player.currentSong == nil) { _, nothingLoaded in
-            // The queue was cleared under an open player.
-            if nothingLoaded { router.nowPlaying.close() }
+            .onGeometryChange(
+                for: CGFloat.self, of: { $0.size.height + $0.safeAreaInsets.top + $0.safeAreaInsets.bottom },
+                action: {
+                    router.nowPlaying.travel = $0
+                }
+            )
+            .onChange(of: player.currentSong == nil) { _, nothingLoaded in
+                // The queue was cleared under an open player.
+                if nothingLoaded { router.nowPlaying.close() }
+            }
+            .environment(\.downloadsReady, downloadsReady)
+            // The account menu's answer for the identity requests act as (MainViewModel's
+            // `loadAccount` after every identity change): the top bar's photo and the account card.
+            .task(id: model.accounts.listenerKey) {
+                guard model.accounts.isSignedIn, model.accounts.account == nil else { return }
+                await model.accounts.refreshAccount()
+            }
+            .task {
+                // AppModel opens the download manager a moment after launch, off the first frame; the
+                // top bar's batch indicator reads it only after that.
+                try? await Task.sleep(for: .seconds(2.5))
+                downloadsReady = true
+            }
+            #if DEBUG
+                .task { openAccountDebugTarget() }
+                .dockProbe()
+            #endif
+    }
+
+    @ViewBuilder
+    private var tabContent: some View {
+        if #available(iOS 18.0, *) {
+            TabView(selection: tabSelection) {
+                ForEach(AppTab.allCases) { tab in
+                    Tab(tab.title, systemImage: tab.symbol, value: tab) {
+                        TabStack(tab: tab, hostsMiniPlayer: !usesNativeTabAccessory)
+                            .toolbar(
+                                TabStack.hidesBottomChrome(for: router.path(for: tab)) ? .hidden : .visible,
+                                for: .tabBar)
+                    }
+                }
+            }
+            .modifier(NativeMiniPlayerAccessory(isEnabled: showsNativeMiniPlayer, tab: router.selectedTab))
+        } else {
+            TabView(selection: tabSelection) {
+                ForEach(AppTab.allCases) { tab in
+                    TabStack(tab: tab, hostsMiniPlayer: !usesNativeTabAccessory)
+                        .toolbar(
+                            TabStack.hidesBottomChrome(for: router.path(for: tab)) ? .hidden : .visible, for: .tabBar
+                        )
+                        .tabItem { Label(tab.title, systemImage: tab.symbol) }
+                        .tag(tab)
+                }
+            }
+            .modifier(NativeMiniPlayerAccessory(isEnabled: showsNativeMiniPlayer, tab: router.selectedTab))
         }
-        .environment(\.downloadsReady, downloadsReady)
-        // The account menu's answer for the identity requests act as (MainViewModel's
-        // `loadAccount` after every identity change): the top bar's photo and the account card.
-        .task(id: model.accounts.listenerKey) {
-            guard model.accounts.isSignedIn, model.accounts.account == nil else { return }
-            await model.accounts.refreshAccount()
-        }
-        .task {
-            // AppModel opens the download manager a moment after launch, off the first frame; the
-            // top bar's batch indicator reads it only after that.
-            try? await Task.sleep(for: .seconds(2.5))
-            downloadsReady = true
-        }
-        #if DEBUG
-            .task { openAccountDebugTarget() }
-            .dockProbe()
-        #endif
     }
 
     /// A sheet or cover hung from the TabView, given the environment this view reads. On a Mac
@@ -73,17 +100,18 @@ struct RootTabView: View {
     /// that wires its own player or settings keeps them.
     private func presented<Content: View>(_ content: Content, themed: Bool = true) -> some View {
         content
-            .environment(model)
-            .environment(router)
-            .environment(player)
-            .environment(settings)
-            .environment(likeState)
-            .environment(searchHistory)
-            .environment(\.locale, locale)
-            .environment(\.layoutDirection, layoutDirection)
-            // Light and Dark force the theme on presented screens too (Theme.kt).
-            .preferredColorScheme(themed ? settings.themeMode.colorScheme : nil)
-            .fontDesign(settings.appFont.fontDesign)
+            .modifier(
+                AppEnvironmentModifier(
+                    model: model,
+                    router: router,
+                    player: player,
+                    settings: settings,
+                    likeState: likeState,
+                    searchHistory: searchHistory,
+                    locale: locale,
+                    layoutDirection: layoutDirection,
+                    themed: themed
+                ))
     }
 
     #if DEBUG
@@ -118,6 +146,8 @@ struct RootTabView: View {
         )
     }
 
+    // `.tabViewBottomAccessory(isEnabled:)` was introduced in the iOS 26.1 SDK (while `.glassEffect`
+    // in `MiniPlayer` / `AdaptiveSurfaces` is available starting in iOS 26.0).
     private var usesNativeTabAccessory: Bool {
         if #available(iOS 26.1, *) { return true }
         return false

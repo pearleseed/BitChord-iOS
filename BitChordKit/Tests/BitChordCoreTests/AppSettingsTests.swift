@@ -139,8 +139,11 @@ extension AppSettingsTests {
         XCTAssertFalse(settings.discordInfoDismissed)
     }
 
-    func testAFreshInstallRecordsTheDownloadQualityItWasAlreadyUsing() {
-        _ = makeSettings()
+    func testAFreshInstallRecordsTheDownloadQualityOnlyOnExplicitMigration() {
+        let settings = makeSettings()
+        XCTAssertEqual(settings.downloadQuality, .lossless)
+        XCTAssertNil(defaults.string(forKey: "audio_quality_download"), "reading settings must not write defaults")
+        settings.runLaunchMigrations()
         XCTAssertEqual(defaults.string(forKey: "audio_quality_download"), "LOSSLESS")
     }
 

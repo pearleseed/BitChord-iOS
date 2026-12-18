@@ -26,11 +26,11 @@ final class HomeScreenWidgetTests: XCTestCase {
         XCTAssertEqual(face.artist, "Daft Punk")
         XCTAssertEqual(face.pillTitle, "Get Lucky - Daft Punk")
         XCTAssertEqual(face.toggleSymbol, "pause.fill")
-        XCTAssertEqual(face.toggleLabel, L10n.widgetPause)
+        XCTAssertEqual(face.toggleLabel, tr(.widgetPause))
 
         let paused = WidgetFace(snapshot(playing: false))
         XCTAssertEqual(paused.toggleSymbol, "play.fill")
-        XCTAssertEqual(paused.toggleLabel, L10n.widgetPlay)
+        XCTAssertEqual(paused.toggleLabel, tr(.widgetPlay))
     }
 
     func testTheEndsOfTheQueueAreDimmedAndABlankArtistIsHidden() {
@@ -45,8 +45,8 @@ final class HomeScreenWidgetTests: XCTestCase {
     func testBeforeAnythingHasPlayedEveryControlIsDimmedAndTheTitleSaysSo() {
         let face = WidgetFace(nil)
         XCTAssertFalse(face.hasTrack)
-        XCTAssertEqual(face.title, L10n.widgetNothingPlayed)
-        XCTAssertEqual(face.pillTitle, L10n.widgetNothingPlayed)
+        XCTAssertEqual(face.title, tr(.widgetNothingPlayed))
+        XCTAssertEqual(face.pillTitle, tr(.widgetNothingPlayed))
         for action in WidgetTransportAction.allCases {
             XCTAssertEqual(face.opacity(action), WidgetFace.disabledOpacity, accuracy: 0.001, "\(action)")
         }
@@ -55,18 +55,18 @@ final class HomeScreenWidgetTests: XCTestCase {
     func testThePillsHeartAndShuffleFollowTheSnapshot() {
         let face = WidgetFace(snapshot(liked: true, shuffle: true))
         XCTAssertEqual(face.likeSymbol, "heart.fill")
-        XCTAssertEqual(face.likeLabel, L10n.removeFromLiked)
-        XCTAssertEqual(face.shuffleLabel, L10n.shuffleOn)
+        XCTAssertEqual(face.likeLabel, tr(.removeFromLiked))
+        XCTAssertEqual(face.shuffleLabel, tr(.shuffleOn))
         let off = WidgetFace(snapshot(liked: false, shuffle: false))
         XCTAssertEqual(off.likeSymbol, "heart")
-        XCTAssertEqual(off.likeLabel, L10n.like)
-        XCTAssertEqual(off.shuffleLabel, L10n.shuffleOff)
+        XCTAssertEqual(off.likeLabel, tr(.like))
+        XCTAssertEqual(off.shuffleLabel, tr(.shuffleOff))
     }
 
     /// The widget's strings come out of the app's string catalog, as L10n's do.
     func testWidgetStringsAreTheAppsLocalizedStrings() {
-        XCTAssertEqual(SharedStrings.widgetNothingPlayed, L10n.widgetNothingPlayed)
-        XCTAssertEqual(SharedStrings.widgetSquareLabel, L10n.widgetSquareLabel)
+        XCTAssertEqual(SharedStrings.widgetNothingPlayed, tr(.widgetNothingPlayed))
+        XCTAssertEqual(SharedStrings.widgetSquareLabel, tr(.widgetSquareLabel))
         XCTAssertNotEqual(SharedStrings.widgetPillDescription, "widget_pill_description")
     }
 
@@ -183,8 +183,8 @@ final class HomeScreenWidgetTests: XCTestCase {
         let art = try XCTUnwrap(WidgetArt.make(from: big))
         XCTAssertLessThanOrEqual(
             max(art.cover.size.width, art.cover.size.height) * art.cover.scale, WidgetArt.maxPixels)
-        XCTAssertEqual(art.softened.size, art.cover.size)
-        XCTAssertEqual(art.body.size, art.cover.size)
+        XCTAssertEqual(art.softened.size, CGSize(width: 160, height: 160))
+        XCTAssertEqual(art.body.size, CGSize(width: 120, height: 120))
     }
 
     /// Render smoke: each widget, with a track and without, hosted and laid out.

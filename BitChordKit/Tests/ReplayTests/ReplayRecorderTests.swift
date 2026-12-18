@@ -28,7 +28,7 @@ final class ReplayRecorderThresholdTests: XCTestCase {
     func testFirstSampleAnchorsAndContributesNothing() {
         let spy = ReplaySinkSpy()
         let clock = ReplayFixedClock(start: 1_000_000)
-        let recorder = ReplayListeningRecorder(sink: spy, nowMillis: clock.now)
+        let recorder = ReplayListeningRecorder(sink: spy, nowMillis: { clock.now() })
         recorder.onSample(replaySong("a"), durationMs: 200_000)
         XCTAssertTrue(spy.samples.isEmpty)
         clock.advance(by: 5_000)
@@ -40,7 +40,7 @@ final class ReplayRecorderThresholdTests: XCTestCase {
     func testStepCappedAcrossPause() {
         let spy = ReplaySinkSpy()
         let clock = ReplayFixedClock(start: 1_000_000)
-        let recorder = ReplayListeningRecorder(sink: spy, nowMillis: clock.now)
+        let recorder = ReplayListeningRecorder(sink: spy, nowMillis: { clock.now() })
         recorder.onSample(replaySong("a"), durationMs: 200_000)
         clock.advance(by: 3_600_000)
         recorder.onSample(replaySong("a"), durationMs: 200_000)
@@ -51,7 +51,7 @@ final class ReplayRecorderThresholdTests: XCTestCase {
     func testZeroStepRecordsNothing() {
         let spy = ReplaySinkSpy()
         let clock = ReplayFixedClock(start: 1_000_000)
-        let recorder = ReplayListeningRecorder(sink: spy, nowMillis: clock.now)
+        let recorder = ReplayListeningRecorder(sink: spy, nowMillis: { clock.now() })
         recorder.onSample(replaySong("a"), durationMs: 200_000)
         recorder.onSample(replaySong("a"), durationMs: 200_000)
         XCTAssertTrue(spy.samples.isEmpty)
@@ -60,7 +60,7 @@ final class ReplayRecorderThresholdTests: XCTestCase {
     func testPlayCountedOnceAtThreshold() {
         let spy = ReplaySinkSpy()
         let clock = ReplayFixedClock(start: 1_000_000)
-        let recorder = ReplayListeningRecorder(sink: spy, nowMillis: clock.now)
+        let recorder = ReplayListeningRecorder(sink: spy, nowMillis: { clock.now() })
         // 200 s track: threshold is 100 s. Six-second ticks (under the 8 s cap).
         let song = replaySong("a", duration: "3:20")
         recorder.onSample(song, durationMs: 0)
@@ -78,7 +78,7 @@ final class ReplayRecorderThresholdTests: XCTestCase {
     func testShortTrackUsesFloor() {
         let spy = ReplaySinkSpy()
         let clock = ReplayFixedClock(start: 1_000_000)
-        let recorder = ReplayListeningRecorder(sink: spy, nowMillis: clock.now)
+        let recorder = ReplayListeningRecorder(sink: spy, nowMillis: { clock.now() })
         // 60 s track via duration text: threshold is the 30 s floor.
         let song = replaySong("a", duration: "1:00")
         recorder.onSample(song, durationMs: 0)
@@ -95,7 +95,7 @@ final class ReplayRecorderThresholdTests: XCTestCase {
     func testDecoderDurationBeatsRowStatedRuntime() {
         let spy = ReplaySinkSpy()
         let clock = ReplayFixedClock(start: 1_000_000)
-        let recorder = ReplayListeningRecorder(sink: spy, nowMillis: clock.now)
+        let recorder = ReplayListeningRecorder(sink: spy, nowMillis: { clock.now() })
         // Row says 1:00 (floor 30 s) but the decoder says 10 minutes (threshold 4 min): no play yet.
         let song = replaySong("a", duration: "1:00")
         recorder.onSample(song, durationMs: 600_000)
@@ -109,13 +109,14 @@ final class ReplayRecorderThresholdTests: XCTestCase {
     func testStoppedMakesNextTickAnchor() {
         let spy = ReplaySinkSpy()
         let clock = ReplayFixedClock(start: 1_000_000)
-        let recorder = ReplayListeningRecorder(sink: spy, nowMillis: clock.now)
+        let recorder = ReplayListeningRecorder(sink: spy, nowMillis: { clock.now() })
         let song = replaySong("a")
         recorder.onSample(song, durationMs: 200_000)
         clock.advance(by: 5_000)
         recorder.onSample(song, durationMs: 200_000)
         XCTAssertEqual(spy.samples.count, 1)
         recorder.onStopped()
+        recorder.flushBarrier()
         let flushesAfterStop = spy.flushes
         XCTAssertGreaterThanOrEqual(flushesAfterStop, 1)
         // Whatever is on screen when playback resumes anchors rather than contributes.
@@ -127,25 +128,27 @@ final class ReplayRecorderThresholdTests: XCTestCase {
     func testFlushEverySixSamples() {
         let spy = ReplaySinkSpy()
         let clock = ReplayFixedClock(start: 1_000_000)
-        let recorder = ReplayListeningRecorder(sink: spy, nowMillis: clock.now)
+        let recorder = ReplayListeningRecorder(sink: spy, nowMillis: { clock.now() })
         let song = replaySong("a")
         recorder.onSample(song, durationMs: 200_000)
         for _ in 0..<6 {
             clock.advance(by: 5_000)
             recorder.onSample(song, durationMs: 200_000)
         }
+        recorder.flushBarrier()
         XCTAssertEqual(spy.flushes, 1)
         for _ in 0..<6 {
             clock.advance(by: 5_000)
             recorder.onSample(song, durationMs: 200_000)
         }
+        recorder.flushBarrier()
         XCTAssertEqual(spy.flushes, 2)
     }
 
     func testNewTrackResetsPlayCounting() {
         let spy = ReplaySinkSpy()
         let clock = ReplayFixedClock(start: 1_000_000)
-        let recorder = ReplayListeningRecorder(sink: spy, nowMillis: clock.now)
+        let recorder = ReplayListeningRecorder(sink: spy, nowMillis: { clock.now() })
         // Drive track A past its threshold, then switch: B must earn its own play.
         let first = replaySong("a", duration: "1:00")
         recorder.onSample(first, durationMs: 0)

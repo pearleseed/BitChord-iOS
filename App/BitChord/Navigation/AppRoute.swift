@@ -15,10 +15,10 @@ enum AppTab: Int, CaseIterable, Identifiable, Hashable, Codable {
 
     var title: String {
         switch self {
-        case .home: return L10n.home
-        case .explore: return L10n.explore
-        case .library: return L10n.library
-        case .search: return L10n.search
+        case .home: return tr(.home)
+        case .explore: return tr(.explore)
+        case .library: return tr(.library)
+        case .search: return tr(.search)
         }
     }
 
@@ -46,8 +46,8 @@ enum NetworkLibraryKind: String, Hashable, Codable, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .smb: return L10n.smb
-        case .webDAV: return L10n.webdav
+        case .smb: return tr(.smb)
+        case .webDAV: return tr(.webdav)
         }
     }
 
@@ -98,6 +98,32 @@ enum AppRoute: Hashable {
     static var downloads: AppRoute { .folder(.downloads) }
     /// The Local Music folder's page: `.folder(.localMusic)`.
     static var localMusic: AppRoute { .folder(.localMusic) }
+
+    /// Short case label for Release activation diagnostics (avoids building payloads or Mirror reflection).
+    var logLabel: String {
+        switch self {
+        case .album: return "album"
+        case .playlist: return "playlist"
+        case .artist: return "artist"
+        case .moodGenre: return "moodGenre"
+        case .mixes: return "mixes"
+        case .history: return "history"
+        case .offlineBackup: return "offlineBackup"
+        case .folder: return "folder"
+        case .networkLibrary: return "networkLibrary"
+        case .settings: return "settings"
+        case .driveBackup: return "driveBackup"
+        case .driveDevices: return "driveDevices"
+        case .equalizer: return "equalizer"
+        case .sources: return "sources"
+        case .account: return "account"
+        case .spotifyLibrary: return "spotifyLibrary"
+        case .discord: return "discord"
+        case .listenTogether: return "listenTogether"
+        case .replay: return "replay"
+        case .libraryShowAll: return "libraryShowAll"
+        }
+    }
 
     /// The page this route shows, without the card it was drawn from while loading: two routes to
     /// the same album opened from different cards are the same page.

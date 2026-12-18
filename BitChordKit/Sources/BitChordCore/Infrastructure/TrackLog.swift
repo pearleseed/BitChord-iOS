@@ -26,7 +26,7 @@ import os
 ///
 /// Lines are mirrored to `os.Logger` (subsystem `com.music.bitchord`, the given category) in debug
 /// builds, and every line of ``shared`` goes to the log file in every build (``DiagnosticLog``).
-public final class TrackLog: @unchecked Sendable {
+public final class TrackLog: Sendable {
     public enum Level: Character, Sendable {
         case debug = "D"
         case info = "I"
@@ -42,8 +42,13 @@ public final class TrackLog: @unchecked Sendable {
         public let track: String?
     }
 
+    private static let sharedInstance = TrackLog(writesDiagnosticLog: true)
+
+    /// Task-scoped override so parallel tests can isolate `TrackLog.shared` cleanly.
+    @TaskLocal public static var current: TrackLog?
+
     /// The instance the static helpers write to.
-    public static let shared = TrackLog(writesDiagnosticLog: true)
+    public static var shared: TrackLog { current ?? sharedInstance }
 
     /// The track whose work the current task is doing, if any. Set with ``about(_:operation:)``.
     @TaskLocal public static var currentTrack: String?
@@ -57,10 +62,13 @@ public final class TrackLog: @unchecked Sendable {
     /// served whole from the disk cache, or the one a cold start resumes on).
     public let leadIn: TimeInterval
 
-    private let lock = NSLock()
-    private var lines: [Line] = []
-    private var held = 0
-    private var startedAt: [String: Date] = [:]
+    private struct State: Sendable {
+        var lines: [Line] = []
+        var held = 0
+        var startedAt: [String: Date] = [:]
+    }
+
+    private let state = OSAllocatedUnfairLock(initialState: State())
     private let maxRemembered = 32
     private let now: @Sendable () -> Date
     /// Only the app's own instance writes the log file; the ones tests build must not.
@@ -108,29 +116,30 @@ public final class TrackLog: @unchecked Sendable {
 
     /// Records a line (and mirrors it to os.Logger in debug builds and, for ``shared``, to the log file).
     public func log(_ level: Level, _ category: String, _ message: String, about: String? = TrackLog.currentTrack) {
+        let scrubbed = DiagnosticLog.scrub(message)
         #if DEBUG
             let logger = BitChordLogging.logger(category)
             switch level {
-            case .debug: logger.debug("\(message, privacy: .public)")
-            case .info: logger.info("\(message, privacy: .public)")
-            case .warning: logger.warning("\(message, privacy: .public)")
-            case .error: logger.error("\(message, privacy: .public)")
+            case .debug: logger.debug("\(scrubbed, privacy: .private)")
+            case .info: logger.info("\(scrubbed, privacy: .private)")
+            case .warning: logger.warning("\(scrubbed, privacy: .private)")
+            case .error: logger.error("\(scrubbed, privacy: .private)")
             }
         #endif
         if writesDiagnosticLog {
-            DiagnosticLog.shared.record(level, category: category, track: about, message: message)
+            DiagnosticLog.shared.record(level, category: category, track: about, message: scrubbed)
         }
-        let text = DiagnosticLog.cap(message, to: maxLineCharacters)
+        let text = DiagnosticLog.cap(scrubbed, to: maxLineCharacters)
         let line = Line(timestamp: now(), level: level, text: text, track: about)
-        lock.withLock {
-            lines.append(line)
-            held += text.count
+        state.withLock { state in
+            state.lines.append(line)
+            state.held += text.count
             var drop = 0
-            while held > maxHeldCharacters, drop < lines.count {
-                held -= lines[drop].text.count
+            while state.held > maxHeldCharacters, drop < state.lines.count {
+                state.held -= state.lines[drop].text.count
                 drop += 1
             }
-            if drop > 0 { lines.removeFirst(drop) }
+            if drop > 0 { state.lines.removeFirst(drop) }
         }
     }
 
@@ -143,15 +152,15 @@ public final class TrackLog: @unchecked Sendable {
     /// Notes that `videoId` became the current track: a floor for tracks with no lines of their own.
     public func trackStarted(_ videoId: String) {
         let timestamp = now()
-        lock.withLock {
+        state.withLock { state in
             // Only the oldest goes: emptying the map would forget the start of every track the
             // listener has just heard, and each of those logs would fall back to "everything held".
-            if startedAt.count >= maxRemembered, startedAt[videoId] == nil,
-                let oldest = startedAt.min(by: { $0.value < $1.value })?.key
+            if state.startedAt.count >= maxRemembered, state.startedAt[videoId] == nil,
+                let oldest = state.startedAt.min(by: { $0.value < $1.value })?.key
             {
-                startedAt[oldest] = nil
+                state.startedAt[oldest] = nil
             }
-            startedAt[videoId] = timestamp
+            state.startedAt[videoId] = timestamp
         }
     }
 
@@ -161,13 +170,13 @@ public final class TrackLog: @unchecked Sendable {
     // MARK: Reading
 
     /// Every line held, oldest first.
-    public var heldLines: [Line] { lock.withLock { lines } }
+    public var heldLines: [Line] { state.withLock { $0.lines } }
 
     public func clear() {
-        lock.withLock {
-            lines.removeAll()
-            held = 0
-            startedAt.removeAll()
+        state.withLock { state in
+            state.lines.removeAll()
+            state.held = 0
+            state.startedAt.removeAll()
         }
     }
 
@@ -179,7 +188,7 @@ public final class TrackLog: @unchecked Sendable {
     /// - Parameter context: extra header lines only the caller knows, e.g. what the player reports
     ///   it is playing ("playing: flac · 24-bit · 96000 Hz") and the source settings in force.
     public func forTrack(_ song: Song, context: [String] = []) -> String {
-        let (snapshot, started) = lock.withLock { (lines, startedAt[song.videoId]) }
+        let (snapshot, started) = state.withLock { ($0.lines, $0.startedAt[song.videoId]) }
         let candidates = [
             snapshot.first(where: { $0.track == song.videoId })?.timestamp,
             started?.addingTimeInterval(-leadIn)
@@ -207,12 +216,23 @@ public final class TrackLog: @unchecked Sendable {
 
     // MARK: Header helpers
 
-    /// `HH:mm:ss.SSS` in the device's time zone. A formatter per call: this only runs for a paste.
+    /// `HH:mm:ss.SSS` in the device's time zone without allocating a `DateFormatter`.
     static func clock(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "HH:mm:ss.SSS"
-        return formatter.string(from: date)
+        let components = Calendar.current.dateComponents([.hour, .minute, .second, .nanosecond], from: date)
+        let hour = components.hour ?? 0
+        let minute = components.minute ?? 0
+        let second = components.second ?? 0
+        let millis = min(999, max(0, (components.nanosecond ?? 0) / 1_000_000))
+        func twoDigits(_ v: Int) -> String { v < 10 ? "0\(v)" : "\(v)" }
+        let msString: String
+        if millis < 10 {
+            msString = "00\(millis)"
+        } else if millis < 100 {
+            msString = "0\(millis)"
+        } else {
+            msString = "\(millis)"
+        }
+        return "\(twoDigits(hour)):\(twoDigits(minute)):\(twoDigits(second)).\(msString)"
     }
 
     static func buildDescription() -> String {

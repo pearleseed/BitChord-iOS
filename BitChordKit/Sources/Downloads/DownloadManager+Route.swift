@@ -174,15 +174,22 @@ extension DownloadManager {
     func persistQueue() {
         guard !terminated else { return }
         let jobs = running.values.map(\.job).sorted { $0.id.uuidString < $1.id.uuidString } + pending
-        do {
-            if jobs.isEmpty {
-                try library.store.records.remove(Self.queueFile)
-            } else {
-                try library.store.records.save(jobs, to: Self.queueFile)
-            }
-        } catch {
-            DebugLog.e("Downloads", "could not save the download queue", error: error)
+        let records = library.store.records
+        if jobs.isEmpty {
+            DownloadsPersistenceActor.shared.scheduleRemove(from: records, fileName: Self.queueFile)
+        } else {
+            DownloadsPersistenceActor.shared.scheduleSave(
+                jobs,
+                to: records,
+                fileName: Self.queueFile,
+                label: "download queue"
+            )
         }
+    }
+
+    /// Awaits completion of any queued background queue persistence writes.
+    public func flushPersistence() async {
+        await DownloadsPersistenceActor.shared.flush()
     }
 
     /// Picks the queue back up after a relaunch: every job that was queued or running is queued

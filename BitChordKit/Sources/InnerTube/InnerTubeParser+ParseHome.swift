@@ -115,7 +115,9 @@ extension InnerTubeParser {
 
     /// Artist landing page: a "Top songs" shelf (only ~5 rows, but its header links to a playlist
     /// with the full list) plus carousels for Albums, Singles & EPs and friends.
-    static func parseArtistPage(_ response: InnerTubeJSON) -> ArtistPage {
+    static func parseArtistPage(
+        _ response: InnerTubeJSON, uploads: PrivateUploadContext = .empty
+    ) -> ArtistPage {
         var songs: [Song] = []
         var moreSongs: String?
         var shelves: [HomeShelf] = []
@@ -127,7 +129,9 @@ extension InnerTubeParser {
         for section in sectionListContents(response) {
             if let shelf = section.o("musicShelfRenderer") {
                 for row in shelf.a("contents") ?? [] {
-                    if let song = parseResponsiveListItem(row.o("musicResponsiveListItemRenderer"), fallback: credit) {
+                    if let song = parseResponsiveListItem(
+                        row.o("musicResponsiveListItemRenderer"), fallback: credit, uploads: uploads)
+                    {
                         songs.append(song)
                     }
                 }

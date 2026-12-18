@@ -30,7 +30,7 @@ final class PlayerPreferencesTests: XCTestCase {
         harness.player.play([try harness.playerSong("pp-time", seconds: 200)])
         await waitUntil("song loaded") { harness.player.currentSong != nil && harness.player.duration > 0 }
         harness.player.seek(to: 50)
-        try? await Task.sleep(for: .milliseconds(150))
+        await waitUntil("seek lands near 50s") { harness.player.position >= 49 }
 
         let scrub = PlayerScrub()
         harness.settings.showTotalTime = false
@@ -332,7 +332,7 @@ final class PlayerPreferencesTests: XCTestCase {
                     XCTAssertTrue(ids.contains(required), "Missing \(required) on \(layout.name) simple=\(simple)")
                 }
                 let bounds = CGRect(origin: .zero, size: layout.size).insetBy(dx: -2, dy: -2)
-                for label in [L10n.play, L10n.pause, L10n.openLyrics, L10n.upNext] {
+                for label in [tr(.play), tr(.pause), tr(.openLyrics), tr(.upNext)] {
                     if let frame = Self.accessibilityFrames(in: host.view, labelled: label).first {
                         XCTAssertGreaterThan(frame.width, 0, "\(label) collapsed on \(layout.name)")
                         XCTAssertGreaterThan(frame.height, 0, "\(label) collapsed on \(layout.name)")

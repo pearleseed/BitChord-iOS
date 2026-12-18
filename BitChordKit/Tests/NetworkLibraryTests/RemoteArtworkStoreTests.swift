@@ -56,7 +56,7 @@ final class RemoteArtworkStoreTests: XCTestCase {
             let slice = file[lower...min(upper, file.count - 1)]
             return .data(slice, status: 206)
         }
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let directory = try makeTemporaryDirectory()
         let store = RemoteArtworkStore(cacheDirectory: directory)
         let song = RemoteSong.build(
             videoId: "webdav:https://h/song.mp3", streamUrl: "https://h/song.mp3",
@@ -81,7 +81,6 @@ final class RemoteArtworkStoreTests: XCTestCase {
         let third = try XCTUnwrap(thirdOpt)
         XCTAssertEqual(third.resolvingSymlinksInPath().path, first.resolvingSymlinksInPath().path)
         XCTAssertEqual(stub.requests.count, requestsAfterFirst)
-        try? FileManager.default.removeItem(at: directory)
     }
 
     /// A picture kept by an earlier run is found by its name whatever type it was sniffed as, and an
@@ -89,8 +88,7 @@ final class RemoteArtworkStoreTests: XCTestCase {
     /// by listing the whole cache once per row.
     func testAPictureKeptOnDiskIsFoundWhateverItsType() async throws {
         let stub = URLProtocolStub()
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory = try makeTemporaryDirectory()
         let song = RemoteSong.build(
             videoId: "webdav:https://h/kept.mp3", streamUrl: "https://h/kept.mp3",
             fileName: "kept.mp3", albumName: nil, source: "WebDAV", browseId: "local:webdav"
@@ -107,13 +105,12 @@ final class RemoteArtworkStoreTests: XCTestCase {
         let found = await store.resolveArt(song, source: RemoteArtworkStore.Source(httpSession: stub.makeSession()))
         XCTAssertEqual(found?.lastPathComponent, "\(stem).png")
         XCTAssertEqual(stub.requests.count, 0)
-        try? FileManager.default.removeItem(at: directory)
     }
 
     func testMissingPictureResolvesNil() async throws {
         let stub = URLProtocolStub()
         stub.register(host: "h", method: "GET") { _ in .data(Data(repeating: 0, count: 64), status: 206) }
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let directory = try makeTemporaryDirectory()
         let store = RemoteArtworkStore(cacheDirectory: directory)
         let song = RemoteSong.build(
             videoId: "webdav:https://h/bare.mp3", streamUrl: "https://h/bare.mp3",
@@ -121,7 +118,6 @@ final class RemoteArtworkStoreTests: XCTestCase {
         )
         let resolved = await store.resolveArt(song, source: RemoteArtworkStore.Source(httpSession: stub.makeSession()))
         XCTAssertNil(resolved)
-        try? FileManager.default.removeItem(at: directory)
     }
 
     func testCacheKeyIsStableHex() {

@@ -43,7 +43,7 @@ struct CollectionsSongRow: View {
                 DownloadedBadge(videoId: song.videoId, tint: downloadedTint)
             }
             if isCurrent && trackNumber == nil {
-                nowPlayingGlyph(isPlaying: isPlaying, size: 20)
+                nowPlayingGlyph(isPlaying: isPlaying)
                     .padding(.leading, 8)
             }
             if let duration = song.durationText, !duration.isEmpty {
@@ -57,13 +57,13 @@ struct CollectionsSongRow: View {
                 onMore()
             } label: {
                 Image(systemName: AppSymbol.more)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.callout.weight(.semibold))
                     .foregroundStyle(.secondary)
-                    .frame(width: 36, height: 44)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(L10n.more)
+            .accessibilityLabel(tr(.more))
         }
         .padding(.horizontal, CollectionsMetrics.gutter)
         .padding(.vertical, 4)
@@ -81,7 +81,7 @@ struct CollectionsSongRow: View {
         )
         .animation(.easeInOut(duration: 0.2), value: isCurrent)
         .modifier(SongRowAccessibility(song: song, isCurrent: isCurrent, onTap: onTap, onMore: onMore))
-        .accessibilityAction(named: Text(player.settings.swipeToPlayNext ? L10n.playNext : L10n.addToQueue)) {
+        .accessibilityAction(named: Text(player.settings.swipeToPlayNext ? tr(.playNext) : tr(.addToQueue))) {
             player.queueFromSwipe(song)
         }
     }
@@ -91,7 +91,7 @@ struct CollectionsSongRow: View {
         if let trackNumber {
             ZStack {
                 if isCurrent {
-                    nowPlayingGlyph(isPlaying: isPlaying, size: 22)
+                    nowPlayingGlyph(isPlaying: isPlaying)
                 } else {
                     Text("\(trackNumber)")
                         .font(CollectionsType.body.monospacedDigit())
@@ -105,13 +105,13 @@ struct CollectionsSongRow: View {
         }
     }
 
-    private func nowPlayingGlyph(isPlaying: Bool, size: CGFloat) -> some View {
+    private func nowPlayingGlyph(isPlaying: Bool) -> some View {
         Image(systemName: isPlaying ? "waveform" : AppSymbol.play)
-            .font(.system(size: size, weight: .semibold))
+            .font(.title3.weight(.semibold))
             .foregroundStyle(activeTint)
             .symbolEffect(.variableColor.iterative, isActive: isPlaying)
             .symbolEffectsRemoved(reduceMotion)
-            .accessibilityLabel(L10n.nowPlaying)
+            .accessibilityLabel(tr(.nowPlaying))
     }
 }
 
@@ -141,13 +141,13 @@ struct CompactSongRow: View {
                 onMore()
             } label: {
                 Image(systemName: AppSymbol.more)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.callout.weight(.semibold))
                     .foregroundStyle(palette.onBackgroundVariantColor)
-                    .frame(width: 36, height: 36)
+                    .frame(width: 44, height: 44)
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(L10n.more)
+            .accessibilityLabel(tr(.more))
         }
         .padding(.vertical, 4)
         .contentShape(Rectangle())
@@ -173,11 +173,11 @@ struct SongRowAccessibility: ViewModifier {
         content
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(DetailText.songRowLabel(song))
-            .accessibilityValue(isCurrent ? L10n.nowPlaying : "")
+            .accessibilityValue(isCurrent ? tr(.nowPlaying) : "")
             .accessibilityAddTraits(.isButton)
             .accessibilityIdentifier("songRow")
             .accessibilityAction { onTap() }
-            .accessibilityAction(named: Text(L10n.more), onMore)
+            .accessibilityAction(named: Text(tr(.more)), onMore)
     }
 }
 
@@ -209,15 +209,15 @@ struct SuggestedSongRow: View {
                 onAdd()
             } label: {
                 Image(systemName: AppSymbol.plus)
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.callout.weight(.bold))
                     .foregroundStyle(palette.accentColor)
-                    .frame(width: 36, height: 36)
+                    .frame(width: 44, height: 44)
                     .background(palette.accent.withAlpha(0.16).color, in: Circle())
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
             .padding(.leading, 8)
-            .accessibilityLabel(L10n.addToPlaylist)
+            .accessibilityLabel(tr(.addToPlaylist))
             .accessibilityIdentifier("suggested.add")
         }
         .padding(.horizontal, CollectionsMetrics.gutter)
@@ -230,8 +230,8 @@ struct SuggestedSongRow: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction(named: Text(L10n.addToPlaylist), onAdd)
-        .accessibilityAction(named: Text(L10n.more), onMore)
+        .accessibilityAction(named: Text(tr(.addToPlaylist)), onAdd)
+        .accessibilityAction(named: Text(tr(.more)), onMore)
     }
 }
 

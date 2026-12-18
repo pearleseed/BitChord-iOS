@@ -20,7 +20,7 @@ extension Downloader {
 
     /// The segment list and manifest validators for a stream, init segment first.
     func packageInfo(
-        _ stream: ResolvedStream, dash: Bool, check: () throws -> Void = {}
+        _ stream: ResolvedStream, dash: Bool, check: @Sendable () throws -> Void = {}
     ) async throws -> PackageInfo {
         if dash {
             let response = try await fetchTextResponse(stream.url, headers: stream.headers, what: "DASH manifest")
@@ -55,7 +55,7 @@ extension Downloader {
 
     /// The segment list for a manifest, init segment first.
     func packageSegments(
-        _ stream: ResolvedStream, dash: Bool, check: () throws -> Void = {}
+        _ stream: ResolvedStream, dash: Bool, check: @Sendable () throws -> Void = {}
     ) async throws -> [URL] {
         try await packageInfo(stream, dash: dash, check: check).segments
     }

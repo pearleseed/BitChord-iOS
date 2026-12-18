@@ -127,6 +127,35 @@ public final class LyricsSession {
         }
     }
 
+    /// Re-queries lyrics providers for the active track bypassing the disk cache.
+    public func refresh() {
+        guard let track = currentTrack else { return }
+        let preferences = currentPreferences
+        let sources = preferences.activeSources
+        guard !sources.isEmpty else { return }
+        generation += 1
+        let generation = generation
+        loadedFor = LoadKey(videoId: track.videoId, sources: sources)
+        selectedSource = nil
+        for task in manualLookups.values { task.cancel() }
+        manualLookups.removeAll()
+        results.removeAll()
+        providerStates = Self.untouched
+        lookup?.cancel()
+        isChecked = false
+        let onEvent = eventHandler(generation: generation)
+        lookup = Task { [weak self, repository] in
+            let found = await repository.lyrics(
+                for: track, preferences: preferences, ignoreCache: true, onEvent: onEvent)
+            guard let self, self.generation == generation, !Task.isCancelled else { return }
+            let selected = self.selectedSource.flatMap { self.results[$0] } ?? found
+            self.lines = selected?.lines
+            self.source = selected?.source
+            self.attribution = selected?.attribution
+            self.isChecked = true
+        }
+    }
+
     /// Forgets the current track (e.g. playback stopped).
     public func reset() {
         generation += 1

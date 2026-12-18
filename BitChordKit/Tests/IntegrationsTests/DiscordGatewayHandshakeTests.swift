@@ -1,6 +1,8 @@
+import BitChordTestSupport
 import Foundation
 import Network
 import XCTest
+import os
 
 @testable import Integrations
 
@@ -37,12 +39,11 @@ final class DiscordGatewayHandshakeTests: XCTestCase {
             DiscordPresence(activities: [DiscordActivity(name: "BitChord", state: "A", details: "T")], status: "online")
         )
 
-        let deadline = Date().addingTimeInterval(10)
-        var connected = false
-        while !connected, Date() < deadline {
-            try await Task.sleep(nanoseconds: 50_000_000)
-            if server.identifyCount == 2 { connected = await socket.isConnected() }
+        _ = await eventually(timeout: .seconds(10)) {
+            guard server.identifyCount == 2 else { return false }
+            return await socket.isConnected()
         }
+        let connected = await socket.isConnected()
         await socket.close()
         XCTAssertEqual(
             server.identifyCount, 2, "after the resume URL refused, the client must identify again on the gateway")
@@ -62,10 +63,7 @@ final class DiscordGatewayHandshakeTests: XCTestCase {
             DiscordPresence(activities: [DiscordActivity(name: "BitChord", state: "A", details: "T")], status: "online")
         )
 
-        let deadline = Date().addingTimeInterval(10)
-        while server.heartbeatCount < 4, Date() < deadline {
-            try await Task.sleep(nanoseconds: 50_000_000)
-        }
+        _ = await eventually(timeout: .seconds(10)) { server.heartbeatCount >= 4 }
         let connected = await socket.isConnected()
         await socket.close()
         XCTAssertGreaterThanOrEqual(server.heartbeatCount, 4)
@@ -86,10 +84,7 @@ final class DiscordGatewayHandshakeTests: XCTestCase {
             )
         )
 
-        let deadline = Date().addingTimeInterval(10)
-        while server.receivedPresence == nil, Date() < deadline {
-            try await Task.sleep(nanoseconds: 50_000_000)
-        }
+        _ = await eventually(timeout: .seconds(10)) { server.receivedPresence != nil }
         XCTAssertTrue(server.receivedIdentify, "server must see an op-2 identify carrying the token")
         XCTAssertTrue(server.receivedHeartbeat, "server must see op-1 heartbeats")
         let presence = try XCTUnwrap(server.receivedPresence, "sendActivity must deliver an op-3 presence")
@@ -169,14 +164,14 @@ private final class FakeDiscordGateway: Sendable {
             self?.serve(connection)
         }
         let ready = DispatchSemaphore(value: 0)
-        var startError: Error?
+        let startError = OSAllocatedUnfairLock<Error?>(initialState: nil)
         listener.stateUpdateHandler = { [weak self] listenerState in
             self?.state.listenerState = "\(listenerState)"
             switch listenerState {
             case .ready:
                 ready.signal()
             case .failed(let error):
-                startError = error
+                startError.withLock { $0 = error }
                 ready.signal()
             case .cancelled:
                 ready.signal()
@@ -190,7 +185,7 @@ private final class FakeDiscordGateway: Sendable {
                 domain: "FakeDiscordGateway", code: 1,
                 userInfo: [NSLocalizedDescriptionKey: "listener not ready in 5 s (state=\(state.listenerState))"])
         }
-        if let startError { throw startError }
+        if let startError = startError.withLock({ $0 }) { throw startError }
     }
 
     func stop() {

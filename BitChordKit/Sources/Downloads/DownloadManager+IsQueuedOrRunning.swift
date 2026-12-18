@@ -119,7 +119,7 @@ extension DownloadManager {
                 }
                 total = length
             case .hls, .dash:
-                let info = try await downloader.packageInfo(stream, dash: route.kind == .dash) {
+                let info = try await downloader.packageInfo(stream, dash: route.kind == .dash) { [resolver] in
                     try Self.checkDownload(stream, resolver: resolver)
                 }
                 transfer.segments = info.segments

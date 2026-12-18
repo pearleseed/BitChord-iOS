@@ -209,7 +209,7 @@ final class PartyClientStateTests: XCTestCase {
         let manual = ManualClock(now: 10_000)
         let (store, _) = try PartyTestFixtures.makeStore()
         let clock = PartyServerClock(monotonicMs: { manual.now })
-        let monotonic = { manual.now }
+        let monotonic: @Sendable () -> Int64 = { manual.now }
         let client = PartyClient(store: store, urlSession: .shared, clock: clock, monotonicMs: monotonic)
         await client.commitMembershipForTesting(
             serverBase: "https://default.example.com",

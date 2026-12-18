@@ -108,8 +108,8 @@ public struct LyricsPreferences: Hashable, Sendable, Codable {
     }
 }
 
-public struct LyricsAttribution: Hashable, Sendable {
-    public struct Contributor: Hashable, Sendable {
+public struct LyricsAttribution: Hashable, Sendable, Codable {
+    public struct Contributor: Hashable, Sendable, Codable {
         public let name: String
         public let url: URL
     }
@@ -118,6 +118,12 @@ public struct LyricsAttribution: Hashable, Sendable {
     public let provider: String?
     public let uploader: Contributor?
     public let maker: Contributor?
+
+    public init(provider: String? = nil, uploader: Contributor? = nil, maker: Contributor? = nil) {
+        self.provider = provider
+        self.uploader = uploader
+        self.maker = maker
+    }
 }
 
 /// Lyrics, and which source they turned out to come from.

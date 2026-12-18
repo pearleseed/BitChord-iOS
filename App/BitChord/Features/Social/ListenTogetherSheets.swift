@@ -54,6 +54,24 @@ struct PartyFace: View {
     var size: CGFloat
     var symbolScale: CGFloat = 0.5
     var background: Color = Color(.secondarySystemFill)
+    @ScaledMetric private var scaledInitialSize: CGFloat
+    @ScaledMetric private var scaledSymbolSize: CGFloat
+
+    init(
+        url: String?,
+        name: String?,
+        size: CGFloat,
+        symbolScale: CGFloat = 0.5,
+        background: Color = Color(.secondarySystemFill)
+    ) {
+        self.url = url
+        self.name = name
+        self.size = size
+        self.symbolScale = symbolScale
+        self.background = background
+        _scaledInitialSize = ScaledMetric(wrappedValue: size * 0.4, relativeTo: .body)
+        _scaledSymbolSize = ScaledMetric(wrappedValue: size * symbolScale, relativeTo: .body)
+    }
 
     var body: some View {
         ZStack {
@@ -62,11 +80,11 @@ struct PartyFace: View {
                 ArtworkImage(url: URL(string: url), cornerRadius: size / 2, placeholderSymbol: "person.fill")
             } else if let name, !name.isEmpty {
                 Text(PartyText.initial(name))
-                    .font(.system(size: size * 0.4, weight: .semibold))
+                    .font(.system(size: scaledInitialSize, weight: .semibold))
                     .foregroundStyle(.secondary)
             } else {
                 Image(systemName: "person.fill")
-                    .font(.system(size: size * symbolScale))
+                    .font(.system(size: scaledSymbolSize))
                     .foregroundStyle(.secondary)
             }
         }
@@ -86,20 +104,20 @@ struct PartyLanding: View {
     var body: some View {
         VStack(spacing: 0) {
             GlowingAvatar(url: avatarUrl)
-            Text(L10n.listenTogetherLandingTitle)
+            Text(tr(.listenTogetherLandingTitle))
                 .font(.system(.title, design: .default, weight: .bold))
                 .multilineTextAlignment(.center)
                 .padding(.top, 20)
-            Text(L10n.listenTogetherLandingSubtitle)
+            Text(tr(.listenTogetherLandingSubtitle))
                 .font(.body)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.top, 8)
-            PartyPrimaryButton(title: L10n.listenTogetherCreateAction, enabled: enabled, action: onCreate)
+            PartyPrimaryButton(title: tr(.listenTogetherCreateAction), enabled: enabled, action: onCreate)
                 .padding(.top, 28)
                 .accessibilityIdentifier("party.create")
             Button(action: onJoin) {
-                Text(L10n.listenTogetherJoinExisting)
+                Text(tr(.listenTogetherJoinExisting))
                     .font(.headline.weight(.regular))
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, minHeight: 48)
@@ -200,7 +218,7 @@ struct NicknameRow: View {
         HStack(spacing: 14) {
             PartyFace(url: avatarUrl, name: nil, size: 40)
                 .accessibilityHidden(true)
-            TextField(L10n.listenTogetherNicknameHint, text: $nickname)
+            TextField(tr(.listenTogetherNicknameHint), text: $nickname)
                 .submitLabel(.done)
                 .textInputAutocapitalization(.words)
                 .disabled(!enabled)
@@ -209,7 +227,7 @@ struct NicknameRow: View {
                 .background(Color(.tertiarySystemFill), in: Capsule())
                 .accessibilityIdentifier("party.nickname")
         }
-        Text(L10n.tr("party_identity_disclosure"))
+        Text(tr(.partyIdentityDisclosure))
             .font(.footnote)
             .foregroundStyle(.secondary)
     }
@@ -231,7 +249,7 @@ struct PartySizeStepper: View {
             stepButton("plus", enabled: canIncrease) { onChange(value + 1) }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(L10n.listenTogetherPartySize)
+        .accessibilityLabel(tr(.listenTogetherPartySize))
         .accessibilityValue("\(value)")
         .accessibilityAdjustableAction { direction in
             switch direction {
@@ -263,7 +281,7 @@ struct CreatePartySheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SheetHeader(title: L10n.listenTogetherCreate, subtitle: L10n.listenTogetherCreateSheetSubtitle)
+            SheetHeader(title: tr(.listenTogetherCreate), subtitle: tr(.listenTogetherCreateSheetSubtitle))
             NicknameRow(
                 avatarUrl: model.myAvatarUrl,
                 nickname: Binding(get: { model.nickname }, set: { model.setNickname($0) }),
@@ -272,8 +290,8 @@ struct CreatePartySheet: View {
             .padding(.top, 22)
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(L10n.listenTogetherPartySize)
-                    Text(L10n.listenTogetherPartySizeSubtitle)
+                    Text(tr(.listenTogetherPartySize))
+                    Text(tr(.listenTogetherPartySizeSubtitle))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -286,7 +304,7 @@ struct CreatePartySheet: View {
             }
             .padding(.top, 18)
             PartyPrimaryButton(
-                title: model.busy ? L10n.listenTogetherCreating : L10n.listenTogetherCreateAction,
+                title: model.busy ? tr(.listenTogetherCreating) : tr(.listenTogetherCreateAction),
                 enabled: model.canStart && !model.busy
             ) {
                 Task { await model.createParty() }

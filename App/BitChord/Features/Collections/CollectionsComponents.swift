@@ -64,11 +64,11 @@ extension ThemeColorScheme {
 /// part): the repository names the feeds in English.
 func localizedLibraryShelfTitle(_ title: String) -> String {
     switch title.trimmingCharacters(in: .whitespaces).lowercased() {
-    case "playlists": return L10n.playlists
-    case "imported playlists": return L10n.importedPlaylists
-    case "albums", "album": return L10n.albums
-    case "artists": return L10n.artists
-    case "subscriptions": return L10n.subscriptions
+    case "playlists": return tr(.playlists)
+    case "imported playlists": return tr(.importedPlaylists)
+    case "albums", "album": return tr(.albums)
+    case "artists": return tr(.artists)
+    case "subscriptions": return tr(.subscriptions)
     default: return title
     }
 }
@@ -102,7 +102,7 @@ struct CollectionsSectionHeader: View {
                     Haptics.shared.play(.tap)
                     onShowAll()
                 } label: {
-                    Text(L10n.showAll)
+                    Text(tr(.showAll))
                         .font(CollectionsType.titleSmall)
                         .foregroundStyle(accent)
                         .padding(.vertical, 4)
@@ -137,17 +137,17 @@ struct LibraryShelfCard: View {
                     Image(systemName: "pin.fill")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                        .accessibilityLabel(L10n.pinned)
+                        .accessibilityLabel(tr(.pinned))
                 }
                 Text(item.title)
                     .font(CollectionsType.title)
-                    .lineLimit(1)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.top, 10)
             Text(item.subtitle)
                 .font(CollectionsType.bodySmall)
                 .foregroundStyle(.secondary)
-                .lineLimit(1)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(width: width)
         .frame(maxWidth: width == nil ? .infinity : nil, alignment: .leading)
@@ -191,7 +191,7 @@ private struct FolderTile: View {
             RadialGradient(
                 colors: [colors[1].opacity(0.9), .clear], center: .topTrailing, startRadius: 0, endRadius: 140)
             Image(systemName: symbol)
-                .font(.system(size: 36, weight: .semibold))
+                .font(.largeTitle.weight(.semibold))
                 .foregroundStyle(.white)
         }
         .accessibilityHidden(true)
@@ -218,7 +218,7 @@ struct NewShelfCard: View {
                     .aspectRatio(1, contentMode: .fit)
                     .overlay {
                         Image(systemName: symbol)
-                            .font(.system(size: 30, weight: .semibold))
+                            .font(.title.weight(.semibold))
                             .foregroundStyle(Color.accentColor)
                     }
                 Text(label)
@@ -273,12 +273,12 @@ struct DownloadedBadge: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        if CollectionsStore.shared(for: model).service.isDownloaded(videoId) {
+        if model.collectionsStore.service.isDownloaded(videoId) {
             Image(systemName: AppSymbol.downloaded)
-                .font(.system(size: 14))
+                .font(.subheadline)
                 .foregroundStyle(tint)
                 .padding(.leading, 8)
-                .accessibilityLabel(L10n.downloaded)
+                .accessibilityLabel(tr(.downloaded))
         }
     }
 }

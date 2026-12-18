@@ -235,13 +235,13 @@ struct RecentShelf: View {
             settings.homeRecentsViewType = isList ? .grid : .list
         } label: {
             Image(systemName: isList ? AppSymbol.gridView : AppSymbol.listView)
-                .font(.system(size: 17, weight: .medium))
+                .font(.body.weight(.medium))
                 .foregroundStyle(.secondary)
-                .frame(width: 32, height: 32)
+                .frame(width: 44, height: 44)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(isList ? L10n.switchToGridView : L10n.switchToListView)
+        .accessibilityLabel(isList ? tr(.switchToGridView) : tr(.switchToListView))
         .accessibilityIdentifier("home.recentsLayout")
     }
 }
@@ -273,13 +273,13 @@ private struct RecentTrackRow: View {
                     onMenu(item)
                 } label: {
                     Image(systemName: AppSymbol.more)
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.callout.weight(.semibold))
                         .foregroundStyle(.secondary)
-                        .frame(width: 36, height: 36)
+                        .frame(width: 44, height: 44)
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(L10n.more)
+                .accessibilityLabel(tr(.more))
             }
         }
         .padding(.vertical, 4)
@@ -291,7 +291,7 @@ private struct RecentTrackRow: View {
         .accessibilityAction { onOpen(item) }
         .accessibilityActions {
             if let onMenu, item.hasCardMenu {
-                Button(L10n.more) { onMenu(item) }
+                Button(tr(.more)) { onMenu(item) }
             }
         }
         .accessibilityIdentifier("recentTrack")
@@ -312,7 +312,7 @@ extension View {
                 // Only where holding the card opens something: not on a mood page's cards, and
                 // not on an artist (MainActivity's onBrowseLongPress skips artists).
                 if let onMenu, item.hasCardMenu {
-                    Button(L10n.more) { onMenu(item) }
+                    Button(tr(.more)) { onMenu(item) }
                 }
             }
     }
@@ -337,7 +337,7 @@ struct HomeQuickAccessRow: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
                 Button(action: onOpenMixes) {
-                    Label(L10n.mixes, systemImage: "square.stack.3d.up")
+                    Label(tr(.mixes), systemImage: "square.stack.3d.up")
                         .font(BrowseFont.label)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
@@ -347,7 +347,7 @@ struct HomeQuickAccessRow: View {
                 .accessibilityIdentifier("home.mixes")
 
                 Button(action: onOpenControls) {
-                    Label(L10n.homeControls, systemImage: "slider.horizontal.3")
+                    Label(tr(.homeControls), systemImage: "slider.horizontal.3")
                         .font(BrowseFont.label)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
@@ -373,8 +373,8 @@ struct HomeVisibilitySheet: View {
             List {
                 Toggle(isOn: $settings.homeShowRecents) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(L10n.homeShowRecents)
-                        Text(L10n.homeShowRecentsSubtitle)
+                        Text(tr(.homeShowRecents))
+                        Text(tr(.homeShowRecentsSubtitle))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -383,8 +383,8 @@ struct HomeVisibilitySheet: View {
 
                 Toggle(isOn: $settings.homeShowTopPicks) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(L10n.homeShowTopPicks)
-                        Text(L10n.homeShowTopPicksSubtitle)
+                        Text(tr(.homeShowTopPicks))
+                        Text(tr(.homeShowTopPicksSubtitle))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -393,8 +393,8 @@ struct HomeVisibilitySheet: View {
 
                 Toggle(isOn: $settings.homeShowMoods) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(L10n.homeShowMoods)
-                        Text(L10n.homeShowMoodsSubtitle)
+                        Text(tr(.homeShowMoods))
+                        Text(tr(.homeShowMoodsSubtitle))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -403,19 +403,19 @@ struct HomeVisibilitySheet: View {
 
                 Toggle(isOn: $settings.homeHideVideos) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(L10n.homeHideVideos)
-                        Text(L10n.homeHideVideosSubtitle)
+                        Text(tr(.homeHideVideos))
+                        Text(tr(.homeHideVideosSubtitle))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
                 .accessibilityIdentifier("home.toggle.hideVideos")
             }
-            .navigationTitle(L10n.homeControlsTitle)
+            .navigationTitle(tr(.homeControlsTitle))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.done) { dismiss() }
+                    Button(tr(.done)) { dismiss() }
                 }
             }
         }

@@ -35,6 +35,9 @@
          <TestPlanReference
             reference = "container:BitChordE2E.xctestplan">
          </TestPlanReference>
+         <TestPlanReference
+            reference = "container:BitChordSanitizers.xctestplan">
+         </TestPlanReference>
       </TestPlans>
    </TestAction>
    <LaunchAction

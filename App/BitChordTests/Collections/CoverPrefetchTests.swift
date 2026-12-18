@@ -53,7 +53,7 @@ final class CoverPrefetchTests: XCTestCase {
         model.settings.downloadedMusicViewType = .list
 
         await host(
-            LocalMusicView(title: L10n.downloads, browseId: LocalBrowseID.downloads, songs: songs, isDownloads: true),
+            LocalMusicView(title: tr(.downloads), browseId: LocalBrowseID.downloads, songs: songs, isDownloads: true),
             model: model)
 
         await waitUntil("the first row draws its cover") { self.inMemory(songs[0]) }

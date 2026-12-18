@@ -44,6 +44,8 @@
 #include <cstddef>
 #include <vector>
 
+#include "float_view.h"
+
 namespace bitchord::smart {
 
 // The model's input rate. Audio at any other rate is refused rather than
@@ -72,7 +74,7 @@ struct BeatSpectrogram {
  * the autocorrelation grid.
  */
 BeatSpectrogram ComputeBeatSpectrogram(
-  const std::vector<float>& samples,
+  FloatView samples,
   double sample_rate
 );
 

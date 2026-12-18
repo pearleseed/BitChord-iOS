@@ -41,3 +41,5 @@ CLAUDE.md
 opencode.json
 .codex/
 .cursor/
+.superpowers/
+.worktrees/

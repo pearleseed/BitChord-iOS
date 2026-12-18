@@ -14,15 +14,9 @@ import os
 ///  - YouTube captions and the YouTube Music Lyrics tab — keyed on the playing video.
 ///  - Genius — plain text, last resort.
 ///
-/// Every enabled source is asked *at the same time*, but their answers are taken in order:
-/// the loop awaits them one at a time in that sequence, so a lower-priority source finishing
-/// first never preempts one still pending ahead of it. Asked one after another instead, a
-/// miss on each source would cost its own round trip before the next was even tried, and a
-/// track with no lyrics anywhere would spend the best part of a minute finding that out.
-///
-/// A word-timed answer wins outright. Failing that, a line-timed one is taken from the
-/// highest-priority source that had it — better a whole line lighting up in sync than the
-/// right animation on lyrics that don't exist.
+/// Start up to three providers per wave and consume results in preference order. A faster
+/// lower-priority result cannot displace a pending higher-priority one. Word timing always wins.
+/// When syllable sync is preferred, keep the first line-timed answer as a fallback.
 ///
 /// ### Matching on the recording
 ///
@@ -36,8 +30,7 @@ import os
 /// track asked about twice pays for this once. A downloaded or local file can skip it: its
 /// own tags name the recording (`LyricsTrack.isrc`).
 ///
-/// Only run when BiniLyrics is enabled. A source somebody has turned off is a source this
-/// app does not contact — not even for something it would only use to help the others.
+/// Only enabled sources participate in identification.
 public final class LyricsRepository: Sendable {
     /// A repository on the app's HTTP stack (``BitChordHTTP``) with every built-in provider.
     public static let shared = LyricsRepository()
@@ -111,32 +104,39 @@ public final class LyricsRepository: Sendable {
     }
 
     /// Lyrics for `track` under the user's settings: nothing is contacted when synced lyrics
-    /// are off or every source is unticked. Also applies the PaxSenix key.
+    /// are off or every source is unticked. Checks ``LyricsDiskStore`` first unless
+    /// `ignoreCache` is true, avoiding network requests on repeat plays.
     public func lyrics(
         for track: LyricsTrack,
         preferences: LyricsPreferences,
+        ignoreCache: Bool = false,
         onEvent: (@Sendable (LyricsProviderEvent) async -> Void)? = nil
     ) async -> LyricsResult? {
+        let activeSources = preferences.activeSources
+        guard !activeSources.isEmpty else { return nil }
+
+        if !ignoreCache,
+            let saved = await store?.load(track.videoId),
+            activeSources.contains(saved.source)
+        {
+            await onEvent?(.started(saved.source))
+            await onEvent?(.finished(saved.source, saved))
+            return saved
+        }
+
         setPaxSenixAPIKey(preferences.paxSenixAPIKey)
         let found = await lyrics(
             for: track,
-            sources: preferences.activeSources,
+            sources: activeSources,
             order: preferences.sourceOrder,
             prioritizeSyllableSync: preferences.prioritizeSyllableSync,
             onEvent: onEvent
         )
         if let found {
-            store?.save(found, for: track.videoId)
+            await store?.save(found, for: track.videoId)
             return found
         }
-        // Nothing came back (no connection, usually): what was found last time, if lyrics are on.
-        // Only from a source that is still switched on, and reported the way a live answer is, so
-        // the provider picker shows the row the panel credits.
-        guard !Task.isCancelled, let saved = store?.load(track.videoId),
-            preferences.activeSources.contains(saved.source)
-        else { return nil }
-        await onEvent?(.finished(saved.source, saved))
-        return saved
+        return nil
     }
 
     /// Shareable lyrics for writing to a media file. Display-only sources are skipped at lookup.
@@ -195,7 +195,7 @@ public final class LyricsRepository: Sendable {
             let identified = try? await withLyricsDeadline(Self.identifyTimeout) {
                 try await identifier.identify(identifyRequest)
             }
-            if let identified = identified ?? nil, !identified.kIsBlank {
+            if let identified = identified.flatMap({ $0 }), !identified.kIsBlank {
                 recordings[track.videoId] = identified
                 request.isrc = identified
             }
@@ -212,12 +212,9 @@ public final class LyricsRepository: Sendable {
         let launch: @Sendable (LyricsSource) -> Task<LyricsResult?, Never> = { [self] source in
             Task { await self.attempt(source, request: source == .spicyLyrics ? trusted : started, onEvent: onEvent) }
         }
-        // Genius is a plain text web scraper. To preserve bandwidth and avoid rate limits, it
-        // starts lazily and is only contacted if every higher-priority source missed.
-        // Spicy Lyrics also starts only when needed, so a higher-priority hit uses no quota.
-        for source in sequence where source != .genius && source != .spicyLyrics {
-            bag.insert(source, launch(source))
-        }
+        // Launch in priority waves of up to 3 providers instead of fanning out all 14+ sources
+        // simultaneously. Genius and Spicy Lyrics are deferred until actually reached in priority order.
+        let staggeredWaves = bag.startWaves(sequence, launch: launch)
 
         return await withTaskCancellationHandler {
             var lineSynced: LyricsResult?
@@ -226,7 +223,7 @@ public final class LyricsRepository: Sendable {
                 if Task.isCancelled { break }
                 // Already holding a line-synced (or plain) answer: Genius has nothing to add.
                 if lineSynced != nil && source == .genius { continue }
-                let task = bag.task(for: source) ?? bag.insert(source, launch(source))
+                let task = bag.task(for: source, launch: launch)
                 guard let found = await task.value else { continue }
                 if found.isWordSynced {
                     winner = found
@@ -239,11 +236,14 @@ public final class LyricsRepository: Sendable {
                 // A plain answer held as the fallback gives way to a timed one behind it.
                 if lineSynced == nil || (found.isTimed && lineSynced?.isTimed == false) { lineSynced = found }
             }
+            staggeredWaves.cancel()
+            await staggeredWaves.value
             // Whoever lost the race is no longer worth waiting on — but is waited for, so
             // their cancellation is reported before this returns.
             await bag.cancelAndDrain()
             return winner ?? lineSynced
         } onCancel: {
+            staggeredWaves.cancel()
             bag.cancelAll()
         }
     }
@@ -281,7 +281,7 @@ public final class LyricsRepository: Sendable {
                 await onEvent?(.cancelled(source))
             } else {
                 lyricsLog.debug(
-                    "\(source.rawValue, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+                    "\(source.rawValue, privacy: .public) failed: \(error.localizedDescription, privacy: .private)")
                 await onEvent?(.finished(source, nil))
             }
             return nil
@@ -347,25 +347,53 @@ final class LyricsISRCMemory: Sendable {
 
 /// The race's provider tasks, cancellable from a cancellation handler.
 private final class LyricsTaskBag: Sendable {
-    private let tasks = OSAllocatedUnfairLock(initialState: [(LyricsSource, Task<LyricsResult?, Never>)]())
+    private let tasks = OSAllocatedUnfairLock(initialState: [LyricsSource: Task<LyricsResult?, Never>]())
 
-    @discardableResult
-    func insert(_ source: LyricsSource, _ task: Task<LyricsResult?, Never>) -> Task<LyricsResult?, Never> {
-        tasks.withLock { $0.append((source, task)) }
-        return task
+    func startWaves(
+        _ sequence: [LyricsSource], launch: @escaping @Sendable (LyricsSource) -> Task<LyricsResult?, Never>
+    ) -> Task<Void, Never> {
+        let eagerWaveSize = 3
+        let eagerSequence = sequence.filter { $0 != .genius && $0 != .spicyLyrics }
+        for source in eagerSequence.prefix(eagerWaveSize) {
+            task(for: source, launch: launch)
+        }
+        return Task { [self] in
+            guard eagerSequence.count > eagerWaveSize else { return }
+            var offset = eagerWaveSize
+            while offset < eagerSequence.count, !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(350))
+                guard !Task.isCancelled else { return }
+                let end = min(offset + eagerWaveSize, eagerSequence.count)
+                for source in eagerSequence[offset..<end] {
+                    task(for: source, launch: launch)
+                }
+                offset = end
+            }
+        }
     }
 
-    func task(for source: LyricsSource) -> Task<LyricsResult?, Never>? {
-        tasks.withLock { list in list.first { $0.0 == source }?.1 }
+    // The priority walk and the timer can reach the same source simultaneously.
+    @discardableResult
+    func task(
+        for source: LyricsSource, launch: @Sendable (LyricsSource) -> Task<LyricsResult?, Never>
+    ) -> Task<LyricsResult?, Never> {
+        tasks.withLock { pending in
+            if let existing = pending[source] { return existing }
+            guard !Task.isCancelled else { return Task { nil } }
+            let task = launch(source)
+            pending[source] = task
+            return task
+        }
     }
 
     func cancelAll() {
-        tasks.withLock { list in for task in list { task.1.cancel() } }
+        let pending = tasks.withLock { Array($0.values) }
+        for task in pending { task.cancel() }
     }
 
     func cancelAndDrain() async {
-        let all = tasks.withLock { list in list.map(\.1) }
-        for task in all { task.cancel() }
-        for task in all { _ = await task.value }
+        let pending = tasks.withLock { Array($0.values) }
+        for task in pending { task.cancel() }
+        for task in pending { _ = await task.value }
     }
 }

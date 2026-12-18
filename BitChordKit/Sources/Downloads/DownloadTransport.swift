@@ -73,6 +73,8 @@ public protocol DownloadTransport: AnyObject, Sendable {
 /// if nobody is waiting for it — the app was suspended or killed when it landed — the next
 /// ``download(_:key:progress:)`` for that key picks it up from disk instead of asking the network
 /// again.
+///
+/// SAFETY: Mutable transfer, waiter, and reattach state is guarded by `lock`.
 public final class URLSessionDownloadTransport: NSObject, DownloadTransport, URLSessionDownloadDelegate,
     @unchecked Sendable
 {

@@ -24,7 +24,7 @@ final class AlbumPlaylistPageTests: XCTestCase {
             AlbumPlaylistScreen(browseId: CollectionsFixtures.albumId, seed: nil), model: model,
             player: harness.player, inScene: true, settle: 0.8)
 
-        let found = await host.view.control(identifier: "detail.shuffle", label: L10n.shuffle)
+        let found = await host.view.control(identifier: "detail.shuffle", label: tr(.shuffle))
         let shuffle = try XCTUnwrap(found, "the Shuffle button is not on screen: \(host.view.renderedLabels)")
         XCTAssertTrue(shuffle.accessibilityActivate(), "the button took no tap")
 
@@ -102,7 +102,7 @@ final class AlbumPlaylistPageTests: XCTestCase {
         // Page 1 is rendered while page 2 ("t1") is still in flight via fillIn.
         XCTAssertEqual(store.page("VLPLdelayed")?.songs.value?.map(\.videoId), ["p1", "p2"])
 
-        let foundPlay = await host.view.control(identifier: "detail.play", label: L10n.play)
+        let foundPlay = await host.view.control(identifier: "detail.play", label: tr(.play))
         let playButton = try XCTUnwrap(foundPlay, "Play button missing: \(host.view.renderedLabels)")
         XCTAssertTrue(playButton.accessibilityActivate())
         XCTAssertEqual(harness.player.songs.map(\.videoId), ["p1", "p2"])
@@ -152,7 +152,7 @@ final class AlbumPlaylistPageTests: XCTestCase {
         XCTAssertEqual(service.calls.filter { $0 == "more:t1" }.count, 1)
         XCTAssertEqual(store.page("VLPLretry")?.songs.value?.map(\.videoId), ["p1", "p2"])
 
-        let foundPlay = await host.view.control(identifier: "detail.play", label: L10n.play)
+        let foundPlay = await host.view.control(identifier: "detail.play", label: tr(.play))
         let playButton = try XCTUnwrap(foundPlay, "Play button missing: \(host.view.renderedLabels)")
         XCTAssertTrue(playButton.accessibilityActivate())
 
@@ -200,7 +200,7 @@ final class AlbumPlaylistPageTests: XCTestCase {
             player: harness.player, inScene: true, settle: 0.2)
         await fulfillment(of: [entered], timeout: 5)
 
-        let foundPlay = await host.view.control(identifier: "detail.play", label: L10n.play)
+        let foundPlay = await host.view.control(identifier: "detail.play", label: tr(.play))
         let playButton = try XCTUnwrap(foundPlay, "Play button missing: \(host.view.renderedLabels)")
         XCTAssertTrue(playButton.accessibilityActivate())
 
@@ -256,7 +256,7 @@ final class AlbumPlaylistPageTests: XCTestCase {
         await fulfillment(of: [entered], timeout: 5)
 
         // Start playback at track 0 (14 upcoming context tracks >= 12): queue defers fetching t1.
-        let foundPlay = await host.view.control(identifier: "detail.play", label: L10n.play)
+        let foundPlay = await host.view.control(identifier: "detail.play", label: tr(.play))
         let playButton = try XCTUnwrap(foundPlay, "Play button missing: \(host.view.renderedLabels)")
         XCTAssertTrue(playButton.accessibilityActivate())
         XCTAssertEqual(harness.player.songs.count, 15)
@@ -302,7 +302,7 @@ final class AlbumPlaylistPageTests: XCTestCase {
         let (store, service) = makeCollectionsStore()
         service.songPages["VLPLempty"] = .init(songs: [], continuation: nil)
         await store.openPage("VLPLempty", seed: nil, type: .playlist)
-        XCTAssertEqual(store.page("VLPLempty")?.songs.errorMessage, L10n.noTracksHere)
+        XCTAssertEqual(store.page("VLPLempty")?.songs.errorMessage, tr(.noTracksHere))
         await store.openPage("VLPLmissing", seed: nil, type: .playlist)
         XCTAssertNotNil(store.page("VLPLmissing")?.songs.errorMessage)
     }
@@ -405,7 +405,7 @@ final class AlbumPlaylistPageTests: XCTestCase {
             host.additionalSafeAreaInsets = UIEdgeInsets(top: 60, left: 0, bottom: 0, right: 0)
             host.view.setNeedsLayout()
             host.view.layoutIfNeeded()
-            try await Task.sleep(for: .milliseconds(300))
+            await settleAsyncTasks()
 
             func barTitle() -> String {
                 allViews(host.view).compactMap { $0 as? UINavigationBar }.first?.topItem?.title ?? ""

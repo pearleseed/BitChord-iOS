@@ -15,11 +15,11 @@ struct AudioPipelineSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             VStack(spacing: 4) {
-                Text(L10n.audioPipeline)
+                Text(tr(.audioPipeline))
                     .font(.headline)
                     .foregroundStyle(.white)
                     .accessibilityAddTraits(.isHeader)
-                Text(L10n.audioPipelineSubtitle)
+                Text(tr(.audioPipelineSubtitle))
                     .font(.footnote)
                     .foregroundStyle(.white.opacity(0.7))
             }
@@ -46,7 +46,7 @@ struct AudioPipelineSheet: View {
             Button {
                 dismiss()
             } label: {
-                Text(L10n.done)
+                Text(tr(.done))
                     .font(.body.weight(.semibold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity, minHeight: 52)
@@ -84,7 +84,7 @@ private struct StageView: View {
         HStack(alignment: .top, spacing: 14) {
             VStack(spacing: 0) {
                 Image(systemName: stage.kind.playerSymbol)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.caption2.weight(.semibold))
                     .foregroundStyle(.white.opacity(0.75))
                     .frame(width: 23, height: 23)
                     .background(Circle().fill(Color(white: 0.075)))

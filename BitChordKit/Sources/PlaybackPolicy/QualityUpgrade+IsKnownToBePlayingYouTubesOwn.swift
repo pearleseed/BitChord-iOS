@@ -23,17 +23,17 @@ extension QualityUpgrade {
 
     /// Test seam: whether `mediaId` has had its second look this play.
     func hasAnswered(_ mediaId: String) -> Bool {
-        lock.withLock { state.asked.contains(mediaId) }
+        withState { $0.asked.contains(mediaId) }
     }
 
     /// Test seam: puts `mediaId` in the state a completed second look leaves it.
     func markAnsweredForTest(_ mediaId: String) {
-        _ = lock.withLock { state.asked.insert(mediaId) }
+        _ = withState { $0.asked.insert(mediaId) }
     }
 
     /// Abandons the second look for `mediaId` — the queue has moved on. Cancels any lookup it held.
     public func forget(_ mediaId: String) {
-        let (pending, followUp): (Pending?, Pending?) = lock.withLock {
+        let (pending, followUp): (Pending?, Pending?) = withState { state in
             let pending = state.pending.removeValue(forKey: mediaId)
             let followUp = state.followUps.removeValue(forKey: mediaId)
             state.forced[mediaId] = nil
@@ -54,7 +54,7 @@ extension QualityUpgrade {
     /// player still holds resolves nothing, so nothing else would ask again — this is the promise
     /// ``lookAgain(_:playingDurationSec:)`` makes about a cancelled search.
     public func setAside(_ mediaId: String) {
-        let (inFlight, followUp): (Task<ResolvedStream?, Never>?, Pending?) = lock.withLock {
+        let (inFlight, followUp): (Task<ResolvedStream?, Never>?, Pending?) = withState { state in
             let inFlight = state.pending[mediaId]?.inFlight
             state.pending[mediaId]?.inFlight = nil
             state.pending[mediaId]?.generation = UUID()
@@ -74,7 +74,7 @@ extension QualityUpgrade {
     /// and does not survive being contradicted by the listener. A lookup already in flight is left
     /// alone: it is the answer being waited for, not a stale one.
     public func askByHand(_ mediaId: String) {
-        lock.withLock {
+        withState { state in
             state.handAsked.insert(mediaId)
             state.asked.remove(mediaId)
             state.refused.remove(mediaId)
@@ -145,7 +145,7 @@ extension QualityUpgrade {
     /// - a shelved or forced stream from a source the ceiling now skips is dropped, except a forced
     ///   one in `keep`: the copy the player is reading, which plays out.
     public func onCeilingLowered(keep: Set<String>, permitted: (ResolvedStream) -> Bool) {
-        let (lookups, followUps): ([Task<ResolvedStream?, Never>], [Pending]) = lock.withLock {
+        let (lookups, followUps): ([Task<ResolvedStream?, Never>], [Pending]) = withState { state in
             let lookups = state.pending.values.compactMap(\.inFlight)
             for id in state.pending.keys {
                 state.pending[id]?.inFlight = nil
@@ -169,7 +169,7 @@ extension QualityUpgrade {
     /// ``StreamChoice`` is deliberately not reset: it records which source is filling each on-disk
     /// cache entry, and those entries outlive the player.
     public func forgetLastSession() {
-        let ids: Set<String> = lock.withLock {
+        let ids: Set<String> = withState { state in
             Set(state.pending.keys)
                 .union(state.followUps.keys)
                 .union(state.forced.keys)
@@ -178,7 +178,7 @@ extension QualityUpgrade {
         }
         // Via forget, so a live lookup is torn down properly and its badge goes out with it.
         ids.forEach(forget)
-        lock.withLock {
+        withState { state in
             state.asked.removeAll()
             state.refused.removeAll()
         }
@@ -188,7 +188,7 @@ extension QualityUpgrade {
 
     /// Parks `stream` for `mediaId`, to be picked up when the item is reopened.
     public func force(_ mediaId: String, stream: ResolvedStream) {
-        lock.withLock { state.forced[mediaId] = stream }
+        withState { $0.forced[mediaId] = stream }
     }
 
     /// Re-arms the lossless pass only after a lossy stream has actually swapped in. A failed
@@ -196,7 +196,7 @@ extension QualityUpgrade {
     /// interruption attempt.
     @discardableResult
     public func continueAfterLossySwap(_ mediaId: String) -> Bool {
-        let rearmed: Bool = lock.withLock {
+        let rearmed: Bool = withState { state in
             guard let next = state.followUps.removeValue(forKey: mediaId) else { return false }
             state.pending[mediaId] = next
             state.asked.remove(mediaId)
@@ -214,7 +214,7 @@ extension QualityUpgrade {
         guard PlaybackURI.queryValue(Self.marker, in: uri)?.hasPrefix(Self.upgraded) == true,
             let videoId = PlaybackURI.queryValue(PlaybackURI.videoIdParameter, in: uri)
         else { return nil }
-        return lock.withLock { state.forced[videoId] }
+        return withState { $0.forced[videoId] }
     }
 
     /// The same URI, marked so the player rebuilds it and each upgrade gets its own cache entry:

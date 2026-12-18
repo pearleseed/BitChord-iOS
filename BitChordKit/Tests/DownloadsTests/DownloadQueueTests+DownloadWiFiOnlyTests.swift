@@ -49,7 +49,7 @@ final class DownloadWiFiOnlyTests: XCTestCase {
         let outcome = harness.manager.download([song("wait")])
         XCTAssertEqual(outcome, DownloadRequestOutcome(queued: 1, waitingForWiFi: true))
 
-        try await Task.sleep(for: .milliseconds(200))
+        for _ in 0..<16 { await Task.yield() }
         XCTAssertTrue(harness.stub.requests.isEmpty, "not a byte on cellular")
         XCTAssertTrue(harness.resolver.requests.isEmpty, "not even the lookup")
         XCTAssertEqual(harness.manager.active["wait"], .queued)
@@ -67,7 +67,7 @@ final class DownloadWiFiOnlyTests: XCTestCase {
         let harness = DownloadHarness(root: try makeTemporaryDirectory(), network: .cellular)
         harness.serveYouTube(pattern(1_500))
         harness.manager.enqueue(song("released"))
-        try await Task.sleep(for: .milliseconds(100))
+        for _ in 0..<16 { await Task.yield() }
         XCTAssertTrue(harness.manager.isWaitingForWiFi)
 
         harness.settings.wifiOnlyDownloads = false
@@ -95,7 +95,7 @@ final class DownloadWiFiOnlyTests: XCTestCase {
         await waitUntil("the gate to see cellular") { !harness.manager.downloadsAllowed }
         gate.open()
         await waitUntil("the first range to land") { (fraction(harness.manager, "roam") ?? 0) > 0.3 }
-        try await Task.sleep(for: .milliseconds(200))
+        for _ in 0..<16 { await Task.yield() }
 
         XCTAssertEqual(ranges(harness.stub), ["bytes=0-999"], "nothing more on cellular")
         XCTAssertNotNil(fraction(harness.manager, "roam"), "still running, not failed")
@@ -138,7 +138,7 @@ final class DownloadRelaunchTests: XCTestCase {
         harness.terminate()
         harness.network.send(.cellular)
         harness.launch()
-        try await Task.sleep(for: .milliseconds(200))
+        for _ in 0..<16 { await Task.yield() }
         XCTAssertEqual(lookups.count, 1, "no lyric lookup on cellular")
 
         harness.network.send(.wifi)
@@ -255,6 +255,7 @@ final class DownloadRelaunchTests: XCTestCase {
         harness.manager.cancel("gone")
         gate.open()
         await harness.manager.waitUntilIdle()
+        await harness.manager.flushPersistence()
 
         harness.launch()
         await harness.manager.waitUntilIdle()

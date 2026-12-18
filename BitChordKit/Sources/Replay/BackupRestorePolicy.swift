@@ -5,6 +5,7 @@ import Foundation
 public enum BackupRestoreError: Error, Hashable, LocalizedError, Sendable {
     case notConfirmed
     case notValidated
+    case fileTooLarge(bytes: Int, limit: Int)
 
     public var errorDescription: String? {
         switch self {
@@ -12,6 +13,9 @@ public enum BackupRestoreError: Error, Hashable, LocalizedError, Sendable {
             return "Restore was cancelled before replacing local data"
         case .notValidated:
             return "Backup could not be validated"
+        case .fileTooLarge(_, let limit):
+            let megabytes = limit / (1024 * 1024)
+            return "Backup file exceeds the \(megabytes) MB size limit"
         }
     }
 }
@@ -20,6 +24,14 @@ public enum BackupRestoreError: Error, Hashable, LocalizedError, Sendable {
 /// a rollback copy of local listening history and preferences so mid-restore failures never leave
 /// partial or corrupted local state.
 public enum BackupRestorePolicy {
+    public static let maximumImportBytes = 32 * 1024 * 1024
+
+    public static func validateImportSize(_ byteCount: Int) throws {
+        guard byteCount <= maximumImportBytes else {
+            throw BackupRestoreError.fileTooLarge(bytes: byteCount, limit: maximumImportBytes)
+        }
+    }
+
     /// Returns true only when the backup archive has been validated and the user explicitly
     /// confirmed replacing local state.
     public static func mayReplace(validated: Bool, confirmed: Bool) -> Bool {
@@ -38,10 +50,11 @@ public enum BackupRestorePolicy {
         confirmed: Bool = true,
         stats: ReplayListeningStats,
         settings: AppSettings,
-        reloadSearchHistory: (() -> Void)? = nil,
-        applyListening: (([ReplayStoredBucket]) throws -> Void)? = nil,
-        applySettings: (([String: SettingValue]) throws -> Void)? = nil
+        reloadSearchHistory: (@MainActor () -> Void)? = nil,
+        applyListening: (@MainActor ([ReplayStoredBucket]) throws -> Void)? = nil,
+        applySettings: (@MainActor ([String: SettingValue]) throws -> Void)? = nil
     ) throws -> ReplayBackupFile.Summary {
+        try validateImportSize(data.count)
         let file = try ReplayBackup.decode(data)
         try applyWithRollback(
             validated: true,
@@ -70,9 +83,9 @@ public enum BackupRestorePolicy {
         settingsValues: [String: SettingValue],
         stats: ReplayListeningStats,
         settings: AppSettings,
-        reloadSearchHistory: (() -> Void)? = nil,
-        applyListening: (([ReplayStoredBucket]) throws -> Void)? = nil,
-        applySettings: (([String: SettingValue]) throws -> Void)? = nil
+        reloadSearchHistory: (@MainActor () -> Void)? = nil,
+        applyListening: (@MainActor ([ReplayStoredBucket]) throws -> Void)? = nil,
+        applySettings: (@MainActor ([String: SettingValue]) throws -> Void)? = nil
     ) throws {
         guard validated else { throw BackupRestoreError.notValidated }
         guard mayReplace(validated: validated, confirmed: confirmed) else {

@@ -147,6 +147,9 @@ public enum PartyServerConfig {
         } else {
             portSuffix = ""
         }
+        if scheme == "http" && !NetworkHostPolicy.isLocalNetworkHost(canonicalHost) {
+            return .invalid(.invalidScheme)
+        }
         return .valid(normalizedUrl: "\(scheme)://\(canonicalHost)\(portSuffix)\(canonicalPath)")
     }
 
@@ -173,8 +176,8 @@ public enum PartyServerConfig {
     public static func resolveServerConnection(
         customServer: String,
         defaultServer: String,
-        probeCustom: () async -> PartyProbeResult,
-        probeDefault: () async -> PartyProbeResult
+        probeCustom: @Sendable () async -> PartyProbeResult,
+        probeDefault: @Sendable () async -> PartyProbeResult
     ) async -> (effective: String, state: PartyServerConnectionState) {
         let normCustom: String = {
             if case .valid(let url) = parseAndNormalizeServerUrl(customServer) { return url }
@@ -205,8 +208,8 @@ public enum PartyServerConfig {
     public static func computeHealthResolution(
         customServer: String,
         defaultServer: String,
-        probeCustom: () async -> Bool,
-        probeDefault: () async -> Bool
+        probeCustom: @Sendable () async -> Bool,
+        probeDefault: @Sendable () async -> Bool
     ) async -> PartyHealthResolution {
         let custom = normalizeServerBase(customServer)
         let hasCustom = !custom.isEmpty && custom != defaultServer

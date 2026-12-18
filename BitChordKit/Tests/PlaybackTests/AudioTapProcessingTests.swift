@@ -221,6 +221,93 @@ final class AudioTapProcessingTests: EngineTestCase {
         await waitUntil("tap running") { (entry.tap?.processedFrameCount ?? 0) > 4_000 }
         XCTAssertNotNil(entry.tap?.silence.lastSound, "the detector heard the tone")
     }
+
+    func testUnprepareDefersResetUntilRenderingEnds() {
+        let processor = RecordingProcessor(deck: .deckA)
+        let binding = DeckProcessorBinding(processor: processor)
+        let item = PlayableItem(
+            id: "teardown", title: "Track", artist: "Artist", source: .file(URL(fileURLWithPath: "/dev/null")))
+        let tap = TapContext(
+            item: item, loudnessDb: nil, binding: binding, silence: LiveSilenceDetector(threshold: 0.01))
+        XCTAssertTrue(binding.enter())
+        XCTAssertTrue(binding.claim(by: tap, formatWord: 1))
+        tap.unprepare()
+        XCTAssertEqual(processor.resetCount, 0)
+        XCTAssertFalse(binding.enter())
+        binding.leave()
+        XCTAssertEqual(processor.resetCount, 1)
+        tap.unprepare()
+        XCTAssertEqual(processor.resetCount, 1)
+    }
+
+    func testTapContextAndSilenceDetectorConcurrentStress() async throws {
+        let processor = RecordingProcessor(deck: .deckA)
+        let binding = DeckProcessorBinding(processor: processor)
+        let silence = LiveSilenceDetector(threshold: 0.01)
+        let item = PlayableItem(
+            id: "stress-item", title: "Stress", artist: "Artist", source: .file(URL(fileURLWithPath: "/dev/null")))
+        let tapContext = TapContext(item: item, loudnessDb: -3.0, binding: binding, silence: silence)
+
+        let asbd = AudioStreamBasicDescription(
+            mSampleRate: 48_000, mFormatID: kAudioFormatLinearPCM,
+            mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsNonInterleaved | kAudioFormatFlagIsPacked,
+            mBytesPerPacket: 4, mFramesPerPacket: 1, mBytesPerFrame: 4, mChannelsPerFrame: 2,
+            mBitsPerChannel: 32, mReserved: 0)
+        tapContext.prepare(maxFrames: 512, asbd: asbd)
+
+        let renderTask = Task.detached {
+            try Self.renderStressFrames(into: tapContext)
+        }
+        let controlTask = Task.detached {
+            Self.driveSilenceControls(tapContext: tapContext, silence: silence)
+        }
+
+        try await renderTask.value
+        await controlTask.value
+        tapContext.unprepare()
+        XCTAssertEqual(tapContext.processedFrameCount, 400 * 256)
+        _ = asbd
+    }
+
+    nonisolated private static func renderStressFrames(into tapContext: TapContext) throws {
+        let frames = 256
+        var left = [Float](repeating: 0.25, count: frames)
+        var right = [Float](repeating: 0.25, count: frames)
+        let list = AudioBufferList.allocate(maximumBuffers: 2)
+        defer { free(list.unsafeMutablePointer) }
+        try left.withUnsafeMutableBufferPointer { lBuf in
+            try right.withUnsafeMutableBufferPointer { rBuf in
+                list[0] = AudioBuffer(
+                    mNumberChannels: 1, mDataByteSize: UInt32(frames * 4), mData: try XCTUnwrap(lBuf.baseAddress))
+                list[1] = AudioBuffer(
+                    mNumberChannels: 1, mDataByteSize: UInt32(frames * 4), mData: try XCTUnwrap(rBuf.baseAddress))
+                for idx in 0..<400 {
+                    let start = Double(idx * frames) / 48_000
+                    let range = CMTimeRange(
+                        start: CMTime(seconds: start, preferredTimescale: 48_000),
+                        duration: CMTime(seconds: Double(frames) / 48_000, preferredTimescale: 48_000))
+                    let silent = (idx / 50) % 2 == 1
+                    lBuf.update(repeating: silent ? 0 : 0.25)
+                    rBuf.update(repeating: silent ? 0 : 0.25)
+                    tapContext.process(list.unsafeMutablePointer, frames: frames, range: range, endOfStream: false)
+                }
+            }
+        }
+    }
+
+    nonisolated private static func driveSilenceControls(tapContext: TapContext, silence: LiveSilenceDetector) {
+        for idx in 0..<400 {
+            if idx % 40 == 10 { silence.beginSkipping() }
+            if idx % 40 == 25 { silence.endSkipping() }
+            if idx % 90 == 0 { silence.reset() }
+            _ = silence.ongoingRun
+            _ = silence.lastSound
+            _ = silence.isSkipping
+            _ = silence.resumePoint
+            _ = tapContext.processedFrameCount
+            _ = tapContext.currentFormat
+        }
+    }
 }
 
 /// How an item's content is told apart: the decoder's format first, the source's claim second.

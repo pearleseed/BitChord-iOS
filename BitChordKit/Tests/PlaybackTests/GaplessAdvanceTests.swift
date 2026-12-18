@@ -83,7 +83,9 @@ final class GaplessAdvanceTests: EngineTestCase {
 
         XCTAssertTrue(testHarness.engine.skipToNext())
 
-        let logged = { TrackLog.shared.heldLines.map(\.text).filter { $0.contains("first audio for \(second.id) ") } }
+        let logged = {
+            TrackLog.shared.heldLines.map(\.text).filter { $0.contains("first audio for \(second.id) ") }
+        }
         await waitUntil("its first audio is logged") { !logged().isEmpty }
         XCTAssertTrue(testHarness.engine.deck(deckID).isPlaying, "logged only once the player plays")
         XCTAssertEqual(logged().count, 1)

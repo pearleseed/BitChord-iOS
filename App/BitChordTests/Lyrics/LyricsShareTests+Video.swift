@@ -34,8 +34,7 @@ extension LyricsShareTests {
     }
 
     func testOnlyImportedAudioCanBeMixed() async throws {
-        let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).caf")
-        defer { try? FileManager.default.removeItem(at: url) }
+        let url = makeTemporaryDirectory(self).appending(path: "\(UUID().uuidString).caf")
         do {
             let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1))
             let file = try AVAudioFile(forWriting: url, settings: format.settings)
@@ -61,9 +60,7 @@ extension LyricsShareTests {
     }
 
     func testRestrictedAndCancelledMoviesLeaveNoFiles() async throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = makeTemporaryDirectory(self)
         var denied = try movieRequest()
         denied.source = .spicyLyrics
         do {
@@ -75,9 +72,8 @@ extension LyricsShareTests {
         let job = Task {
             try await LyricsMovie.make(request, story: false, logo: true, audio: false, root: root)
         }
-        for _ in 0..<1000 {
-            if try !FileManager.default.contentsOfDirectory(atPath: root.path).isEmpty { break }
-            try await Task.sleep(for: .milliseconds(1))
+        await pollOnMain(timeout: 2, step: .milliseconds(5)) {
+            (try? !FileManager.default.contentsOfDirectory(atPath: root.path).isEmpty) == true
         }
         job.cancel()
         do {

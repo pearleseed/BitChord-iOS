@@ -14,11 +14,14 @@ import Foundation
 /// three kept, as Android's `KEPT_PLAYERS`), because the script is ~3 MB and rotates only every
 /// few days. Verified live on 2026-09-26: WEB_REMIX, TVHTML5_SIMPLY and MWEB formats deciphered
 /// here serve the whole file without a PoToken.
+typealias UserDefaultsBox = UncheckedSendableBox<UserDefaults>
+
 public actor StreamCipherSolver {
     private let session: URLSession
     private let cacheDirectory: URL?
     private let remoteConfigURL: URL?
-    private let defaults: UserDefaults?
+    private let defaultsBox: UserDefaultsBox?
+    private var defaults: UserDefaults? { defaultsBox?.value }
     private let now: @Sendable () -> Date
     private let fallbackHash: @Sendable () async -> String?
 
@@ -60,6 +63,28 @@ public actor StreamCipherSolver {
     ///   - remoteConfigURL: the per-player table; nil derives every config from the script alone.
     ///   - fallbackHash: another way to learn the player version (the music shell's `jsUrl`),
     ///     used when the iframe API loader cannot be read.
+    init(
+        session: URLSession = BitChordHTTP.session,
+        cacheDirectory: URL? = StreamCipherSolver.defaultCacheDirectory,
+        remoteConfigURL: URL? = StreamCipherSolver.defaultRemoteConfigURL,
+        defaultsBox: UserDefaultsBox?,
+        now: @escaping @Sendable () -> Date = { Date() },
+        fallbackHash: @escaping @Sendable () async -> String? = { nil }
+    ) {
+        self.session = session
+        self.cacheDirectory = cacheDirectory
+        self.remoteConfigURL = remoteConfigURL
+        self.defaultsBox = defaultsBox
+        self.now = now
+        self.fallbackHash = fallbackHash
+        if let data = defaultsBox?.value.data(forKey: Self.defaultsTableKey),
+            case .success(let configs, _) = PlayerConfigTable.parse(data)
+        {
+            remoteTable = configs
+            remoteFetchedAt = defaultsBox?.value.object(forKey: Self.defaultsTableDateKey) as? Date
+        }
+    }
+
     public init(
         session: URLSession = BitChordHTTP.session,
         cacheDirectory: URL? = StreamCipherSolver.defaultCacheDirectory,
@@ -68,18 +93,9 @@ public actor StreamCipherSolver {
         now: @escaping @Sendable () -> Date = { Date() },
         fallbackHash: @escaping @Sendable () async -> String? = { nil }
     ) {
-        self.session = session
-        self.cacheDirectory = cacheDirectory
-        self.remoteConfigURL = remoteConfigURL
-        self.defaults = defaults
-        self.now = now
-        self.fallbackHash = fallbackHash
-        if let data = defaults?.data(forKey: Self.defaultsTableKey),
-            case .success(let configs, _) = PlayerConfigTable.parse(data)
-        {
-            remoteTable = configs
-            remoteFetchedAt = defaults?.object(forKey: Self.defaultsTableDateKey) as? Date
-        }
+        self.init(
+            session: session, cacheDirectory: cacheDirectory, remoteConfigURL: remoteConfigURL,
+            defaultsBox: defaults.map(UserDefaultsBox.init), now: now, fallbackHash: fallbackHash)
     }
 
 }
@@ -114,7 +130,7 @@ extension StreamCipherSolver {
         do {
             return try await loadedRuntime().config.signatureTimestamp
         } catch {
-            streamLog.warning("no signature timestamp: \(error.localizedDescription, privacy: .public)")
+            streamLog.warning("no signature timestamp: \(error.localizedDescription, privacy: .private)")
             return nil
         }
     }
@@ -162,13 +178,15 @@ extension StreamCipherSolver {
         lastForcedRefresh = now()
         currentHash = nil
         runtime = nil
-        // A build already in flight read the table this rejection doubts; it must not become `runtime`.
+        // A build already in flight read the table this rejection doubts; cancel and discard it.
+        loading?.cancel()
         loading = nil
         loadingHash = nil
         rejections += 1
         let refreshed = await refreshRemoteTable(force: true)
         // Builds that started during the fetch read the old table too.
         runtime = nil
+        loading?.cancel()
         loading = nil
         loadingHash = nil
         rejections += 1
@@ -215,7 +233,9 @@ extension StreamCipherSolver {
         var failures: [String] = []
         for config in candidates {
             do {
-                let runtime = try PlayerScriptRuntime(hash: hash, playerSource: source, config: config)
+                let runtime = try await Task.detached(priority: .userInitiated) {
+                    try PlayerScriptRuntime(hash: hash, playerSource: source, config: config)
+                }.value
                 let milliseconds = Int(now().timeIntervalSince(started) * 1000)
                 streamLog.debug(
                     "player \(hash, privacy: .public) ready in \(milliseconds)ms (sts \(config.signatureTimestamp))")
@@ -238,7 +258,7 @@ extension StreamCipherSolver {
             let (data, _) = try await session.data(for: request)
             found = PlayerScriptLocator.hash(inIframeAPI: String(repairingUTF8: data))
         } catch {
-            streamLog.warning("iframe API fetch failed: \(error.localizedDescription, privacy: .public)")
+            streamLog.warning("iframe API fetch failed: \(error.localizedDescription, privacy: .private)")
         }
         if found == nil { found = await fallbackHash() }
         if found == nil, let runtime { found = runtime.hash }
@@ -290,7 +310,7 @@ extension StreamCipherSolver {
             }
             for stale in sorted.dropFirst(Self.keptPlayers) { try? manager.removeItem(at: stale) }
         } catch {
-            streamLog.warning("could not cache player script: \(error.localizedDescription, privacy: .public)")
+            streamLog.warning("could not cache player script: \(error.localizedDescription, privacy: .private)")
         }
     }
 }
@@ -346,10 +366,10 @@ extension StreamCipherSolver {
                 return true
             case .failure(let reason):
                 // Keep the last good table rather than trust a broken one.
-                streamLog.warning("rejected player config table: \(reason, privacy: .public)")
+                streamLog.warning("rejected player config table: \(reason, privacy: .private)")
             }
         } catch {
-            streamLog.warning("player config table fetch failed: \(error.localizedDescription, privacy: .public)")
+            streamLog.warning("player config table fetch failed: \(error.localizedDescription, privacy: .private)")
         }
         return false
     }

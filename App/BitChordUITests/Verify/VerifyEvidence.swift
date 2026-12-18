@@ -4,6 +4,7 @@ import XCTest
 /// Each `capture` keeps a named screenshot in the result bundle, even when the test passes, so a
 /// run can be checked by eye in Xcode's test report. Name steps "1-launched", "2-…" so they sort in order.
 extension XCTestCase {
+    @MainActor
     func capture(_ app: XCUIApplication, _ name: String) {
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = name
@@ -14,6 +15,7 @@ extension XCTestCase {
     /// The app as a user starts it for a verification drive: `-uitesting` gives an empty queue, and
     /// `arguments` adds a demo mode or deep open (the screens under `Features/` read them, mostly in
     /// `*DebugLaunch.swift` and `*DemoService.swift`).
+    @MainActor
     func launchForVerify(_ arguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         // Another drive may have left the queue or lyrics open.

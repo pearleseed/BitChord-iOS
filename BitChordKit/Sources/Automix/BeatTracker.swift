@@ -31,7 +31,7 @@ import os
 ///
 /// Everything here is optional. A missing model, an unreadable graph, a rate mismatch, too few
 /// peaks, all resolve to nil, and the caller keeps whatever it had.
-final class BeatTracker: @unchecked Sendable {
+final class BeatTracker: Sendable {
     private static let logger = BitChordLogging.logger("Automix")
 
     /// A tracked grid on the analysed audio's own timeline, in seconds.

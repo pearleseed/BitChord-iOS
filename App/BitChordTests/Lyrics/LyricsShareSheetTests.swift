@@ -12,15 +12,15 @@ final class LyricsShareSheetTests: XCTestCase {
 
     /// The sheet's copy is the app's, which follows the reader's language: pin English so these
     /// comparisons mean something on a phone that is not.
-    override func setUp() {
-        super.setUp()
+    @MainActor
+    override func setUp() async throws {
         savedOverride = LanguageBundle.override
         LanguageBundle.override = "en"
     }
 
-    override func tearDown() {
+    @MainActor
+    override func tearDown() async throws {
         LanguageBundle.override = savedOverride
-        super.tearDown()
     }
 
     private let request = LyricsShareRequest(
@@ -42,17 +42,17 @@ final class LyricsShareSheetTests: XCTestCase {
         await model.render()
         XCTAssertTrue(model.ready)
         XCTAssertEqual(shapes.drawn, [false], "a card opens as the strip its lines make")
-        XCTAssertEqual(model.storyLabel, L10n.lyricsShareStory)
+        XCTAssertEqual(model.storyLabel, tr(.lyricsShareStory))
 
         await model.toggleStory()
         XCTAssertTrue(model.story)
         XCTAssertEqual(shapes.drawn, [false, true], "the toggle redraws the same passage as a full story")
-        XCTAssertEqual(model.storyLabel, L10n.lyricsShareStoryRevert)
+        XCTAssertEqual(model.storyLabel, tr(.lyricsShareStoryRevert))
 
         await model.toggleStory()
         XCTAssertFalse(model.story)
         XCTAssertEqual(shapes.drawn, [false, true, false])
-        XCTAssertEqual(model.storyLabel, L10n.lyricsShareStory)
+        XCTAssertEqual(model.storyLabel, tr(.lyricsShareStory))
     }
 
     func testAStoryCanStartAsAStory() async {
@@ -64,7 +64,7 @@ final class LyricsShareSheetTests: XCTestCase {
                 shapes.drawn.append(story)
                 return UIImage()
             })
-        XCTAssertEqual(model.storyLabel, L10n.lyricsShareStoryRevert)
+        XCTAssertEqual(model.storyLabel, tr(.lyricsShareStoryRevert))
         await model.render()
         XCTAssertEqual(shapes.drawn, [true])
     }
@@ -85,7 +85,7 @@ final class LyricsShareSheetTests: XCTestCase {
         await model.save()
         XCTAssertTrue(model.saved)
         XCTAssertFalse(model.canSave, "the button says Saved! rather than offering it again")
-        XCTAssertEqual(model.saveLabel, L10n.savedBang)
+        XCTAssertEqual(model.saveLabel, tr(.savedBang))
         await model.save()
         XCTAssertEqual(counter.saves, 1)
     }
@@ -106,7 +106,7 @@ final class LyricsShareSheetTests: XCTestCase {
 
         await model.toggleStory()
         XCTAssertTrue(model.canSave, "the story has not been saved yet")
-        XCTAssertEqual(model.saveLabel, L10n.save)
+        XCTAssertEqual(model.saveLabel, tr(.save))
     }
 
     /// A save in flight owns the picture it was handed: reshaping the card underneath it would
@@ -148,13 +148,13 @@ final class LyricsShareSheetTests: XCTestCase {
 
     /// The sheet's copy is Android 1.8's, so a card shared from either phone reads the same.
     func testTheSheetsCopyMatchesAndroid() {
-        XCTAssertEqual(L10n.lyricsShareTitle, "Share lyrics")
-        XCTAssertEqual(L10n.lyricsShareDescription, "The lines you picked, laid out on a card with the cover.")
-        XCTAssertEqual(L10n.lyricsShareStory, "Make it a story")
-        XCTAssertEqual(L10n.lyricsShareStoryRevert, "Back to the card")
-        XCTAssertEqual(L10n.lyricsSharePickLimit, "Card is full")
-        XCTAssertEqual(L10n.savedBang, "Saved!")
-        XCTAssertEqual(L10n.shareYourLyrics, "Send your lyrics card")
-        XCTAssertEqual(L10n.yourLyricsCard, "Your lyrics card")
+        XCTAssertEqual(tr(.lyricsShareTitle), "Share lyrics")
+        XCTAssertEqual(tr(.lyricsShareDescription), "The lines you picked, laid out on a card with the cover.")
+        XCTAssertEqual(tr(.lyricsShareStory), "Make it a story")
+        XCTAssertEqual(tr(.lyricsShareStoryRevert), "Back to the card")
+        XCTAssertEqual(tr(.lyricsSharePickLimit), "Card is full")
+        XCTAssertEqual(tr(.savedBang), "Saved!")
+        XCTAssertEqual(tr(.shareYourLyrics), "Send your lyrics card")
+        XCTAssertEqual(tr(.yourLyricsCard), "Your lyrics card")
     }
 }

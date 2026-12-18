@@ -1,5 +1,6 @@
 import BitChordCore
 import Foundation
+import os
 
 // Ports data/stats/ArtistFacts.kt: what the Replay knows about an artist beyond their name —
 // their picture, their page, and what kind of music they make.
@@ -45,8 +46,9 @@ public struct ReplayArtistCard: Hashable, Sendable {
     }
 }
 
-public final class ReplayArtistFacts: ReplayArtistFactsReading, @unchecked Sendable {
+public final class ReplayArtistFacts: ReplayArtistFactsReading, Sendable {
     public static let fileName = "artist_facts.json"
+    public static let databaseFileName = "artist_facts.sqlite3"
     /// An artist neither service has heard of is asked about again after this long — the reason
     /// for a miss is as often a dropped connection as an unknown artist.
     public static let retryIntervalDays = 14
@@ -54,7 +56,7 @@ public final class ReplayArtistFacts: ReplayArtistFactsReading, @unchecked Senda
     public static let maxGenresPerArtist = 2
     public static let maxArtists = 4_000
 
-    struct StoredArtist: Codable, Hashable {
+    struct StoredArtist: Codable, Hashable, Sendable {
         var key: String
         var genres: [String] = []
         var genresAt: Int64 = 0
@@ -68,31 +70,47 @@ public final class ReplayArtistFacts: ReplayArtistFactsReading, @unchecked Senda
         var artists: [StoredArtist] = []
     }
 
+    private struct State: Sendable {
+        var genresEnabled: Bool
+        var cardProvider: (@Sendable (String) async -> ReplayArtistCard?)?
+        var tagProvider: (@Sendable (String) async -> [String])?
+        var known: [String: StoredArtist] = [:]
+        var queued: Set<String> = []
+        var pending: [String] = []
+        var dirty = false
+        var revisionValue = 0
+    }
+
     private let store: JSONFileStore
-    private let nowMillis: () -> Int64
+    private let nowMillis: @Sendable () -> Int64
+    private let state: OSAllocatedUnfairLock<State>
+    private let databaseLock = OSAllocatedUnfairLock<SQLiteSyncDatabase?>(initialState: nil)
+
     /// Whether genre lookups may run and their answers count. The app wires this to its
     /// `replayGenres` setting and the presence of a Last.fm key.
-    public var genresEnabled: Bool
+    public var genresEnabled: Bool {
+        get { state.withLock { $0.genresEnabled } }
+        set { state.withLock { $0.genresEnabled = newValue } }
+    }
     /// A YouTube Music artist search for the name, or nil when the app hasn't wired one.
-    public var cardProvider: (@Sendable (String) async -> ReplayArtistCard?)?
+    public var cardProvider: (@Sendable (String) async -> ReplayArtistCard?)? {
+        get { state.withLock { $0.cardProvider } }
+        set { state.withLock { $0.cardProvider = newValue } }
+    }
     /// Raw Last.fm `artist.getTopTags` tag names for the name (highest first), or nil unwired.
-    public var tagProvider: (@Sendable (String) async -> [String])?
-
-    private let lock = NSLock()
-    private var known: [String: StoredArtist] = [:]
-    private var queued: Set<String> = []
-    private var pending: [String] = []
-    private var dirty = false
-    private var revisionValue = 0
+    public var tagProvider: (@Sendable (String) async -> [String])? {
+        get { state.withLock { $0.tagProvider } }
+        set { state.withLock { $0.tagProvider = newValue } }
+    }
 
     public init(
         store: JSONFileStore,
         genresEnabled: Bool = false,
-        nowMillis: @escaping () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }
+        nowMillis: @escaping @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }
     ) {
         self.store = store
-        self.genresEnabled = genresEnabled
         self.nowMillis = nowMillis
+        self.state = OSAllocatedUnfairLock(initialState: State(genresEnabled: genresEnabled))
     }
 
     public static func standard(genresEnabled: Bool = false) -> ReplayArtistFacts {
@@ -104,27 +122,30 @@ public final class ReplayArtistFacts: ReplayArtistFactsReading, @unchecked Senda
     /// Bumped whenever a lookup lands. The Replay reads these facts once while building its
     /// charts, so a picture arriving a second after the page opened would otherwise not appear
     /// until the page was opened again — which for a page opened a few times a year means never.
-    public var replayFactsRevision: Int { lock.withLock { revisionValue } }
+    public var replayFactsRevision: Int { state.withLock { $0.revisionValue } }
 
     /// Names currently queued for lookup, oldest first. Exposed for the app's drain scheduling
     /// and for tests.
-    public var pendingArtists: [String] { lock.withLock { pending } }
+    public var pendingArtists: [String] { state.withLock { $0.pending } }
 
     public func replayGenres(for artist: String) -> [String] {
-        lock.withLock {
-            guard genresEnabled else { return [] }
-            return known[key(artist)]?.genres ?? []
+        let itemKey = key(artist)
+        return state.withLock {
+            guard $0.genresEnabled else { return [] }
+            return $0.known[itemKey]?.genres ?? []
         }
     }
 
     /// A picture of the artist, or nil to fall back to whatever the row has.
     public func replayImage(for artist: String) -> String? {
-        lock.withLock { known[key(artist)]?.image }
+        let itemKey = key(artist)
+        return state.withLock { $0.known[itemKey]?.image }
     }
 
     /// The artist's page, so a chart row opens it without searching first.
     public func replayBrowseId(for artist: String) -> String? {
-        lock.withLock { known[key(artist)]?.browseId }
+        let itemKey = key(artist)
+        return state.withLock { $0.known[itemKey]?.browseId }
     }
 
     /// An artist was played. Looks them up if anything about them is missing.
@@ -136,21 +157,22 @@ public final class ReplayArtistFacts: ReplayArtistFactsReading, @unchecked Senda
     }
 
     public func noticed(_ artist: String) {
-        let enabled = lock.withLock { genresEnabled }
-        lock.withLock {
-            let trimmed = artist.trimmingCharacters(in: .whitespacesAndNewlines)
-            let itemKey = key(trimmed)
+        let now = nowMillis()
+        let trimmed = artist.trimmingCharacters(in: .whitespacesAndNewlines)
+        let itemKey = key(trimmed)
+        state.withLock { state in
             if itemKey.isEmpty || itemKey.count > Self.maxNameLength { return }
-            if let entry = known[itemKey], !wants(entry, genresEnabled: enabled) { return }
-            if queued.contains(itemKey) { return }
-            queued.insert(itemKey)
-            pending.append(trimmed)
+            if let entry = state.known[itemKey], !Self.wants(entry, genresEnabled: state.genresEnabled, now: now) {
+                return
+            }
+            if state.queued.contains(itemKey) { return }
+            state.queued.insert(itemKey)
+            state.pending.append(trimmed)
         }
     }
 
-    private func wants(_ entry: StoredArtist, genresEnabled: Bool) -> Bool {
-        let now = nowMillis()
-        let retryMs = Int64(Self.retryIntervalDays) * 86_400_000
+    private static func wants(_ entry: StoredArtist, genresEnabled: Bool, now: Int64) -> Bool {
+        let retryMs = Int64(retryIntervalDays) * 86_400_000
         let wantsCard = entry.browseId == nil && now - entry.cardAt > retryMs
         let wantsGenres = genresEnabled && entry.genres.isEmpty && now - entry.genresAt > retryMs
         return wantsCard || wantsGenres
@@ -164,46 +186,55 @@ public final class ReplayArtistFacts: ReplayArtistFactsReading, @unchecked Senda
     /// per lookup meant a few hundred kilobytes per artist during a backfill.
     public func resolvePending() async {
         while true {
-            let name: String? = lock.withLock {
-                guard !pending.isEmpty else { return nil }
-                return pending.removeFirst()
+            let name: String? = state.withLock { state in
+                guard !state.pending.isEmpty else { return nil }
+                return state.pending.removeFirst()
             }
             guard let name else { break }
-            if replayBrowseId(for: name) == nil, let cardProvider {
+            let itemKey = key(name)
+            let snapshot = state.withLock {
+                (
+                    browseId: $0.known[itemKey]?.browseId,
+                    genresEmpty: $0.known[itemKey]?.genres.isEmpty ?? true,
+                    genresEnabled: $0.genresEnabled,
+                    cardProvider: $0.cardProvider,
+                    tagProvider: $0.tagProvider
+                )
+            }
+            if snapshot.browseId == nil, let cardProvider = snapshot.cardProvider {
                 // Only when the hit is actually this artist. A search for a name nobody has
                 // heard of still returns *something*, and filing a stranger's photograph under
                 // someone else's name is worse than keeping the sleeve.
                 let hit = await cardProvider(name)
                     .flatMap { $0.title.compare(name, options: .caseInsensitive) == .orderedSame ? $0 : nil }
-                lock.withLock {
-                    let itemKey = key(name)
-                    var entry = known[itemKey] ?? StoredArtist(key: itemKey)
+                let now = nowMillis()
+                state.withLock { state in
+                    var entry = state.known[itemKey] ?? StoredArtist(key: itemKey)
                     if let image = hit?.imageUrl { entry.image = image }
                     if let browseId = hit?.browseId { entry.browseId = browseId }
                     // A miss or a wrong-artist hit still counts as asked, or it is asked on every play.
-                    entry.cardAt = nowMillis()
-                    known[itemKey] = entry
-                    dirty = true
+                    entry.cardAt = now
+                    state.known[itemKey] = entry
+                    state.dirty = true
                 }
             }
-            let enabled = lock.withLock { genresEnabled }
-            if enabled, let tagProvider, (lock.withLock { known[key(name)]?.genres.isEmpty ?? true }) {
+            if snapshot.genresEnabled, let tagProvider = snapshot.tagProvider, snapshot.genresEmpty {
                 let tags = await tagProvider(name)
                 let genres = tags.lazy.compactMap(Self.canonical).reduce(into: [String]()) { acc, genre in
                     if !acc.contains(genre) { acc.append(genre) }
                 }.prefix(Self.maxGenresPerArtist)
-                lock.withLock {
-                    let itemKey = key(name)
-                    var entry = known[itemKey] ?? StoredArtist(key: itemKey)
+                let now = nowMillis()
+                state.withLock { state in
+                    var entry = state.known[itemKey] ?? StoredArtist(key: itemKey)
                     entry.genres = Array(genres)
-                    entry.genresAt = nowMillis()
-                    known[itemKey] = entry
-                    dirty = true
+                    entry.genresAt = now
+                    state.known[itemKey] = entry
+                    state.dirty = true
                 }
             }
-            lock.withLock {
-                revisionValue += 1
-                _ = queued.remove(key(name))
+            state.withLock { state in
+                state.revisionValue += 1
+                _ = state.queued.remove(itemKey)
             }
         }
         save()
@@ -237,22 +268,139 @@ public final class ReplayArtistFacts: ReplayArtistFactsReading, @unchecked Senda
 
     // MARK: Persistence
 
+    private func openDatabase() -> SQLiteSyncDatabase? {
+        if let existing = databaseLock.withLock({ $0 }) { return existing }
+        let dbURL = store.url(for: Self.databaseFileName)
+        let migration = """
+            CREATE TABLE IF NOT EXISTS artist_facts (
+                key TEXT PRIMARY KEY,
+                genres_json BLOB NOT NULL,
+                genres_at INTEGER NOT NULL,
+                image TEXT,
+                browse_id TEXT,
+                card_at INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_artist_facts_recency
+                ON artist_facts(MAX(card_at, genres_at));
+            """
+        guard let db = try? SQLiteSyncDatabase(url: dbURL, migrations: [migration]) else {
+            return nil
+        }
+        databaseLock.withLock { if $0 == nil { $0 = db } }
+        return databaseLock.withLock { $0 } ?? db
+    }
+
     public func load() {
-        guard let stored: Stored = try? store.load(Stored.self, from: Self.fileName) else { return }
-        lock.withLock {
-            for artist in stored.artists { known[artist.key] = artist }
+        guard let db = openDatabase() else { return }
+        let rows: [StoredArtist] =
+            (try? db.query(
+                "SELECT key, genres_json, genres_at, image, browse_id, card_at FROM artist_facts"
+            ) { row in
+                let key = row.string(0) ?? ""
+                let genresData = row.data(1)
+                let genres = (try? JSONDecoder().decode([String].self, from: genresData)) ?? []
+                return StoredArtist(
+                    key: key,
+                    genres: genres,
+                    genresAt: row.int64(2),
+                    image: row.string(3),
+                    browseId: row.string(4),
+                    cardAt: row.int64(5)
+                )
+            }) ?? []
+
+        var mergedByKey = Dictionary(uniqueKeysWithValues: rows.map { ($0.key, $0) })
+
+        // One-time import from legacy artist_facts.json -> .migrated after SQLite verify.
+        if let stored: Stored = try? store.load(Stored.self, from: Self.fileName) {
+            let imported = stored.artists.filter { !$0.key.isEmpty }
+            if !imported.isEmpty {
+                let insertedCount = try? db.transaction { conn -> Int in
+                    let encoder = JSONEncoder()
+                    for artist in imported {
+                        let genresData = (try? encoder.encode(artist.genres)) ?? Data("[]".utf8)
+                        try conn.execute(
+                            """
+                            INSERT INTO artist_facts (key, genres_json, genres_at, image, browse_id, card_at)
+                            VALUES (?, ?, ?, ?, ?, ?)
+                            ON CONFLICT(key) DO UPDATE SET
+                                genres_json = excluded.genres_json,
+                                genres_at = excluded.genres_at,
+                                image = COALESCE(excluded.image, artist_facts.image),
+                                browse_id = COALESCE(excluded.browse_id, artist_facts.browse_id),
+                                card_at = MAX(excluded.card_at, artist_facts.card_at)
+                            """,
+                            bindings: [
+                                .text(artist.key),
+                                .blob(genresData),
+                                .integer(artist.genresAt),
+                                artist.image.map { .text($0) } ?? .null,
+                                artist.browseId.map { .text($0) } ?? .null,
+                                .integer(artist.cardAt)
+                            ]
+                        )
+                    }
+                    let countRows = try conn.query("SELECT COUNT(*) FROM artist_facts") { $0.int(0) }
+                    return countRows.first ?? 0
+                }
+                if (insertedCount ?? 0) >= imported.count {
+                    let legacyURL = store.url(for: Self.fileName)
+                    let migratedURL = legacyURL.appendingPathExtension("migrated")
+                    if !FileManager.default.fileExists(atPath: migratedURL.path) {
+                        try? FileManager.default.moveItem(at: legacyURL, to: migratedURL)
+                    }
+                    for artist in imported {
+                        mergedByKey[artist.key] = artist
+                    }
+                }
+            } else {
+                let legacyURL = store.url(for: Self.fileName)
+                let migratedURL = legacyURL.appendingPathExtension("migrated")
+                if !FileManager.default.fileExists(atPath: migratedURL.path) {
+                    try? FileManager.default.moveItem(at: legacyURL, to: migratedURL)
+                }
+            }
+        }
+
+        let finalMerged = mergedByKey
+        state.withLock { state in
+            for (artistKey, artist) in finalMerged {
+                state.known[artistKey] = artist
+            }
         }
     }
 
     public func save() {
-        let shouldSave = lock.withLock { dirty }
-        guard shouldSave else { return }
-        lock.withLock { dirty = false }
-        let artists: [StoredArtist] = lock.withLock {
-            known.values.sorted { max($0.cardAt, $0.genresAt) > max($1.cardAt, $1.genresAt) }
-                .prefix(Self.maxArtists).map { $0 }
+        let artists: [StoredArtist]? = state.withLock { state in
+            guard state.dirty else { return nil }
+            state.dirty = false
+            return state.known.values
+                .sorted { max($0.cardAt, $0.genresAt) > max($1.cardAt, $1.genresAt) }
+                .prefix(Self.maxArtists)
+                .map { $0 }
         }
-        try? store.save(Stored(artists: artists), to: Self.fileName)
+        guard let artists, let db = openDatabase() else { return }
+        let encoder = JSONEncoder()
+        try? db.transaction { conn in
+            try conn.execute("DELETE FROM artist_facts")
+            for artist in artists {
+                let genresData = (try? encoder.encode(artist.genres)) ?? Data("[]".utf8)
+                try conn.execute(
+                    """
+                    INSERT INTO artist_facts (key, genres_json, genres_at, image, browse_id, card_at)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    bindings: [
+                        .text(artist.key),
+                        .blob(genresData),
+                        .integer(artist.genresAt),
+                        artist.image.map { .text($0) } ?? .null,
+                        artist.browseId.map { .text($0) } ?? .null,
+                        .integer(artist.cardAt)
+                    ]
+                )
+            }
+        }
     }
 
     /// Genres whose display name isn't just their words capitalised.

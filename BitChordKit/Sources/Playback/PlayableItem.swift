@@ -131,13 +131,21 @@ extension PlayableItem: Hashable {
 }
 
 /// What opening a ``PlayableItem/Source`` produced.
-struct OpenedAudio: @unchecked Sendable {
-    let asset: AVURLAsset
+struct OpenedAudio: Sendable {
+    private let assetBox: UncheckedSendableBox<AVURLAsset>
+    var asset: AVURLAsset { assetBox.value }
     let loudnessDb: Double?
     let declaredFormat: StreamFormat?
     /// Whether the open said what it opened (a ``PlayableItem/Source/resolvedAsset(_:)``): its
     /// `declaredFormat` then stands, nil included, over the item's.
     var settlesFormat = false
+
+    init(asset: AVURLAsset, loudnessDb: Double?, declaredFormat: StreamFormat?, settlesFormat: Bool = false) {
+        self.assetBox = UncheckedSendableBox(asset)
+        self.loudnessDb = loudnessDb
+        self.declaredFormat = declaredFormat
+        self.settlesFormat = settlesFormat
+    }
 }
 
 extension PlayableItem.Source {

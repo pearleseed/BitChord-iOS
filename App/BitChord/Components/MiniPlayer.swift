@@ -41,6 +41,8 @@ enum MiniPlayerStyle: Hashable {
 /// The mini player. Shown by the tab shell only while something is loaded.
 struct MiniPlayer: View {
     @Environment(\.prefersReducedMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     let tab: AppTab
     var style: MiniPlayerStyle = .floating
 
@@ -139,7 +141,8 @@ struct MiniPlayer: View {
             .modifier(FloatingOuterLayout(enabled: style == .floating))
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("miniPlayer")
-            .accessibilityAction(named: Text(L10n.nowPlaying)) { router.nowPlaying.open() }
+            .accessibilityAction(named: Text(tr(.nowPlaying))) { router.nowPlaying.open() }
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
     }
 
     @ViewBuilder
@@ -168,20 +171,27 @@ struct MiniPlayer: View {
                         .padding(.horizontal, 22)
                         .padding(.bottom, 1)
                 }
-            if #available(iOS 26.0, *), !settings.reduceDynamicBlur {
+            let opaqueSurface = settings.reduceDynamicBlur || reduceTransparency
+            let stroke = AppTheme.borderStroke(Color.primary.opacity(0.08), contrast: colorSchemeContrast)
+            if #available(iOS 26.0, *), !opaqueSurface {
                 padded
                     .glassEffect(.regular.interactive(), in: shape)
+                    .overlay {
+                        if colorSchemeContrast == .increased {
+                            shape.strokeBorder(stroke.color, lineWidth: stroke.width)
+                        }
+                    }
                     .contentShape(shape)
             } else {
                 padded
                     .background {
-                        if settings.reduceDynamicBlur {
+                        if opaqueSurface {
                             shape.fill(Color(.secondarySystemBackground))
                         } else {
                             shape.fill(.regularMaterial)
                         }
                     }
-                    .overlay(shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+                    .overlay(shape.strokeBorder(stroke.color, lineWidth: stroke.width))
                     .clipShape(shape)
                     .contentShape(shape)
             }
@@ -284,7 +294,7 @@ struct MiniPlayer: View {
             haptics.play(.skipPrevious)
             player.previous()
         case .blocked:
-            player.notice = QueueNotice(message: L10n.listenTogetherHostOnlyNotice, symbol: nil)
+            player.notice = QueueNotice(message: tr(.listenTogetherHostOnlyNotice), symbol: nil)
         case .none:
             break
         }
@@ -295,20 +305,22 @@ struct MiniPlayer: View {
 /// second position only redraws this, not the bar (PlayerConnection.kt's `PlaybackPosition`).
 private struct MiniPlayerProgress: View {
     @Environment(PlayerController.self) private var player
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
     var body: some View {
         let duration = player.duration
         let position = player.position
         let fraction = duration > 0 ? min(max(position / duration, 0), 1) : 0
+        let barOpacity = AppTheme.foregroundOpacity(0.55, contrast: colorSchemeContrast)
         GeometryReader { proxy in
             Capsule()
-                .fill(Color.primary.opacity(0.55))
+                .fill(Color.primary.opacity(barOpacity))
                 .frame(width: proxy.size.width * fraction, height: 2)
         }
         .frame(height: 2)
         .accessibilityElement()
         .accessibilityIdentifier("miniPlayer.progress")
-        .accessibilityLabel(L10n.nowPlaying)
+        .accessibilityLabel(tr(.nowPlaying))
         .accessibilityValue(String(format: "%.1f", position))
     }
 }
@@ -347,8 +359,8 @@ private struct MiniPlayerTransport: View {
 
     @ViewBuilder
     private var playPauseButton: some View {
-        let buttonWidth: CGFloat = style == .tabBarAccessory ? 36 : 44
-        let iconSize: CGFloat = style == .tabBarAccessory ? 19 : 24
+        let buttonWidth: CGFloat = 44
+        let iconFont: Font = style == .tabBarAccessory ? .title3.weight(.semibold) : .title2.weight(.semibold)
         if player.isBuffering && player.playWhenReady {
             ProgressView()
                 .frame(width: buttonWidth, height: 44)
@@ -359,32 +371,32 @@ private struct MiniPlayerTransport: View {
                 player.togglePlayPause()
             } label: {
                 Image(systemName: player.playWhenReady ? AppSymbol.pause : AppSymbol.play)
-                    .font(.system(size: iconSize, weight: .semibold))
+                    .font(iconFont)
                     .frame(width: buttonWidth, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(player.playWhenReady ? L10n.pause : L10n.play)
+            .accessibilityLabel(player.playWhenReady ? tr(.pause) : tr(.play))
             .accessibilityIdentifier("miniPlayer.playPause")
         }
     }
 
     private var nextButton: some View {
-        let buttonWidth: CGFloat = style == .tabBarAccessory ? 36 : 44
-        let iconSize: CGFloat = style == .tabBarAccessory ? 18 : 22
+        let buttonWidth: CGFloat = 44
+        let iconFont: Font = style == .tabBarAccessory ? .headline.weight(.semibold) : .title3.weight(.semibold)
         return Button {
             Haptics.shared.play(.skipNext)
             player.next()
         } label: {
             Image(systemName: AppSymbol.next)
-                .font(.system(size: iconSize, weight: .semibold))
+                .font(iconFont)
                 .frame(width: buttonWidth, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(player.controlsLocked)
         .opacity(player.controlsLocked ? 0.3 : 1)
-        .accessibilityLabel(L10n.widgetNext)
+        .accessibilityLabel(tr(.widgetNext))
         .accessibilityIdentifier("miniPlayer.next")
     }
 }
@@ -415,6 +427,8 @@ private struct MiniPlayerArtwork: View {
     @Environment(PlayerController.self) private var player
     @Environment(AppSettings.self) private var settings
     @Environment(\.prefersReducedMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
     @State private var miniMix = MixCoverState()
     @State private var isLowPowerMode = MixPresentation.isLowPowerModeEnabled()

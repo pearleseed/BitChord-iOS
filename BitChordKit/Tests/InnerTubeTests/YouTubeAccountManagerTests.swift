@@ -53,9 +53,10 @@ extension YouTubeAccountManagerTests {
             visitorData: nil, clientVersion: "1.20260922.09.00", loggedIn: true)
     }
 
-    private func waitUntil(_ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async {
-        for _ in 0..<300 where !condition() { try? await Task.sleep(for: .milliseconds(10)) }
-        XCTAssertTrue(condition(), "timed out", file: file, line: line)
+    private func waitUntil(_ condition: @MainActor () -> Bool, file: StaticString = #filePath, line: UInt = #line) async
+    {
+        let matched = await eventuallyOnMain(timeout: .seconds(3), condition)
+        XCTAssertTrue(matched, "timed out", file: file, line: line)
     }
 
     // MARK: - Signing in

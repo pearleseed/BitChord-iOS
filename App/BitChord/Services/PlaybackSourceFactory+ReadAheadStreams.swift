@@ -8,69 +8,21 @@ import os
 
 /// What the source race answered for tracks ahead, by video id: the copy read-ahead found is the
 /// one played, until it goes stale or a retry of the track forgets it.
-final class ReadAheadStreams: @unchecked Sendable {
+final class ReadAheadStreams: Sendable {
     /// About how long an add-on's stream is held in its own cache, and how long read-ahead's
     /// warm-up stands: past it the URL may be dead, and YouTube starts the track instead.
     static let freshness: TimeInterval = 5 * 60
     /// How long a stale entry is remembered as having been found.
     static let staleKept: TimeInterval = 60 * 60
 
-    private struct Entry {
+    private struct Entry: Sendable {
         var stream: ResolvedStream
         var request: StreamRequest
         var atmosAllowed: Bool
         var foundAt: Date
     }
 
-    let lock = NSLock()
-    private var entries: [String: Entry] = [:]
-
-    func put(_ stream: ResolvedStream, for videoId: String, request: StreamRequest, atmosAllowed: Bool) {
-        // YouTube's copy taken while the sources were still looking isn't the answer: kept, the
-        // track would start on it. Left out, the track asks again when it plays, by when the
-        // sources' late answer is usually in their cache; an answer already kept stands. Nor, in
-        // Queue only, is a source's copy below the request: the look ahead gave up on a better one.
-        // Off's quick copy is kept as it comes: it is what the track would start on anyway.
-        lock.withLock { keep(stream, for: videoId, request: request, atmosAllowed: atmosAllowed) }
-    }
-
-    /// ``put(_:for:request:atmosAllowed:)`` with `lock` held.
-    func keep(_ stream: ResolvedStream, for videoId: String, request: StreamRequest, atmosAllowed: Bool) {
-        guard !stream.belowRequest || (stream.origin != .youtube && !request.readsAheadFromSources) else { return }
-        let now = Date()
-        // Stale entries are kept a while, so ``wentStale(_:request:atmosAllowed:)`` can tell.
-        entries = entries.filter { now.timeIntervalSince($0.value.foundAt) < Self.staleKept }
-        entries[videoId] = Entry(stream: stream, request: request, atmosAllowed: atmosAllowed, foundAt: now)
-    }
-
-    /// The stream found for `videoId`, if it was found for this same request and Atmos switch (a
-    /// change of connection or setting since asks again) and is still fresh.
-    func stream(for videoId: String, request: StreamRequest, atmosAllowed: Bool) -> ResolvedStream? {
-        lock.withLock { kept(videoId, request: request, atmosAllowed: atmosAllowed) }
-    }
-
-    /// ``stream(for:request:atmosAllowed:)`` with `lock` held.
-    func kept(_ videoId: String, request: StreamRequest, atmosAllowed: Bool) -> ResolvedStream? {
-        guard let entry = entries[videoId], entry.request == request, entry.atmosAllowed == atmosAllowed,
-            Self.isFresh(entry)
-        else { return nil }
-        return entry.stream
-    }
-
-    /// Whether a copy was found for `videoId` under this request, and has gone past its freshness:
-    /// the track looks again, rather than playing a dead URL or starting on YouTube.
-    func wentStale(_ videoId: String, request: StreamRequest, atmosAllowed: Bool) -> Bool {
-        guard let entry = lock.withLock({ entries[videoId] }), entry.request == request,
-            entry.atmosAllowed == atmosAllowed
-        else { return false }
-        return !Self.isFresh(entry)
-    }
-
-    private static func isFresh(_ entry: Entry) -> Bool {
-        Date().timeIntervalSince(entry.foundAt) < freshness && !entry.stream.isExpired()
-    }
-
-    private struct Lookup {
+    private struct Lookup: Sendable {
         var task: Task<ResolvedStream, Error>
         var request: StreamRequest
         var atmosAllowed: Bool
@@ -80,7 +32,69 @@ final class ReadAheadStreams: @unchecked Sendable {
         var then: [@Sendable (ResolvedStream) async -> Void]
     }
 
-    private var lookups: [String: Lookup] = [:]
+    private struct State: Sendable {
+        var entries: [String: Entry] = [:]
+        var lookups: [String: Lookup] = [:]
+    }
+
+    private let state = OSAllocatedUnfairLock(initialState: State())
+
+    func put(_ stream: ResolvedStream, for videoId: String, request: StreamRequest, atmosAllowed: Bool) {
+        state.withLock { Self.keep(stream, for: videoId, request: request, atmosAllowed: atmosAllowed, in: &$0) }
+    }
+
+    private static func keep(
+        _ stream: ResolvedStream, for videoId: String, request: StreamRequest, atmosAllowed: Bool,
+        in state: inout State
+    ) {
+        guard !stream.belowRequest || (stream.origin != .youtube && !request.readsAheadFromSources) else { return }
+        let now = Date()
+        // Stale entries are kept a while, so ``wentStale(_:request:atmosAllowed:)`` can tell.
+        state.entries = state.entries.filter { now.timeIntervalSince($0.value.foundAt) < Self.staleKept }
+        state.entries[videoId] = Entry(stream: stream, request: request, atmosAllowed: atmosAllowed, foundAt: now)
+    }
+
+    /// The stream found for `videoId`, if it was found for this same request and Atmos switch (a
+    /// change of connection or setting since asks again) and is still fresh.
+    func stream(for videoId: String, request: StreamRequest, atmosAllowed: Bool) -> ResolvedStream? {
+        state.withLock { Self.kept(videoId, request: request, atmosAllowed: atmosAllowed, in: $0) }
+    }
+
+    private static func kept(
+        _ videoId: String, request: StreamRequest, atmosAllowed: Bool, in state: State
+    ) -> ResolvedStream? {
+        guard let entry = state.entries[videoId], entry.request == request, entry.atmosAllowed == atmosAllowed,
+            Self.isFresh(entry)
+        else { return nil }
+        return entry.stream
+    }
+
+    /// A lookup may have finished since the initial cache miss. Check both states together.
+    /// lookUp reuses a fresh entry and refreshes a stale one with the same source policy.
+    func hasLookAhead(for videoId: String, request: StreamRequest, atmosAllowed: Bool) -> Bool {
+        state.withLock { state in
+            if let lookup = state.lookups[videoId], lookup.request == request,
+                lookup.atmosAllowed == atmosAllowed
+            {
+                return true
+            }
+            guard let entry = state.entries[videoId] else { return false }
+            return entry.request == request && entry.atmosAllowed == atmosAllowed
+        }
+    }
+
+    /// Whether a copy was found for `videoId` under this request, and has gone past its freshness:
+    /// the track looks again, rather than playing a dead URL or starting on YouTube.
+    func wentStale(_ videoId: String, request: StreamRequest, atmosAllowed: Bool) -> Bool {
+        guard let entry = state.withLock({ $0.entries[videoId] }), entry.request == request,
+            entry.atmosAllowed == atmosAllowed
+        else { return false }
+        return !Self.isFresh(entry)
+    }
+
+    private static func isFresh(_ entry: Entry) -> Bool {
+        Date().timeIntervalSince(entry.foundAt) < freshness && !entry.stream.isExpired()
+    }
 
     /// The lookup for `videoId`: one already running for the same request, the answer one kept, or
     /// `resolve` started now. Unstructured, so it outlives whoever asked: its answer is kept when it
@@ -94,12 +108,12 @@ final class ReadAheadStreams: @unchecked Sendable {
         resolve: @escaping @Sendable () async throws -> ResolvedStream,
         then: (@Sendable (ResolvedStream) async -> Void)? = nil
     ) -> (task: Task<ResolvedStream, Error>, startedAt: ContinuousClock.Instant) {
-        lock.withLock {
-            if let running = lookups[videoId], running.request == request, running.atmosAllowed == atmosAllowed {
-                if let then { lookups[videoId]?.then.append(then) }
+        state.withLock { state in
+            if let running = state.lookups[videoId], running.request == request, running.atmosAllowed == atmosAllowed {
+                if let then { state.lookups[videoId]?.then.append(then) }
                 return (running.task, running.startedAt)
             }
-            if let stream = kept(videoId, request: request, atmosAllowed: atmosAllowed) {
+            if let stream = Self.kept(videoId, request: request, atmosAllowed: atmosAllowed, in: state) {
                 if let then { Task { await then(stream) } }
                 return (Task<ResolvedStream, Error> { stream }, ContinuousClock.now)
             }
@@ -126,7 +140,7 @@ final class ReadAheadStreams: @unchecked Sendable {
                 }
             }
             let startedAt = ContinuousClock.now
-            lookups[videoId] = Lookup(
+            state.lookups[videoId] = Lookup(
                 task: task, request: request, atmosAllowed: atmosAllowed, startedAt: startedAt, token: token,
                 then: then.map { [$0] } ?? [])
             return (task, startedAt)
@@ -135,8 +149,8 @@ final class ReadAheadStreams: @unchecked Sendable {
 
     /// The lookup still running for `videoId` under this request, if any.
     func lookup(for videoId: String, request: StreamRequest, atmosAllowed: Bool) -> Task<ResolvedStream, Error>? {
-        lock.withLock {
-            guard let running = lookups[videoId], running.request == request, running.atmosAllowed == atmosAllowed
+        state.withLock { state in
+            guard let running = state.lookups[videoId], running.request == request, running.atmosAllowed == atmosAllowed
             else { return nil }
             return running.task
         }
@@ -148,10 +162,13 @@ final class ReadAheadStreams: @unchecked Sendable {
     private func end(
         _ videoId: String, token: UUID, keeping answer: ResolvedStream? = nil
     ) -> [@Sendable (ResolvedStream) async -> Void]? {
-        lock.withLock {
-            guard let running = lookups[videoId], running.token == token else { return nil }
-            lookups[videoId] = nil
-            if let answer { keep(answer, for: videoId, request: running.request, atmosAllowed: running.atmosAllowed) }
+        state.withLock { state in
+            guard let running = state.lookups[videoId], running.token == token else { return nil }
+            state.lookups[videoId] = nil
+            if let answer {
+                Self.keep(
+                    answer, for: videoId, request: running.request, atmosAllowed: running.atmosAllowed, in: &state)
+            }
             return running.then
         }
     }
@@ -159,9 +176,9 @@ final class ReadAheadStreams: @unchecked Sendable {
     /// Drops what was found for `videoId`, and a lookup still running: a retry neither rejoins it
     /// nor has its answer put back.
     func forget(_ videoId: String) {
-        lock.withLock {
-            entries[videoId] = nil
-            lookups[videoId] = nil
+        state.withLock { state in
+            state.entries[videoId] = nil
+            state.lookups[videoId] = nil
         }
     }
 }
@@ -170,30 +187,33 @@ final class ReadAheadStreams: @unchecked Sendable {
 /// waits for the look ahead and hands back the copy's source, or nil when there is nothing to put
 /// under the sources' key (YouTube's stand-in). Found once, however often the cache asks (its
 /// whole-file pass retries); only a lookup that failed is asked again.
-final class LookAheadCopySource: AudioRangeDataSource, @unchecked Sendable {
+final class LookAheadCopySource: AudioRangeDataSource, Sendable {
     struct NoCopy: Error, CustomStringConvertible {
         var description: String { "the look ahead found no copy of the sources' to fetch" }
     }
 
+    private struct State: Sendable {
+        var finding: Task<any AudioRangeDataSource, Error>?
+        var found: (any AudioRangeDataSource)?
+        var expected: Int64?
+    }
+
     private let find: @Sendable () async throws -> (any AudioRangeDataSource)?
-    let lock = NSLock()
-    var finding: Task<any AudioRangeDataSource, Error>?
-    var found: (any AudioRangeDataSource)?
-    private var expected: Int64?
+    private let state = OSAllocatedUnfairLock(initialState: State())
 
     init(find: @escaping @Sendable () async throws -> (any AudioRangeDataSource)?) {
         self.find = find
     }
 
     func copy() async throws -> any AudioRangeDataSource {
-        let task = lock.withLock { () -> Task<any AudioRangeDataSource, Error> in
-            if let finding { return finding }
+        let task = state.withLock { state -> Task<any AudioRangeDataSource, Error> in
+            if let finding = state.finding { return finding }
             let find = self.find
             let task = Task<any AudioRangeDataSource, Error> {
                 guard let source = try await find() else { throw NoCopy() }
                 return source
             }
-            finding = task
+            state.finding = task
             return task
         }
         let source: any AudioRangeDataSource
@@ -202,21 +222,25 @@ final class LookAheadCopySource: AudioRangeDataSource, @unchecked Sendable {
         } catch {
             // A failed lookup is asked again on the cache's next retry; a copy that isn't the
             // sources' stays the answer, rather than a fresh race on every retry.
-            if !(error is NoCopy) { lock.withLock { if finding == task { finding = nil } } }
+            if !(error is NoCopy) {
+                state.withLock { state in
+                    if state.finding == task { state.finding = nil }
+                }
+            }
             throw error
         }
-        let expected = lock.withLock { () -> Int64? in
-            found = source
-            return self.expected
+        let expected = state.withLock { state -> Int64? in
+            state.found = source
+            return state.expected
         }
         source.expectContentLength(expected)
         return source
     }
 
     func expectContentLength(_ length: Int64?) {
-        let source = lock.withLock { () -> (any AudioRangeDataSource)? in
-            expected = length
-            return found
+        let source = state.withLock { state -> (any AudioRangeDataSource)? in
+            state.expected = length
+            return state.found
         }
         source?.expectContentLength(length)
     }
@@ -247,7 +271,7 @@ final class LookAheadCopySource: AudioRangeDataSource, @unchecked Sendable {
 
     /// The copy's own, once found; until then the cache's default.
     var maxRangeBytes: Int64 {
-        lock.withLock { found }?.maxRangeBytes ?? 1_024 * 1_024
+        state.withLock { $0.found }?.maxRangeBytes ?? 1_024 * 1_024
     }
 }
 
@@ -258,8 +282,8 @@ final class LookAheadCopySource: AudioRangeDataSource, @unchecked Sendable {
 /// (``becameCurrent(_:videoId:)``): no factory runs for it, and the key left behind named the copy
 /// swapped in. The oldest items go past ``limit``; the map used to be wiped instead, taking
 /// the playing row's key with it.
-final class PlayingCacheKeys: @unchecked Sendable {
-    struct Opened {
+final class PlayingCacheKeys: Sendable {
+    struct Opened: Sendable {
         var item: String
         var videoId: String
         var key: String
@@ -267,54 +291,57 @@ final class PlayingCacheKeys: @unchecked Sendable {
         var fromCache: Bool
     }
 
+    private struct State: Sendable {
+        /// Oldest first.
+        var opened: [Opened] = []
+        /// The item each video id's playing copy belongs to.
+        var current: [String: String] = [:]
+    }
+
     /// How many items are remembered: the row playing is the newest, a reused one is a few back.
     static let limit = 64
-    let lock = NSLock()
-    /// Oldest first.
-    var opened: [Opened] = []
-    /// The item each video id's playing copy belongs to.
-    private var current: [String: String] = [:]
+    private let state = OSAllocatedUnfairLock(initialState: State())
 
     func set(_ key: String, for videoId: String, item: String, fromCache: Bool = false) {
-        lock.withLock { remember(Opened(item: item, videoId: videoId, key: key, fromCache: fromCache)) }
+        state.withLock { Self.remember(Opened(item: item, videoId: videoId, key: key, fromCache: fromCache), in: &$0) }
     }
 
     /// The engine made `item` current. One it plays from the audio it already opened runs no
     /// factory, so its own key is put back.
     func becameCurrent(_ item: String, videoId: String) {
-        lock.withLock {
-            guard let known = opened.last(where: { $0.item == item }), known.videoId == videoId else { return }
-            remember(known)
+        state.withLock { state in
+            guard let known = state.opened.last(where: { $0.item == item }), known.videoId == videoId else { return }
+            Self.remember(known, in: &state)
         }
     }
 
     func key(for videoId: String) -> String? {
-        lock.withLock { playing(videoId)?.key }
+        state.withLock { Self.playing(videoId, in: $0)?.key }
     }
 
     func clearCurrent(for videoId: String, item: String) {
-        lock.withLock {
-            opened.removeAll { $0.item == item }
-            current[videoId] = nil
+        state.withLock { state in
+            state.opened.removeAll { $0.item == item }
+            state.current[videoId] = nil
         }
     }
 
     /// Whether the row's playing copy was served whole from the disk cache, without resolving.
     func playedFromCache(_ videoId: String) -> Bool {
-        lock.withLock { playing(videoId)?.fromCache ?? false }
+        state.withLock { Self.playing(videoId, in: $0)?.fromCache ?? false }
     }
 
-    private func remember(_ copy: Opened) {
-        opened.removeAll { $0.item == copy.item }
-        opened.append(copy)
-        current[copy.videoId] = copy.item
-        guard opened.count > Self.limit else { return }
-        let dropped = opened.removeFirst()
-        if current[dropped.videoId] == dropped.item { current[dropped.videoId] = nil }
+    private static func remember(_ copy: Opened, in state: inout State) {
+        state.opened.removeAll { $0.item == copy.item }
+        state.opened.append(copy)
+        state.current[copy.videoId] = copy.item
+        guard state.opened.count > Self.limit else { return }
+        let dropped = state.opened.removeFirst()
+        if state.current[dropped.videoId] == dropped.item { state.current[dropped.videoId] = nil }
     }
 
-    func playing(_ videoId: String) -> Opened? {
-        guard let item = current[videoId] else { return nil }
-        return opened.last { $0.item == item }
+    private static func playing(_ videoId: String, in state: State) -> Opened? {
+        guard let item = state.current[videoId] else { return nil }
+        return state.opened.last { $0.item == item }
     }
 }

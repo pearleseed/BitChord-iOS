@@ -1,3 +1,4 @@
+import BitChordCore
 import XCTest
 
 @testable import BitChord
@@ -12,20 +13,22 @@ final class DeadlineTests: XCTestCase {
 
     func testAnswersNilAtTheDeadlineWhateverTheWorkIsDoing() async {
         let value = await withDeadline(.milliseconds(100)) { () async -> Int? in
-            try? await Task.sleep(for: .seconds(30))
+            try? await SyncSignal().wait()
             return 7
         }
         XCTAssertNil(value)
     }
 
     func testAnswersNilWhenTheCallerIsCancelled() async {
+        let entered = AppAsyncSignal()
         let caller = Task {
             await withDeadline(.seconds(30)) { () async -> Int? in
-                try? await Task.sleep(for: .seconds(30))
+                await entered.signal()
+                try? await SyncSignal().wait()
                 return 7
             }
         }
-        try? await Task.sleep(for: .milliseconds(50))
+        await entered.wait()
         caller.cancel()
         let value = await caller.value
         XCTAssertNil(value)

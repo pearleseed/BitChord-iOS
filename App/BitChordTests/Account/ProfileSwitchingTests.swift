@@ -93,10 +93,10 @@ final class ProfileSwitchingTests: XCTestCase {
         XCTAssertEqual(ProfileSelectorText.accountHeading(sessions[0]), "maya@example.com")
         XCTAssertEqual(ProfileSelectorText.accountHeading(sessions[1]), "Maya Work", "no email: the name")
         XCTAssertEqual(
-            ProfileSelectorText.accountHeading(GoogleAccountSession(accountId: "x", cookie: "")), L10n.accounts)
+            ProfileSelectorText.accountHeading(GoogleAccountSession(accountId: "x", cookie: "")), tr(.accounts))
         XCTAssertEqual(ProfileSelectorText.profileSubtitle(sessions[0].profiles[0]), "@maya")
-        XCTAssertEqual(ProfileSelectorText.profileSubtitle(sessions[0].profiles[1]), L10n.brandAccount)
-        XCTAssertEqual(ProfileSelectorText.profileSubtitle(sessions[1].profiles[0]), L10n.personal)
+        XCTAssertEqual(ProfileSelectorText.profileSubtitle(sessions[0].profiles[1]), tr(.brandAccount))
+        XCTAssertEqual(ProfileSelectorText.profileSubtitle(sessions[1].profiles[0]), tr(.personal))
     }
 
     /// The avatar, Download and History items are Android's: none under Settings or the account

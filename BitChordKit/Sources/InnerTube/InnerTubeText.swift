@@ -6,16 +6,18 @@ import Foundation
 
 /// A compiled pattern with Kotlin's two ways of asking: `matches` (the whole string) and
 /// `containsMatchIn` (anywhere).
-struct TextPattern: @unchecked Sendable {
+struct TextPattern: Sendable {
     // NSRegularExpression is immutable and documented thread-safe; Swift's Regex is not Sendable.
-    private let whole: NSRegularExpression
-    private let anywhere: NSRegularExpression
+    private let wholeBox: UncheckedSendableBox<NSRegularExpression>
+    private let anywhereBox: UncheckedSendableBox<NSRegularExpression>
+    private var whole: NSRegularExpression { wholeBox.value }
+    private var anywhere: NSRegularExpression { anywhereBox.value }
 
     init(_ pattern: String, caseInsensitive: Bool = false) {
         let options: NSRegularExpression.Options = caseInsensitive ? [.caseInsensitive] : []
         // The patterns are literals in this module; a typo is a programming error caught by tests.
-        whole = compiledPattern(pattern: "^(?:\(pattern))\\z", options: options)
-        anywhere = compiledPattern(pattern: pattern, options: options)
+        wholeBox = UncheckedSendableBox(compiledPattern(pattern: "^(?:\(pattern))\\z", options: options))
+        anywhereBox = UncheckedSendableBox(compiledPattern(pattern: pattern, options: options))
     }
 
     /// Kotlin's `String.matches(Regex)`: the entire string matches.

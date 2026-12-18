@@ -38,19 +38,15 @@ extension ReadAheadWiringTests {
         let opening = Task { _ = try await open() }
         await waitUntil("the early open's lookup is running") { resolver.requests.count == 1 }
         let warming = Task { try await factory.prefetchItems(for: [song]).first?.warmUp?() }
-        try await Task.sleep(for: .milliseconds(200))
+        await settleAsyncTasks()
         resolver.answerSources()
         try await opening.value
         _ = try await warming.value
 
         let key = AudioCacheKey.substitute(videoId: song.videoId, atmosAllowed: true)
-        var head = Data()
-        for _ in 0..<100 where head.count < 4_096 {
-            if let reader = await cache.reader(for: key, requireComplete: false) {
-                head = await reader.read(at: 0, count: 4_096)
-            }
-            if head.count < 4_096 { try await Task.sleep(for: .milliseconds(100)) }
-        }
+        _ = await waitForBytes(cache, key, atLeast: 4_096)
+        let reader = await cache.reader(for: key, requireComplete: false)
+        let head = await reader?.read(at: 0, count: 4_096) ?? Data()
         XCTAssertEqual(head, try Data(contentsOf: file).prefix(4_096), "the joined lookup warmed the opening")
         XCTAssertEqual(resolver.requests.count, 1, "one lookup between them")
     }
@@ -78,7 +74,7 @@ extension ReadAheadWiringTests {
         let afterKey = AudioCacheKey.substitute(videoId: after.videoId, atmosAllowed: true)
         let opening = await waitForBytes(cache, afterKey, atLeast: PlaybackSourceFactory.openingBytes)
         XCTAssertEqual(opening, PlaybackSourceFactory.openingBytes, "the track after it has its opening")
-        try await Task.sleep(for: .milliseconds(500))
+        await settleAsyncTasks(ticks: 16)
         let held = await heldBytes(cache, afterKey)
         XCTAssertEqual(held, PlaybackSourceFactory.openingBytes, "and only its opening")
         XCTAssertEqual(resolver.requests.count, 2, "one lookup each")
@@ -104,7 +100,7 @@ extension ReadAheadWiringTests {
         let firstKey = AudioCacheKey.substitute(videoId: first.videoId, atmosAllowed: true)
         let opening = await waitForBytes(cache, firstKey, atLeast: PlaybackSourceFactory.openingBytes)
         XCTAssertEqual(opening, PlaybackSourceFactory.openingBytes, "the track that was next still has its opening")
-        try await Task.sleep(for: .milliseconds(500))
+        await settleAsyncTasks(ticks: 16)
         let held = await heldBytes(cache, firstKey)
         XCTAssertEqual(held, PlaybackSourceFactory.openingBytes, "and nothing past it: its whole-copy fetch stopped")
         await cache.cancelPrefetch()
@@ -124,7 +120,7 @@ extension ReadAheadWiringTests {
         let key = AudioCacheKey.substitute(videoId: next.videoId, atmosAllowed: true)
         let opening = await waitForBytes(cache, key, atLeast: PlaybackSourceFactory.openingBytes)
         XCTAssertEqual(opening, PlaybackSourceFactory.openingBytes, "the next track has its opening")
-        try await Task.sleep(for: .milliseconds(500))
+        await settleAsyncTasks(ticks: 16)
         let held = await heldBytes(cache, key)
         XCTAssertEqual(held, PlaybackSourceFactory.openingBytes, "and only its opening")
         await cache.cancelPrefetch()
@@ -249,7 +245,7 @@ extension ReadAheadWiringTests {
             return XCTFail("a streamed row opens an asset")
         }
         let opening = Task { _ = try await open() }
-        try await Task.sleep(for: .milliseconds(300))
+        await settleAsyncTasks()
         resolver.answerSources()
         try await opening.value
         warming.cancel()

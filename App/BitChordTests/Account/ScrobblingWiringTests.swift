@@ -14,18 +14,17 @@ final class ScrobblingWiringTests: XCTestCase {
     /// standing in for Last.fm at the endpoint Settings names: a signed mobile-session request,
     /// and the session it answers with.
     func testThePasswordLoginSendsASignedMobileSessionRequestAndReturnsTheSession() async throws {
-        let server = try LoopbackHTTPServer { _ in .json(#"{"session":{"name":"maya","key":"sk-live","subscriber":0}}"#)
-        }
-        try await server.start(for: self)
+        let http = HTTPRecordingStub { _ in .json(#"{"session":{"name":"maya","key":"sk-live","subscriber":0}}"#) }
         let settings = makeTestSettings()
         settings.lastfmApiKey = "api-key"
         settings.lastfmSecret = "api-secret"
-        settings.lastfmEndpoint = server.baseURL.appending(path: "2.0/").absoluteString
+        settings.lastfmEndpoint = "https://lastfm.test/2.0/"
 
-        let session = try await AccountScrobbling.liveLastfmSignIn(settings: settings)("maya", "hunter2")
+        let session = try await AccountScrobbling.liveLastfmSignIn(settings: settings, session: http.session)(
+            "maya", "hunter2")
 
         XCTAssertEqual(session, LastFMSessionInfo(username: "maya", sessionKey: "sk-live"))
-        let request = try XCTUnwrap(server.requests.first)
+        let request = try XCTUnwrap(http.requests.first)
         XCTAssertEqual(request.method, "POST")
         var fields = request.form
         XCTAssertEqual(fields["method"], "auth.getMobileSession")

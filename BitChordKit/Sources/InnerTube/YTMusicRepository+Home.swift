@@ -68,7 +68,8 @@ extension YTMusicRepository {
     /// A track played three times today is three rows in the feed; the dedupe costs the times, which
     /// is fine for "what you have been listening to".
     private func fetchHistory() async throws -> [Song] {
-        InnerTubeParser.collectSongsDeep(try await client.browse(Self.historyBrowseId)).distinct(by: \.videoId)
+        let (response, uploads) = try await client.browseWithUploads(Self.historyBrowseId)
+        return InnerTubeParser.collectSongsDeep(response, uploads: uploads).distinct(by: \.videoId)
     }
 
     /// The account's listening history, in the order YouTube Music keeps it — the page opened when
@@ -173,10 +174,12 @@ extension YTMusicRepository {
     /// UI asks ``searchContinuation(token:filter:)`` for later pages as the list nears its end.
     public func searchPage(query: String, filter: SearchFilter) async throws -> InnerTubeParser.SearchPage {
         try await call("search:\(filter.rawValue)") {
-            Self.deduplicated(
+            let (response, uploads) = try await self.client.searchWithUploads(query, params: filter.params)
+            return Self.deduplicated(
                 InnerTubeParser.parseSearchPage(
-                    try await self.client.search(query, params: filter.params),
-                    includeVideos: filter == .videos
+                    response,
+                    includeVideos: filter == .videos,
+                    uploads: uploads
                 ))
         }
     }
@@ -184,10 +187,12 @@ extension YTMusicRepository {
     /// The next page of a search, only when the result list needs it.
     public func searchContinuation(token: String, filter: SearchFilter) async throws -> InnerTubeParser.SearchPage {
         try await call("search:continuation") {
-            Self.deduplicated(
+            let (response, uploads) = try await self.client.searchContinuationWithUploads(token)
+            return Self.deduplicated(
                 InnerTubeParser.parseSearchPage(
-                    try await self.client.searchContinuation(token),
-                    includeVideos: filter == .videos
+                    response,
+                    includeVideos: filter == .videos,
+                    uploads: uploads
                 ))
         }
     }

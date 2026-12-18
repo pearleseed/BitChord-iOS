@@ -30,7 +30,9 @@ func requireLiveTests() throws {
 /// Serves canned responses to a `URLSession`, with no network. Each stubbed session gets its
 /// own routing table (matched by a header the session adds to every request), so tests can
 /// run side by side.
-final class StubURLProtocol: URLProtocol {
+///
+/// SAFETY: URLProtocol subclass whose mutable cancellation flag is lock-guarded via OSAllocatedUnfairLock.
+final class StubURLProtocol: URLProtocol, @unchecked Sendable {
     struct Reply {
         var status: Int
         var body: Data
@@ -76,7 +78,7 @@ final class StubURLProtocol: URLProtocol {
         Self.recorded.withLock { $0[id, default: []].append(captured) }
         let route = Self.routes.withLock { $0[id] }
         let reply = route?(captured) ?? .status(404)
-        let deliver = { [weak self] in
+        let deliver: @Sendable () -> Void = { [weak self] in
             guard let self, !self.cancelled.withLock({ $0 }) else { return }
             let response = HTTPURLResponse(
                 url: self.request.url!, statusCode: reply.status, httpVersion: "HTTP/1.1", headerFields: [:])!

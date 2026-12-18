@@ -25,8 +25,8 @@ public enum BitChordLogging {
 public enum DebugLog {
     public static func d(_ category: String, _ message: @autoclosure () -> String) {
         #if DEBUG
-            let text = message()
-            BitChordLogging.logger(category).debug("\(text, privacy: .public)")
+            let text = DiagnosticLog.scrub(message())
+            BitChordLogging.logger(category).debug("\(text, privacy: .private)")
             DiagnosticLog.shared.record(.debug, category: category, track: TrackLog.currentTrack, message: text)
         #else
             file(.debug, category, message)
@@ -35,8 +35,8 @@ public enum DebugLog {
 
     public static func i(_ category: String, _ message: @autoclosure () -> String) {
         #if DEBUG
-            let text = message()
-            BitChordLogging.logger(category).info("\(text, privacy: .public)")
+            let text = DiagnosticLog.scrub(message())
+            BitChordLogging.logger(category).info("\(text, privacy: .private)")
             DiagnosticLog.shared.record(.info, category: category, track: TrackLog.currentTrack, message: text)
         #else
             file(.info, category, message)
@@ -44,14 +44,14 @@ public enum DebugLog {
     }
 
     public static func w(_ category: String, _ message: @autoclosure () -> String, error: Error? = nil) {
-        let text = describe(message(), error)
-        BitChordLogging.logger(category).warning("\(text, privacy: .public)")
+        let text = DiagnosticLog.scrub(describe(message(), error))
+        BitChordLogging.logger(category).warning("\(text, privacy: .private)")
         DiagnosticLog.shared.record(.warning, category: category, track: TrackLog.currentTrack, message: text)
     }
 
     public static func e(_ category: String, _ message: @autoclosure () -> String, error: Error? = nil) {
-        let text = describe(message(), error)
-        BitChordLogging.logger(category).error("\(text, privacy: .public)")
+        let text = DiagnosticLog.scrub(describe(message(), error))
+        BitChordLogging.logger(category).error("\(text, privacy: .private)")
         DiagnosticLog.shared.record(.error, category: category, track: TrackLog.currentTrack, message: text)
     }
 

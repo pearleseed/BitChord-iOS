@@ -265,11 +265,13 @@ extension DownloadLibrary {
     // MARK: Persistence
 
     func persist() {
-        do {
-            try store.records.save(
-                Persisted(saved: saved, records: records, collections: collections), to: Self.fileName)
-        } catch {
-            DebugLog.e("Downloads", "could not save the download library", error: error)
-        }
+        let snapshot = Persisted(saved: saved, records: records, collections: collections)
+        let dbURL = store.records.url(for: Self.databaseFileName)
+        DownloadsPersistenceActor.shared.scheduleLibrarySave(snapshot, databaseURL: dbURL)
+    }
+
+    /// Awaits completion of any queued background library persistence writes (for tests and app background hooks).
+    public func flushPersistence() async {
+        await DownloadsPersistenceActor.shared.flush()
     }
 }

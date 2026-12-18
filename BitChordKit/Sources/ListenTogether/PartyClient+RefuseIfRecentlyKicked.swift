@@ -100,7 +100,9 @@ extension PartyClient {
         guard let data = try? encoder.encode(message),
             let text = String(data: data, encoding: .utf8)
         else { return }
-        Task {
+        let previous = lastControlSend
+        lastControlSend = Task {
+            _ = await previous?.result
             do { try await socket.send(.string(text)) } catch {
                 DebugLog.w(Self.logCategory, "control not sent: \(message.action.rawValue)")
             }
@@ -136,7 +138,7 @@ extension PartyClient {
     func connect() {
         guard socketEnabled else { return }
         socketTask?.cancel()
-        socketTask = Task { await self.runSocketLoop() }
+        socketTask = Task { [weak self] in await self?.runSocketLoop() }
     }
 
     /// Connect, pump frames until the connection goes away for any reason, back off, go
@@ -154,16 +156,21 @@ extension PartyClient {
                 ?? PartyServerConfig.resolveHttpBase(
                     storedIdleServer, defaultServer: store.defaultServer)
             updateState { $0.connection = .connecting }
-            var request = URLRequest(
-                url: URL(
-                    string: "\(PartyServerConfig.wsBase(httpBase: base))/ws/parties/\(code)")!)
+            guard let wsURL = URL(string: "\(PartyServerConfig.wsBase(httpBase: base))/ws/parties/\(code)") else {
+                updateState {
+                    $0.connection = .offline
+                    $0.error = "Invalid party server URL."
+                }
+                return
+            }
+            var request = URLRequest(url: wsURL)
             request.setValue("Bearer \(held)", forHTTPHeaderField: "Authorization")
             // Tokens ride the handshake header, never the URL, so they stay out of logs.
             let socket = session.webSocketTask(with: request)
             webSocket = socket
             socket.resume()
-            let pingTask = Task { await self.pingLoop(socket) }
-            let reportTask = Task { await self.reportLoop(socket) }
+            let pingTask = Task { [weak self] in await self?.pingLoop(socket) }
+            let reportTask = Task { [weak self] in await self?.reportLoop(socket) }
             var heardFrame = false
             do {
                 while !Task.isCancelled {
@@ -202,7 +209,7 @@ extension PartyClient {
             if Task.isCancelled { return }
             if refusals >= PartyLimits.handshakeRefusalLimit {
                 DebugLog.w(Self.logCategory, "party socket refused as unknown, leaving the party")
-                Task { await self.leaveParty() }
+                Task { [weak self] in await self?.leaveParty() }
                 return
             }
             updateState { $0.connection = .connecting }
@@ -233,9 +240,22 @@ extension PartyClient {
         }
     }
 
+    private struct PingFrame: Encodable {
+        let type = "ping"
+        let clientMs: Int64
+    }
+
+    private struct ReportFrame: Encodable {
+        let type = "report"
+        let positionMs: Int64
+        let isPlaying: Bool
+    }
+
     private func sendPing(_ socket: URLSessionWebSocketTask) async {
         let sentAt = monotonicMs()
-        let text = "{\"type\":\"ping\",\"clientMs\":\(sentAt)}"
+        guard let data = try? JSONEncoder().encode(PingFrame(clientMs: sentAt)),
+            let text = String(data: data, encoding: .utf8)
+        else { return }
         try? await socket.send(.string(text))
     }
 
@@ -250,7 +270,9 @@ extension PartyClient {
             if Task.isCancelled { return }
             guard let position = partyPositionMs() else { continue }
             let playing = storedState.playback.isPlaying
-            let text = "{\"type\":\"report\",\"positionMs\":\(position),\"isPlaying\":\(playing ? "true" : "false")}"
+            guard let data = try? JSONEncoder().encode(ReportFrame(positionMs: position, isPlaying: playing)),
+                let text = String(data: data, encoding: .utf8)
+            else { continue }
             try? await socket.send(.string(text))
         }
     }

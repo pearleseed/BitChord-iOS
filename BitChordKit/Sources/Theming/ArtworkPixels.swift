@@ -1,3 +1,5 @@
+import Accelerate
+import BitChordCore
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -69,24 +71,26 @@ public struct ArtworkPixels: Hashable, Sendable {
         }
         guard drawn else { return nil }
 
-        for index in buffer.indices {
-            let pixel = buffer[index]
-            let alpha = pixel >> 24
-            if alpha == 0xFF { continue }
-            if alpha == 0 {
-                buffer[index] = 0
-                continue
+        var unpremultiplied = [UInt32](repeating: 0, count: buffer.count)
+        let conversionError: vImage_Error = buffer.withUnsafeMutableBytes { srcRaw in
+            unpremultiplied.withUnsafeMutableBytes { dstRaw in
+                var src = vImage_Buffer(
+                    data: srcRaw.baseAddress,
+                    height: vImagePixelCount(height),
+                    width: vImagePixelCount(width),
+                    rowBytes: width * 4
+                )
+                var dst = vImage_Buffer(
+                    data: dstRaw.baseAddress,
+                    height: vImagePixelCount(height),
+                    width: vImagePixelCount(width),
+                    rowBytes: width * 4
+                )
+                return vImageUnpremultiplyData_RGBA8888(&src, &dst, vImage_Flags(kvImageNoFlags))
             }
-            func straight(_ channel: UInt32) -> UInt32 {
-                min(255, (channel * 255 + alpha / 2) / alpha)
-            }
-            buffer[index] =
-                (alpha << 24)
-                | (straight((pixel >> 16) & 0xFF) << 16)
-                | (straight((pixel >> 8) & 0xFF) << 8)
-                | straight(pixel & 0xFF)
         }
-        self.init(width: width, height: height, argb: buffer)
+        guard conversionError == kvImageNoError else { return nil }
+        self.init(width: width, height: height, argb: unpremultiplied)
     }
 
     /// Decodes encoded image bytes (JPEG, PNG, WebP, HEIC — whatever ImageIO
@@ -188,54 +192,62 @@ public struct ArtworkPixels: Hashable, Sendable {
     /// screen-sized blur would be paid for on the very frame the player is
     /// animating in. The result is opaque; alpha is dropped as Android's is.
     public func boxBlurred(passes: Int = ArtworkBlur.passes) -> ArtworkPixels {
-        if width < 2 || height < 2 { return self }
+        if width < 2 || height < 2 || passes <= 0 { return self }
         var source = argb
         var target = [UInt32](repeating: 0, count: argb.count)
         let radius = max(min(width, height) / 12, 2)
+        let kernelSize = UInt32(radius * 2 + 1)
+        let rowBytes = width * 4
+
+        let tempBytes = source.withUnsafeMutableBytes { srcRaw in
+            target.withUnsafeMutableBytes { dstRaw in
+                var src = vImage_Buffer(
+                    data: srcRaw.baseAddress,
+                    height: vImagePixelCount(height),
+                    width: vImagePixelCount(width),
+                    rowBytes: rowBytes
+                )
+                var dst = vImage_Buffer(
+                    data: dstRaw.baseAddress,
+                    height: vImagePixelCount(height),
+                    width: vImagePixelCount(width),
+                    rowBytes: rowBytes
+                )
+                return vImageBoxConvolve_ARGB8888(
+                    &src, &dst, nil, 0, 0, kernelSize, kernelSize, nil,
+                    vImage_Flags(kvImageEdgeExtend | kvImageGetTempBufferSize))
+            }
+        }
+        var temp = [UInt8](repeating: 0, count: max(0, tempBytes))
+
         for _ in 0..<passes {
-            Self.boxBlurPass(
-                source: source, target: &target, width: width, height: height, radius: radius, horizontal: true)
-            Self.boxBlurPass(
-                source: target, target: &source, width: width, height: height, radius: radius, horizontal: false)
+            source.withUnsafeMutableBytes { srcRaw in
+                target.withUnsafeMutableBytes { dstRaw in
+                    temp.withUnsafeMutableBytes { tmpRaw in
+                        var src = vImage_Buffer(
+                            data: srcRaw.baseAddress,
+                            height: vImagePixelCount(height),
+                            width: vImagePixelCount(width),
+                            rowBytes: rowBytes
+                        )
+                        var dst = vImage_Buffer(
+                            data: dstRaw.baseAddress,
+                            height: vImagePixelCount(height),
+                            width: vImagePixelCount(width),
+                            rowBytes: rowBytes
+                        )
+                        _ = vImageBoxConvolve_ARGB8888(
+                            &src, &dst, tmpRaw.baseAddress, 0, 0, kernelSize, kernelSize, nil,
+                            vImage_Flags(kvImageEdgeExtend))
+                    }
+                }
+            }
+            swap(&source, &target)
+        }
+        for index in source.indices {
+            source[index] |= 0xFF00_0000
         }
         return ArtworkPixels(width: width, height: height, argb: source)
-    }
-
-    private static func boxBlurPass(
-        source: [UInt32],
-        target: inout [UInt32],
-        width: Int,
-        height: Int,
-        radius: Int,
-        horizontal: Bool
-    ) {
-        let major = horizontal ? width : height
-        let minor = horizontal ? height : width
-        let window = radius * 2 + 1
-        for fixed in 0..<minor {
-            var red = 0
-            var green = 0
-            var blue = 0
-            func pixel(_ byteIndex: Int) -> UInt32 {
-                let position = constrain(byteIndex, 0, major - 1)
-                return horizontal ? source[fixed * width + position] : source[position * width + fixed]
-            }
-            for offset in -radius...radius {
-                let color = pixel(offset)
-                red += redOf(color)
-                green += greenOf(color)
-                blue += blueOf(color)
-            }
-            for moving in 0..<major {
-                let index = horizontal ? fixed * width + moving : moving * width + fixed
-                target[index] = opaqueARGB(red: red / window, green: green / window, blue: blue / window)
-                let leaving = pixel(moving - radius)
-                let entering = pixel(moving + radius + 1)
-                red += redOf(entering) - redOf(leaving)
-                green += greenOf(entering) - greenOf(leaving)
-                blue += blueOf(entering) - blueOf(leaving)
-            }
-        }
     }
 }
 

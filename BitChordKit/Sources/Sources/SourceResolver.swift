@@ -1,5 +1,6 @@
 import BitChordCore
 import Foundation
+import os
 
 // Ports data/sources/SourceResolver.kt, plus the playback race Android ran in
 // PlaybackService.resolveWithModulePriority (so this type can be the app's one StreamResolving).
@@ -32,16 +33,15 @@ public enum SourceResolutionError: LocalizedError, Equatable {
 ///
 /// As a ``StreamResolving`` (``resolveStream(for:request:)``) it is what the app hands Playback and
 /// Downloads: source ladder first, YouTube (the injected resolver) as the fallback.
-public final class SourceResolver: StreamResolving, @unchecked Sendable {
+public final class SourceResolver: StreamResolving, Sendable {
     let registry: SourceRegistry
     let environment: SourceEnvironment
     private let directSourceWait: TimeInterval
     private let aheadSourceWait: TimeInterval
     let substituteTimeout: TimeInterval
     let upgradeLookupTimeout: TimeInterval
-    private let lookupsLock = NSLock()
     /// The ranked sources' lookups a YouTube win left running, by video id; see ``takeStillLooking(_:)``.
-    private var stillLooking: [String: Task<ResolvedStream?, Never>] = [:]
+    private let stillLooking = OSAllocatedUnfairLock(initialState: [String: Task<ResolvedStream?, Never>]())
 
     /// The optional waits replace the default caps of the same names for tests.
     public init(
@@ -155,8 +155,8 @@ extension SourceResolver {
             throw SourceResolutionError.noSource(song.title)
         }
         if request.purpose == .download {
-            if let stream = try await withTimeout(
-                Self.downloadLookupTimeout, { try await self.forDownload(target, request: request) }) ?? nil
+            if let stream = try? await withDeadline(
+                Self.downloadLookupTimeout, { try await self.forDownload(target, request: request) })
             {
                 return stream
             }
@@ -289,18 +289,18 @@ extension SourceResolver {
     /// handed over once (Android `DirectSourceGate.stillLooking`): whoever takes it owns it, and
     /// cancels it if it no longer wants the answer. Nil once it has finished untaken.
     public func takeStillLooking(_ videoId: String) -> Task<ResolvedStream?, Never>? {
-        lookupsLock.withLock { stillLooking.removeValue(forKey: videoId) }
+        stillLooking.withLock { $0.removeValue(forKey: videoId) }
     }
 
     private func handOff(_ lookup: Task<ResolvedStream?, Never>, for videoId: String) {
-        lookupsLock.withLock { stillLooking[videoId] = lookup }
+        stillLooking.withLock { $0[videoId] = lookup }
         // Kept only while it runs, as Android's is: one nobody took finishes into the sources'
         // caches, where a later search finds its answer.
         Task { [weak self] in
             _ = await lookup.value
             guard let self else { return }
-            self.lookupsLock.withLock {
-                if self.stillLooking[videoId] == lookup { self.stillLooking[videoId] = nil }
+            self.stillLooking.withLock { state in
+                if state[videoId] == lookup { state[videoId] = nil }
             }
         }
     }
@@ -308,18 +308,6 @@ extension SourceResolver {
     /// `lookup`'s answer, or nil as soon as the caller is cancelled: the wait is let go of, the
     /// lookup isn't.
     static func answer(of lookup: Task<ResolvedStream?, Never>) async -> ResolvedStream? {
-        // Boxed: the gate keeps an early value in an optional, where a bare nil would read as none.
-        struct Answer: Sendable { var stream: ResolvedStream? }
-        if Task.isCancelled { return nil }
-        let gate = ResumeOnce<Answer>()
-        let answer = await withTaskCancellationHandler {
-            await withCheckedContinuation { (continuation: CheckedContinuation<Answer, Never>) in
-                gate.install(continuation)
-                Task { gate.resume(with: Answer(stream: await lookup.value)) }
-            }
-        } onCancel: {
-            gate.resume(with: Answer(stream: nil))
-        }
-        return answer.stream
+        await awaitUnlessCancelled(lookup)
     }
 }

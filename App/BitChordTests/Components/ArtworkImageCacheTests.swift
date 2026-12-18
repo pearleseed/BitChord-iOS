@@ -35,6 +35,7 @@ final class ArtworkImageCacheTests: XCTestCase {
 
     /// A cache seeded over its disk budget is trimmed back under it once the cache is created,
     /// with no network load to trigger one, and the eviction runs least-recently-used first.
+    @MainActor
     func testAnOverBudgetDiskCacheIsTrimmedWhenTheCacheIsCreated() async throws {
         let directory = makeTemporaryDirectory(self).appending(path: "Artwork", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

@@ -24,6 +24,7 @@ struct LyricsPanel: View {
     @Environment(LyricsShareController.self) var share: LyricsShareController?
     @Environment(\.lyricsPanelChrome) var chrome
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
     @State private var ownSession: LyricsSession?
     @State private var ownTranslation = LyricsTranslationController()
@@ -217,6 +218,7 @@ struct LyricsPanelContent: View {
     @Environment(AppSettings.self) private var settings
     @Environment(\.lyricsPanelChrome) var chrome
     @Environment(\.accessibilityReduceMotion) var systemReduceMotion
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(LyricsShareController.self) var share: LyricsShareController?
     @Environment(PlayerController.self) var player: PlayerController?
     @State var model = LyricsPanelModel()
@@ -287,7 +289,7 @@ struct LyricsPanelContent: View {
     /// buttons over somebody's words, and a line that stays dim is the answer.
     private func refused(_ refused: Bool) {
         guard refused else { return }
-        player?.notice = QueueNotice(message: L10n.lyricsSharePickLimit, symbol: nil)
+        player?.notice = QueueNotice(message: tr(.lyricsSharePickLimit), symbol: nil)
     }
 
     @ViewBuilder
@@ -298,9 +300,9 @@ struct LyricsPanelContent: View {
                 LyricsSkeleton()
                     .accessibilityHidden(true)
             } else {
-                Text(L10n.noLyricsForTrack)
+                Text(tr(.noLyricsForTrack))
                     .font(.headline)
-                    .foregroundStyle(.white.opacity(0.6))
+                    .foregroundStyle(.white.opacity(AppTheme.foregroundOpacity(0.6, contrast: colorSchemeContrast)))
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .accessibilityIdentifier("lyrics.empty")

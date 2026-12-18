@@ -10,18 +10,30 @@ disabled_rules:
   - opening_brace
   - closure_parameter_position
   - vertical_parameter_alignment
-  # Size and complexity are reviewed separately with scripts/lint.sh --audit.
-  - file_length
-  - type_body_length
-  - function_body_length
-  - function_parameter_count
-  - cyclomatic_complexity
-  - large_tuple
-  - nesting
   # The parsers intentionally repair malformed UTF-8 as String(decoding:as:) does.
   - optional_data_string_conversion
+
+opt_in_rules:
+  - empty_count
+  - weak_delegate
+  - first_where
+  - last_where
+  - contains_over_filter_count
+  - reduce_into
+  - redundant_nil_coalescing
+  - unavailable_function
+  - force_unwrapping
 
 # DSP coefficients, coordinates and units such as ms and Hz are short by design.
 identifier_name:
   min_length: 1
   max_length: 60
+
+custom_rules:
+  no_fixed_font_size:
+    included: "App/.*\\.swift"
+    excluded: "App/.*Tests/"
+    name: "Fixed Font Size"
+    regex: "\\.font\\(\\.system\\(size:\\s*[0-9]"
+    message: "Use semantic Font text styles or @ScaledMetric instead of fixed .font(.system(size:))."
+    severity: warning

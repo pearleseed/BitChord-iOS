@@ -85,6 +85,24 @@ final class DiagnosticLogTests: XCTestCase {
         XCTAssertEqual(text(log.fileURL), "1970-01-01 00:16:40.000 I App [-] log started\n")
     }
 
+    func testTurningTheLogOffWhileRecordingLeavesNoFilesBehind() async throws {
+        let log = try makeLog()
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask {
+                for index in 0..<200 {
+                    log.record(.info, category: "Race", track: nil, message: "msg \(index)")
+                }
+            }
+            group.addTask {
+                await Task.yield()
+                log.setEnabled(false)
+            }
+        }
+        log.waitUntilWritten()
+        XCTAssertFalse(log.isEnabled)
+        XCTAssertEqual(log.existingFileURLs, [])
+    }
+
     func testTheFilesAreKeptOutOfBackups() throws {
         let log = try makeLog(maxFileBytes: 100)
         for index in 0..<5 { log.record(.info, category: "Cat", track: nil, message: "line \(index)") }
@@ -98,25 +116,25 @@ final class DiagnosticLogTests: XCTestCase {
 
     func testDebugLogAndTrackLogLinesReachTheSinkWhateverTheBuild() throws {
         let log = try makeLog()
-        let previous = DiagnosticLog.shared
-        DiagnosticLog.shared = log
-        defer { DiagnosticLog.shared = previous }
+        DiagnosticLog.$current.withValue(log) {
+            TrackLog.$current.withValue(TrackLog(writesDiagnosticLog: true)) {
+                DebugLog.d("Feeds", "a debug line")
+                DebugLog.i("Feeds", "an info line")
+                DebugLog.w("Feeds", "a warning", error: URLError(.timedOut))
+                DebugLog.e("Feeds", "an error")
+                TrackLog.d("Resolver", "a track line", about: "vid1")
+                TrackLog(writesDiagnosticLog: false).log(.info, "Resolver", "an instance nobody asked to write")
+                log.waitUntilWritten()
 
-        DebugLog.d("Feeds", "a debug line")
-        DebugLog.i("Feeds", "an info line")
-        DebugLog.w("Feeds", "a warning", error: URLError(.timedOut))
-        DebugLog.e("Feeds", "an error")
-        TrackLog.d("Resolver", "a track line", about: "vid1")
-        TrackLog(writesDiagnosticLog: false).log(.info, "Resolver", "an instance nobody asked to write")
-        log.waitUntilWritten()
-
-        let written = text(log.fileURL)
-        XCTAssertTrue(written.contains("D Feeds [-] a debug line\n"))
-        XCTAssertTrue(written.contains("I Feeds [-] an info line\n"))
-        XCTAssertTrue(written.contains("W Feeds [-] a warning\n    "))
-        XCTAssertTrue(written.contains("E Feeds [-] an error\n"))
-        XCTAssertTrue(written.contains("D Resolver [vid1] a track line\n"))
-        XCTAssertFalse(written.contains("nobody asked"))
+                let written = text(log.fileURL)
+                XCTAssertTrue(written.contains("D Feeds [-] a debug line\n"))
+                XCTAssertTrue(written.contains("I Feeds [-] an info line\n"))
+                XCTAssertTrue(written.contains("W Feeds [-] a warning\n    "))
+                XCTAssertTrue(written.contains("E Feeds [-] an error\n"))
+                XCTAssertTrue(written.contains("D Resolver [vid1] a track line\n"))
+                XCTAssertFalse(written.contains("nobody asked"))
+            }
+        }
     }
 
     func testSecretsAreScrubbedAtTheSink() throws {

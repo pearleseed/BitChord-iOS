@@ -217,7 +217,7 @@ final class PlaylistManagementTests: XCTestCase {
             ),
             model: model, inNavigation: false, inScene: true, settle: 0.4)
         XCTAssertTrue(
-            unownedSortHost.view.accessibleControls(identifier: "detail.editOrder", label: L10n.editOrder).isEmpty)
+            unownedSortHost.view.accessibleControls(identifier: "detail.editOrder", label: tr(.editOrder)).isEmpty)
 
         // Album cannot reorder even if songs carry setVideoIds.
         service.songPages[CollectionsFixtures.albumId] = CollectionsFixtures.albumPage
@@ -258,7 +258,7 @@ final class PlaylistManagementTests: XCTestCase {
                 onEditOrder: { store.beginPlaylistReorder("VLPLmine") }
             ),
             model: model, inNavigation: false, inScene: true, settle: 0.4)
-        let editOrderControl = await ownedSortHost.view.control(identifier: "detail.editOrder", label: L10n.editOrder)
+        let editOrderControl = await ownedSortHost.view.control(identifier: "detail.editOrder", label: tr(.editOrder))
         XCTAssertNotNil(editOrderControl)
 
         // BrowseActionsSheet opened from the owned playlist page also exposes Edit order and enters reorder mode.
@@ -270,7 +270,7 @@ final class PlaylistManagementTests: XCTestCase {
             ),
             model: model, inNavigation: false, inScene: true, settle: 0.4)
         let sheetEditControl = await ownedSheetHost.view.control(
-            identifier: "browseActions.editOrder", label: L10n.editOrder)
+            identifier: "browseActions.editOrder", label: tr(.editOrder))
         let sheetEditButton = try XCTUnwrap(sheetEditControl)
         XCTAssertTrue(sheetEditButton.accessibilityActivate())
         XCTAssertTrue(store.isReordering("VLPLmine"))
@@ -315,14 +315,17 @@ final class PlaylistManagementTests: XCTestCase {
         XCTAssertEqual(model.settings.detailSongSort(for: "VLPLdup"), .titleAsc)
 
         // Save starts disabled when unchanged.
-        let foundSaveDisabled = await screenHost.view.control(identifier: "detail.reorderSave", label: L10n.save)
+        let foundSaveDisabled = await screenHost.view.control(identifier: "detail.reorderSave", label: tr(.save))
         let saveDisabled = try XCTUnwrap(foundSaveDisabled)
         XCTAssertTrue(saveDisabled.accessibilityTraits.contains(.notEnabled))
 
         // Move first duplicate ("s1") to the end -> desired: ["s2", "s3", "s4", "s1"] (1 move to end).
         store.movePlaylistReorderRow("VLPLdup", from: IndexSet(integer: 0), to: 4)
-        try? await Task.sleep(for: .seconds(0.15))
-        let foundSaveEnabled = await screenHost.view.control(identifier: "detail.reorderSave", label: L10n.save)
+        await waitUntil("reorder save becomes enabled") {
+            let control = screenHost.view.accessibleControls(identifier: "detail.reorderSave", label: tr(.save)).first
+            return control?.accessibilityTraits.contains(.notEnabled) == false
+        }
+        let foundSaveEnabled = await screenHost.view.control(identifier: "detail.reorderSave", label: tr(.save))
         let saveEnabled = try XCTUnwrap(foundSaveEnabled)
         XCTAssertFalse(saveEnabled.accessibilityTraits.contains(.notEnabled))
         XCTAssertTrue(saveEnabled.accessibilityActivate())
@@ -363,7 +366,7 @@ final class PlaylistManagementTests: XCTestCase {
         await store.loadPlaylistsIfNeeded()
         XCTAssertFalse(store.canSavePlaylistReorder("VLPLmine"))
         XCTAssertTrue(store.isReorderSessionStale("VLPLmine"))
-        let foundStaleSave = await screenHost.view.control(identifier: "detail.reorderSave", label: L10n.save)
+        let foundStaleSave = await screenHost.view.control(identifier: "detail.reorderSave", label: tr(.save))
         let staleSave = try XCTUnwrap(foundStaleSave)
         XCTAssertTrue(staleSave.accessibilityTraits.contains(.notEnabled))
         let didSaveAfterSwitch = await store.savePlaylistReorder("VLPLmine")
@@ -425,7 +428,7 @@ final class PlaylistManagementTests: XCTestCase {
         let planned = PlaylistMoves.plan(original: ["s1", "s2", "s3", "s4"], desired: desired)
         XCTAssertEqual(planned.count, 3)
 
-        let foundSaveButton = await screenHost.view.control(identifier: "detail.reorderSave", label: L10n.save)
+        let foundSaveButton = await screenHost.view.control(identifier: "detail.reorderSave", label: tr(.save))
         let saveButton = try XCTUnwrap(foundSaveButton)
         XCTAssertTrue(saveButton.accessibilityActivate())
 
@@ -468,7 +471,7 @@ final class PlaylistManagementTests: XCTestCase {
         service.failWrites = true
         service.songPages.removeValue(forKey: "VLPLbothFail")
 
-        let foundSaveButton = await screenHost.view.control(identifier: "detail.reorderSave", label: L10n.save)
+        let foundSaveButton = await screenHost.view.control(identifier: "detail.reorderSave", label: tr(.save))
         let saveButton = try XCTUnwrap(foundSaveButton)
         XCTAssertTrue(saveButton.accessibilityActivate())
 
@@ -482,7 +485,7 @@ final class PlaylistManagementTests: XCTestCase {
         await waitUntil("banner shows real move error rather than generic playlistOrderChanged") {
             screenHost.view.renderedLabels.contains(expectedError)
         }
-        XCTAssertFalse(screenHost.view.renderedLabels.contains(L10n.playlistOrderChanged))
+        XCTAssertFalse(screenHost.view.renderedLabels.contains(tr(.playlistOrderChanged)))
     }
 }
 
@@ -635,11 +638,9 @@ extension UIView {
     /// Waits for SwiftUI's accessibility tree — it builds it after the first layout, and rebuilds
     /// it after a state change — then returns the first control for `identifier`/`label`.
     func control(identifier: String, label: String, timeout: TimeInterval = 5) async -> NSObject? {
-        let deadline = Date().addingTimeInterval(timeout)
-        repeat {
-            if let found = accessibleControls(identifier: identifier, label: label).first { return found }
-            try? await Task.sleep(for: .milliseconds(50))
-        } while Date() < deadline
-        return nil
+        _ = await pollOnMain(timeout: timeout, step: .milliseconds(50)) {
+            !self.accessibleControls(identifier: identifier, label: label).isEmpty
+        }
+        return accessibleControls(identifier: identifier, label: label).first
     }
 }

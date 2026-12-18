@@ -125,7 +125,7 @@ extension AudioPlayerEngine {
         cancelSwap()
         endLiveSkip()
         crossfade.release()
-        for task in [loadTask, preloadTask, armTask, statsTask] { task?.cancel() }
+        tasks.cancelPlayback()
         deckA.invalidate()
         deckB.invalidate()
         deckA = PlaybackDeck(id: .deckA, processor: processors[.deckA])
@@ -153,7 +153,7 @@ extension AudioPlayerEngine {
         updatePlayingState()
         let sourceRecovery = self.sourceRecovery
         // As a load: skipping on, which opens another item, cancels this.
-        loadTask = Task { [weak self] in
+        tasks.load = Task { [weak self] in
             let sameCopy = try? await sourceRecovery?(item, .systemFault)
             guard !Task.isCancelled, let self, self.currentItem?.id == item.id else { return }
             var reopened = item

@@ -1,5 +1,6 @@
 import BitChordCore
 import Foundation
+import os
 
 // Ports playback/LastPlayed.kt onto Core's JSONFileStore.
 
@@ -35,36 +36,50 @@ public struct LastPlayedSnapshot: Hashable, Sendable {
 /// directory shares one, so a second store (a relaunched controller, the party stash's fallback
 /// read) never reads the files while an earlier store's write to them is still pending, and two
 /// stores' writes never interleave.
-public final class LastPlayedStore: @unchecked Sendable {
+public final class LastPlayedStore: Sendable {
     /// Upcoming entries kept after the current one.
     public static let keepAhead = 50
 
     static let queueFile = "last_played_queue.json"
     static let stateFile = "last_played_state.json"
 
+    private final class DirectoryState: Sendable {
+        struct Pending: Sendable {
+            var hasQueue: Bool?
+            var queue: StoredQueue?
+            var state: StoredState?
+            var mergeState = false
+            var clearPending = false
+            var cachedSnapshot: LastPlayedSnapshot?
+            var hasCachedSnapshot = false
+            var drainScheduled = false
+        }
+
+        let writer: DispatchQueue
+        let state = OSAllocatedUnfairLock(initialState: Pending())
+
+        init(label: String) {
+            self.writer = DispatchQueue(label: label, qos: .utility)
+        }
+    }
+
     private let store: JSONFileStore
-    private let writer: DispatchQueue
-    private let lock = NSLock()
-    /// Whether a queue is saved (or about to be). `savePlaybackState` needs this answered without
-    /// touching the disk, from the progress loop.
-    private var hasQueue: Bool
+    private let dirState: DirectoryState
 
     public init(store: JSONFileStore) {
         self.store = store
-        writer = Self.writeQueue(for: store.directory)
-        hasQueue = writer.sync { store.exists(Self.queueFile) }
+        self.dirState = Self.directoryState(for: store.directory)
     }
 
-    private static let writeQueuesLock = NSLock()
-    nonisolated(unsafe) private static var writeQueues: [String: DispatchQueue] = [:]
+    private static let directoryStates = OSAllocatedUnfairLock(initialState: [String: DirectoryState]())
 
-    private static func writeQueue(for directory: URL) -> DispatchQueue {
+    private static func directoryState(for directory: URL) -> DirectoryState {
         let key = directory.standardizedFileURL.resolvingSymlinksInPath().path
-        return writeQueuesLock.withLock {
-            if let queue = writeQueues[key] { return queue }
-            let queue = DispatchQueue(label: "com.music.bitchord.PlaybackQueue.LastPlayed")
-            writeQueues[key] = queue
-            return queue
+        return directoryStates.withLock { map in
+            if let existing = map[key] { return existing }
+            let created = DirectoryState(label: "com.music.bitchord.PlaybackQueue.LastPlayed")
+            map[key] = created
+            return created
         }
     }
 
@@ -88,32 +103,49 @@ public final class LastPlayedStore: @unchecked Sendable {
             if songs.isEmpty { clear() }
             return
         }
-        setHasQueue(true)
         let entryId = queue.tracks[windowIndex].queueEntryId
-        writer.async { [store] in
-            self.write(queue, name: Self.queueFile, store: store)
-            self.write(
-                StoredState(index: windowIndex, positionMs: nil, currentEntryId: entryId),
-                name: Self.stateFile, store: store, merge: true)
+        let nextState = StoredState(index: windowIndex, positionMs: nil, currentEntryId: entryId)
+        enqueueMutation { pending in
+            pending.hasQueue = true
+            pending.clearPending = false
+            pending.queue = queue
+            let preservedPosition = pending.state?.positionMs ?? pending.cachedSnapshot?.positionMs ?? 0
+            pending.state = nextState
+            pending.mergeState = true
+            let migrated = QueueWindowPlan.canonicalEntries(queue.tracks) { idx, _ in "legacy-\(idx)" }
+            pending.cachedSnapshot = LastPlayedSnapshot(
+                songs: migrated,
+                index: windowIndex,
+                positionMs: max(preservedPosition, 0),
+                currentEntryId: migrated[windowIndex].queueEntryId
+            )
+            pending.hasCachedSnapshot = true
         }
     }
 
-    /// Atomically replaces the snapshot and returns once it is on disk.
-    ///
-    /// Used at an explicit queue boundary (a station just replaced the queue), where restoring the
-    /// queue from before that boundary would be worse than the small cost of a synchronous write.
+    /// Schedules an immediate coalesced replacement of the snapshot without blocking `@MainActor`.
     public func saveQueueImmediately(_ songs: [Song], index: Int, positionMs: Int64) {
         guard let (queue, windowIndex) = encodeWindow(songs, index: index) else {
             if songs.isEmpty { clearImmediately() }
             return
         }
-        setHasQueue(true)
+        let clampedPos = max(positionMs, 0)
         let entryId = queue.tracks[windowIndex].queueEntryId
-        writer.sync {
-            write(queue, name: Self.queueFile, store: store)
-            write(
-                StoredState(index: windowIndex, positionMs: max(positionMs, 0), currentEntryId: entryId),
-                name: Self.stateFile, store: store)
+        let nextState = StoredState(index: windowIndex, positionMs: clampedPos, currentEntryId: entryId)
+        enqueueMutation { pending in
+            pending.hasQueue = true
+            pending.clearPending = false
+            pending.queue = queue
+            pending.state = nextState
+            pending.mergeState = false
+            let migrated = QueueWindowPlan.canonicalEntries(queue.tracks) { idx, _ in "legacy-\(idx)" }
+            pending.cachedSnapshot = LastPlayedSnapshot(
+                songs: migrated,
+                index: windowIndex,
+                positionMs: clampedPos,
+                currentEntryId: migrated[windowIndex].queueEntryId
+            )
+            pending.hasCachedSnapshot = true
         }
     }
 
@@ -121,77 +153,163 @@ public final class LastPlayedStore: @unchecked Sendable {
     /// queue is saved, so a stale position can't outlive the queue it belonged to.
     public func savePlaybackState(index: Int, positionMs: Int64, currentEntryId: String? = nil) {
         guard currentHasQueue() else { return }
-        let state = StoredState(index: max(index, 0), positionMs: max(positionMs, 0), currentEntryId: currentEntryId)
-        writer.async { [store] in
-            self.write(state, name: Self.stateFile, store: store)
+        let safeIndex = max(index, 0)
+        let safePos = max(positionMs, 0)
+        let nextState = StoredState(index: safeIndex, positionMs: safePos, currentEntryId: currentEntryId)
+        enqueueMutation { pending in
+            pending.state = nextState
+            pending.mergeState = false
+            if var cached = pending.cachedSnapshot, !cached.songs.isEmpty {
+                let clampedIndex = min(safeIndex, cached.songs.count - 1)
+                cached.index = clampedIndex
+                cached.positionMs = safePos
+                cached.currentEntryId = currentEntryId ?? cached.songs[clampedIndex].queueEntryId
+                pending.cachedSnapshot = cached
+            }
         }
     }
 
     /// The saved snapshot, or nil when there is none or it can't be read.
     public func load() -> LastPlayedSnapshot? {
-        writer.sync {
-            guard let stored = try? store.load(StoredQueue.self, from: Self.queueFile),
-                !stored.tracks.isEmpty
-            else { return nil }
-            let state = try? store.load(StoredState.self, from: Self.stateFile)
-            let rawIndex = state?.index ?? stored.index ?? 0
-            let clampedIndex = min(max(rawIndex, 0), stored.tracks.count - 1)
-            let resolvedIndex: Int
-            if let entryId = state?.currentEntryId?.trimmingCharacters(in: .whitespacesAndNewlines), !entryId.isEmpty {
-                if stored.tracks[clampedIndex].queueEntryId == entryId {
-                    resolvedIndex = clampedIndex
-                } else if let matched = stored.tracks.firstIndex(where: { $0.queueEntryId == entryId }) {
-                    resolvedIndex = matched
-                } else {
-                    resolvedIndex = clampedIndex
-                }
-            } else {
-                resolvedIndex = clampedIndex
+        let cached: (valid: Bool, snapshot: LastPlayedSnapshot?) = dirState.state.withLock { pending in
+            if pending.hasCachedSnapshot {
+                return (true, pending.cachedSnapshot)
             }
-            let migrated = QueueWindowPlan.canonicalEntries(stored.tracks) { index, _ in "legacy-\(index)" }
-            let position = state?.positionMs ?? stored.positionMs ?? 0
-            return LastPlayedSnapshot(
-                songs: migrated,
-                index: resolvedIndex,
-                positionMs: max(position, 0),
-                currentEntryId: migrated[resolvedIndex].queueEntryId
-            )
+            return (false, nil)
         }
+        if cached.valid {
+            return cached.snapshot
+        }
+        let loaded = readFromDisk()
+        dirState.state.withLock { pending in
+            if !pending.hasCachedSnapshot {
+                pending.cachedSnapshot = loaded
+                pending.hasCachedSnapshot = true
+                if pending.hasQueue == nil {
+                    pending.hasQueue = loaded != nil
+                }
+            }
+        }
+        return loaded
     }
 
     public func clear() {
-        setHasQueue(false)
-        writer.async { [store] in
-            try? store.remove(Self.queueFile)
-            try? store.remove(Self.stateFile)
+        enqueueMutation { pending in
+            pending.hasQueue = false
+            pending.clearPending = true
+            pending.queue = nil
+            pending.state = nil
+            pending.mergeState = false
+            pending.cachedSnapshot = nil
+            pending.hasCachedSnapshot = true
         }
     }
 
-    /// Removes a stale queue before another one is installed, returning once it is gone.
+    /// Removes a stale queue before another one is installed, coalesced off `@MainActor`.
     public func clearImmediately() {
-        setHasQueue(false)
-        writer.sync {
-            try? store.remove(Self.queueFile)
-            try? store.remove(Self.stateFile)
+        clear()
+    }
+
+    /// Waits for every pending write without blocking the caller's thread.
+    public func flushAsync() async {
+        await withCheckedContinuation { continuation in
+            dirState.writer.async {
+                self.drainPendingOnWriter()
+                continuation.resume()
+            }
         }
     }
 
-    /// Waits for every pending write. ``PlaybackQueueController/flushPersistence(positionMs:isPlaying:)``
-    /// calls it when the app leaves the foreground; tests call it directly.
+    /// Synchronous barrier for non-async callers and legacy tests. Prefer ``flushAsync()`` from
+    /// async contexts and app background hooks.
     public func flush() {
-        writer.sync {}
+        dirState.writer.sync {
+            drainPendingOnWriter()
+        }
+    }
+
+    private func enqueueMutation(_ mutate: (inout DirectoryState.Pending) -> Void) {
+        let shouldSchedule: Bool = dirState.state.withLockUnchecked { pending in
+            mutate(&pending)
+            if pending.drainScheduled { return false }
+            pending.drainScheduled = true
+            return true
+        }
+        guard shouldSchedule else { return }
+        dirState.writer.async { [self] in
+            drainPendingOnWriter()
+        }
+    }
+
+    private func drainPendingOnWriter() {
+        while true {
+            let batch: (clear: Bool, queue: StoredQueue?, state: StoredState?, merge: Bool)? =
+                dirState.state.withLock { pending in
+                    guard pending.clearPending || pending.queue != nil || pending.state != nil else {
+                        pending.drainScheduled = false
+                        return nil
+                    }
+                    let taken = (pending.clearPending, pending.queue, pending.state, pending.mergeState)
+                    pending.clearPending = false
+                    pending.queue = nil
+                    pending.state = nil
+                    pending.mergeState = false
+                    return taken
+                }
+            guard let batch else { return }
+            if batch.clear {
+                try? store.remove(Self.queueFile)
+                try? store.remove(Self.stateFile)
+                continue
+            }
+            if let queue = batch.queue {
+                write(queue, name: Self.queueFile, store: store)
+            }
+            if let state = batch.state {
+                write(state, name: Self.stateFile, store: store, merge: batch.merge)
+            }
+        }
+    }
+
+    private func readFromDisk() -> LastPlayedSnapshot? {
+        guard let stored = try? store.load(StoredQueue.self, from: Self.queueFile),
+            !stored.tracks.isEmpty
+        else { return nil }
+        let state = try? store.load(StoredState.self, from: Self.stateFile)
+        let rawIndex = state?.index ?? stored.index ?? 0
+        let clampedIndex = min(max(rawIndex, 0), stored.tracks.count - 1)
+        let resolvedIndex: Int
+        if let entryId = state?.currentEntryId?.trimmingCharacters(in: .whitespacesAndNewlines), !entryId.isEmpty {
+            if stored.tracks[clampedIndex].queueEntryId == entryId {
+                resolvedIndex = clampedIndex
+            } else if let matched = stored.tracks.firstIndex(where: { $0.queueEntryId == entryId }) {
+                resolvedIndex = matched
+            } else {
+                resolvedIndex = clampedIndex
+            }
+        } else {
+            resolvedIndex = clampedIndex
+        }
+        let migrated = QueueWindowPlan.canonicalEntries(stored.tracks) { index, _ in "legacy-\(index)" }
+        let position = state?.positionMs ?? stored.positionMs ?? 0
+        return LastPlayedSnapshot(
+            songs: migrated,
+            index: resolvedIndex,
+            positionMs: max(position, 0),
+            currentEntryId: migrated[resolvedIndex].queueEntryId
+        )
     }
 
     // MARK: Encoding
 
-    private struct StoredQueue: Codable {
+    private struct StoredQueue: Codable, Sendable {
         var tracks: [Song]
         /// Read only: snapshots written before the index and position moved to their own file.
         var index: Int?
         var positionMs: Int64?
     }
 
-    private struct StoredState: Codable {
+    private struct StoredState: Codable, Sendable {
         var index: Int
         /// Nil keeps the position already on disk (a queue edit doesn't move the playhead).
         var positionMs: Int64?
@@ -226,15 +344,16 @@ public final class LastPlayedStore: @unchecked Sendable {
         }
     }
 
-    private func setHasQueue(_ value: Bool) {
-        lock.lock()
-        hasQueue = value
-        lock.unlock()
-    }
-
     private func currentHasQueue() -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return hasQueue
+        if let known = dirState.state.withLock({ $0.hasQueue }) {
+            return known
+        }
+        let exists = store.exists(Self.queueFile)
+        dirState.state.withLock { pending in
+            if pending.hasQueue == nil {
+                pending.hasQueue = exists
+            }
+        }
+        return exists
     }
 }

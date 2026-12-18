@@ -248,7 +248,7 @@ extension QualityUpgradeWiringTests {
         await waitUntil("the second look finishes without a copy", timeout: 20) {
             harness.player.qualityUpgrade?.phase == .unavailable
         }
-        try await Task.sleep(for: .milliseconds(500))
+        await settleAsyncTasks(ticks: 16)
 
         let warmed = await cache.cachedRanges(of: AudioCacheKey(trackID: song.videoId, rendition: "hifi"))
         XCTAssertTrue(warmed.isEmpty, "nothing is warmed when no upgrade is pending: \(warmed)")

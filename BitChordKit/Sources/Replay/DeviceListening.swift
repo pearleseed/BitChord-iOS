@@ -1,6 +1,7 @@
 import BitChordCore
 import CryptoKit
 import Foundation
+import os
 
 // Ports data/stats/BucketMath.kt and data/stats/PeerListening.kt, plus the idempotent
 // multi-device merge helper (`DeviceListening`).
@@ -315,11 +316,11 @@ public struct PeerListeningRecord: Codable, Hashable, Sendable {
 /// <root>/<deviceId>/index.json     — PeerListeningRecord (name, updatedAt, month -> md5)
 /// <root>/<deviceId>/<YYYY-MM>.json — that device's canonical monthly ReplayStoredBucket JSON
 /// ```
-public final class PeerListeningStore: @unchecked Sendable {
+public final class PeerListeningStore: Sendable {
     private static let indexFileName = "index.json"
 
     public let directory: URL
-    private let lock = NSLock()
+    private let lock = OSAllocatedUnfairLock<Void>()
 
     public init(directory: URL) {
         self.directory = directory

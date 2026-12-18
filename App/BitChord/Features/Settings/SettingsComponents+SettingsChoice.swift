@@ -153,31 +153,3 @@ extension View {
             .environment(\.defaultMinListRowHeight, 0)
     }
 }
-
-/// Makes the navigation bar lay its search field out again once the page is back on screen.
-///
-/// Coming back to Settings from Listen together left the field's filled box undrawn for a few
-/// seconds on iOS 27: the bar was handed back mid-pop from a page with its own trailing item (the
-/// server ping, which changes while the page is open), and the system drawer only redrew when
-/// something else next invalidated the bar. Nothing in the page sets that appearance, so the page
-/// asks for the layout pass itself when it has fully appeared.
-struct SearchFieldRedraw: UIViewControllerRepresentable {
-    func makeUIViewController(context: Context) -> Controller { Controller() }
-    func updateUIViewController(_ controller: Controller, context: Context) {}
-
-    static func redraw(in navigationController: UINavigationController?) {
-        let bar = navigationController?.topViewController?.navigationItem.searchController?.searchBar
-        bar?.setNeedsLayout()
-        bar?.layoutIfNeeded()
-        navigationController?.navigationBar.setNeedsLayout()
-        navigationController?.navigationBar.layoutIfNeeded()
-    }
-
-    final class Controller: UIViewController {
-        // Called after a pop's transition has finished too, which is the moment that matters.
-        override func viewDidAppear(_ animated: Bool) {
-            super.viewDidAppear(animated)
-            SearchFieldRedraw.redraw(in: navigationController)
-        }
-    }
-}

@@ -8,7 +8,7 @@ extension AudioCacheStore {
 
     /// Up to `maxLength` contiguous bytes of `key` from `position` that are already on disk, or nil
     /// when `position` isn't.
-    func read(_ key: AudioCacheKey, at position: Int64, maxLength: Int64) async -> Data? {
+    func read(_ key: AudioCacheKey, at position: Int64, maxLength: Int64) -> Data? {
         ensureLoaded()
         guard maxLength > 0 else { return nil }
         let runs = availableRuns(key)
@@ -64,6 +64,22 @@ extension AudioCacheStore {
 
     // MARK: Fetching
 
+    private func subscriptionEntry(
+        _ key: AudioCacheKey, info: AudioContentInfo?, hasSource: Bool
+    ) throws -> (Entry, Int64) {
+        if entries[key]?.contentLength == nil, let info, hasSource {
+            let fresh = entry(for: key)
+            fresh.contentLength = info.contentLength
+            fresh.mimeType = info.mimeType
+            fresh.contentType = info.contentType
+        }
+        guard let entry = entries[key], let length = entry.contentLength else {
+            throw !hasSource
+                ? AudioCacheError.notCached(key) : AudioCacheError.badResponse("\(key) has no length yet")
+        }
+        return (entry, length)
+    }
+
     /// Subscribes to the bytes of `key` from `position` onwards, joining a fetch already heading
     /// there or starting one. The stream finishes when the fetch stops (the caller checks the disk
     /// and subscribes again for anything still missing) or when `wantEnd` is reached. Callers must
@@ -80,17 +96,16 @@ extension AudioCacheStore {
         exact: Bool = false,
         background: Bool = false
     ) async throws -> Subscription {
-        ensureLoaded()
-        if entries[key]?.contentLength == nil, let info, source != nil {
-            let fresh = entry(for: key)
-            fresh.contentLength = info.contentLength
-            fresh.mimeType = info.mimeType
-            fresh.contentType = info.contentType
+        // Another reader can commit a fragment after the caller's cache miss. Recheck on
+        // this actor without suspending before registering the fetch, including on retries.
+        if let cached = read(key, at: position, maxLength: wantEnd - position) {
+            let (stream, continuation) = AsyncThrowingStream<Data, Error>.makeStream()
+            continuation.yield(cached)
+            continuation.finish()
+            nextID += 1
+            return Subscription(fetchID: nextID, subscriberID: nextID, stream: stream)
         }
-        guard let entry = entries[key], let length = entry.contentLength else {
-            throw source == nil
-                ? AudioCacheError.notCached(key) : AudioCacheError.badResponse("\(key) has no length yet")
-        }
+        let (entry, length) = try subscriptionEntry(key, info: info, hasSource: source != nil)
         guard position < length else {
             throw AudioCacheError.unexpectedEndOfStream(key: key, position: position)
         }
@@ -189,7 +204,7 @@ extension AudioCacheStore {
                 if var held = gate {
                     let patch: (inout Data) -> Int =
                         source.requiresYouTubeDurationFix
-                        ? FragmentedMP4Durations.patchYouTubeInitSegment : { _ in 0 }
+                        ? { FragmentedMP4Durations.patchYouTubeInitSegment(&$0) } : { _ in 0 }
                     guard let released = held.feed(piece, patch: patch) else {
                         gate = held
                         continue

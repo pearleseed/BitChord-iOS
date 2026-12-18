@@ -51,10 +51,10 @@ struct LyricsSourcesSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             VStack(spacing: 4) {
-                Text(L10n.lyricsSources)
+                Text(tr(.lyricsSources))
                     .font(.headline)
                     .accessibilityAddTraits(.isHeader)
-                Text(L10n.lyricsSourcesOrder)
+                Text(tr(.lyricsSourcesOrder))
                     .font(.footnote)
                     .foregroundStyle(.primary)
             }
@@ -86,7 +86,7 @@ struct LyricsSourcesSheet: View {
 
             Divider()
             AlertActionRow(
-                label: settings.paxSenixApiKey.isEmpty ? L10n.paxsenixApiKeyMissing : L10n.paxsenixApiKeyConfigured,
+                label: settings.paxSenixApiKey.isEmpty ? tr(.paxsenixApiKeyMissing) : tr(.paxsenixApiKeyConfigured),
                 emphasised: false
             ) {
                 keyInput = settings.paxSenixApiKey
@@ -95,23 +95,23 @@ struct LyricsSourcesSheet: View {
             Divider()
             syllableSyncRow
             Divider()
-            AlertActionRow(label: L10n.resetToDefault, emphasised: false) {
+            AlertActionRow(label: tr(.resetToDefault), emphasised: false) {
                 Haptics.shared.play(.tap)
                 settings.resetLyricsSourceSettings()
             }
             .accessibilityIdentifier("lyricsSources.reset")
             Divider()
-            AlertActionRow(label: L10n.done, emphasised: true) { dismiss() }
+            AlertActionRow(label: tr(.done), emphasised: true) { dismiss() }
                 .accessibilityIdentifier("lyricsSources.done")
         }
         .presentationDetents([.large])
         .adaptiveSheetBackground()
-        .alert(L10n.paxsenixApiKey, isPresented: $editingKey) {
-            SecureField(L10n.paxsenixApiKey, text: $keyInput)
+        .alert(tr(.paxsenixApiKey), isPresented: $editingKey) {
+            SecureField(tr(.paxsenixApiKey), text: $keyInput)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-            Button(L10n.save) { settings.setPaxSenixApiKey(keyInput) }
-            Button(L10n.cancel, role: .cancel) {}
+            Button(tr(.save)) { settings.setPaxSenixApiKey(keyInput) }
+            Button(tr(.cancel), role: .cancel) {}
         }
         // A container: without this the identifier lands on every child and hides theirs.
         .accessibilityElement(children: .contain)
@@ -133,7 +133,7 @@ struct LyricsSourcesSheet: View {
                         .font(.subheadline)
                         .foregroundStyle(.primary.opacity(toggleable ? 1 : 0.5))
                         .lineLimit(1)
-                    Text(source == .spicyLyrics ? L10n.spicyLyricsSourceDetail : source.detail)
+                    Text(source == .spicyLyrics ? tr(.spicyLyricsSourceDetail) : source.detail)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -153,8 +153,8 @@ struct LyricsSourcesSheet: View {
         .buttonStyle(.plain)
         .disabled(!toggleable)
         .accessibilityAddTraits(checked ? .isSelected : [])
-        .accessibilityValue(checked ? L10n.enabled : "")
-        .accessibilityHint(L10n.dragToReorder)
+        .accessibilityValue(checked ? tr(.enabled) : "")
+        .accessibilityHint(tr(.dragToReorder))
         .accessibilityIdentifier("lyricsSources.\(source.rawValue)")
     }
 
@@ -167,10 +167,10 @@ struct LyricsSourcesSheet: View {
         } label: {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(L10n.prioritizeSyllableLyrics)
+                    Text(tr(.prioritizeSyllableLyrics))
                         .font(.subheadline)
                         .foregroundStyle(.primary)
-                    Text(L10n.prioritizeSyllableLyricsSubtitle)
+                    Text(tr(.prioritizeSyllableLyricsSubtitle))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

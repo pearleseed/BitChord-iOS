@@ -75,19 +75,19 @@ enum PlayerNerdStatsText {
         guard let snapshot else { return nil }
         var parts: [String] = []
         if let codec = NerdStats.codecLabel(snapshot.mimeType) { parts.append(codec) }
-        if let bitDepth = snapshot.bitDepth { parts.append(L10n.bitDepth(bitDepth)) }
+        if let bitDepth = snapshot.bitDepth { parts.append(tr(.bitDepth(bitDepth))) }
         if let rate = snapshot.sampleRateHz {
             parts.append(String(format: "%.1f kHz", locale: Locale(identifier: "en_US_POSIX"), Double(rate) / 1_000))
         }
         if let kbps = snapshot.bitrateKbps { parts.append("\(kbps) kbps") }
         if let channels = snapshot.channels {
             switch channels {
-            case 1: parts.append(L10n.mono)
-            case 2: parts.append(L10n.stereo)
-            default: parts.append(L10n.channelCount(channels))
+            case 1: parts.append(tr(.mono))
+            case 2: parts.append(tr(.stereo))
+            default: parts.append(tr(.channelCount(channels)))
             }
         }
-        if snapshot.downgraded { parts.append(L10n.downgradedFrom(snapshot.claimed?.summary ?? "")) }
+        if snapshot.downgraded { parts.append(tr(.downgradedFrom(snapshot.claimed?.summary ?? ""))) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
@@ -96,8 +96,8 @@ enum PlayerNerdStatsText {
     /// A party is the broader rule, so it is named ahead of the video one.
     static func automixLine(smartFadeEnabled: Bool, inParty: Bool, song: Song?) -> String? {
         guard smartFadeEnabled else { return nil }
-        if inParty { return L10n.automixStoppedInParty }
-        if song?.isVideoOrigin == true || song?.isVideo == true { return L10n.automixNotSupportedVideo }
+        if inParty { return tr(.automixStoppedInParty) }
+        if song?.isVideoOrigin == true || song?.isVideo == true { return tr(.automixNotSupportedVideo) }
         return nil
     }
 }
@@ -110,13 +110,13 @@ extension PlaybackQualityBadge {
     var playerLabel: String {
         switch self {
         case .upgrading(let alreadyHighQuality):
-            return alreadyHighQuality ? L10n.highQualityUpgrading : L10n.upgradingQuality
-        case .lossless: return L10n.lossless
-        case .hiResLossless: return L10n.hiResLossless
+            return alreadyHighQuality ? tr(.highQualityUpgrading) : tr(.upgradingQuality)
+        case .lossless: return tr(.lossless)
+        case .hiResLossless: return tr(.hiResLossless)
         case .dolbyAtmos: return "Dolby Atmos"
-        case .highQuality: return L10n.highQuality
-        case .dataSaver: return L10n.dataSaver
-        case .mediumQuality: return L10n.mediumQuality
+        case .highQuality: return tr(.highQuality)
+        case .dataSaver: return tr(.dataSaver)
+        case .mediumQuality: return tr(.mediumQuality)
         }
     }
 
@@ -137,14 +137,14 @@ enum PlayerOutputLabel {
     static func label(for device: AudioRouting.Device, accountName: String?) -> String {
         switch device.kind {
         case .phone: return phone(accountName: accountName)
-        case .wired: return L10n.wiredHeadphones
+        case .wired: return tr(.wiredHeadphones)
         default: break
         }
         let name = device.name.trimmingCharacters(in: .whitespacesAndNewlines)
         if !name.isEmpty { return name }
         switch device.kind {
-        case .usb: return L10n.usbAudio
-        case .hdmi: return L10n.hdmiOutput
+        case .usb: return tr(.usbAudio)
+        case .hdmi: return tr(.hdmiOutput)
         case .airPlay: return "AirPlay"
         case .car: return "CarPlay"
         case .phone, .wired, .bluetooth, .other: return phone(accountName: accountName)
@@ -166,8 +166,8 @@ enum PlayerOutputLabel {
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .split(whereSeparator: \.isWhitespace)
             .first
-        if let first, !first.isEmpty { return L10n.personalPhone(String(first)) }
-        return L10n.thisPhone
+        if let first, !first.isEmpty { return tr(.personalPhone(String(first))) }
+        return tr(.thisPhone)
     }
 
     static func symbol(for kind: AudioRouting.Kind) -> String {
@@ -189,11 +189,11 @@ enum PlayerOutputLabel {
 extension AudioPipeline.StageKind {
     var playerTitle: String {
         switch self {
-        case .trackInfo: return L10n.pipelineTrackInfo
-        case .decoder: return L10n.pipelineDecoder
-        case .resampler: return L10n.pipelineResampler
-        case .dsp: return L10n.pipelineDsp
-        case .outputDevice: return L10n.pipelineOutputDevice
+        case .trackInfo: return tr(.pipelineTrackInfo)
+        case .decoder: return tr(.pipelineDecoder)
+        case .resampler: return tr(.pipelineResampler)
+        case .dsp: return tr(.pipelineDsp)
+        case .outputDevice: return tr(.pipelineOutputDevice)
         }
     }
 
@@ -213,28 +213,28 @@ enum PlayerPipelineWording {
     /// Labels it doesn't have ("Route", "Latency"…) were plain English on Android too.
     static func label(_ label: String) -> String {
         switch label {
-        case "Source": return L10n.pipelineSource
-        case "Format": return L10n.pipelineFormat
-        case "Bit Depth": return L10n.pipelineBitDepth
-        case "Sample Rate": return L10n.pipelineSampleRate
-        case "Bitrate": return L10n.pipelineBitrate
-        case "Channels": return L10n.pipelineChannels
-        case "Decoder Name": return L10n.pipelineDecoderName
-        case "I/O Rate": return L10n.pipelineIoRate
-        case "Type": return L10n.pipelineType
-        case "Cutoff": return L10n.pipelineCutoff
-        case "Quality": return L10n.pipelineQuality
-        case "PCM Format": return L10n.pipelinePcmFormat
-        case "Gain": return L10n.pipelineLoudnessGain
-        case "Measured": return L10n.pipelineLoudnessReference
-        case "Normalization": return L10n.loudnessNormalization
-        case "EQ Preset": return L10n.pipelineEqPreset
-        case "Stereo Expand": return L10n.pipelineStereoExpand
-        case "Buffers": return L10n.pipelineBuffers
-        case "Output API": return L10n.pipelineOutputApi
-        case "Bit-exact": return L10n.pipelineBitExact
-        case "Device Name": return L10n.pipelineDeviceName
-        case "Spatial Audio": return L10n.spatialAudio
+        case "Source": return tr(.pipelineSource)
+        case "Format": return tr(.pipelineFormat)
+        case "Bit Depth": return tr(.pipelineBitDepth)
+        case "Sample Rate": return tr(.pipelineSampleRate)
+        case "Bitrate": return tr(.pipelineBitrate)
+        case "Channels": return tr(.pipelineChannels)
+        case "Decoder Name": return tr(.pipelineDecoderName)
+        case "I/O Rate": return tr(.pipelineIoRate)
+        case "Type": return tr(.pipelineType)
+        case "Cutoff": return tr(.pipelineCutoff)
+        case "Quality": return tr(.pipelineQuality)
+        case "PCM Format": return tr(.pipelinePcmFormat)
+        case "Gain": return tr(.pipelineLoudnessGain)
+        case "Measured": return tr(.pipelineLoudnessReference)
+        case "Normalization": return tr(.loudnessNormalization)
+        case "EQ Preset": return tr(.pipelineEqPreset)
+        case "Stereo Expand": return tr(.pipelineStereoExpand)
+        case "Buffers": return tr(.pipelineBuffers)
+        case "Output API": return tr(.pipelineOutputApi)
+        case "Bit-exact": return tr(.pipelineBitExact)
+        case "Device Name": return tr(.pipelineDeviceName)
+        case "Spatial Audio": return tr(.spatialAudio)
         default: return label
         }
     }
@@ -247,10 +247,10 @@ enum PlayerPipelineWording {
         let tapped = signalPath.map { $0 == .processed } ?? true
         return AudioPipeline.DSPSettings(
             equalizerEnabled: settings.equalizerEnabled && tapped,
-            equalizerDescription: settings.equalizerEnabled ? L10n.equalizer : nil,
+            equalizerDescription: settings.equalizerEnabled ? tr(.equalizer) : nil,
             spatialAudio: settings.spatialAudio && tapped,
             loudnessNormalization: settings.loudnessNormalization && tapped,
-            loudnessModeDescription: tapped ? settings.effectiveLoudnessMode.settingsLabel : L10n.pipelineBypassed,
+            loudnessModeDescription: tapped ? settings.effectiveLoudnessMode.settingsLabel : tr(.pipelineBypassed),
             playbackSpeed: settings.playbackSpeed,
             tapped: tapped
         )

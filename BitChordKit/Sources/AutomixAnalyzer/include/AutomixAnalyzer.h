@@ -49,16 +49,60 @@ extern "C" {
 /// The rate the whole-track analyzer's window and hop constants assume (11,025 Hz).
 double bc_automix_analysis_sample_rate(void);
 
-/// Runs the whole-track DSP analysis over mono float PCM at `sample_rate`.
-///
-/// Returns a NUL-terminated UTF-8 JSON object carrying the subset of the
-/// analysis the transition policy reads, in the same shape the Android JNI
-/// bridge produces (see TrackFeatures.swift for the keys). Non-finite numbers
-/// are written as `null`. Free with bc_automix_free.
-char *bc_automix_analyze_json(const float *samples,
-                              size_t count,
-                              double sample_rate,
-                              double duration_seconds);
+typedef struct {
+  double time;
+  double energy;
+} bc_automix_energy_point;
+
+typedef struct {
+  double time;
+  double score;
+  const char *type;
+} bc_automix_cue_point;
+
+/// Typed result struct returned by `bc_automix_analyze`, eliminating locale-sensitive JSON
+/// formatting and parsing across the Swift/C boundary. Free with `bc_automix_free_result`.
+typedef struct {
+  double duration;
+  double bpm;
+  double beat_interval;
+  double first_beat;
+  double beat_confidence;
+  const char *key;
+  double key_confidence;
+  double audible_start_time;
+  double pickup_time;
+  double intro_end_time;
+  double outro_start_time;
+  double content_end_time;
+  double mix_in_time;
+  double mix_out_time;
+  double vocal_probability;
+  const double *downbeats;
+  size_t downbeats_count;
+  const double *phrase_boundaries;
+  size_t phrase_boundaries_count;
+  const double *vocal_activity_mask;
+  size_t vocal_activity_mask_count;
+  const bc_automix_energy_point *energy_curve;
+  size_t energy_curve_count;
+  const bc_automix_energy_point *low_energy_curve;
+  size_t low_energy_curve_count;
+  const bc_automix_cue_point *mix_in_candidates;
+  size_t mix_in_candidates_count;
+  const bc_automix_cue_point *mix_out_candidates;
+  size_t mix_out_candidates_count;
+} bc_automix_result;
+
+/// Runs the whole-track DSP analysis over mono float PCM at `sample_rate` using zero-copy input.
+/// Returns NULL when declined or allocation fails; free non-NULL results with `bc_automix_free_result`.
+bc_automix_result *bc_automix_analyze(const float *samples,
+                                      size_t count,
+                                      double sample_rate,
+                                      double duration_seconds);
+
+/// Frees a `bc_automix_result` allocated by `bc_automix_analyze`. Safe to pass NULL.
+void bc_automix_free_result(bc_automix_result *result);
 
 /// Windowed-sinc conversion of mono float PCM from `input_rate` to
 /// `output_rate`. Returns NULL (and 0 in `out_count`) when the input is empty

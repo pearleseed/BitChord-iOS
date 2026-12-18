@@ -65,20 +65,21 @@ struct HomeScreen: View {
                         }
                         .transition(.opacity)
                     case .error(let message):
-                        BrowseMessage(message: message, actionTitle: L10n.retry) { reload() }
+                        BrowseMessage(message: message, actionTitle: tr(.retry)) { reload() }
                         // The feed needs a connection; what's already on the device doesn't.
                         Button(DownloadsText.offlineBackup) { model.router.open(.offlineBackup) }
                             .buttonStyle(.borderedProminent)
+                            .tint(AppTheme.prominentAction)
                             .buttonBorderShape(.capsule)
                             .frame(maxWidth: .infinity)
                             .accessibilityIdentifier("home.offlineBackup")
                     case .success(let shelves):
                         if let message = feed.loadError {
-                            BrowseMessage(message: message, actionTitle: L10n.retry) { reload() }
+                            BrowseMessage(message: message, actionTitle: tr(.retry)) { reload() }
                         }
                         let visible = HomeVisibility.filterShelves(shelves, preferences: visibilityPreferences)
                         if visible.isEmpty && !showRecentsSkeleton && !feed.loadingMore && feed.continuation == nil {
-                            BrowseMessage(message: L10n.homeNothingVisible, actionTitle: L10n.homeControls) {
+                            BrowseMessage(message: tr(.homeNothingVisible), actionTitle: tr(.homeControls)) {
                                 showingControls = true
                             }
                         } else {
@@ -122,7 +123,7 @@ struct HomeScreen: View {
                 }
             }
         }
-        .navigationTitle(L10n.listenNow)
+        .navigationTitle(tr(.listenNow))
         .navigationBarTitleDisplayMode(.large)
         .task {
             if let yearNumber = ReplayYear.yearShown(today: Date()) {
@@ -270,17 +271,18 @@ struct SignInBanner: View {
             : AnyLayout(HStackLayout(spacing: 12))
         layout {
             VStack(alignment: .leading, spacing: 2) {
-                Text(L10n.signInYoutubeMusic)
+                Text(tr(.signInYoutubeMusic))
                     .font(BrowseFont.title)
                     .foregroundStyle(.primary)
-                Text(L10n.personalizedRecommendations)
+                Text(tr(.personalizedRecommendations))
                     .font(BrowseFont.body)
                     .foregroundStyle(.secondary)
-                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Button(L10n.signIn, action: onSignIn)
+            Button(tr(.signIn), action: onSignIn)
                 .buttonStyle(.borderedProminent)
+                .tint(AppTheme.prominentAction)
                 .buttonBorderShape(.capsule)
         }
         .padding(.horizontal, 14)
@@ -312,6 +314,7 @@ struct BrowseMessage: View {
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
                     .buttonStyle(.bordered)
+                    .tint(.primary)
                     .buttonBorderShape(.capsule)
             }
         }

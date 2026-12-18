@@ -1,6 +1,7 @@
 @preconcurrency import AVFoundation
 import BitChordCore
 import Foundation
+import os
 
 /// Serves one custom-scheme asset from the cache, fetching what's missing from its source.
 ///
@@ -19,6 +20,8 @@ import Foundation
 /// habit of asking for the whole file and cancelling once it has read the header. Offline, with the
 /// header cached, failing that request at the first hole fails the asset even though AVFoundation
 /// was about to cancel it; waiting gives it the chance to.
+///
+/// SAFETY: Mutable task/read state is guarded by `lock`; `resourceLoader` delegate callbacks run on `queue`.
 final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked Sendable {
     let key: AudioCacheKey
     let source: (any AudioRangeDataSource)?
@@ -321,7 +324,7 @@ extension AudioCacheResourceLoader {
                     // Released as soon as it's decided: patched, or the plain opening read so far.
                     let patch: (inout Data) -> Int =
                         source.requiresYouTubeDurationFix
-                        ? FragmentedMP4Durations.patchYouTubeInitSegment : { _ in 0 }
+                        ? { FragmentedMP4Durations.patchYouTubeInitSegment(&$0) } : { _ in 0 }
                     if let released = gate.feed(piece, patch: patch) { return released }
                 }
                 return gate.release()
@@ -334,10 +337,9 @@ extension AudioCacheResourceLoader {
 }
 
 /// When bytes last arrived for a ``AudioCacheResourceLoader/fetchAhead(at:of:ahead:stallLimit:)``.
-private final class LastArrival: @unchecked Sendable {
-    private let lock = NSLock()
-    private var last = ContinuousClock.now
+private final class LastArrival: Sendable {
+    private let last = OSAllocatedUnfairLock(initialState: ContinuousClock.now)
 
-    func mark() { lock.withLock { last = .now } }
-    var elapsed: Duration { lock.withLock { last.duration(to: .now) } }
+    func mark() { last.withLock { $0 = .now } }
+    var elapsed: Duration { last.withLock { $0.duration(to: .now) } }
 }

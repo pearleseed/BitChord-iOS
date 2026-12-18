@@ -65,22 +65,20 @@ final class ReplayBackupTests: XCTestCase {
         XCTAssertEqual(summary.peakHour, 17)
     }
 
-    func testAndroidSettingsApplyToAppSettings() async throws {
+    @MainActor
+    func testAndroidSettingsApplyToAppSettings() throws {
         let fixtures = FixtureLoader(bundle: .module)
         let backup = try ReplayBackup.decode(fixtures.data("android-backup.json"))
-        let applied: Int = await MainActor.run {
-            let defaults = self.makeEphemeralDefaults()
-            let settings = AppSettings(defaults: defaults, credentials: InMemoryCredentialStore())
-            let count = settings.importPrefs(backup.settings)
-            XCTAssertTrue(settings.autoplay)
-            XCTAssertEqual(settings.crossfadeSeconds, 6)
-            XCTAssertFalse(settings.replayGenres)
-            // Current Android writes pins comma-joined; a string set (older backups) restores too,
-            // sorted since a set carries no order.
-            // (The fixture lists them out of order, so only a real sort puts them right.)
-            XCTAssertEqual(settings.pinnedPlaylists, ["PLabc", "PLdef"])
-            return count
-        }
+        let defaults = makeEphemeralDefaults()
+        let settings = AppSettings(defaults: defaults, credentials: InMemoryCredentialStore())
+        let applied = settings.importPrefs(backup.settings)
+        XCTAssertTrue(settings.autoplay)
+        XCTAssertEqual(settings.crossfadeSeconds, 6)
+        XCTAssertFalse(settings.replayGenres)
+        // Current Android writes pins comma-joined; a string set (older backups) restores too,
+        // sorted since a set carries no order.
+        // (The fixture lists them out of order, so only a real sort puts them right.)
+        XCTAssertEqual(settings.pinnedPlaylists, ["PLabc", "PLdef"])
         XCTAssertEqual(applied, 6)
     }
 

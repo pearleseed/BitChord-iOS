@@ -8,6 +8,7 @@ import XCTest
 /// The history builds from what the drive plays: two songs, so a skip leaves one played row.
 /// Streaming on a simulator sometimes never starts; the queue still moves on `next`, so the drive
 /// keeps its screenshots either way and a stall shows up in the evidence.
+@MainActor
 final class QueueHistoryVerifyTests: XCTestCase {
     func testPreviouslyPlayedListedAboveNowPlaying() {
         continueAfterFailure = false

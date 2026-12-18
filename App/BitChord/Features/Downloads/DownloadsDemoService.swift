@@ -33,25 +33,27 @@
             return true
         }
 
-        static func requested() -> DownloadsDemoService? {
+        static func requested(model: AppModel? = nil) -> DownloadsDemoService? {
             guard isRequested else { return nil }
-            return DownloadsDemoService(live: nil)
+            return DownloadsDemoService(live: nil, model: model)
         }
 
         private let live: DownloadsService?
+        private weak var model: AppModel?
         let session = DownloadSession()
         let localPlaylists = LocalPlaylistStore(store: nil)
         private var saved: [Song]
         private var revision = 0
 
-        init(live: DownloadsService?) {
+        init(live: DownloadsService?, model: AppModel? = nil) {
             self.live = live
+            self.model = model
             saved = Self.library
             for song in Self.batch { session.queued(song, from: song.albumName) }
             session.done(Self.batch[0].videoId)
             session.done(Self.batch[1].videoId)
             session.running(Self.batch[2].videoId, fraction: 0.62)
-            session.failed(Self.batch[3].videoId, reason: L10n.wifiOnlyDownloadRefusal)
+            session.failed(Self.batch[3].videoId, reason: tr(.wifiOnlyDownloadRefusal))
         }
 
         var libraryVersion: Int { revision }
@@ -130,12 +132,12 @@
         func networkSettingsKey(_ kind: NetworkLibraryKind) -> String { kind.rawValue }
 
         func listNetworkLibrary(_ kind: NetworkLibraryKind) async -> LoadState<[Song]> {
-            guard let model = AppModel.current else { return .error(L10n.webdavEmpty) }
+            guard let model else { return .error(tr(.webdavEmpty)) }
             return await LiveDownloadsService(model: model).listNetworkLibrary(kind)
         }
 
         func remoteArtwork(for song: Song) async -> URL? {
-            guard let model = AppModel.current else { return nil }
+            guard let model else { return nil }
             return await LiveDownloadsService(model: model).remoteArtwork(for: song)
         }
 

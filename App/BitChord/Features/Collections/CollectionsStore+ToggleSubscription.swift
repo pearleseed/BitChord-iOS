@@ -82,7 +82,7 @@ extension CollectionsStore {
         historyGeneration += 1
         let generation = historyGeneration
         guard service.isSignedIn, listener != nil else {
-            history = .error(L10n.historySignInRequired)
+            history = .error(tr(.historySignInRequired))
             return
         }
         history = .loading
@@ -99,7 +99,7 @@ extension CollectionsStore {
     }
 
     private func showHistory(_ entries: [HistoryEntry]) {
-        history = entries.isEmpty ? .error(L10n.historyEmpty) : .success(entries)
+        history = entries.isEmpty ? .error(tr(.historyEmpty)) : .success(entries)
     }
 
     func removableHistoryEntry(_ id: UUID) -> HistoryEntry? {
@@ -119,7 +119,7 @@ extension CollectionsStore {
             try await service.removeFromHistory(entry)
         } catch {
             guard generation == historyGeneration, historyListener == service.listenerKey else { return }
-            notify(L10n.removeFromHistoryFailed, nil)
+            notify(tr(.removeFromHistoryFailed), nil)
             return
         }
         guard generation == historyGeneration, historyListener == service.listenerKey else { return }
@@ -139,16 +139,16 @@ extension CollectionsStore {
         if !known.isEmpty {
             songs = known
         } else if let local = service.localSongs(item.browseId) {
-            guard !local.isEmpty else { return .failure(.message(L10n.noTracksHere)) }
+            guard !local.isEmpty else { return .failure(.message(tr(.noTracksHere))) }
             songs = local
         } else if LocalBrowseID.isLocal(item.browseId) {
-            return .failure(.message(L10n.noTracksHere))
+            return .failure(.message(tr(.noTracksHere)))
         } else {
             do {
                 songs = try await service.allSongs(item.browseId).withArtwork(item.thumbnailUrl)
             } catch {
                 let message = error.localizedDescription
-                return .failure(.message(message.isEmpty ? L10n.couldntLoadTracks : message))
+                return .failure(.message(message.isEmpty ? tr(.couldntLoadTracks) : message))
             }
         }
         return .success(

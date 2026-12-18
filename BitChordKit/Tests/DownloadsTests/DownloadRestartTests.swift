@@ -165,6 +165,7 @@ final class DownloadRestartTests: XCTestCase {
         harness.manager.enqueue(song("preempt", title: "Preempt Expired", artist: "Artist"))
         await waitUntil("second range parked") { ranges(harness.stub).count == 2 }
         harness.terminate()
+        await harness.manager.flushPersistence()
         gate.open()
         try await Task.sleep(for: .milliseconds(700))
         let countBeforeLaunch = harness.stub.requests.filter { $0.url?.query()?.contains("gen=1") == true }.count
@@ -229,6 +230,7 @@ final class DownloadRestartTests: XCTestCase {
             harness.manager.enqueue(track)
             await waitUntil("second range for \(refusalStatus)") { ranges(harness.stub).count == 2 }
             harness.terminate()
+            await harness.manager.flushPersistence()
             gate.open()
             harness.launch()
             await harness.manager.waitUntilIdle()
@@ -328,6 +330,7 @@ final class DownloadRestartTests: XCTestCase {
             harness.manager.enqueue(song("changed-lm", title: "Changed LastMod", artist: "Artist"))
             await waitUntil("first range fetched") { ranges(harness.stub).count >= 2 }
             harness.terminate()
+            await harness.manager.flushPersistence()
             gate.open()
             harness.launch()
             await harness.manager.waitUntilIdle()

@@ -239,20 +239,25 @@ extension XCTestCase {
     /// Polls `condition` until it holds or `timeout` passes.
     func eventually(
         timeout: TimeInterval = 5, _ message: String = "condition never held", file: StaticString = #filePath,
-        line: UInt = #line, _ condition: () async -> Bool
+        line: UInt = #line, _ condition: @escaping @Sendable () async -> Bool
     ) async {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if await condition() { return }
-            try? await Task.sleep(for: .milliseconds(10))
+        let matched = await BitChordTestSupport.eventually(timeout: .seconds(timeout), condition)
+        if !matched {
+            XCTFail(message, file: file, line: line)
         }
-        XCTFail(message, file: file, line: line)
     }
 
     /// Reads `range` of `key` the way the resource loader does: disk first, then the source.
     /// With `knownInfo` it skips the content-information step, as the loader does after its first
     /// answer.
     func readThroughCache(
+        _ cache: AudioStreamCache, key: AudioCacheKey, source: (any AudioRangeDataSource)?, range: Range<Int64>,
+        knownInfo: AudioContentInfo? = nil
+    ) async throws -> Data {
+        try await Self.readThroughCache(cache, key: key, source: source, range: range, knownInfo: knownInfo)
+    }
+
+    static func readThroughCache(
         _ cache: AudioStreamCache, key: AudioCacheKey, source: (any AudioRangeDataSource)?, range: Range<Int64>,
         knownInfo: AudioContentInfo? = nil
     ) async throws -> Data {

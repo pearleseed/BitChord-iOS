@@ -25,8 +25,8 @@ struct PlaylistPickerSheet: View {
     @State private var isSaving = false
     @State private var saveSummary: QueueSelection.BatchSaveSummary?
 
-    private var store: CollectionsStore { CollectionsStore.shared(for: model) }
-    private var downloads: DownloadsContext { DownloadsContext.shared(for: model) }
+    private var store: CollectionsStore { model.collectionsStore }
+    private var downloads: DownloadsContext { model.downloadsContext }
 
     init(songs: [Song], showsLocalPlaylists: Bool? = nil) {
         self.songs = songs
@@ -48,7 +48,7 @@ struct PlaylistPickerSheet: View {
     }
 
     private var confirmButtonTitle: String {
-        totalTickedCount == 0 ? L10n.addToPlaylist : L10n.addToPlaylistsCount(totalTickedCount)
+        totalTickedCount == 0 ? tr(.addToPlaylist) : tr(.addToPlaylistsCount(totalTickedCount))
     }
 
     var body: some View {
@@ -119,8 +119,8 @@ struct PlaylistPickerSheet: View {
                     SheetTrackHeader(song: song)
                     SheetDivider()
                 }
-                SheetHeading(text: songs.isEmpty ? L10n.yourPlaylists : L10n.addToPlaylist)
-                SheetActionRow(symbol: AppSymbol.plus, label: L10n.newPlaylist, identifier: "picker.newPlaylist") {
+                SheetHeading(text: songs.isEmpty ? tr(.yourPlaylists) : tr(.addToPlaylist))
+                SheetActionRow(symbol: AppSymbol.plus, label: tr(.newPlaylist), identifier: "picker.newPlaylist") {
                     creating = true
                 }
                 if store.playlistsLoading && store.playlists.isEmpty {
@@ -128,7 +128,7 @@ struct PlaylistPickerSheet: View {
                     // swap it for a spinner for no gain.
                     ProgressView().frame(maxWidth: .infinity, minHeight: 120)
                 } else if store.playlists.isEmpty {
-                    Text(L10n.noPlaylistsYet)
+                    Text(tr(.noPlaylistsYet))
                         .font(CollectionsType.bodySmall)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -173,7 +173,7 @@ struct PlaylistPickerSheet: View {
                     } else {
                         MultiTrackHeader(songs: songs, partition: split)
                     }
-                    Button(L10n.cancel) {
+                    Button(tr(.cancel)) {
                         close()
                     }
                     .font(CollectionsType.titleSmall)
@@ -183,17 +183,17 @@ struct PlaylistPickerSheet: View {
                 }
                 SheetDivider()
 
-                SheetHeading(text: L10n.offlinePlaylists)
+                SheetHeading(text: tr(.offlinePlaylists))
                 SheetActionRow(
                     symbol: AppSymbol.plus,
-                    label: L10n.newPlaylist,
+                    label: tr(.newPlaylist),
                     enabled: !split.local.isEmpty && !isSaving,
                     identifier: "picker.newLocalPlaylist"
                 ) {
                     creatingLocal = true
                 }
                 if split.local.isEmpty {
-                    Text(L10n.noCompatibleLocalTracks)
+                    Text(tr(.noCompatibleLocalTracks))
                         .font(CollectionsType.bodySmall)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -216,16 +216,16 @@ struct PlaylistPickerSheet: View {
                 }
 
                 SheetDivider(vertical: 6)
-                SheetHeading(text: L10n.onlinePlaylists)
+                SheetHeading(text: tr(.onlinePlaylists))
                 if !store.service.isSignedIn {
-                    Text(L10n.signInYoutubeMusic)
+                    Text(tr(.signInYoutubeMusic))
                         .font(CollectionsType.bodySmall)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 22)
                         .padding(.vertical, 12)
                 } else if split.online.isEmpty {
-                    Text(L10n.noCompatibleOnlineTracks)
+                    Text(tr(.noCompatibleOnlineTracks))
                         .font(CollectionsType.bodySmall)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -234,7 +234,7 @@ struct PlaylistPickerSheet: View {
                 } else {
                     SheetActionRow(
                         symbol: AppSymbol.plus,
-                        label: L10n.newPlaylist,
+                        label: tr(.newPlaylist),
                         enabled: !isSaving,
                         identifier: "picker.newPlaylist"
                     ) {
@@ -243,7 +243,7 @@ struct PlaylistPickerSheet: View {
                     if store.playlistsLoading && store.playlists.isEmpty {
                         ProgressView().frame(maxWidth: .infinity, minHeight: 96)
                     } else if store.playlists.isEmpty {
-                        Text(L10n.noPlaylistsYet)
+                        Text(tr(.noPlaylistsYet))
                             .font(CollectionsType.bodySmall)
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -262,7 +262,7 @@ struct PlaylistPickerSheet: View {
                 Button {
                     Task { await saveMixedSelection() }
                 } label: {
-                    Text(isSaving ? L10n.saving : confirmButtonTitle)
+                    Text(isSaving ? tr(.saving) : confirmButtonTitle)
                         .font(CollectionsType.title)
                         .frame(maxWidth: .infinity)
                 }
@@ -393,10 +393,10 @@ private struct MultiTrackHeader: View {
             ArtworkImage(songs.first?.thumbnailUrl, pixels: ArtworkSize.row, cornerRadius: AppTheme.artCorner)
                 .artworkFrame(52, cornerRadius: AppTheme.artCorner)
             VStack(alignment: .leading, spacing: 2) {
-                Text(L10n.songCountPlural(songs.count))
+                Text(tr(.songCountPlural(songs.count)))
                     .font(CollectionsType.title)
                 Text(
-                    "\(partition.online.count) \(L10n.onlinePlaylists) · \(partition.local.count) \(L10n.offlinePlaylists)"
+                    "\(partition.online.count) \(tr(.onlinePlaylists)) · \(partition.local.count) \(tr(.offlinePlaylists))"
                 )
                 .font(CollectionsType.bodySmall)
                 .foregroundStyle(.secondary)
@@ -418,8 +418,10 @@ private struct LocalDestinationRow: View {
     let enabled: Bool
     let action: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     private var title: String {
-        playlist.isFavorites ? L10n.localFavorites : playlist.title
+        playlist.isFavorites ? tr(.localFavorites) : playlist.title
     }
 
     var body: some View {
@@ -430,15 +432,15 @@ private struct LocalDestinationRow: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title)
                         .font(CollectionsType.body)
-                        .lineLimit(1)
-                    Text(L10n.songCountPlural(count))
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                    Text(tr(.songCountPlural(count)))
                         .font(CollectionsType.bodySmall)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 22, weight: .regular))
+                    .font(.title3.weight(.regular))
                     .foregroundStyle(selected ? Color.accentColor : Color.secondary)
             }
             .padding(.horizontal, 22)
@@ -467,11 +469,11 @@ private struct NewLocalPlaylistPanel: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                SheetPanelHeader(title: L10n.newPlaylist, subtitle: L10n.savedOnThisDevice, onBack: onBack)
+                SheetPanelHeader(title: tr(.newPlaylist), subtitle: tr(.savedOnThisDevice), onBack: onBack)
                 SheetDivider()
-                PillNameField(placeholder: L10n.playlistName, text: $name, focused: $focused, onSubmit: submit)
+                PillNameField(placeholder: tr(.playlistName), text: $name, focused: $focused, onSubmit: submit)
                 Button(action: submit) {
-                    Text(L10n.createPlaylist).font(CollectionsType.title).frame(maxWidth: .infinity)
+                    Text(tr(.createPlaylist)).font(CollectionsType.title).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
@@ -505,12 +507,12 @@ private struct QueueSaveSummaryPanel: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                SheetPanelHeader(title: L10n.saved, subtitle: L10n.songCountPlural(songCount))
+                SheetPanelHeader(title: tr(.saved), subtitle: tr(.songCountPlural(songCount)))
                 SheetDivider()
                 if let local = summary.local {
                     SummaryDestinationRow(
                         symbol: AppSymbol.playlistAdd,
-                        title: L10n.offlinePlaylists,
+                        title: tr(.offlinePlaylists),
                         counts: local,
                         identifier: "picker.summary.local"
                     )
@@ -518,13 +520,13 @@ private struct QueueSaveSummaryPanel: View {
                 if let online = summary.online {
                     SummaryDestinationRow(
                         symbol: AppSymbol.musicNote,
-                        title: L10n.onlinePlaylists,
+                        title: tr(.onlinePlaylists),
                         counts: online,
                         identifier: "picker.summary.online"
                     )
                 }
                 Button(action: onDone) {
-                    Text(L10n.done)
+                    Text(tr(.done))
                         .font(CollectionsType.title)
                         .frame(maxWidth: .infinity)
                 }
@@ -550,10 +552,10 @@ private struct SummaryDestinationRow: View {
     let identifier: String
 
     var body: some View {
-        let subtitle = L10n.playlistSaveCounts(counts.added, counts.skipped, counts.failed)
+        let subtitle = tr(.playlistSaveCounts(counts.added, counts.skipped, counts.failed))
         HStack(spacing: 16) {
             Image(systemName: symbol)
-                .font(.system(size: 19, weight: .semibold))
+                .font(.title3.weight(.semibold))
                 .foregroundStyle(Color.accentColor)
                 .frame(width: 36, height: 36)
                 .background(Color(.secondarySystemFill), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -594,7 +596,7 @@ struct PlaylistPickerSelection: Equatable {
 
     /// "Add to playlist" until something is ticked, then the count.
     var buttonTitle: String {
-        isEmpty ? L10n.addToPlaylist : L10n.addToPlaylistsCount(ticked.count)
+        isEmpty ? tr(.addToPlaylist) : tr(.addToPlaylistsCount(ticked.count))
     }
 
     /// The ticked playlists in the list's order — the order they are added in.
@@ -607,6 +609,7 @@ private struct PlaylistRow: View {
     let playlist: UserPlaylist
     let selected: Bool
     let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         Button(action: action) {
@@ -616,17 +619,17 @@ private struct PlaylistRow: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(playlist.title)
                         .font(CollectionsType.body)
-                        .lineLimit(1)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
                     if !playlist.subtitle.isEmpty {
                         Text(playlist.subtitle)
                             .font(CollectionsType.bodySmall)
                             .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 22, weight: .regular))
+                    .font(.title3.weight(.regular))
                     .foregroundStyle(selected ? Color.accentColor : Color.secondary)
             }
             .padding(.horizontal, 22)
@@ -654,10 +657,10 @@ struct NewPlaylistForm: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                SheetPanelHeader(title: L10n.newPlaylist, subtitle: L10n.savedToYoutubeMusicAccount, onBack: onBack)
+                SheetPanelHeader(title: tr(.newPlaylist), subtitle: tr(.savedToYoutubeMusicAccount), onBack: onBack)
                 SheetDivider()
-                PillNameField(placeholder: L10n.playlistName, text: $name, focused: $focused, onSubmit: submit)
-                SheetHeading(text: L10n.whoCanSeeIt.uppercased(with: LanguageBundle.locale))
+                PillNameField(placeholder: tr(.playlistName), text: $name, focused: $focused, onSubmit: submit)
+                SheetHeading(text: tr(.whoCanSeeIt).uppercased(with: LanguageBundle.locale))
                 HStack(spacing: 8) {
                     ForEach(PlaylistPrivacy.allCases, id: \.self) { option in
                         PrivacyPill(option: option, selected: option == privacy) { privacy = option }
@@ -667,7 +670,7 @@ struct NewPlaylistForm: View {
                 .padding(.horizontal, 22)
                 .padding(.vertical, 4)
                 Button(action: submit) {
-                    Text(L10n.createPlaylist).font(CollectionsType.title).frame(maxWidth: .infinity)
+                    Text(tr(.createPlaylist)).font(CollectionsType.title).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
@@ -680,8 +683,8 @@ struct NewPlaylistForm: View {
                     SheetDivider(vertical: 16)
                     SheetActionRow(
                         symbol: "square.and.arrow.down",
-                        label: L10n.importSpotifyPlaylist,
-                        value: L10n.spotifyPublicPlaylistSubtitle,
+                        label: tr(.importSpotifyPlaylist),
+                        value: tr(.spotifyPublicPlaylistSubtitle),
                         identifier: "picker.importSpotify",
                         action: onImportSpotify
                     )
@@ -724,7 +727,7 @@ private struct PrivacyPill: View {
             action()
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: symbol).font(.system(size: 13, weight: .semibold))
+                Image(systemName: symbol).font(.footnote.weight(.semibold))
                 // Android labels these with the enum's own English words too (Models.kt).
                 Text(option.label).font(CollectionsType.title)
             }

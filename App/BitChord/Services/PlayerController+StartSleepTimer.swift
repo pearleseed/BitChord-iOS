@@ -244,7 +244,7 @@ extension PlayerController {
                 DebugLog.w("Player", "music-only switch found no distinct song")
                 if musicOnlyHold != nil { play() }
             } else {
-                notice = QueueNotice(message: L10n.couldntFind(song.title), symbol: AppSymbol.error)
+                notice = QueueNotice(message: tr(.couldntFind(song.title)), symbol: AppSymbol.error)
             }
             return
         }

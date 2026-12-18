@@ -18,4 +18,4 @@ case "${1:-}" in
 esac
 
 xcrun swift-format lint --strict --parallel --recursive "${sources[@]}"
-swiftlint lint --strict --quiet --no-cache
+swiftlint lint --strict --quiet --no-cache --baseline .swiftlint-baseline.json

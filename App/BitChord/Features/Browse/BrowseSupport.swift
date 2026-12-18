@@ -41,7 +41,7 @@ enum BrowseErrorText {
             // "Unable to resolve host" on Android: no connection or no DNS.
             case .notConnectedToInternet, .cannotFindHost, .dnsLookupFailed, .networkConnectionLost,
                 .dataNotAllowed, .internationalRoamingOff:
-                return L10n.noInternetConnection
+                return LanguageBundle.localized(.noInternetConnection)
             default:
                 break
             }
@@ -49,10 +49,10 @@ enum BrowseErrorText {
         if let innerTube = error as? InnerTubeError, case .httpStatus(let status, _) = innerTube,
             status == 401 || status == 403
         {
-            return L10n.youtubeRequestRejected
+            return LanguageBundle.localized(.youtubeRequestRejected)
         }
         let message = error.localizedDescription
-        return message.isEmpty ? L10n.somethingWentWrong : message
+        return message.isEmpty ? LanguageBundle.localized(.somethingWentWrong) : message
     }
 }
 
@@ -77,11 +77,11 @@ enum BrowseStrings {
     static func filterLabel(_ filter: SearchFilter) -> String {
         switch filter {
         case .all: return tr("search_filter_all")
-        case .songs: return L10n.songs
+        case .songs: return LanguageBundle.localized(.songs)
         case .videos: return tr("search_filter_videos")
-        case .albums: return L10n.albums
-        case .artists: return L10n.artists
-        case .playlists: return L10n.playlists
+        case .albums: return LanguageBundle.localized(.albums)
+        case .artists: return LanguageBundle.localized(.artists)
+        case .playlists: return LanguageBundle.localized(.playlists)
         }
     }
 }

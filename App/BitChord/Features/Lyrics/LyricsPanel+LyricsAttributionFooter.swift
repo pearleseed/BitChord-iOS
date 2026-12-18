@@ -9,13 +9,13 @@ private struct LyricsAttributionFooter: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(attribution.provider ?? L10n.lyricsAttributionUnknown)
+            Text(attribution.provider ?? tr(.lyricsAttributionUnknown))
                 .fontWeight(.semibold)
             if let uploader = attribution.uploader {
-                Link(L10n.lyricsAttributionUploader(uploader.name), destination: uploader.url)
+                Link(tr(.lyricsAttributionUploader(uploader.name)), destination: uploader.url)
             }
             if let maker = attribution.maker {
-                Link(L10n.lyricsAttributionMaker(maker.name), destination: maker.url)
+                Link(tr(.lyricsAttributionMaker(maker.name)), destination: maker.url)
             }
         }
         .font(.footnote)
@@ -77,7 +77,7 @@ struct LyricsList: View {
     /// A lower-half tap that brought the controls back rather than seeking.
     @State var tapRevealedAt: Date?
 
-    private static let space = "lyrics.list"
+    nonisolated private static let space = "lyrics.list"
 
 }
 

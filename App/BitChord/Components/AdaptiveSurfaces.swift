@@ -32,10 +32,11 @@ extension View {
 
 private struct AdaptiveSheetBackground<Background: View>: ViewModifier {
     @Environment(AppSettings.self) private var settings: AppSettings?
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     let legacy: () -> Background
 
     func body(content: Content) -> some View {
-        if settings?.reduceDynamicBlur == true {
+        if reduceTransparency || settings?.reduceDynamicBlur == true {
             content.presentationBackground(Color(.systemBackground))
         } else if #available(iOS 26, *) {
             content
@@ -63,15 +64,30 @@ struct ControlSurface<S: InsettableShape>: ViewModifier {
     var border: Color = .clear
     @Environment(AppSettings.self) private var settings: AppSettings?
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
     func body(content: Content) -> some View {
+        let stroke = AppTheme.borderStroke(border, contrast: colorSchemeContrast)
         if reduceTransparency || settings?.reduceDynamicBlur == true {
-            content.background(Color(.secondarySystemBackground), in: shape)
+            content
+                .background(Color(.secondarySystemBackground), in: shape)
+                .overlay {
+                    if colorSchemeContrast == .increased {
+                        shape.strokeBorder(stroke.color, lineWidth: stroke.width)
+                    }
+                }
         } else if #available(iOS 26, *) {
-            content.glassEffect(.regular.interactive(interactive), in: shape)
+            content
+                .glassEffect(.regular.interactive(interactive), in: shape)
+                .overlay {
+                    if colorSchemeContrast == .increased {
+                        shape.strokeBorder(stroke.color, lineWidth: stroke.width)
+                    }
+                }
         } else {
-            content.background(legacy, in: shape)
-                .overlay(shape.strokeBorder(border, lineWidth: 0.5))
+            content
+                .background(legacy, in: shape)
+                .overlay(shape.strokeBorder(stroke.color, lineWidth: stroke.width))
         }
     }
 }

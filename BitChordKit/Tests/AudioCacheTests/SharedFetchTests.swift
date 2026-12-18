@@ -6,6 +6,26 @@ import XCTest
 
 /// One fetch per hole, shared by everyone who needs it; cancellation and disk failures.
 final class SharedFetchTests: XCTestCase {
+    func testSubscriberUsesBytesThatArrivedAfterItsCacheMiss() async throws {
+        let cache = try makeCache()
+        let source = DroppingAudioSource(patternData(count: 64_000), dropAt: 0, drops: 0)
+        let key = AudioCacheKey.youtube(videoId: "retryOverlap")
+        let info = try await cache.store.contentInfo(for: key, source: source)
+        let range: Range<Int64> = 8_000..<16_000
+        let initial = await cache.store.read(key, at: range.lowerBound, maxLength: 8_000)
+        XCTAssertNil(initial)
+        // A second reader filled this hole while the first reader was resuming on its executor.
+        try await cache.store.fill(key, range: range, source: source, info: info, exact: true)
+        let requests = source.reads
+        let subscription = try await cache.store.subscribe(
+            key, at: range.lowerBound, wantEnd: range.upperBound, source: source, info: info)
+        var result = Data()
+        for try await piece in subscription.stream { result.append(piece) }
+        await cache.store.release(subscription, cancelled: false)
+        XCTAssertEqual(result, source.data.subdata(in: 8_000..<16_000))
+        XCTAssertEqual(source.reads, requests)
+    }
+
     func testConcurrentReadersOfOneRangeShareOneDownload() async throws {
         let server = RangeServer()
         let body = patternData(count: 2_000_000)
@@ -16,7 +36,7 @@ final class SharedFetchTests: XCTestCase {
         let source = HTTPAudioSource(stream: stream(url, length: body.count), session: server.session)
         _ = try await cache.store.contentInfo(for: key, source: source)
 
-        async let player = readThroughCache(cache, key: key, source: source, range: 0..<2_000_000)
+        async let player = Self.readThroughCache(cache, key: key, source: source, range: 0..<2_000_000)
         async let readAhead: Void = cache.store.fill(key, range: 0..<2_000_000, source: source)
         let (played, _) = try await (player, readAhead)
 
@@ -47,15 +67,14 @@ final class SharedFetchTests: XCTestCase {
         let key = AudioCacheKey.youtube(videoId: "skip")
         _ = try await cache.store.contentInfo(for: key, source: source)
 
-        let reader = Task { try await self.readThroughCache(cache, key: key, source: source, range: 0..<8_000_000) }
+        let reader = Task { try await Self.readThroughCache(cache, key: key, source: source, range: 0..<8_000_000) }
         await eventually { source.delivered > 100_000 }
         reader.cancel()
         _ = try? await reader.value
+        // Removing the cache entry and stopping its asynchronous producer are separate events.
+        try await source.producerStopped.wait()
         await eventually { !(await cache.store.isFetching(key)) }
         let stoppedAt = source.delivered
-        try await Task.sleep(for: .milliseconds(100))
-
-        XCTAssertEqual(source.delivered, stoppedAt)
         XCTAssertLessThan(stoppedAt, 8_000_000)
         let prefix = await cache.cachedPrefixBytes(of: key)
         XCTAssertGreaterThan(prefix, 0, "what arrived before the skip is kept")
@@ -67,7 +86,7 @@ final class SharedFetchTests: XCTestCase {
         let key = AudioCacheKey.youtube(videoId: "seek")
         _ = try await cache.store.contentInfo(for: key, source: source)
 
-        let early = Task { try await self.readThroughCache(cache, key: key, source: source, range: 0..<6_000_000) }
+        let early = Task { try await Self.readThroughCache(cache, key: key, source: source, range: 0..<6_000_000) }
         await eventually { source.delivered > 50_000 }
         let seek = try await readThroughCache(cache, key: key, source: source, range: 4_000_000..<4_100_000)
         source.speedUp()
@@ -128,6 +147,7 @@ final class SharedFetchTests: XCTestCase {
 /// pause is short rather than gone: like a network, it keeps producing at a finite rate, so what
 /// it delivered is what a consumer that stops could actually have been sent.
 private final class SlowSource: AudioRangeDataSource, @unchecked Sendable {
+    let producerStopped = AsyncSignal()
     let data: Data
     private let lock = NSLock()
     private var _delivered = 0
@@ -161,6 +181,7 @@ private final class SlowSource: AudioRangeDataSource, @unchecked Sendable {
                     if Task.isCancelled { break }
                     let delay = self.lock.withLock { self._delay }
                     if delay > .zero { try? await Task.sleep(for: delay) }
+                    guard !Task.isCancelled else { break }
                     let end = min(position + 16_384, range.upperBound, Int64(self.data.count))
                     let piece = self.data.subdata(in: Int(position)..<Int(end))
                     self.lock.withLock {
@@ -170,6 +191,7 @@ private final class SlowSource: AudioRangeDataSource, @unchecked Sendable {
                     if case .terminated = continuation.yield(piece) { break }
                     position = end
                 }
+                await self.producerStopped.signal()
                 continuation.finish()
             }
             continuation.onTermination = { _ in task.cancel() }

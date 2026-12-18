@@ -1,3 +1,4 @@
+import BitChordCore
 import Foundation
 import Observation
 
@@ -118,7 +119,11 @@ public enum JamInviteLink {
         if !lower.hasPrefix("http://") && !lower.hasPrefix("https://") {
             trimmed = "https://\(trimmed)"
         }
-        guard let url = URL(string: trimmed), let host = url.host, !host.isEmpty else { return nil }
+        guard let url = URL(string: trimmed),
+            let scheme = url.scheme?.lowercased(),
+            let host = url.host, !host.isEmpty
+        else { return nil }
+        guard scheme == "https" || (scheme == "http" && NetworkHostPolicy.isLocalNetworkHost(host)) else { return nil }
         return trimmed
     }
 }

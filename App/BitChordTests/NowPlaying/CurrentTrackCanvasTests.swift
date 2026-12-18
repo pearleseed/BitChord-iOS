@@ -90,7 +90,7 @@ final class CurrentTrackCanvasTests: XCTestCase {
         sizes: Sizes = Sizes(),
         tallSkip: String? = "not offered"
     ) -> (service: CurrentTrackCanvas, sink: Sink, cache: CanvasClipCache) {
-        let directory = FileManager.default.temporaryDirectory
+        let directory = makeTemporaryDirectory(self)
             .appendingPathComponent("np-canvas-\(UUID().uuidString)", isDirectory: true)
         let cache = CanvasClipCache(directory: directory)
         let sink = Sink()

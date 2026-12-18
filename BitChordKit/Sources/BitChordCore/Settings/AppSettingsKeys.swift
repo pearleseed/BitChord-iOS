@@ -163,6 +163,24 @@ extension AppSettings {
 
         var kind: Kind {
             switch self {
+            case .wifiOnlyDownloads, .autoDownloadLikedSongs, .autoSyncSavedPlaylists, .filterNonMusicAudio,
+                .smartFadeEnabled, .automixArtTransition, .automixMiniArtTransition, .skipSilence,
+                .loudnessNormalization, .dolbyAtmos, .directSourceStreamLegacy, .spatialAudio, .autoplay,
+                .shuffleEnabled, .swipeToPlayNext, .dontRepeatSuggestions, .preferMusicOnly,
+                .smartVersionAlignment, .equalizerEnabled, .equalizerFocused, .showNerdStats,
+                .reduceAnimation, .reduceDynamicBlur, .hideVolumeBar, .showQueueHistory, .hideSongStatus,
+                .fullBleedArtwork, .legacyMeshGradient, .artistSignatureEnabled, .showTotalTime,
+                .showLyricsPreview, .showBestPart, .hidePlayerStatusBar, .showPartyShortcut,
+                .simplePlayerLayout, .squareVideoThumbnails, .showDetailArtwork, .animatedCanvas,
+                .canvasOverCellular, .showCacheFolder, .disableSpotifyCanvas, .sleepTimerFadeOut,
+                .spotifyCanvasAutoHide, .prioritizeSpotifyCanvas, .syncedLyrics, .lyricsBlur,
+                .letterByLetterLyrics, .prioritizeSyllableSync, .replayGenres, .homeShowRecents,
+                .homeShowTopPicks, .homeShowMoods, .homeHideVideos, .lastfmEnabled, .lastfmScrobbleEnabled,
+                .lastfmNowPlaying, .lastfmPrimaryArtistOnly, .listenBrainzEnabled,
+                .listenBrainzPrimaryArtistOnly, .discordRpcEnabled, .discordUseDetails,
+                .discordShowAudioQuality, .discordAdvancedMode, .discordButton1Visible,
+                .discordButton2Visible, .discordInfoDismissed, .onboardingCompleted, .keepDiagnosticLog:
+                return .bool
             case .upgradeLengthSlackSeconds, .crossfadeSeconds, .repeatMode, .equalizerToneX,
                 .equalizerToneY, .lyricsOffsetMs, .scrobbleMinDuration, .scrobbleDelaySeconds,
                 .lastVersionCode:
@@ -184,8 +202,6 @@ extension AppSettings {
                 .discordActivityType, .discordActivityName, .discordButton1Text,
                 .discordButton2Text, .onboardingDisplayName:
                 return .string
-            default:
-                return .bool
             }
         }
 

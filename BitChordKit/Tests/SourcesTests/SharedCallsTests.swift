@@ -1,3 +1,4 @@
+import BitChordTestSupport
 import XCTest
 
 @testable import Sources
@@ -53,12 +54,9 @@ final class SharedCallsTests: XCTestCase {
         }
     }
 
-    private func waitUntil(_ condition: @escaping () async -> Bool) async {
-        for _ in 0..<500 {
-            if await condition() { return }
-            try? await Task.sleep(nanoseconds: 2_000_000)
-        }
-        XCTFail("condition never became true")
+    private func waitUntil(_ condition: @escaping @Sendable () async -> Bool) async {
+        let matched = await eventually(timeout: .seconds(1), pollInterval: .milliseconds(2), condition)
+        XCTAssertTrue(matched, "condition never became true")
     }
 
     func testARepeatedQuestionInsideTheWindowCostsOneCall() async {

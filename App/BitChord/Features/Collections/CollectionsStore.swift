@@ -54,8 +54,6 @@ final class CollectionsStore {
         self.likeState = likeState
     }
 
-    @ObservationIgnored static var stores: [ObjectIdentifier: Entry] = [:]
-
     // MARK: - Library
 
     var library: LoadState<LibraryPage> = .loading

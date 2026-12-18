@@ -26,7 +26,7 @@ final class AnalysisHeadTests: XCTestCase {
         await eventually { await cache.isFullyCached(key) }
         let reads = source.reads.count
         await cache.requestAnalysisHead(for: key, source: source)
-        try await Task.sleep(for: .milliseconds(50))
+        for _ in 0..<8 { await Task.yield() }
 
         XCTAssertEqual(source.reads.count, reads, "one round per track per session")
         let prefix = await cache.cachedPrefixBytes(of: key)

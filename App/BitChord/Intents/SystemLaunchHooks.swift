@@ -105,8 +105,9 @@ final class WidgetLanguageMirror {
             observer = NotificationCenter.default.addObserver(
                 forName: UIScene.didActivateNotification, object: nil, queue: .main
             ) { note in
+                let scene = note.object as? UIWindowScene
                 MainActor.assumeIsolated {
-                    guard let scene = note.object as? UIWindowScene else { return }
+                    guard let scene else { return }
                     SystemGalleryPresenter.shared.present(on: scene)
                 }
             }

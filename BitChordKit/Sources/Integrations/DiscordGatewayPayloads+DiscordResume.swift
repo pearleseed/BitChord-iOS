@@ -99,24 +99,25 @@ public struct DiscordIdentify: Hashable, Sendable, Codable {
 // MARK: - Frame builders (used by the socket and asserted by tests)
 
 public enum DiscordGatewayFrames {
+    private struct Envelope<Payload: Encodable>: Encodable {
+        let op: Int
+        let d: Payload
+    }
+
     public static func identify(
         token: String, os operatingSystem: String, browser: String, device: String
     ) throws
         -> String
     {
         let identify = DiscordIdentify(token: token, os: operatingSystem, browser: browser, device: device)
-        let data = try DiscordGatewayPayload.encoder.encode(identify)
-        let json = try JSONSerialization.jsonObject(with: data)
-        let payload = DiscordGatewayPayload(op: .identify, d: discordJSON(json))
-        return try payload.encode()
+        let data = try DiscordGatewayPayload.encoder.encode(Envelope(op: DiscordOpCode.identify.rawValue, d: identify))
+        return String(data: data, encoding: .utf8) ?? ""
     }
 
     public static func resume(seq: Int, sessionId: String?, token: String) throws -> String {
         let resume = DiscordResume(seq: seq, sessionId: sessionId, token: token)
-        let data = try DiscordGatewayPayload.encoder.encode(resume)
-        let json = try JSONSerialization.jsonObject(with: data)
-        let payload = DiscordGatewayPayload(op: .resume, d: discordJSON(json))
-        return try payload.encode()
+        let data = try DiscordGatewayPayload.encoder.encode(Envelope(op: DiscordOpCode.resume.rawValue, d: resume))
+        return String(data: data, encoding: .utf8) ?? ""
     }
 
     public static func heartbeat(sequence: Int) -> String {
@@ -126,32 +127,8 @@ public enum DiscordGatewayFrames {
     }
 
     public static func presenceUpdate(_ presence: DiscordPresence) throws -> String {
-        let data = try DiscordGatewayPayload.encoder.encode(presence)
-        let json = try JSONSerialization.jsonObject(with: data)
-        let payload = DiscordGatewayPayload(op: .presenceUpdate, d: discordJSON(json))
-        return try payload.encode()
-    }
-
-    static func discordJSON(_ value: Any) -> DiscordJSON? {
-        switch value {
-        case is NSNull: return .null
-        case let number as NSNumber:
-            // NSNumber boxes bools as well; distinguish via objCType.
-            if String(cString: number.objCType) == "c" {
-                return .bool(number.boolValue)
-            }
-            let double = number.doubleValue
-            if double.truncatingRemainder(dividingBy: 1) == 0, let int = Int(exactly: double) {
-                return .int(int)
-            }
-            return .double(double)
-        case let string as String: return .string(string)
-        case let array as [Any]: return .array(array.compactMap { discordJSON($0) })
-        case let object as [String: Any]:
-            var out: [String: DiscordJSON] = [:]
-            for (key, val) in object { out[key] = discordJSON(val) ?? .null }
-            return .object(out)
-        default: return nil
-        }
+        let data = try DiscordGatewayPayload.encoder.encode(
+            Envelope(op: DiscordOpCode.presenceUpdate.rawValue, d: presence))
+        return String(data: data, encoding: .utf8) ?? ""
     }
 }

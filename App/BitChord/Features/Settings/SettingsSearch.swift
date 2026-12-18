@@ -118,83 +118,83 @@ enum SettingsCatalog {
             SettingsRowSpec(id: id, keywords: [title] + extra, isSubRow: sub)
         }
         var playback = [
-            row(.preferMusicOnly, L10n.preferMusicOnly, "video", "audio", "music video"),
+            row(.preferMusicOnly, tr(.preferMusicOnly), "video", "audio", "music video"),
             row(
-                .loudnessNormalization, L10n.loudnessNormalization, "loudness", "volume", "normalize", "replaygain",
+                .loudnessNormalization, tr(.loudnessNormalization), "loudness", "volume", "normalize", "replaygain",
                 "lufs")
         ]
         if !visibilityState.automix {
-            playback.append(row(.crossfade, L10n.crossfade, "fade", "gapless"))
+            playback.append(row(.crossfade, tr(.crossfade), "fade", "gapless"))
         }
         playback.append(
             row(
-                .automix, L10n.automix, "crossfade", "smart fade", "mix", "art transition", "mini-player", "cover",
+                .automix, tr(.automix), "crossfade", "smart fade", "mix", "art transition", "mini-player", "cover",
                 "artwork"))
         if visibilityState.automix {
             playback += [
                 row(
-                    .automixArtTransition, L10n.automixArtTransition, L10n.automixArtTransitionSubtitle, "automix",
+                    .automixArtTransition, tr(.automixArtTransition), tr(.automixArtTransitionSubtitle), "automix",
                     "art transition", "cover", "artwork", "player", sub: true),
                 row(
-                    .automixMiniArtTransition, L10n.automixMiniArtTransition, L10n.automixMiniArtTransitionSubtitle,
+                    .automixMiniArtTransition, tr(.automixMiniArtTransition), tr(.automixMiniArtTransitionSubtitle),
                     "automix", "art transition", "mini-player", "cover", "artwork", sub: true)
             ]
         }
         playback += [
-            row(.automixPerformance, L10n.automixPerformance, "cpu", "battery"),
-            row(.sleepTimerFadeOut, L10n.tr("sleep_timer_fade_out"), L10n.sleepTimer, "sleep timer", "fade"),
-            row(.skipSilence, L10n.skipSilence, "silence"),
-            row(.spatialAudio, L10n.spatialAudio, "surround", "3d"),
-            row(.equalizer, L10n.equalizer, "eq", "bass", "treble")
+            row(.automixPerformance, tr(.automixPerformance), "cpu", "battery"),
+            row(.sleepTimerFadeOut, tr(.sleepTimerFadeOut), tr(.sleepTimer), "sleep timer", "fade"),
+            row(.skipSilence, tr(.skipSilence), "silence"),
+            row(.spatialAudio, tr(.spatialAudio), "surround", "3d"),
+            row(.equalizer, tr(.equalizer), "eq", "bass", "treble")
         ]
 
         var appearance = [
-            row(.theme, L10n.theme, "dark mode", "light mode"),
-            row(.reduceAnimation, L10n.reduceAnimation, "motion"),
-            row(.reduceDynamicBlur, L10n.reduceDynamicBlur, "blur", "performance"),
-            row(.fullScreenCoverArt, L10n.fullScreenCoverArt, "artwork", "player"),
-            row(.legacyMeshGradient, L10n.legacyMeshGradient, "background", "player"),
-            row(.simplePlayerLayout, L10n.simplePlayerLayout, "simple", "detailed", "minimal", "player", "layout"),
-            row(.hidePlayerStatusBar, L10n.hidePlayerStatusBar, "status bar", "fullscreen", "player"),
-            row(.showLyricsPreview, L10n.showLyricsPreview, "lyrics preview", "strip", "player"),
+            row(.theme, tr(.theme), "dark mode", "light mode"),
+            row(.reduceAnimation, tr(.reduceAnimation), "motion"),
+            row(.reduceDynamicBlur, tr(.reduceDynamicBlur), "blur", "performance"),
+            row(.fullScreenCoverArt, tr(.fullScreenCoverArt), "artwork", "player"),
+            row(.legacyMeshGradient, tr(.legacyMeshGradient), "background", "player"),
+            row(.simplePlayerLayout, tr(.simplePlayerLayout), "simple", "detailed", "minimal", "player", "layout"),
+            row(.hidePlayerStatusBar, tr(.hidePlayerStatusBar), "status bar", "fullscreen", "player"),
+            row(.showLyricsPreview, tr(.showLyricsPreview), "lyrics preview", "strip", "player"),
             row(
-                .showBestPart, L10n.showBestPart, L10n.showBestPartSubtitle, "best part", "highlight", "chorus",
+                .showBestPart, tr(.showBestPart), tr(.showBestPartSubtitle), "best part", "highlight", "chorus",
                 "most replayed", "artwork", "player"),
             row(
-                .squareVideoThumbnails, L10n.squareVideoThumbnails, "square", "video", "thumbnails", "16:9",
+                .squareVideoThumbnails, tr(.squareVideoThumbnails), "square", "video", "thumbnails", "16:9",
                 "widescreen"),
-            row(.showDetailArtwork, L10n.showDetailArtwork, "header artwork", "detail artwork", "album", "artist"),
-            row(.appFont, L10n.appFont, L10n.appFontSubtitle, "font", "typeface", "rounded", "serif", "monospaced"),
+            row(.showDetailArtwork, tr(.showDetailArtwork), "header artwork", "detail artwork", "album", "artist"),
+            row(.appFont, tr(.appFont), tr(.appFontSubtitle), "font", "typeface", "rounded", "serif", "monospaced"),
             // Carries the keywords of the rows that only appear once it is on, so searching
             // "spotify" with animated covers off turns up the switch that brings that row back.
             row(
-                .animatedCoverArt, L10n.animatedCoverArt, L10n.tr("disable_spotify_canvas"), "canvas", "video",
+                .animatedCoverArt, tr(.animatedCoverArt), tr(.disableSpotifyCanvas), "canvas", "video",
                 "spotify")
         ]
         if visibilityState.animatedCanvas {
             appearance += [
-                row(.animatedCoverCellular, L10n.animatedCoverCellular, "canvas", "cellular", sub: true),
+                row(.animatedCoverCellular, tr(.animatedCoverCellular), "canvas", "cellular", sub: true),
                 row(
-                    .spotifyCanvas, L10n.integrateSpotifyCanvas, L10n.tr("disable_spotify_canvas"), "spotify", "canvas",
+                    .spotifyCanvas, tr(.integrateSpotifyCanvas), tr(.disableSpotifyCanvas), "spotify", "canvas",
                     sub: true)
             ]
         }
         appearance.append(
-            row(.artistSignature, L10n.artistSignature, "artist", "signature", "wordmark", "header", "artwork"))
-        appearance.append(row(.syncedLyrics, L10n.syncedLyrics, "lyrics", "translation", "lrclib", "musixmatch"))
+            row(.artistSignature, tr(.artistSignature), "artist", "signature", "wordmark", "header", "artwork"))
+        appearance.append(row(.syncedLyrics, tr(.syncedLyrics), "lyrics", "translation", "lrclib", "musixmatch"))
         if visibilityState.syncedLyrics {
             appearance += [
-                row(.lyricsBlur, L10n.blurUnfocusedLyrics, "lyrics", "blur"),
-                row(.letterByLetterLyrics, L10n.letterByLetterLyrics, "lyrics", "karaoke", "word sync", "highlight"),
-                row(.lyricsSources, L10n.lyricsSources, "lyrics", "lrclib", "musixmatch"),
-                row(.translationLanguage, L10n.translationLanguage, "lyrics", "translate")
+                row(.lyricsBlur, tr(.blurUnfocusedLyrics), "lyrics", "blur"),
+                row(.letterByLetterLyrics, tr(.letterByLetterLyrics), "lyrics", "karaoke", "word sync", "highlight"),
+                row(.lyricsSources, tr(.lyricsSources), "lyrics", "lrclib", "musixmatch"),
+                row(.translationLanguage, tr(.translationLanguage), "lyrics", "translate")
             ]
         }
         appearance += [
-            row(.homeShowRecents, L10n.homeShowRecents, "home", "recents", "recently played"),
-            row(.homeShowTopPicks, L10n.homeShowTopPicks, "home", "top picks", "quick picks", "picks"),
-            row(.homeShowMoods, L10n.homeShowMoods, "home", "moods", "genres", "vibes"),
-            row(.homeHideVideos, L10n.homeHideVideos, "home", "hide videos", "videos", "music video")
+            row(.homeShowRecents, tr(.homeShowRecents), "home", "recents", "recently played"),
+            row(.homeShowTopPicks, tr(.homeShowTopPicks), "home", "top picks", "quick picks", "picks"),
+            row(.homeShowMoods, tr(.homeShowMoods), "home", "moods", "genres", "vibes"),
+            row(.homeHideVideos, tr(.homeHideVideos), "home", "hide videos", "videos", "music video")
         ]
 
         return [
@@ -204,91 +204,91 @@ enum SettingsCatalog {
                     // The row opens the scrobbling screen, so the services it signs into are worth
                     // typing even though none is named on the row.
                     row(
-                        .account, L10n.accountIntegrations, "scrobbling", "last.fm", "listenbrainz",
-                        L10n.youtubePremiumAudio, "premium"),
-                    row(.listenTogether, L10n.listenTogether, "jam", "party", "sync", "friends")
+                        .account, tr(.accountIntegrations), "scrobbling", "last.fm", "listenbrainz",
+                        tr(.youtubePremiumAudio), "premium"),
+                    row(.listenTogether, tr(.listenTogether), "jam", "party", "sync", "friends")
                 ]),
             SettingsGroupSpec(
-                id: "audioQuality", header: L10n.audioQuality,
+                id: "audioQuality", header: tr(.audioQuality),
                 rows: [
-                    row(.source, L10n.source, L10n.sourcesSubtitle, "addon", "lossless"),
-                    row(.onWifi, L10n.onWifi, "wi-fi", "streaming quality"),
-                    row(.onMobileData, L10n.onMobileData, "cellular", "streaming quality"),
-                    row(.dolbyAtmos, L10n.dolbyAtmos, "surround", "e-ac-3"),
+                    row(.source, tr(.source), tr(.sourcesSubtitle), "addon", "lossless"),
+                    row(.onWifi, tr(.onWifi), "wi-fi", "streaming quality"),
+                    row(.onMobileData, tr(.onMobileData), "cellular", "streaming quality"),
+                    row(.dolbyAtmos, tr(.dolbyAtmos), "surround", "e-ac-3"),
                     row(
-                        .directSourceStream, L10n.directSourceStream, L10n.directSourceStreamSubtitle, "addon",
+                        .directSourceStream, tr(.directSourceStream), tr(.directSourceStreamSubtitle), "addon",
                         "lossless", "atmos", "youtube", "fallback")
                 ]),
             SettingsGroupSpec(
-                id: "downloads", header: L10n.downloads,
+                id: "downloads", header: tr(.downloads),
                 rows: [
-                    row(.downloadQuality, L10n.downloadQuality, "offline", "lossless"),
-                    row(.downloadWifiOnly, L10n.downloadWifiOnly, "wi-fi", "cellular", sub: true),
+                    row(.downloadQuality, tr(.downloadQuality), "offline", "lossless"),
+                    row(.downloadWifiOnly, tr(.downloadWifiOnly), "wi-fi", "cellular", sub: true),
                     row(
-                        .autoDownloadLikedSongs, L10n.autoDownloadLikedSongs, L10n.autoDownloadLikedSongsSubtitle,
+                        .autoDownloadLikedSongs, tr(.autoDownloadLikedSongs), tr(.autoDownloadLikedSongsSubtitle),
                         "liked", "likes", "sync", "offline", "auto"),
                     row(
-                        .autoSyncSavedPlaylists, L10n.autoSyncSavedPlaylists, L10n.autoSyncSavedPlaylistsSubtitle,
+                        .autoSyncSavedPlaylists, tr(.autoSyncSavedPlaylists), tr(.autoSyncSavedPlaylistsSubtitle),
                         "playlist", "downloaded playlists", "sync", "offline", "auto"),
                     row(
-                        .filterNonMusicAudio, L10n.filterNonMusicAudio, L10n.filterNonMusicAudioSubtitle,
+                        .filterNonMusicAudio, tr(.filterNonMusicAudio), tr(.filterNonMusicAudioSubtitle),
                         "filter", "import", "local music", "short", "wav", "recordings", "voice notes")
                 ]),
-            SettingsGroupSpec(id: "playback", header: L10n.playback, rows: playback),
-            SettingsGroupSpec(id: "appearance", header: L10n.appearance, rows: appearance),
+            SettingsGroupSpec(id: "playback", header: tr(.playback), rows: playback),
+            SettingsGroupSpec(id: "appearance", header: tr(.appearance), rows: appearance),
             SettingsGroupSpec(
-                id: "storage", header: L10n.storage,
+                id: "storage", header: tr(.storage),
                 rows: [
-                    row(.showCacheFolder, L10n.tr("show_cache_folder"), "offline backup", "cache", "library"),
-                    row(.songCacheLimit, L10n.songCacheLimit, "cache", "space"),
-                    row(.clearSongCache, L10n.clearSongCache, "cache", "free space"),
-                    row(.clearImageCache, L10n.clearImageCache, "cache", "artwork", "free space")
+                    row(.showCacheFolder, tr(.showCacheFolder), "offline backup", "cache", "library"),
+                    row(.songCacheLimit, tr(.songCacheLimit), "cache", "space"),
+                    row(.clearSongCache, tr(.clearSongCache), "cache", "free space"),
+                    row(.clearImageCache, tr(.clearImageCache), "cache", "artwork", "free space")
                 ]),
             SettingsGroupSpec(
-                id: "yourData", header: L10n.yourData,
+                id: "yourData", header: tr(.yourData),
                 rows: [
-                    row(.replay, L10n.replay, "stats", "history", "wrapped"),
-                    row(.workOutGenres, L10n.workOutGenres, "genre", "replay"),
+                    row(.replay, tr(.replay), "stats", "history", "wrapped"),
+                    row(.workOutGenres, tr(.workOutGenres), "genre", "replay"),
                     row(
-                        .googleDriveBackup, L10n.driveBackupTitle, L10n.driveBackupRowSubtitle,
+                        .googleDriveBackup, tr(.driveBackupTitle), tr(.driveBackupRowSubtitle),
                         "google", "drive", "cloud", "backup", "restore", "sync", "devices"),
-                    row(.exportData, L10n.exportData, "backup"),
-                    row(.importData, L10n.importData, "backup", "restore")
+                    row(.exportData, tr(.exportData), "backup"),
+                    row(.importData, tr(.importData), "backup", "restore")
                 ]),
             SettingsGroupSpec(
-                id: "miscellaneous", header: L10n.miscellaneous,
+                id: "miscellaneous", header: tr(.miscellaneous),
                 rows: [
-                    row(.playNextOnSwipe, L10n.playNextOnSwipe, "swipe", "queue"),
-                    row(.dontRepeatSongs, L10n.dontRepeatSongs, "radio", "suggestions"),
-                    row(.hideVolumeBar, L10n.hideVolumeBar, "volume", "player"),
-                    row(.showTotalTime, L10n.showTotalTime, "total", "remaining", "time", "duration", "player"),
+                    row(.playNextOnSwipe, tr(.playNextOnSwipe), "swipe", "queue"),
+                    row(.dontRepeatSongs, tr(.dontRepeatSongs), "radio", "suggestions"),
+                    row(.hideVolumeBar, tr(.hideVolumeBar), "volume", "player"),
+                    row(.showTotalTime, tr(.showTotalTime), "total", "remaining", "time", "duration", "player"),
                     row(
-                        .showPartyShortcut, L10n.showPartyShortcut, "party shortcut", "listen together", "jam", "player"
+                        .showPartyShortcut, tr(.showPartyShortcut), "party shortcut", "listen together", "jam", "player"
                     ),
-                    row(.showQueueHistory, L10n.showQueueHistory, "player", "queue", "history", "previously played"),
-                    row(.hideSongStatus, L10n.hideSongStatus, "player", "playing from", "played by")
+                    row(.showQueueHistory, tr(.showQueueHistory), "player", "queue", "history", "previously played"),
+                    row(.hideSongStatus, tr(.hideSongStatus), "player", "playing from", "played by")
                 ]),
             SettingsGroupSpec(
-                id: "language", header: L10n.language,
+                id: "language", header: tr(.language),
                 rows: [
-                    row(.appLanguage, L10n.appLanguage, "locale", "translate")
+                    row(.appLanguage, tr(.appLanguage), "locale", "translate")
                 ]),
             SettingsGroupSpec(
-                id: "advanced", header: L10n.advancedOptions,
+                id: "advanced", header: tr(.advancedOptions),
                 rows: [
                     row(
-                        .smartVersionAlignment, L10n.smartVersionAlignment, "alignment", "sync", "waveform", "video",
+                        .smartVersionAlignment, tr(.smartVersionAlignment), "alignment", "sync", "waveform", "video",
                         "audio", "skit", "intro"),
-                    row(.showNerdStats, L10n.showNerdStats, "debug", "bitrate", "codec"),
-                    row(.keepDiagnosticLog, L10n.keepDiagnosticLog, "debug", "logs", "bug report", "support")
+                    row(.showNerdStats, tr(.showNerdStats), "debug", "bitrate", "codec"),
+                    row(.keepDiagnosticLog, tr(.keepDiagnosticLog), "debug", "logs", "bug report", "support")
                 ]
                     + (visibilityState.diagnosticLog
                         ? [
                             row(
-                                .shareDiagnosticLog, L10n.shareDiagnosticLog, "debug", "logs", "bug report", "support",
+                                .shareDiagnosticLog, tr(.shareDiagnosticLog), "debug", "logs", "bug report", "support",
                                 "export")
                         ] : [])
-                    + (visibilityState.alternateIcons ? [row(.appIcon, L10n.appIcon, "icon", "launcher", "logo")] : []))
+                    + (visibilityState.alternateIcons ? [row(.appIcon, tr(.appIcon), "icon", "launcher", "logo")] : []))
         ]
     }
 }

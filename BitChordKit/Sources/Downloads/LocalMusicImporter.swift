@@ -64,12 +64,22 @@ public struct LocalImportResult: Sendable {
     public struct Skipped: Hashable, Sendable {
         public var name: String
         public var reason: String
+
+        public init(name: String, reason: String) {
+            self.name = name
+            self.reason = reason
+        }
     }
 
     /// Tracks added to the library, as the library will list them.
-    public var imported: [Song] = []
+    public var imported: [Song]
     /// Files left out, and why ("Already in your library", "Can't be played on this device", …).
-    public var skipped: [Skipped] = []
+    public var skipped: [Skipped]
+
+    public init(imported: [Song] = [], skipped: [Skipped] = []) {
+        self.imported = imported
+        self.skipped = skipped
+    }
 }
 
 /// Copies audio files picked in Files into the app container and records them in the

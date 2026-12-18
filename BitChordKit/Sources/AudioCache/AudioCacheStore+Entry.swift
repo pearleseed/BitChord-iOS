@@ -36,6 +36,13 @@ extension AudioCacheStore {
 
     private func save(_ entry: Entry) {
         guard entries[entry.key] === entry else { return }
+        if entry.needsBarrierSync {
+            let localDescriptor = entry.descriptor
+            if localDescriptor >= 0 {
+                _ = fcntl(localDescriptor, F_BARRIERFSYNC)
+            }
+            entry.needsBarrierSync = false
+        }
         let record = EntryRecord(
             version: Self.recordVersion,
             key: entry.key,

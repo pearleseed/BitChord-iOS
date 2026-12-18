@@ -13,7 +13,7 @@ import Foundation
 /// let asset = AVURLAsset(url: stream.url, options: ["AVURLAssetHTTPHeaderFieldsKey": stream.headers])
 /// if SourcePlaylistLoader.handles(stream.url) { SourcePlaylistLoader.shared.attach(to: asset) }
 /// ```
-public final class SourcePlaylistLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked Sendable {
+public final class SourcePlaylistLoader: NSObject, AVAssetResourceLoaderDelegate, Sendable {
     public static let shared = SourcePlaylistLoader(files: .standard)
 
     private let files: SourceManifestFiles

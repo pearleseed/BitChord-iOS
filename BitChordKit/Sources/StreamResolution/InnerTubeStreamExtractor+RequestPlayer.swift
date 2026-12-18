@@ -151,7 +151,7 @@ extension InnerTubeStreamExtractor {
         } catch {
             // Walking on without a token beats blocking the whole play path on one.
             streamLog.warning(
-                "no PoToken for \(profile.id, privacy: .public): \(error.localizedDescription, privacy: .public)")
+                "no PoToken for \(profile.id, privacy: .public): \(error.localizedDescription, privacy: .private)")
             TrackLog.w(
                 StreamResolver.logCategory, "YouTube: no PoToken for \(profile.id): \(error.localizedDescription)",
                 about: videoId)

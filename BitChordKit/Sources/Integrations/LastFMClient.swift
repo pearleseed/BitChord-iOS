@@ -54,14 +54,13 @@ public struct LastFMConfiguration: Hashable, Sendable {
     /// Whether API calls can be signed: both the key and the secret are present.
     public var isConfigured: Bool { !apiKey.isEmpty && !secret.isEmpty }
 
-    /// Normalises a user-supplied endpoint the way `LastFM.normalizeEndpoint`
-    /// does: requires http/https with a host and no query/fragment, drops a
-    /// bare `/` path in favour of `/2.0`, and guarantees a trailing slash.
+    /// Normalises a user-supplied endpoint: requires https with a host and no query/fragment,
+    /// drops a bare `/` path in favour of `/2.0`, and guarantees a trailing slash.
     public static func normalizeEndpoint(_ endpoint: String) throws -> String {
         let trimmed = endpoint.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let components = URLComponents(string: trimmed),
             let scheme = components.scheme?.lowercased(),
-            scheme == "http" || scheme == "https",
+            scheme == "https",
             let host = components.host, !host.isEmpty,
             components.query == nil, components.fragment == nil
         else {

@@ -52,12 +52,14 @@ double Blackman(double position) {
 }  // namespace
 
 std::vector<float> Resample(
-  const std::vector<float>& input,
+  FloatView input,
   double input_rate,
   double output_rate
 ) {
   if (input.empty() || input_rate <= 0.0 || output_rate <= 0.0) return {};
-  if (std::abs(input_rate - output_rate) < 1e-6) return input;
+  if (std::abs(input_rate - output_rate) < 1e-6) {
+    return std::vector<float>(input.begin(), input.end());
+  }
 
   const double ratio = output_rate / input_rate;
   // Cutoff in cycles per *input* sample. When downsampling the limit is the

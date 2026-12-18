@@ -80,33 +80,145 @@ public final class DownloadLibrary {
     /// a release header ask the narrower question. In memory only, as on Android.
     public internal(set) var requested: [String: Set<String>] = [:]
 
-    static let fileName = "library.json"
+    nonisolated static let fileName = "library.json"
+    nonisolated static let databaseFileName = "library.sqlite3"
+    nonisolated static let databaseMigrations = [
+        """
+        CREATE TABLE IF NOT EXISTS library_saved (
+            video_id TEXT PRIMARY KEY,
+            path TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS library_records (
+            video_id TEXT PRIMARY KEY,
+            payload BLOB NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS library_collections (
+            collection_id TEXT PRIMARY KEY,
+            payload BLOB NOT NULL
+        );
+        """
+    ]
 
-    /// Loads the record from `store`. A missing or unreadable file is an empty library (the
-    /// unreadable one is logged and kept aside as `library.json.corrupt`).
+    /// Loads the record from `store` (SQLite primary storage, migrating legacy `library.json` once
+    /// if present). A missing or unreadable legacy file is handled safely without data loss.
     public init(store: DownloadStore) {
         self.store = store
-        do {
-            if let persisted = try store.records.load(Persisted.self, from: Self.fileName) {
-                saved = persisted.saved
-                records = persisted.records
-                collections = persisted.collections
-            }
-        } catch {
-            DebugLog.e("Downloads", "download library unreadable; starting empty", error: error)
-            let url = store.records.url(for: Self.fileName)
-            try? FileManager.default.moveItem(at: url, to: url.appendingPathExtension("corrupt"))
-        }
+        let loaded = Self.loadInitialState(store: store)
+        saved = loaded.saved
+        records = loaded.records
+        collections = loaded.collections
     }
 
 }
 
+struct DownloadLibraryPersisted: Codable, Sendable {
+    var saved: [String: String] = [:]
+    var records: [String: SavedTrackRecord] = [:]
+    var collections: [String: SavedCollection] = [:]
+}
+
 extension DownloadLibrary {
 
-    struct Persisted: Codable {
-        var saved: [String: String] = [:]
-        var records: [String: SavedTrackRecord] = [:]
-        var collections: [String: SavedCollection] = [:]
+    typealias Persisted = DownloadLibraryPersisted
+
+    private static func loadInitialState(store: DownloadStore) -> Persisted {
+        let dbURL = store.records.url(for: databaseFileName)
+        let db = try? SQLiteSyncDatabase(url: dbURL, migrations: databaseMigrations)
+        let legacyURL = store.records.url(for: fileName)
+
+        var result = Persisted()
+        if let db {
+            let decoder = JSONDecoder()
+            if let savedRows = try? db.query(
+                "SELECT video_id, path FROM library_saved",
+                {
+                    ($0.string(0) ?? "", $0.string(1) ?? "")
+                })
+            {
+                for (id, path) in savedRows where !id.isEmpty {
+                    result.saved[id] = path
+                }
+            }
+            if let recordRows = try? db.query(
+                "SELECT video_id, payload FROM library_records",
+                {
+                    ($0.string(0) ?? "", $0.data(1))
+                })
+            {
+                for (id, data) in recordRows where !id.isEmpty {
+                    if let rec = try? decoder.decode(SavedTrackRecord.self, from: data) {
+                        result.records[id] = rec
+                    }
+                }
+            }
+            if let colRows = try? db.query(
+                "SELECT collection_id, payload FROM library_collections",
+                {
+                    ($0.string(0) ?? "", $0.data(1))
+                })
+            {
+                for (id, data) in colRows where !id.isEmpty {
+                    if let col = try? decoder.decode(SavedCollection.self, from: data) {
+                        result.collections[id] = col
+                    }
+                }
+            }
+        }
+
+        // One-time import from legacy library.json when SQLite has not been populated yet.
+        if result.saved.isEmpty && result.records.isEmpty && result.collections.isEmpty,
+            FileManager.default.fileExists(atPath: legacyURL.path)
+        {
+            do {
+                if let legacy = try store.records.load(Persisted.self, from: fileName) {
+                    result = legacy
+                    if let db {
+                        let encoder = JSONEncoder()
+                        let imported = try? db.transaction { conn -> Bool in
+                            for (id, path) in legacy.saved {
+                                try conn.execute(
+                                    "INSERT OR REPLACE INTO library_saved (video_id, path) VALUES (?, ?)",
+                                    bindings: [.text(id), .text(path)]
+                                )
+                            }
+                            for (id, rec) in legacy.records {
+                                if let data = try? encoder.encode(rec) {
+                                    try conn.execute(
+                                        "INSERT OR REPLACE INTO library_records (video_id, payload) VALUES (?, ?)",
+                                        bindings: [.text(id), .blob(data)]
+                                    )
+                                }
+                            }
+                            for (id, col) in legacy.collections {
+                                if let data = try? encoder.encode(col) {
+                                    try conn.execute(
+                                        """
+                                        INSERT OR REPLACE INTO library_collections (collection_id, payload)
+                                        VALUES (?, ?)
+                                        """,
+                                        bindings: [.text(id), .blob(data)]
+                                    )
+                                }
+                            }
+                            let savedCount =
+                                (try? conn.query("SELECT COUNT(*) FROM library_saved") { $0.int(0) })?.first ?? 0
+                            return savedCount >= legacy.saved.count
+                        }
+                        if imported == true {
+                            let migratedURL = legacyURL.appendingPathExtension("migrated")
+                            if !FileManager.default.fileExists(atPath: migratedURL.path) {
+                                try? FileManager.default.moveItem(at: legacyURL, to: migratedURL)
+                            }
+                        }
+                    }
+                }
+            } catch {
+                DebugLog.e("Downloads", "download library unreadable; starting empty", error: error)
+                try? FileManager.default.moveItem(at: legacyURL, to: legacyURL.appendingPathExtension("corrupt"))
+            }
+        }
+
+        return result
     }
 
     /// The app's library, in `Application Support/BitChord/Downloads`.

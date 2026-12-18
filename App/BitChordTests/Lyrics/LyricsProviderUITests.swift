@@ -50,12 +50,12 @@ final class LyricsProviderUITests: XCTestCase {
     func testProviderRowsSayWhereEachSourceStands() {
         let current = LyricsProviderRowState(source: .biniLyrics, state: .found, current: true)
         XCTAssertFalse(current.enabled)
-        XCTAssertEqual(current.status, L10n.lyricsProviderCurrent)
+        XCTAssertEqual(current.status, tr(.lyricsProviderCurrent))
         XCTAssertEqual(current.mark, .check)
 
         let found = LyricsProviderRowState(source: .lrcLib, state: .found, current: false)
         XCTAssertTrue(found.enabled)
-        XCTAssertEqual(found.status, L10n.lyricsProviderFound)
+        XCTAssertEqual(found.status, tr(.lyricsProviderFound))
 
         let missing = LyricsProviderRowState(source: .kuGou, state: .notFound, current: false)
         XCTAssertFalse(missing.enabled, "a miss can't be asked twice")
@@ -72,8 +72,12 @@ final class LyricsProviderUITests: XCTestCase {
 
     func testPickingAFoundProviderSwitchesTheLyrics() async {
         let session = LyricsSession(repository: LyricsDemo.repository())
-        session.load(LyricsDemo.track, preferences: .default)
-        await waitUntil("lookup") { session.isChecked && session.providerStates[.lrcLib] == .found }
+        // Resolve the line-synced fallback before the word-synced winner, independent of wave timing.
+        let preferences = LyricsPreferences(
+            enabledSources: [.lrcLib, .biniLyrics], sourceOrder: [.lrcLib, .biniLyrics], prioritizeSyllableSync: true)
+        session.load(LyricsDemo.track, preferences: preferences)
+        await waitUntil("lookup") { session.isChecked }
+        XCTAssertEqual(session.providerStates[.lrcLib], .found)
         XCTAssertEqual(session.source, .biniLyrics)
         session.selectProvider(.lrcLib)
         XCTAssertEqual(session.source, .lrcLib)
@@ -88,13 +92,14 @@ final class LyricsProviderUITests: XCTestCase {
         let settings = makeTestSettings()
         let session = LyricsSession(repository: LyricsDemo.repository())
         session.load(LyricsDemo.track, preferences: .default)
-        await waitUntil("lookup") { session.isChecked && session.providerStates[.lrcLib] == .found }
+        await waitUntil("lookup") { session.isChecked }
         let translation = LyricsTranslationController()
         let host = renderLyricsView(LyricsPanel().environment(session).environment(translation), settings: settings)
         XCTAssertEqual(translation.displayedLines, session.lines ?? [])
 
         let before = session.lines ?? []
         session.selectProvider(.lrcLib)
+        await waitUntil("manual lookup") { session.source == .lrcLib }
         let after = session.lines ?? []
         XCTAssertEqual(after.count, before.count)
         XCTAssertEqual(after.first?.text, before.first?.text)

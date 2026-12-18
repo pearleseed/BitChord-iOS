@@ -136,14 +136,11 @@ final class RadioGate: @unchecked Sendable {
 /// Polls `condition` on the main actor until it holds, failing after `timeout`.
 @MainActor
 func waitUntil(
-    timeout: Duration = .seconds(5), file: StaticString = #filePath, line: UInt = #line, _ condition: () -> Bool
+    timeout: Duration = .seconds(5), file: StaticString = #filePath, line: UInt = #line,
+    _ condition: @MainActor () -> Bool
 ) async {
-    let deadline = ContinuousClock.now + timeout
-    while !condition() {
-        if ContinuousClock.now > deadline {
-            XCTFail("condition not met in time", file: file, line: line)
-            return
-        }
-        try? await Task.sleep(for: .milliseconds(5))
+    let matched = await eventuallyOnMain(timeout: timeout, pollInterval: .milliseconds(5), condition)
+    if !matched {
+        XCTFail("condition not met in time", file: file, line: line)
     }
 }

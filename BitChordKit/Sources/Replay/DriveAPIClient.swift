@@ -40,7 +40,7 @@ extension DriveAPIClient {
 
 /// Real `URLSession`-backed Google Drive v3 REST client scoped to `appDataFolder`, matching
 /// Android's `DriveApi.kt`.
-public final class GoogleDriveAPIClient: DriveAPIClient, @unchecked Sendable {
+public final class GoogleDriveAPIClient: DriveAPIClient, Sendable {
     private static let mimeGzip = "application/gzip"
     private static let apiBase = "https://www.googleapis.com/drive/v3"
     private static let uploadBase = "https://www.googleapis.com/upload/drive/v3"
@@ -63,9 +63,10 @@ public final class GoogleDriveAPIClient: DriveAPIClient, @unchecked Sendable {
     }
 
     public func profile(accessToken: String) async throws -> DriveUserProfile {
-        var components = URLComponents(string: "\(Self.apiBase)/about")!
-        components.queryItems = [URLQueryItem(name: "fields", value: "user(emailAddress,displayName)")]
-        let data = try await execute(authorizedRequest(url: components.url!, token: accessToken))
+        let url = try Self.makeURL(
+            "\(Self.apiBase)/about",
+            queryItems: [URLQueryItem(name: "fields", value: "user(emailAddress,displayName)")])
+        let data = try await execute(authorizedRequest(url: url, token: accessToken))
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw DriveAPIError.invalidResponse
         }
@@ -81,7 +82,6 @@ public final class GoogleDriveAPIClient: DriveAPIClient, @unchecked Sendable {
         var pageToken: String?
         repeat {
             try Task.checkCancellation()
-            var components = URLComponents(string: "\(Self.apiBase)/files")!
             var queryItems = [
                 URLQueryItem(name: "spaces", value: "appDataFolder"),
                 URLQueryItem(name: "q", value: "trashed = false"),
@@ -91,9 +91,9 @@ public final class GoogleDriveAPIClient: DriveAPIClient, @unchecked Sendable {
             if let pageToken {
                 queryItems.append(URLQueryItem(name: "pageToken", value: pageToken))
             }
-            components.queryItems = queryItems
+            let url = try Self.makeURL("\(Self.apiBase)/files", queryItems: queryItems)
 
-            let data = try await execute(authorizedRequest(url: components.url!, token: accessToken))
+            let data = try await execute(authorizedRequest(url: url, token: accessToken))
             guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
                 throw DriveAPIError.invalidResponse
             }
@@ -133,13 +133,14 @@ public final class GoogleDriveAPIClient: DriveAPIClient, @unchecked Sendable {
         body.append(Data("\r\n--\(boundary)--\r\n".utf8))
 
         let path = existingId.map { "\(Self.uploadBase)/files/\($0)" } ?? "\(Self.uploadBase)/files"
-        var components = URLComponents(string: path)!
-        components.queryItems = [
-            URLQueryItem(name: "uploadType", value: "multipart"),
-            URLQueryItem(name: "fields", value: Self.fields)
-        ]
+        let url = try Self.makeURL(
+            path,
+            queryItems: [
+                URLQueryItem(name: "uploadType", value: "multipart"),
+                URLQueryItem(name: "fields", value: Self.fields)
+            ])
 
-        var request = authorizedRequest(url: components.url!, token: accessToken)
+        var request = authorizedRequest(url: url, token: accessToken)
         request.httpMethod = existingId == nil ? "POST" : "PATCH"
         request.setValue("multipart/related; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
         request.httpBody = body
@@ -159,10 +160,11 @@ public final class GoogleDriveAPIClient: DriveAPIClient, @unchecked Sendable {
         expectedBytes: Int64,
         onProgress: (@Sendable (Int64, Int64) -> Void)?
     ) async throws -> Data {
-        var components = URLComponents(string: "\(Self.apiBase)/files/\(id)")!
-        components.queryItems = [URLQueryItem(name: "alt", value: "media")]
+        let url = try Self.makeURL(
+            "\(Self.apiBase)/files/\(id)",
+            queryItems: [URLQueryItem(name: "alt", value: "media")])
         onProgress?(0, expectedBytes)
-        let data = try await execute(authorizedRequest(url: components.url!, token: accessToken))
+        let data = try await execute(authorizedRequest(url: url, token: accessToken))
         let total = max(expectedBytes, Int64(data.count))
         onProgress?(Int64(data.count), total)
         return data
@@ -185,6 +187,17 @@ public final class GoogleDriveAPIClient: DriveAPIClient, @unchecked Sendable {
     }
 
     // MARK: - Plumbing
+
+    private static func makeURL(_ base: String, queryItems: [URLQueryItem] = []) throws -> URL {
+        guard var components = URLComponents(string: base) else {
+            throw DriveAPIError.invalidResponse
+        }
+        if !queryItems.isEmpty { components.queryItems = queryItems }
+        guard let url = components.url else {
+            throw DriveAPIError.invalidResponse
+        }
+        return url
+    }
 
     private func authorizedRequest(url: URL, token: String) -> URLRequest {
         var request = URLRequest(url: url)

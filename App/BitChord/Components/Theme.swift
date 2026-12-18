@@ -9,6 +9,9 @@ enum AppTheme {
     /// Apple Music's red, kept for the spots that want it whatever the theme (Replay's rank badge).
     static let accentRed = Color(red: 0xFA / 255, green: 0x2D / 255, blue: 0x48 / 255)
 
+    /// Darker red for white text on filled controls.
+    static let prominentAction = Color(red: 0.70, green: 0.03, blue: 0.16)
+
     /// The page gutter every shelf and row lines up on (Android's `PAGE_GUTTER`).
     static let gutter: CGFloat = 16
     /// Thumbnail corner shared by rows, the mini player and cards (Android's 8 dp).
@@ -17,17 +20,27 @@ enum AppTheme {
     /// (Android's `FLOATING_BAR_MAX_WIDTH`).
     static let floatingBarMaxWidth: CGFloat = 640
 
-    /// Heavy, tight typography — the backbone of the Apple Music look (Theme.kt's type scale).
+    /// Scales muted foreground opacities up to at least `0.85` under Increase Contrast.
+    static func foregroundOpacity(_ base: Double, contrast: ColorSchemeContrast) -> Double {
+        contrast == .increased ? max(base, 0.85) : base
+    }
+
+    /// Returns a hairline border stroke suited to standard or increased-contrast mode.
+    static func borderStroke(_ base: Color, contrast: ColorSchemeContrast) -> (color: Color, width: CGFloat) {
+        contrast == .increased ? (Color.primary.opacity(0.45), 1.0) : (base, 0.5)
+    }
+
+    /// Dynamic-Type-backed typography — follows the user's preferred text size automatically.
     enum Typeface {
-        static let display = Font.system(size: 34, weight: .heavy)
-        static let headlineLarge = Font.system(size: 30, weight: .heavy)
-        static let headline = Font.system(size: 22, weight: .bold)
-        static let titleLarge = Font.system(size: 20, weight: .bold)
-        static let title = Font.system(size: 16, weight: .semibold)
-        static let body = Font.system(size: 16)
-        static let bodySmall = Font.system(size: 14)
-        static let label = Font.system(size: 12, weight: .semibold)
-        static let labelSmall = Font.system(size: 11, weight: .semibold)
+        static let display = Font.largeTitle.weight(.heavy)
+        static let headlineLarge = Font.title.weight(.heavy)
+        static let headline = Font.title2.weight(.bold)
+        static let titleLarge = Font.title3.weight(.bold)
+        static let title = Font.headline.weight(.semibold)
+        static let body = Font.body
+        static let bodySmall = Font.subheadline
+        static let label = Font.caption.weight(.semibold)
+        static let labelSmall = Font.caption2.weight(.semibold)
     }
 }
 

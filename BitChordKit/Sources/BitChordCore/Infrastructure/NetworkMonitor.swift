@@ -1,6 +1,7 @@
 import Foundation
 import Network
 import Observation
+import os
 
 // Replaces AppSettings.watchConnection / meteredConnection (ConnectivityManager callbacks) with
 // NWPathMonitor (PORTING §4: "Network type").
@@ -55,30 +56,35 @@ public protocol NetworkStatusProviding: AnyObject, Sendable {
 /// on the main thread). Non-UI code reads ``status`` directly or iterates ``statusUpdates()``.
 /// Starts monitoring on init; status is ``NetworkStatus/offline`` until the first path arrives
 /// (typically within milliseconds).
-public final class NetworkMonitor: NetworkStatusProviding, Observable, @unchecked Sendable {
-    private let monitor: NWPathMonitor
+public final class NetworkMonitor: NetworkStatusProviding, Observable, Sendable {
+    private struct State: Sendable {
+        var current = NetworkStatus.offline
+        var continuations: [UUID: AsyncStream<NetworkStatus>.Continuation] = [:]
+    }
+
+    private let monitorBox: UncheckedSendableBox<NWPathMonitor>
+    private var monitor: NWPathMonitor { monitorBox.value }
     private let queue = DispatchQueue(label: "com.music.bitchord.network-monitor")
-    private let lock = NSLock()
-    private var current = NetworkStatus.offline
-    private var continuations: [UUID: AsyncStream<NetworkStatus>.Continuation] = [:]
+    private let state = OSAllocatedUnfairLock(initialState: State())
     private let registrar = ObservationRegistrar()
 
     public init() {
-        monitor = NWPathMonitor()
-        monitor.pathUpdateHandler = { [weak self] path in
+        let pathMonitor = NWPathMonitor()
+        monitorBox = UncheckedSendableBox(pathMonitor)
+        pathMonitor.pathUpdateHandler = { [weak self] path in
             self?.publish(Self.status(of: path))
         }
-        monitor.start(queue: queue)
+        pathMonitor.start(queue: queue)
     }
 
     deinit {
         monitor.cancel()
-        lock.withLock { for task in continuations.values { task.finish() } }
+        state.withLock { for task in $0.continuations.values { task.finish() } }
     }
 
     public var status: NetworkStatus {
         registrar.access(self, keyPath: \.status)
-        return lock.withLock { current }
+        return state.withLock { $0.current }
     }
 
     public func statusUpdates() -> AsyncStream<NetworkStatus> {
@@ -86,13 +92,13 @@ public final class NetworkMonitor: NetworkStatusProviding, Observable, @unchecke
             let id = UUID()
             // The initial value goes out under the lock: `publish` yields after taking it, so a path
             // update landing in between can't be delivered ahead of the older value it replaces.
-            lock.withLock {
-                continuations[id] = continuation
-                continuation.yield(current)
+            state.withLock { state in
+                state.continuations[id] = continuation
+                continuation.yield(state.current)
             }
             continuation.onTermination = { [weak self] _ in
                 guard let self else { return }
-                _ = self.lock.withLock { self.continuations.removeValue(forKey: id) }
+                _ = self.state.withLock { $0.continuations.removeValue(forKey: id) }
             }
         }
     }
@@ -103,10 +109,10 @@ public final class NetworkMonitor: NetworkStatusProviding, Observable, @unchecke
     }
 
     private func publish(_ status: NetworkStatus) {
-        let listeners: [AsyncStream<NetworkStatus>.Continuation]? = lock.withLock {
-            guard current != status else { return nil }
-            current = status
-            return Array(continuations.values)
+        let listeners: [AsyncStream<NetworkStatus>.Continuation]? = state.withLock { state in
+            guard state.current != status else { return nil }
+            state.current = status
+            return Array(state.continuations.values)
         }
         guard let listeners else { return }
         for listener in listeners { listener.yield(status) }

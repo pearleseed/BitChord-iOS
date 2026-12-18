@@ -107,6 +107,21 @@ public enum YouTubeWebLogin {
         mode == .signIn ? loginURL : musicURL
     }
 
+    /// Hosts permitted inside the embedded sign-in / channel-switch WebView.
+    public static func isAllowedAuthURL(_ url: URL?, isMainFrame: Bool = true) -> Bool {
+        guard let url else { return false }
+        if url.absoluteString == "about:blank" { return true }
+        guard url.scheme?.lowercased() == "https",
+            let host = url.host()?.lowercased(), !host.isEmpty
+        else { return false }
+        let mainHosts = ["google.com", "youtube.com"]
+        let subframeHosts = mainHosts + ["gstatic.com", "googleusercontent.com", "recaptcha.net"]
+        let allowed = isMainFrame ? mainHosts : subframeHosts
+        return allowed.contains { domain in
+            host == domain || host.hasSuffix(".\(domain)")
+        }
+    }
+
     /// Whether a finished page load enables the confirm button: the browser is back on YouTube
     /// Music. Reaching it only *enables* confirmation — see the type's discussion.
     public static func isReadyForConfirmation(_ url: URL?) -> Bool {

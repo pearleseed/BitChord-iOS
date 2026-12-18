@@ -32,7 +32,7 @@ final class ExploreModel {
         let next: LoadState<[MoodGenreSection]>
         do {
             let sections = try await catalog.moodAndGenres()
-            next = sections.isEmpty ? .error(L10n.nothingToExplore) : .success(sections)
+            next = sections.isEmpty ? .error(tr(.nothingToExplore)) : .success(sections)
         } catch {
             next = .error(BrowseErrorText.friendly(error))
         }
@@ -96,7 +96,7 @@ final class MoodGenreModel {
         state = .loading
         do {
             let shelves = try await catalog.moodGenreShelves(browseId: category.browseId, params: category.params)
-            state = shelves.isEmpty ? .error(L10n.nothingToExplore) : .success(shelves)
+            state = shelves.isEmpty ? .error(tr(.nothingToExplore)) : .success(shelves)
         } catch {
             state = .error(BrowseErrorText.friendly(error))
         }

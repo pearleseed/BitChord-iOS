@@ -271,7 +271,7 @@ actor LyricsTranslationDiskCache {
             try compressed.write(to: file(key), options: .atomic)
             trim()
         } catch {
-            lyricsLog.debug("Could not cache a lyrics translation: \(error.localizedDescription, privacy: .public)")
+            lyricsLog.debug("Could not cache a lyrics translation: \(error.localizedDescription, privacy: .private)")
         }
     }
 

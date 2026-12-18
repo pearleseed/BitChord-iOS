@@ -43,6 +43,8 @@
 #include <string>
 #include <vector>
 
+#include "float_view.h"
+
 namespace bitchord::smart {
 
 // Times are seconds, confidence/probability values are nominally in [0, 1],
@@ -124,7 +126,7 @@ struct AnalysisResult {
  * throwing.
  */
 AnalysisResult AnalyzeAudio(
-  const std::vector<float>& samples,
+  FloatView samples,
   double sample_rate,
   double supplied_duration
 );
@@ -141,7 +143,7 @@ AnalysisResult AnalyzeAudio(
  * a tempo (a time-stretch ratio, say) want `bpm`.
  */
 TempoResult AnalyzeTempo(
-  const std::vector<float>& samples,
+  FloatView samples,
   double sample_rate,
   double duration,
   double audible_start

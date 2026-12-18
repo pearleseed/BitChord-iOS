@@ -310,37 +310,35 @@ private final class LyricLineBox: Sendable {
 
 /// Memo for the derived values the renderer asks for on every frame. Thread-safe so a
 /// line can be read from a render loop and a background task at once.
-private final class LyricLineCache: @unchecked Sendable {
-    private let lock = OSAllocatedUnfairLock()
-    private var spans: [Range<Int>]?
-    private var characters: [[TimedLyricCharacter]]?
-    private var growing: [GrowingWord]?
+private final class LyricLineCache: Sendable {
+    private struct State: Sendable {
+        var spans: [Range<Int>]?
+        var characters: [[TimedLyricCharacter]]?
+        var growing: [GrowingWord]?
+    }
+
+    private let state = OSAllocatedUnfairLock(initialState: State())
 
     func wordSpans(_ compute: () -> [Range<Int>]) -> [Range<Int>] {
-        lock.lock()
-        defer { lock.unlock() }
-        if let spans { return spans }
-        let value = compute()
-        spans = value
-        return value
+        memoize(\.spans, compute)
     }
 
     func growingWords(_ compute: () -> [GrowingWord]) -> [GrowingWord] {
-        lock.lock()
-        defer { lock.unlock() }
-        if let growing { return growing }
-        let value = compute()
-        growing = value
-        return value
+        memoize(\.growing, compute)
     }
 
     func timedCharacters(_ compute: () -> [[TimedLyricCharacter]]) -> [[TimedLyricCharacter]] {
-        lock.lock()
-        defer { lock.unlock() }
-        if let characters { return characters }
+        memoize(\.characters, compute)
+    }
+
+    private func memoize<T: Sendable>(_ keyPath: WritableKeyPath<State, T?> & Sendable, _ compute: () -> T) -> T {
+        if let cached = state.withLock({ $0[keyPath: keyPath] }) { return cached }
         let value = compute()
-        characters = value
-        return value
+        return state.withLock { state in
+            if let cached = state[keyPath: keyPath] { return cached }
+            state[keyPath: keyPath] = value
+            return value
+        }
     }
 }
 

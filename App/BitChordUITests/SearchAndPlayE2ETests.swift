@@ -4,11 +4,12 @@ import XCTest
 /// advances), and an album played from its page. Part of the BitChordE2E test plan: they need the
 /// network. PORTING.md "YouTube Music API client" done criterion: a signed-out user searches
 /// "Daft Punk" and a song plays.
+@MainActor
 final class SearchAndPlayE2ETests: XCTestCase {
     private var app: XCUIApplication!
 
-    override func setUp() {
-        super.setUp()
+    @MainActor
+    override func setUp() async throws {
         continueAfterFailure = false
         app = XCUIApplication()
         // Starts from an empty queue, so what the test plays is what the mini player shows.
@@ -16,9 +17,9 @@ final class SearchAndPlayE2ETests: XCTestCase {
         app.launch()
     }
 
-    override func tearDown() {
+    @MainActor
+    override func tearDown() async throws {
         app.terminate()
-        super.tearDown()
     }
 
     func testSearchingDaftPunkAndTappingTheFirstSongPlaysIt() throws {
@@ -36,8 +37,7 @@ final class SearchAndPlayE2ETests: XCTestCase {
             rowLabel.hasPrefix(title.label), "mini player shows \"\(title.label)\", the row was \"\(rowLabel)\"")
 
         let started = try waitForPosition(atLeast: 0.5, timeout: 45)
-        Thread.sleep(forTimeInterval: 5)
-        let later = try position()
+        let later = try waitForPosition(atLeast: started + 3.1, timeout: 10)
         XCTAssertGreaterThan(later - started, 3, "playback did not advance: \(started) s → \(later) s")
     }
 
@@ -98,14 +98,18 @@ final class SearchAndPlayE2ETests: XCTestCase {
     }
 
     private func waitForPosition(atLeast seconds: Double, timeout: TimeInterval) throws -> Double {
-        let deadline = Date().addingTimeInterval(timeout)
         var last = 0.0
-        while Date() < deadline {
-            last = (try? position()) ?? 0
-            if last >= seconds { return last }
-            Thread.sleep(forTimeInterval: 0.5)
+        let predicate = NSPredicate { _, _ in
+            last = (try? self.position()) ?? 0
+            return last >= seconds
         }
-        XCTFail("playback never started (position stayed at \(last) s)")
+        let result = XCTWaiter.wait(
+            for: [XCTNSPredicateExpectation(predicate: predicate, object: nil)],
+            timeout: timeout
+        )
+        if result != .completed {
+            XCTFail("playback never reached \(seconds) s (position stayed at \(last) s)")
+        }
         return last
     }
 }

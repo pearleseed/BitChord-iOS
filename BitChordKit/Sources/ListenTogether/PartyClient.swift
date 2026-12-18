@@ -53,7 +53,7 @@ public actor PartyClient {
     let session: URLSession
     let clock: PartyServerClock
     let identityProvider: (any PartyIdentityProvider)?
-    let monotonicMs: () -> Int64
+    let monotonicMs: @Sendable () -> Int64
     let decoder: JSONDecoder
     let encoder: JSONEncoder
 
@@ -67,6 +67,7 @@ public actor PartyClient {
     var activeServerBase: String?
     var socketTask: Task<Void, Never>?
     var webSocket: URLSessionWebSocketTask?
+    var lastControlSend: Task<Void, Never>?
     private var continuations: [UUID: AsyncStream<PartySessionState>.Continuation] = [:]
     /// False in offline tests: membership commits without opening a socket.
     var socketEnabled = true
@@ -78,7 +79,7 @@ public actor PartyClient {
         urlSession: URLSession = BitChordHTTP.session,
         clock: PartyServerClock = PartyServerClock(),
         identityProvider: (any PartyIdentityProvider)? = nil,
-        monotonicMs: @escaping () -> Int64 = PartyServerClock.systemMonotonicMs
+        monotonicMs: @escaping @Sendable () -> Int64 = PartyServerClock.systemMonotonicMs
     ) {
         self.store = store
         self.session = urlSession
@@ -91,7 +92,7 @@ public actor PartyClient {
     }
 
     /// Observes outbound controls without a socket (offline sync tests).
-    var controlSinkForTesting: ((PartyControlMessage) -> Void)?
+    var controlSinkForTesting: (@Sendable (PartyControlMessage) -> Void)?
 
 }
 
@@ -138,14 +139,13 @@ extension PartyClient {
 
     public func stateStream() -> AsyncStream<PartySessionState> {
         let id = UUID()
-        return AsyncStream { [weak self] continuation in
-            guard let self else {
-                continuation.finish()
-                return
-            }
-            Task { await self.addContinuation(id, continuation) }
-            continuation.onTermination = { _ in Task { await self.removeContinuation(id) } }
+        let (stream, continuation) = AsyncStream<PartySessionState>.makeStream()
+        continuations[id] = continuation
+        continuation.yield(storedState)
+        continuation.onTermination = { [weak self] _ in
+            Task { await self?.removeContinuation(id) }
         }
+        return stream
     }
 
     private func addContinuation(_ id: UUID, _ component: AsyncStream<PartySessionState>.Continuation) {
@@ -185,8 +185,10 @@ extension PartyClient {
     }
 
     func releaseSlotOnServer(server: String, code: String, token: String) async {
-        guard !server.isEmpty, !code.isEmpty, !token.isEmpty else { return }
-        var request = URLRequest(url: URL(string: "\(server)/api/parties/\(code)/leave")!)
+        guard !server.isEmpty, !code.isEmpty, !token.isEmpty,
+            let url = URL(string: "\(server)/api/parties/\(code)/leave")
+        else { return }
+        var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         _ = try? await session.data(for: request, delegate: PartyRedirectPolicy())
@@ -239,14 +241,18 @@ extension PartyClient {
             guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
                 return PartyProbeResult(isOnline: false)
             }
-            let body = String(data: data, encoding: .utf8) ?? ""
-            guard body.contains("\"ok\":true") else { return PartyProbeResult(isOnline: false) }
+            let payload = try? decoder.decode(HealthResponse.self, from: data)
+            guard payload?.ok == true else { return PartyProbeResult(isOnline: false) }
             return PartyProbeResult(isOnline: true, latencyMs: max(0, monotonicMs() - start))
         } catch {
             DebugLog.w(Self.logCategory, "health check failed: \(error.localizedDescription)")
             return PartyProbeResult(isOnline: false)
         }
     }
+}
+
+private struct HealthResponse: Decodable {
+    let ok: Bool
 }
 
 /// A redirect could replay a membership request at a different server or base path.

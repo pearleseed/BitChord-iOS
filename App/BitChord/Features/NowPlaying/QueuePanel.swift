@@ -29,35 +29,35 @@ struct QueuePanel: View {
         let selectedRows = selection.orderedRows(in: sections)
         let allOccurrenceIDs = allRows.map(QueueSelection.occurrenceID(for:))
         let hasBottomOverlay = selection.isSelecting || (player.queueUndo != nil && !locked)
-        let queueSaveRevision = appModel.map { CollectionsStore.shared(for: $0).queueSaveRevision } ?? 0
+        let queueSaveRevision = appModel?.collectionsStore.queueSaveRevision ?? 0
 
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 if selection.isSelecting {
-                    Text("\(selectedRows.count) \(L10n.selected)")
+                    Text(verbatim: "\(selectedRows.count) \(tr(.selected))")
                         .font(.title2.weight(.bold))
                         .foregroundStyle(.white)
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("queue.selectedCount")
                     Spacer()
                     if !allRows.isEmpty, selectedRows.count < allRows.count {
-                        QueueHeaderButton(title: L10n.selectAll, identifier: "queue.selectAll") {
+                        QueueHeaderButton(title: tr(.selectAll), identifier: "queue.selectAll") {
                             Haptics.shared.play(.select)
                             selection.selectAll(in: sections)
                         }
                     }
-                    QueueHeaderButton(title: L10n.done, identifier: "queue.done") {
+                    QueueHeaderButton(title: tr(.done), identifier: "queue.done") {
                         Haptics.shared.play(.tap)
                         selection.done()
                     }
                 } else {
-                    Text(L10n.queue)
+                    Text(tr(.queue))
                         .font(.title2.weight(.bold))
                         .foregroundStyle(.white)
                         .accessibilityAddTraits(.isHeader)
                     Spacer()
                     if !allRows.isEmpty {
-                        QueueHeaderButton(title: L10n.select, identifier: "queue.select") {
+                        QueueHeaderButton(title: tr(.select), identifier: "queue.select") {
                             Haptics.shared.play(.select)
                             selection.enter()
                         }
@@ -75,7 +75,7 @@ struct QueuePanel: View {
                     // away with the list.
                     if !sections.history.isEmpty {
                         Section {
-                            QueueHeading(title: L10n.previouslyPlayed) {
+                            QueueHeading(title: tr(.previouslyPlayed)) {
                                 if !selection.isSelecting {
                                     ClearQueueButton(
                                         locked: locked, font: .subheadline.weight(.semibold),
@@ -86,7 +86,7 @@ struct QueuePanel: View {
                                             _ = player.clearPlayedHistory()
                                         }
                                     }
-                                    .accessibilityLabel(Text("\(L10n.clear) \(L10n.previouslyPlayed)"))
+                                    .accessibilityLabel(Text(verbatim: "\(tr(.clear)) \(tr(.previouslyPlayed))"))
                                 }
                             }
                             .padding(.top, 12)
@@ -105,7 +105,7 @@ struct QueuePanel: View {
                     }
                     if let now = sections.nowPlaying {
                         Section {
-                            QueueHeading(title: L10n.nowPlaying)
+                            QueueHeading(title: tr(.nowPlaying))
                                 .padding(.top, 12)
                                 .padding(.bottom, 6)
                                 .queueHeadingRow()
@@ -121,7 +121,7 @@ struct QueuePanel: View {
                     }
                     if !sections.user.isEmpty {
                         Section {
-                            QueueHeading(title: L10n.nextInQueue) {
+                            QueueHeading(title: tr(.nextInQueue)) {
                                 if !selection.isSelecting {
                                     ClearQueueButton(locked: locked, font: .subheadline.weight(.semibold)) { clear() }
                                 }
@@ -134,7 +134,7 @@ struct QueuePanel: View {
                     }
                     if !sections.context.isEmpty {
                         Section {
-                            QueueHeading(title: sections.contextTitle.map(L10n.nextFrom) ?? L10n.queue)
+                            QueueHeading(title: sections.contextTitle.map({ tr(.nextFrom($0)) }) ?? tr(.queue))
                                 .padding(.top, 16)
                                 .padding(.bottom, 6)
                                 .queueHeadingRow()
@@ -307,13 +307,18 @@ private struct QueueRowView: View {
     let onJump: () -> Void
     let onRemove: () -> Void
     var onToggleSelect: () -> Void = {}
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
     var body: some View {
         HStack(spacing: 12) {
             if selecting {
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 20, weight: .regular))
-                    .foregroundStyle(selected ? Color.accentColor : .white.opacity(0.45))
+                    .font(.title3.weight(.regular))
+                    .foregroundStyle(
+                        selected
+                            ? Color.accentColor
+                            : .white.opacity(AppTheme.foregroundOpacity(0.45, contrast: colorSchemeContrast))
+                    )
                     .frame(width: 24)
                     .accessibilityHidden(true)
             } else if !isCurrent && !locked && draggable {
@@ -321,7 +326,7 @@ private struct QueueRowView: View {
                 // long press anywhere on the row, the handle included.
                 Image(systemName: "line.3.horizontal")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.4))
+                    .foregroundStyle(.white.opacity(AppTheme.foregroundOpacity(0.4, contrast: colorSchemeContrast)))
                     .frame(width: 20)
                     .padding(.leading, -4)
                     .accessibilityHidden(true)
@@ -336,7 +341,7 @@ private struct QueueRowView: View {
                     song: row.song, font: .body.weight(.semibold), color: .white.opacity(isCurrent ? 1 : 0.92))
                 Text(row.song.artist)
                     .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.55))
+                    .foregroundStyle(.white.opacity(AppTheme.foregroundOpacity(0.55, contrast: colorSchemeContrast)))
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -344,7 +349,7 @@ private struct QueueRowView: View {
                 Image(systemName: "waveform")
                     .font(.subheadline)
                     .foregroundStyle(.white)
-                    .accessibilityLabel(L10n.nowPlaying)
+                    .accessibilityLabel(tr(.nowPlaying))
             }
             if !locked && !selecting {
                 Button(action: onRemove) {
@@ -355,7 +360,7 @@ private struct QueueRowView: View {
                         .contentShape(Circle())
                 }
                 .buttonStyle(.borderless)
-                .accessibilityLabel(L10n.removeFromQueue)
+                .accessibilityLabel(tr(.removeFromQueue))
             }
         }
         .contentShape(Rectangle())
@@ -379,10 +384,10 @@ private struct QueueRowView: View {
                 onJump()
             }
         }
-        .accessibilityAction(named: Text(L10n.removeFromQueue)) {
+        .accessibilityAction(named: Text(tr(.removeFromQueue))) {
             if !locked && !selecting { onRemove() }
         }
-        .accessibilityHint(selecting || isCurrent || locked ? "" : L10n.dragToReorder)
+        .accessibilityHint(selecting || isCurrent || locked ? "" : tr(.dragToReorder))
         .accessibilityIdentifier(isCurrent ? "queue.nowPlaying" : "queue.row")
     }
 }
@@ -426,10 +431,10 @@ struct AutoplayHeading: View {
                 .foregroundStyle(.white.opacity(0.75))
                 .frame(width: 18, height: 18)
             VStack(alignment: .leading, spacing: 2) {
-                Text(L10n.autoplay)
+                Text(tr(.autoplay))
                     .font(.headline)
                     .foregroundStyle(.white)
-                Text(hasTracks ? L10n.autoplayQueueDescription : L10n.autoplayEmptyDescription)
+                Text(hasTracks ? tr(.autoplayQueueDescription) : tr(.autoplayEmptyDescription))
                     .font(.subheadline)
                     .foregroundStyle(.white.opacity(0.55))
             }
@@ -448,7 +453,7 @@ private struct ClearQueueButton: View {
     let action: () -> Void
 
     var body: some View {
-        Button(L10n.clear, action: action)
+        Button(tr(.clear), action: action)
             .font(font)
             .foregroundStyle(.white.opacity(locked ? 0.25 : 0.75))
             .padding(.horizontal, 8)
@@ -488,7 +493,7 @@ private struct QueueSelectionBar: View {
                 HStack(spacing: 6) {
                     Image(systemName: "xmark")
                         .font(.subheadline.weight(.semibold))
-                    Text(L10n.cancel)
+                    Text(tr(.cancel))
                         .font(.subheadline.weight(.bold))
                         .lineLimit(1)
                 }
@@ -504,7 +509,7 @@ private struct QueueSelectionBar: View {
                 HStack(spacing: 8) {
                     Image(systemName: AppSymbol.playlistAdd)
                         .font(.subheadline.weight(.semibold))
-                    Text(L10n.saveToPlaylist)
+                    Text(tr(.saveToPlaylist))
                         .font(.subheadline.weight(.bold))
                         .lineLimit(1)
                 }
@@ -566,7 +571,7 @@ private struct QueueUndoBar: View {
                 .truncationMode(.tail)
             Spacer(minLength: 4)
             Button(action: onUndo) {
-                Text(L10n.undo)
+                Text(tr(.undo))
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(.black)
                     .fixedSize(horizontal: true, vertical: false)
@@ -575,7 +580,7 @@ private struct QueueUndoBar: View {
                     .background(.white, in: Capsule())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(L10n.undo)
+            .accessibilityLabel(tr(.undo))
             .accessibilityIdentifier("queue.undo")
             Button(action: onDismiss) {
                 Image(systemName: "xmark")
@@ -585,7 +590,7 @@ private struct QueueUndoBar: View {
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(L10n.close)
+            .accessibilityLabel(tr(.close))
             .accessibilityIdentifier("queue.undoDismiss")
         }
         .padding(.leading, 16)
@@ -602,14 +607,14 @@ private struct QueueUndoBar: View {
     private var message: String {
         switch token.action {
         case .clearUserQueue:
-            return L10n.queueUndoClearedQueue
+            return tr(.queueUndoClearedQueue)
         case .clearHistory:
-            return L10n.queueUndoClearedHistory
+            return tr(.queueUndoClearedHistory)
         case .remove:
             if token.entries.count == 1, let song = token.entries.first?.song {
-                return L10n.queueUndoRemovedSong(song.title)
+                return tr(.queueUndoRemovedSong(song.title))
             }
-            return L10n.queueUndoRemovedCount(token.entries.count)
+            return tr(.queueUndoRemovedCount(token.entries.count))
         }
     }
 }

@@ -24,7 +24,7 @@ import os
 ///
 /// Canvas clip frames never go through here: the next frame for the same URL is
 /// a different picture, and there would be a new entry every few seconds.
-public final class ArtworkPaletteCache: @unchecked Sendable {
+public final class ArtworkPaletteCache: Sendable {
     public typealias Sizing = @Sendable (_ url: URL, _ pixels: Int) -> URL
 
     /// The artwork size read when a caller doesn't say — a shelf card's
@@ -56,6 +56,8 @@ public final class ArtworkPaletteCache: @unchecked Sendable {
 
     /// - Parameter retryDelay: the wait between a mesh read's attempts
     ///   (``ArtworkMeshBackdropStyle/retryDelay``); injectable for tests.
+    private let memoryWarningObserver: MemoryWarningObserver
+
     public init(
         loader: any ArtworkImageLoading,
         sizing: @escaping Sizing = ArtworkSizing.youTubeMusic,
@@ -64,6 +66,11 @@ public final class ArtworkPaletteCache: @unchecked Sendable {
         self.loader = loader
         self.sizing = sizing
         self.retryDelay = retryDelay
+        let observer = MemoryWarningObserver()
+        self.memoryWarningObserver = observer
+        observer.setHandler { [weak self] in
+            self?.removeAll()
+        }
     }
 
     // MARK: Page tint
@@ -84,8 +91,8 @@ public final class ArtworkPaletteCache: @unchecked Sendable {
             } catch {
                 logger.debug(
                     """
-                    Artwork tint read failed for \(url.absoluteString, privacy: .public):\
-                     \(String(describing: error), privacy: .public)
+                    Artwork tint read failed for \(url.absoluteString, privacy: .private):\
+                     \(String(describing: error), privacy: .private)
                     """
                 )
                 return nil
@@ -123,7 +130,7 @@ public final class ArtworkPaletteCache: @unchecked Sendable {
                     logger.debug(
                         """
                         Artwork mesh read \(attempt + 1)/\(attempts) failed for\
-                         \(url.absoluteString, privacy: .public): \(String(describing: error), privacy: .public)
+                         \(url.absoluteString, privacy: .private): \(String(describing: error), privacy: .private)
                         """
                     )
                 }
@@ -152,8 +159,8 @@ public final class ArtworkPaletteCache: @unchecked Sendable {
             } catch {
                 logger.debug(
                     """
-                    Mesh palette read failed for \(url.absoluteString, privacy: .public):\
-                     \(String(describing: error), privacy: .public)
+                    Mesh palette read failed for \(url.absoluteString, privacy: .private):\
+                     \(String(describing: error), privacy: .private)
                     """
                 )
                 return nil
@@ -179,8 +186,8 @@ public final class ArtworkPaletteCache: @unchecked Sendable {
             } catch {
                 logger.debug(
                     """
-                    Artwork blur read failed for \(url.absoluteString, privacy: .public):\
-                     \(String(describing: error), privacy: .public)
+                    Artwork blur read failed for \(url.absoluteString, privacy: .private):\
+                     \(String(describing: error), privacy: .private)
                     """
                 )
                 return nil
@@ -200,13 +207,13 @@ public final class ArtworkPaletteCache: @unchecked Sendable {
 /// One kind of cached artwork result: an access-ordered LRU (Android's
 /// `LinkedHashMap(accessOrder = true)` with `removeEldestEntry`) plus the reads
 /// in flight, both behind a lock.
-final class ArtworkResultStore<Value: Sendable>: @unchecked Sendable {
-    private struct Entry {
+final class ArtworkResultStore<Value: Sendable>: Sendable {
+    private struct Entry: Sendable {
         var value: Value
         var stamp: UInt64
     }
 
-    private struct FlightKey: Hashable {
+    private struct FlightKey: Hashable, Sendable {
         var url: URL
         var variant: Int
     }
@@ -216,42 +223,45 @@ final class ArtworkResultStore<Value: Sendable>: @unchecked Sendable {
         case wait(Task<Value?, Never>)
     }
 
+    private struct State: Sendable {
+        var entries: [URL: Entry] = [:]
+        var clock: UInt64 = 0
+        var inFlight: [FlightKey: Task<Value?, Never>] = [:]
+    }
+
     let capacity: Int
-    private let lock = NSLock()
-    private var entries: [URL: Entry] = [:]
-    private var clock: UInt64 = 0
-    private var inFlight: [FlightKey: Task<Value?, Never>] = [:]
+    private let state = OSAllocatedUnfairLock(initialState: State())
 
     init(capacity: Int) {
         self.capacity = capacity
     }
 
     var count: Int {
-        lock.withLock { entries.count }
+        state.withLock { $0.entries.count }
     }
 
     /// A hit counts as a use, keeping it from being evicted.
     func cached(_ url: URL) -> Value? {
-        lock.withLock { touch(url) }
+        state.withLock { touch(url, in: &$0) }
     }
 
     func insert(_ value: Value, for url: URL) {
-        lock.withLock { store(value, for: url) }
+        state.withLock { store(value, for: url, capacity: capacity, in: &$0) }
     }
 
     func removeAll() {
-        lock.withLock { entries.removeAll() }
+        state.withLock { $0.entries.removeAll() }
     }
 
     /// The cached value, or the result of `read` — shared with any caller already
     /// waiting on the same URL and variant. Non-nil results are cached.
     func value(for url: URL, variant: Int, read: @escaping @Sendable () async -> Value?) async -> Value? {
         let key = FlightKey(url: url, variant: variant)
-        let lookup: Lookup = lock.withLock {
-            if let hit = touch(url) {
+        let lookup: Lookup = state.withLock { state in
+            if let hit = touch(url, in: &state) {
                 return .hit(hit)
             }
-            if let running = inFlight[key] {
+            if let running = state.inFlight[key] {
                 return .wait(running)
             }
             // Detached: the pixel work must not inherit a caller's main actor.
@@ -262,7 +272,7 @@ final class ArtworkResultStore<Value: Sendable>: @unchecked Sendable {
                 self?.finish(key: key, result: result)
                 return result
             }
-            inFlight[key] = running
+            state.inFlight[key] = running
             return .wait(running)
         }
         switch lookup {
@@ -274,28 +284,30 @@ final class ArtworkResultStore<Value: Sendable>: @unchecked Sendable {
     }
 
     private func finish(key: FlightKey, result: Value?) {
-        lock.withLock {
-            inFlight[key] = nil
+        state.withLock { state in
+            state.inFlight[key] = nil
             if let result {
-                store(result, for: key.url)
+                store(result, for: key.url, capacity: capacity, in: &state)
             }
         }
     }
 
     // Callers hold the lock.
-    private func touch(_ url: URL) -> Value? {
-        guard var entry = entries[url] else { return nil }
-        clock &+= 1
-        entry.stamp = clock
-        entries[url] = entry
+    private func touch(_ url: URL, in state: inout State) -> Value? {
+        guard var entry = state.entries[url] else { return nil }
+        state.clock &+= 1
+        entry.stamp = state.clock
+        state.entries[url] = entry
         return entry.value
     }
 
-    private func store(_ value: Value, for url: URL) {
-        clock &+= 1
-        entries[url] = Entry(value: value, stamp: clock)
-        while entries.count > capacity, let eldest = entries.min(by: { $0.value.stamp < $1.value.stamp })?.key {
-            entries[eldest] = nil
+    private func store(_ value: Value, for url: URL, capacity: Int, in state: inout State) {
+        state.clock &+= 1
+        state.entries[url] = Entry(value: value, stamp: state.clock)
+        while state.entries.count > capacity,
+            let eldest = state.entries.min(by: { $0.value.stamp < $1.value.stamp })?.key
+        {
+            state.entries[eldest] = nil
         }
     }
 }

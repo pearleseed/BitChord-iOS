@@ -139,7 +139,7 @@ final class QueueContinuationTests: XCTestCase {
 
         // Now release Album A's late response: it must be ignored completely.
         gateA.release()
-        try? await Task.sleep(for: .milliseconds(30))
+        for _ in 0..<8 { await Task.yield() }
 
         XCTAssertEqual(controller.state.ids, ["b1", "b2", "b3"])
         XCTAssertEqual(controller.continuation?.browseId, "MPREb_albumB")

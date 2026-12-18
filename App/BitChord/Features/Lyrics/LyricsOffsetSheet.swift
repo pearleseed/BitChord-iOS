@@ -33,13 +33,13 @@ struct LyricsOffsetSheet: View {
     var body: some View {
         let control = LyricsOffsetControl(settings: settings)
         VStack(spacing: 0) {
-            Text(L10n.lyricsOffset)
+            Text(tr(.lyricsOffset))
                 .font(.system(size: titleSize, weight: .bold))
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.leading, 4)
                 .accessibilityAddTraits(.isHeader)
-            Text(L10n.lyricsOffsetDescription)
+            Text(tr(.lyricsOffsetDescription))
                 .font(.subheadline)
                 .foregroundStyle(.white.opacity(0.55))
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -55,7 +55,7 @@ struct LyricsOffsetSheet: View {
                     .animation(.snappy, value: control.offsetMs)
                     .accessibilityIdentifier("lyricsOffset.readout")
                 HStack(spacing: 8) {
-                    OffsetStepButton(label: "−", accessibility: L10n.decreaseLyricsOffset, enabled: control.canDecrease)
+                    OffsetStepButton(label: "−", accessibility: tr(.decreaseLyricsOffset), enabled: control.canDecrease)
                     {
                         Haptics.shared.play(.select)
                         control.decrease()
@@ -63,9 +63,9 @@ struct LyricsOffsetSheet: View {
                     .accessibilityIdentifier("lyricsOffset.decrease")
                     Slider(value: Binding(get: { control.fraction }, set: { control.setFraction($0) }), in: 0...1)
                         .tint(.white)
-                        .accessibilityLabel(L10n.lyricsOffset)
+                        .accessibilityLabel(tr(.lyricsOffset))
                         .accessibilityValue(control.readout)
-                    OffsetStepButton(label: "+", accessibility: L10n.increaseLyricsOffset, enabled: control.canIncrease)
+                    OffsetStepButton(label: "+", accessibility: tr(.increaseLyricsOffset), enabled: control.canIncrease)
                     {
                         Haptics.shared.play(.select)
                         control.increase()
@@ -81,7 +81,7 @@ struct LyricsOffsetSheet: View {
                 Haptics.shared.play(.tap)
                 control.reset()
             } label: {
-                Text(L10n.lyricsOffsetReset)
+                Text(tr(.lyricsOffsetReset))
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.white.opacity(control.canReset ? 0.8 : 0.35))
                     .padding(.horizontal, 18)

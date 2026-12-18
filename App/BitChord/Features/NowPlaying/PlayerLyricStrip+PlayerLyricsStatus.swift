@@ -22,7 +22,7 @@ struct PlayerLyricsStatus: View {
                 Haptics.shared.play(.select)
                 onChange()
             } label: {
-                Text(L10n.changeLyricsProvider)
+                Text(tr(.changeLyricsProvider))
                     .underline()
                     .foregroundStyle(.white.opacity(0.72))
                     .lineLimit(1)
@@ -40,11 +40,11 @@ struct PlayerLyricsStatus: View {
     /// Android's status line without the translation states (the translation lives with the
     /// panel): who the lyrics are by, that there are none, or — still looking — nothing yet.
     static func status(_ session: LyricsSession) -> String {
-        if let source = session.source { return L10n.lyricsBy(source.label) }
+        if let source = session.source { return tr(.lyricsBy(source.label)) }
         let hasLyrics = !(session.lines ?? []).isEmpty
-        if session.isChecked, !hasLyrics { return L10n.noLyricsFound }
+        if session.isChecked, !hasLyrics { return tr(.noLyricsFound) }
         if !hasLyrics { return "" }
-        return L10n.lyricsSavedWithDownload
+        return tr(.lyricsSavedWithDownload)
     }
 }
 
@@ -59,7 +59,7 @@ struct LyricsUnavailableLine: View {
     @State private var visible = true
 
     var body: some View {
-        Text(L10n.lyricsNotAvailable)
+        Text(tr(.lyricsNotAvailable))
             .foregroundStyle(.white.opacity(0.55))
             .opacity(visible ? 1 : 0)
             .task(id: trackKey) {
@@ -89,8 +89,8 @@ enum PlayerLyricLine {
     /// the first sung line.
     static func text(_ lines: [LyricLine], positionMs: Int, offsetMs: Int) -> String {
         let adjusted = LyricsOffset.adjustedPosition(positionMs: positionMs, offsetMs: offsetMs)
-        guard let index = lines.lastIndex(where: { $0.timeMs <= adjusted }) else { return L10n.instrumental }
+        guard let index = lines.lastIndex(where: { $0.timeMs <= adjusted }) else { return tr(.instrumental) }
         let line = lines[index]
-        return line.isGap ? L10n.instrumental : line.text
+        return line.isGap ? tr(.instrumental) : line.text
     }
 }

@@ -61,17 +61,17 @@ extension PlayerController {
             guard let next else { return }
             if next {
                 notice = QueueNotice(
-                    message: count == 1 ? L10n.songWillPlayNext : L10n.songsWillPlayNext(count),
+                    message: count == 1 ? tr(.songWillPlayNext) : tr(.songsWillPlayNext(count)),
                     symbol: AppSymbol.playNext)
             } else {
                 notice = QueueNotice(
-                    message: count == 1 ? L10n.songAddedToQueue : L10n.songsAddedToQueue(count),
+                    message: count == 1 ? tr(.songAddedToQueue) : tr(.songsAddedToQueue(count)),
                     symbol: AppSymbol.addToQueue)
             }
         case .refusedByHost:
-            notice = QueueNotice(message: L10n.listenTogetherHostOnlyNotice, symbol: nil)
+            notice = QueueNotice(message: tr(.listenTogetherHostOnlyNotice), symbol: nil)
         case .partyQueueFull(let limit):
-            notice = QueueNotice(message: L10n.partyQueueFull(limit), symbol: nil)
+            notice = QueueNotice(message: tr(.partyQueueFull(limit)), symbol: nil)
         case .done, .ignored:
             break
         }

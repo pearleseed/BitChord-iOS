@@ -53,7 +53,6 @@ actor AudioCacheStore {
     static let recordVersion = 1
 
     nonisolated let directory: URL
-    private let executorQueue: DispatchSerialQueue
     let configuration: Configuration
     var entries: [AudioCacheKey: Entry] = [:]
     var evictor: AudioCacheEvictor
@@ -69,7 +68,6 @@ actor AudioCacheStore {
     init(configuration: Configuration) throws {
         self.configuration = configuration
         self.directory = configuration.directory
-        self.executorQueue = DispatchSerialQueue(label: "com.music.bitchord.AudioCache", qos: .utility)
         self.limitBytes = configuration.limitBytes
         self.evictor = AudioCacheEvictor(
             maxBytes: configuration.limitBytes,
@@ -122,6 +120,7 @@ extension AudioCacheStore {
         var spans: [AudioCacheSpan] = []
         var descriptor: Int32 = -1
         var dirty = false
+        var needsBarrierSync = false
 
         init(key: AudioCacheKey, base: String, generation: Int) {
             self.key = key
@@ -187,10 +186,6 @@ extension AudioCacheStore {
         var start: Int64
         var length: Int64
         var touched: Int64
-    }
-
-    nonisolated var unownedExecutor: UnownedSerialExecutor {
-        executorQueue.asUnownedSerialExecutor()
     }
 
     /// The rest of what ``init`` used to do synchronously: walk the directory, decode each index

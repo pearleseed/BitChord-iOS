@@ -1,5 +1,6 @@
 import BitChordCore
 import Foundation
+import os
 
 /// Canned HTTP responses for tests, without a network.
 ///
@@ -16,7 +17,7 @@ import Foundation
 /// other's traffic. Responders are tried newest first, so a test can override a shared default by
 /// registering again. A request nothing matches fails with `URLError(.unsupportedURL)` and is
 /// recorded in ``unmatchedRequests``.
-public final class URLProtocolStub: @unchecked Sendable {
+public final class URLProtocolStub: Sendable {
     /// A canned answer.
     public struct Response: Sendable {
         public var statusCode: Int
@@ -24,73 +25,93 @@ public final class URLProtocolStub: @unchecked Sendable {
         public var body: Data
         /// When set, the request fails with this error instead of answering.
         public var error: URLError?
+        /// Optional non-blocking delivery delay for tests exercising in-flight coalescing.
+        public var delay: TimeInterval = 0
 
         public init(
-            statusCode: Int = 200, headers: [String: String] = [:], body: Data = Data(), error: URLError? = nil
+            statusCode: Int = 200,
+            headers: [String: String] = [:],
+            body: Data = Data(),
+            error: URLError? = nil,
+            delay: TimeInterval = 0
         ) {
             self.statusCode = statusCode
             self.headers = headers
             self.body = body
             self.error = error
+            self.delay = delay
         }
 
-        public static func data(_ body: Data, status: Int = 200, headers: [String: String] = [:]) -> Response {
-            Response(statusCode: status, headers: headers, body: body)
+        public static func data(
+            _ body: Data, status: Int = 200, headers: [String: String] = [:], delay: TimeInterval = 0
+        ) -> Response {
+            Response(statusCode: status, headers: headers, body: body, delay: delay)
         }
 
-        public static func text(_ body: String, status: Int = 200, headers: [String: String] = [:]) -> Response {
+        public static func text(
+            _ body: String, status: Int = 200, headers: [String: String] = [:], delay: TimeInterval = 0
+        ) -> Response {
             Response(
                 statusCode: status, headers: ["Content-Type": "text/plain; charset=utf-8"].merging(headers) { $1 },
-                body: Data(body.utf8))
+                body: Data(body.utf8), delay: delay)
         }
 
-        public static func json(_ body: String, status: Int = 200, headers: [String: String] = [:]) -> Response {
+        public static func json(
+            _ body: String, status: Int = 200, headers: [String: String] = [:], delay: TimeInterval = 0
+        ) -> Response {
             Response(
                 statusCode: status, headers: ["Content-Type": "application/json"].merging(headers) { $1 },
-                body: Data(body.utf8))
+                body: Data(body.utf8), delay: delay)
         }
 
         public static func json<T: Encodable>(
-            encoding value: T, status: Int = 200, encoder: JSONEncoder = JSONEncoder()
+            encoding value: T, status: Int = 200, encoder: JSONEncoder = JSONEncoder(), delay: TimeInterval = 0
         ) throws -> Response {
-            Response(statusCode: status, headers: ["Content-Type": "application/json"], body: try encoder.encode(value))
+            Response(
+                statusCode: status, headers: ["Content-Type": "application/json"], body: try encoder.encode(value),
+                delay: delay)
         }
 
         /// An empty body with `code`.
-        public static func status(_ code: Int) -> Response {
-            Response(statusCode: code)
+        public static func status(_ code: Int, delay: TimeInterval = 0) -> Response {
+            Response(statusCode: code, delay: delay)
         }
 
         /// A transport failure (timeout, offline, …).
-        public static func failure(_ code: URLError.Code) -> Response {
-            Response(error: URLError(code))
+        public static func failure(_ code: URLError.Code, delay: TimeInterval = 0) -> Response {
+            Response(error: URLError(code), delay: delay)
         }
     }
 
     /// Builds the answer for a request. Throwing fails the request with the thrown error.
     public typealias Responder = @Sendable (URLRequest) throws -> Response
 
-    private struct Route {
+    private struct Route: Sendable {
         let matches: @Sendable (URLRequest) -> Bool
         let respond: Responder
     }
 
+    private struct State: Sendable {
+        var routes: [Route] = []
+        var recorded: [URLRequest] = []
+        var unmatched: [URLRequest] = []
+    }
+
     fileprivate static let routingHeader = "X-BitChord-URLProtocolStub"
-    private static let registryLock = NSLock()
-    private static var registry: [String: WeakStub] = [:]
+    private static let registry = OSAllocatedUnfairLock(initialState: [String: WeakStub]())
 
     private let id = UUID().uuidString
-    private let lock = NSLock()
-    private var routes: [Route] = []
-    private var recorded: [URLRequest] = []
-    private var unmatched: [URLRequest] = []
+    private let state = OSAllocatedUnfairLock(initialState: State())
 
     public init() {
-        Self.registryLock.withLock { Self.registry[id] = WeakStub(self) }
+        let stubID = id
+        let weak = WeakStub(self)
+        Self.registry.withLock { $0[stubID] = weak }
     }
 
     deinit {
-        _ = Self.registryLock.withLock { Self.registry.removeValue(forKey: id) }
+        let stubID = id
+        _ = Self.registry.withLock { $0.removeValue(forKey: stubID) }
     }
 
     // MARK: Registering
@@ -99,7 +120,7 @@ public final class URLProtocolStub: @unchecked Sendable {
     public func register(
         matching predicate: @escaping @Sendable (URLRequest) -> Bool, _ responder: @escaping Responder
     ) {
-        lock.withLock { routes.insert(Route(matches: predicate, respond: responder), at: 0) }
+        state.withLock { $0.routes.insert(Route(matches: predicate, respond: responder), at: 0) }
     }
 
     /// Answers requests to `url`. Scheme, host and path must match; when `url` has a query, the
@@ -133,10 +154,10 @@ public final class URLProtocolStub: @unchecked Sendable {
 
     /// Forgets routes and recorded requests.
     public func reset() {
-        lock.withLock {
-            routes.removeAll()
-            recorded.removeAll()
-            unmatched.removeAll()
+        state.withLock { state in
+            state.routes.removeAll()
+            state.recorded.removeAll()
+            state.unmatched.removeAll()
         }
     }
 
@@ -144,10 +165,10 @@ public final class URLProtocolStub: @unchecked Sendable {
 
     /// Every request made through this stub's sessions, in order, with any streamed body read into
     /// `httpBody` and the routing header removed.
-    public var requests: [URLRequest] { lock.withLock { recorded } }
+    public var requests: [URLRequest] { state.withLock { $0.recorded } }
 
     /// Requests no route matched.
-    public var unmatchedRequests: [URLRequest] { lock.withLock { unmatched } }
+    public var unmatchedRequests: [URLRequest] { state.withLock { $0.unmatched } }
 
     /// Recorded requests whose path is `path`.
     public func requests(toPath path: String) -> [URLRequest] {
@@ -180,14 +201,14 @@ public final class URLProtocolStub: @unchecked Sendable {
 
     fileprivate static func stub(for request: URLRequest) -> URLProtocolStub? {
         guard let id = request.value(forHTTPHeaderField: routingHeader) else { return nil }
-        return registryLock.withLock { registry[id]?.stub }
+        return registry.withLock { $0[id]?.stub }
     }
 
     fileprivate func respond(to request: URLRequest) -> Result<Response, Error> {
-        let route: Route? = lock.withLock {
-            recorded.append(request)
-            let match = routes.first { $0.matches(request) }
-            if match == nil { unmatched.append(request) }
+        let route: Route? = state.withLock { state in
+            state.recorded.append(request)
+            let match = state.routes.first { $0.matches(request) }
+            if match == nil { state.unmatched.append(request) }
             return match
         }
         guard let route else { return .failure(URLError(.unsupportedURL)) }
@@ -212,12 +233,13 @@ public final class URLProtocolStub: @unchecked Sendable {
     }
 }
 
-private final class WeakStub {
-    weak var stub: URLProtocolStub?
-    init(_ stub: URLProtocolStub) { self.stub = stub }
+private struct WeakStub: Sendable {
+    private let resolve: @Sendable () -> URLProtocolStub?
+    var stub: URLProtocolStub? { resolve() }
+    init(_ stub: URLProtocolStub) { resolve = { [weak stub] in stub } }
 }
 
-/// The `URLProtocol` that hands requests to the owning ``URLProtocolStub``.
+// SAFETY: Apple documents URLProtocol callbacks as executing safely within URLSession's loader contract.
 final class StubURLProtocol: URLProtocol, @unchecked Sendable {
     override static func canInit(with request: URLRequest) -> Bool {
         request.value(forHTTPHeaderField: URLProtocolStub.routingHeader) != nil
@@ -241,20 +263,29 @@ final class StubURLProtocol: URLProtocol, @unchecked Sendable {
         case .failure(let error):
             client?.urlProtocol(self, didFailWithError: error)
         case .success(let response):
-            if let error = response.error {
-                client?.urlProtocol(self, didFailWithError: error)
-                return
+            let deliver: @Sendable () -> Void = { [weak self] in
+                guard let self else { return }
+                if let error = response.error {
+                    self.client?.urlProtocol(self, didFailWithError: error)
+                    return
+                }
+                guard
+                    let http = HTTPURLResponse(
+                        url: url, statusCode: response.statusCode, httpVersion: "HTTP/1.1",
+                        headerFields: response.headers)
+                else {
+                    self.client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+                    return
+                }
+                self.client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)
+                if !response.body.isEmpty { self.client?.urlProtocol(self, didLoad: response.body) }
+                self.client?.urlProtocolDidFinishLoading(self)
             }
-            guard
-                let http = HTTPURLResponse(
-                    url: url, statusCode: response.statusCode, httpVersion: "HTTP/1.1", headerFields: response.headers)
-            else {
-                client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
-                return
+            if response.delay > 0 {
+                DispatchQueue.global().asyncAfter(deadline: .now() + response.delay, execute: deliver)
+            } else {
+                deliver()
             }
-            client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)
-            if !response.body.isEmpty { client?.urlProtocol(self, didLoad: response.body) }
-            client?.urlProtocolDidFinishLoading(self)
         }
     }
 

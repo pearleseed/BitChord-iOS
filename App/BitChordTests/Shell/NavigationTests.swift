@@ -96,7 +96,7 @@ final class TabNavigationTests: XCTestCase {
     func testTabsKeepTheirOwnPagesAndReselectingPopsToTheRoot() {
         let router = AppRouter()
         XCTAssertEqual(
-            AppTab.allCases.map(\.title), [L10n.home, L10n.explore, L10n.library, L10n.search], "Android's order")
+            AppTab.allCases.map(\.title), [tr(.home), tr(.explore), tr(.library), tr(.search)], "Android's order")
         router.open(.settings)
         router.select(.explore)
         router.open(.history)
@@ -132,7 +132,7 @@ final class TabNavigationTests: XCTestCase {
         router.open(.album(browseId: "MPREb_x", seed: nil), in: .search)
         router.selectedTab = .home
         router.nowPlaying.open()
-        router.openPlaybackSource(QueueSource(title: L10n.search, type: .search))
+        router.openPlaybackSource(QueueSource(title: tr(.search), type: .search))
         XCTAssertFalse(router.nowPlaying.isPresented)
         XCTAssertEqual(router.selectedTab, .search)
         XCTAssertNil(router.pendingSearch, "the source's title is the word \"Search\", not a query")
@@ -143,7 +143,7 @@ final class TabNavigationTests: XCTestCase {
         let router = AppRouter()
         var opened: [URL] = []
         router.openExternalURL = { opened.append($0) }
-        router.openPlaybackSource(QueueSource(title: L10n.sharedLink, type: .sharedLink, id: "dQw4w9WgXcQ"))
+        router.openPlaybackSource(QueueSource(title: tr(.sharedLink), type: .sharedLink, id: "dQw4w9WgXcQ"))
         XCTAssertEqual(opened, [URL(string: "https://music.youtube.com/watch?v=dQw4w9WgXcQ")!])
         XCTAssertEqual(router.path(for: router.selectedTab), [], "a video id is not a playlist to push")
     }
@@ -266,7 +266,7 @@ final class MiniPlayerTests: XCTestCase {
         let host = hostInScene(RootTabView().nowPlayingEnvironment(app: app, harness: harness), test: self)
         var mini: NSObject?
         await waitUntil("the mini player is drawn") {
-            mini = host.view.accessibilityParent(ofLabel: L10n.widgetNext)
+            mini = host.view.accessibilityParent(ofLabel: tr(.widgetNext))
             return mini != nil
         }
         if mini == nil {
@@ -283,7 +283,7 @@ final class MiniPlayerTests: XCTestCase {
         XCTAssertNil(shell.host.presentedViewController)
 
         let action = try XCTUnwrap(
-            shell.mini.accessibilityCustomActions?.first { $0.name == L10n.nowPlaying },
+            shell.mini.accessibilityCustomActions?.first { $0.name == tr(.nowPlaying) },
             "the mini player offers no Now Playing action")
         if let handler = action.actionHandler {
             _ = handler(action)
@@ -324,17 +324,17 @@ final class MiniPlayerTests: XCTestCase {
 
         shell.router.open(.settings)
         await waitUntil("mini player and tab bar hide in Settings") {
-            shell.host.view.accessibilityParent(ofLabel: L10n.widgetNext) == nil && !isTabBarVisible()
+            shell.host.view.accessibilityParent(ofLabel: tr(.widgetNext)) == nil && !isTabBarVisible()
         }
 
         shell.router.open(.account)
         await waitUntil("mini player and tab bar stay hidden in Settings sub-screens") {
-            shell.host.view.accessibilityParent(ofLabel: L10n.widgetNext) == nil && !isTabBarVisible()
+            shell.host.view.accessibilityParent(ofLabel: tr(.widgetNext)) == nil && !isTabBarVisible()
         }
 
         shell.router.popToRoot()
         await waitUntil("mini player and tab bar return after leaving Settings") {
-            shell.host.view.accessibilityParent(ofLabel: L10n.widgetNext) != nil && isTabBarVisible()
+            shell.host.view.accessibilityParent(ofLabel: tr(.widgetNext)) != nil && isTabBarVisible()
         }
     }
 

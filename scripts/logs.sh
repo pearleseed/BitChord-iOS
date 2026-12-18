@@ -19,7 +19,13 @@ done
 shift $((OPTIND - 1))
 
 predicate='subsystem == "com.music.bitchord"'
-[[ -n ${1:-} ]] && predicate+=" AND category == \"$1\""
+if [[ -n ${1:-} ]]; then
+  if [[ ! $1 =~ ^[A-Za-z0-9._-]+$ ]]; then
+    echo "Invalid category: $1" >&2
+    exit 2
+  fi
+  predicate+=" AND category == \"$1\""
+fi
 [[ $level == error ]] && predicate+=' AND messageType >= 16' # 16 = error, 17 = fault
 
 args=(--style compact --predicate "$predicate")

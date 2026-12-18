@@ -1,5 +1,6 @@
 import BitChordCore
 import Foundation
+import os
 
 // Ports data/stats/ListeningStats.kt: what this device has listened to, kept on this device.
 //
@@ -12,28 +13,14 @@ import Foundation
 // aggregate costs — the raw plays are gone, so a question nobody thought of in advance cannot be
 // answered later. Every question Replay asks is here.
 //
-// ## One file per month
+// ## Persistence and threading
 //
-// Buckets are calendar months in the device's own time zone, one JSON file each, under
-// Application Support/BitChord/Replay/Listening. That is what makes "this year" and "all time"
-// the same operation on different numbers of files. A month is also the granularity below which
-// nothing on the Replay page asks a question; days are still counted, as a total per day inside
-// the bucket, which is enough for "your biggest day" without a file per day to get there.
+// SQLite stores one JSON payload per calendar month in the device's time zone. Legacy files
+// migrate on first read and remain the fallback when SQLite is unavailable. The backup format
+// contains the month payloads, independent of the storage backend.
 //
-// ## Storage: JSON files, not SQLite
-//
-// A full bucket is capped at 600 tracks and 400 artists/albums each — well under a hundred
-// kilobytes — and at most 36 are kept. The only reads are "load whole month" and "list months",
-// the only writes are whole-month rewrites every few samples. SQLite would add a schema, a query
-// planner and a migration story for a workload that is a dozen small JSON files; Core's
-// `JSONFileStore` (atomic write-to-temp-then-rename, so a kill mid-write leaves the previous
-// month rather than a truncated one) is the whole persistence story.
-//
-// ## Threading
-//
-// All methods are synchronous and serialized on an internal lock; call them off the main thread.
-// `record` never touches the disk — `flush` writes the dirty months — and `summary` flushes first
-// so the page agrees with what has just been playing.
+// State is locked separately from the serial I/O queue. Loading a bucket, flushing and reading a
+// summary can wait for that queue, so callers should perform those operations off the main thread.
 
 /// The sink `ReplayListeningRecorder` writes through. `ReplayListeningStats` conforms; tests use a spy.
 public protocol ReplayListeningSink: AnyObject, Sendable {
@@ -41,7 +28,7 @@ public protocol ReplayListeningSink: AnyObject, Sendable {
     func replayFlush()
 }
 
-public final class ReplayListeningStats: ReplayListeningSink, @unchecked Sendable {
+public final class ReplayListeningStats: ReplayListeningSink, Sendable {
     /// How far down the artist chart a page opening sends lookups for.
     public static let artistsToResolve = 15
     /// Three years, which is longer than "all time" means to most people.
@@ -53,16 +40,27 @@ public final class ReplayListeningStats: ReplayListeningSink, @unchecked Sendabl
     public static let maxTracks = 600
     public static let maxNames = 400
 
+    static let databaseFileName = "replay.sqlite3"
+
     let store: JSONFileStore
     let facts: (any ReplayArtistFactsReading)?
     let peers: PeerListeningStore?
-    let now: () -> Date
+    let now: @Sendable () -> Date
     let calendar: Calendar
-    let lock = NSLock()
-    var open: [String: OpenBucket] = [:]
-    var dirty: Set<String> = []
-    var version: Int64 = 0
-    var cached: Cached?
+    private let databaseLock = OSAllocatedUnfairLock<SQLiteSyncDatabase?>(initialState: nil)
+    struct State: Sendable {
+        var open: [String: OpenBucket] = [:]
+        var knownMonths: Set<ReplayMonth> = []
+        var knownMonthsLoaded = false
+        var offsetYearsMigrated = false
+        var dirty: Set<String> = []
+        var version: Int64 = 0
+        var cached: Cached?
+    }
+
+    let state = OSAllocatedUnfairLock(initialState: State())
+    /// Serializes disk reads/writes separately from `state` so the lock is never held across file I/O.
+    let ioQueue = DispatchQueue(label: "com.music.bitchord.Replay.StatsIO", qos: .utility)
 
     /// - `store`: where `YYYY-MM.json` buckets live. Tests point this at a temporary directory.
     /// - `facts`: artist pictures/pages/genres. Nil in tests that don't cover them.
@@ -75,7 +73,7 @@ public final class ReplayListeningStats: ReplayListeningSink, @unchecked Sendabl
         store: JSONFileStore,
         facts: (any ReplayArtistFactsReading)? = nil,
         peers: PeerListeningStore? = nil,
-        now: @escaping () -> Date = { Date() },
+        now: @escaping @Sendable () -> Date = { Date() },
         calendar: Calendar = .current
     ) {
         self.store = store
@@ -85,7 +83,6 @@ public final class ReplayListeningStats: ReplayListeningSink, @unchecked Sendabl
         var gregorian = Calendar(identifier: .gregorian)
         gregorian.timeZone = calendar.timeZone
         self.calendar = gregorian
-        moveOffsetYearMonths()
     }
 
 }
@@ -96,7 +93,7 @@ extension ReplayListeningStats {
         .applicationSupport("Replay/Listening")
     }
 
-    final class OpenBucket {
+    struct OpenBucket: Sendable {
         let key: String
         var tracks: [String: ReplayTrackEntry] = [:]
         var artists: [String: ReplayNameEntry] = [:]
@@ -143,7 +140,7 @@ extension ReplayListeningStats {
         }
 
         /// Adds `other`'s totals into this month.
-        func absorb(_ other: OpenBucket) {
+        mutating func absorb(_ other: OpenBucket) {
             for (id, entry) in other.tracks {
                 if var existing = tracks[id] {
                     existing.absorb(entry)
@@ -200,7 +197,7 @@ extension ReplayListeningStats {
         }
     }
 
-    struct Cached {
+    struct Cached: Sendable {
         var period: ReplayPeriod
         var version: Int64
         var facts: Int
@@ -210,8 +207,92 @@ extension ReplayListeningStats {
 
     /// Months a Buddhist, Japanese or Republic of China calendar device filed under its own year
     /// (`2569-10.json`) before months were pinned to Gregorian: they counted under All time but
-    /// dropped out of This month and This year. Renamed once at launch, merged into the Gregorian
-    /// month's file when there already is one. A name that is not clearly one of those is left alone.
+    /// dropped out of This month and This year. Renamed lazily once on first disk access, merged
+    /// into the Gregorian month's file when there already is one.
+    func openDatabase() -> SQLiteSyncDatabase? {
+        if let existing = databaseLock.withLock({ $0 }) { return existing }
+        let dbURL = store.url(for: Self.databaseFileName)
+        let migration = """
+            CREATE TABLE IF NOT EXISTS replay_months (
+                month_key TEXT PRIMARY KEY,
+                payload BLOB NOT NULL,
+                updated_at REAL NOT NULL
+            );
+            """
+        guard let db = try? SQLiteSyncDatabase(url: dbURL, migrations: [migration]) else { return nil }
+        databaseLock.withLock { if $0 == nil { $0 = db } }
+        return databaseLock.withLock { $0 } ?? db
+    }
+
+    func ensureDiskPreparedOnIOQueue() {
+        let alreadyPrepared = state.withLock { $0.offsetYearsMigrated && $0.knownMonthsLoaded }
+        if alreadyPrepared { return }
+
+        let shouldMigrate = state.withLock { state -> Bool in
+            if state.offsetYearsMigrated { return false }
+            state.offsetYearsMigrated = true
+            return true
+        }
+        if shouldMigrate {
+            moveOffsetYearMonths()
+            migrateLegacyMonthFilesToSQLite()
+        }
+
+        let needsIndex = state.withLock { !$0.knownMonthsLoaded }
+        if needsIndex {
+            var diskMonths = Set<ReplayMonth>()
+            if let db = openDatabase(),
+                let dbKeys = try? db.query("SELECT month_key FROM replay_months", { $0.string(0) ?? "" })
+            {
+                diskMonths.formUnion(dbKeys.compactMap { ReplayMonth(key: $0) })
+            }
+            diskMonths.formUnion(((try? store.fileNames()) ?? []).compactMap(ReplayMonth.init(fileName:)))
+            let finalDiskMonths = diskMonths
+            state.withLock { state in
+                state.knownMonths.formUnion(finalDiskMonths)
+                state.knownMonths.formUnion(state.open.keys.compactMap(ReplayMonth.init(key:)))
+                state.knownMonthsLoaded = true
+            }
+        }
+    }
+
+    private func migrateLegacyMonthFilesToSQLite() {
+        guard let db = openDatabase() else { return }
+        let encoder = JSONEncoder()
+        let nowSec = Date().timeIntervalSince1970
+        for name in (try? store.fileNames()) ?? [] {
+            guard name.hasSuffix(".json"),
+                let month = ReplayMonth(fileName: name),
+                Self.gregorianYear(ofOffsetYear: month.year) == nil
+            else { continue }
+            guard let loaded = try? store.load(ReplayStoredBucket.self, from: name),
+                let data = try? encoder.encode(loaded)
+            else { continue }
+            let stored = try? db.transaction { conn -> Bool in
+                try conn.execute(
+                    """
+                    INSERT INTO replay_months (month_key, payload, updated_at)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(month_key) DO NOTHING
+                    """,
+                    bindings: [.text(month.key), .blob(data), .real(nowSec)]
+                )
+                let present = try conn.query(
+                    "SELECT 1 FROM replay_months WHERE month_key = ? LIMIT 1",
+                    bindings: [.text(month.key)]
+                ) { _ in true }
+                return !present.isEmpty
+            }
+            if stored == true {
+                let legacyURL = store.url(for: name)
+                let migratedURL = legacyURL.appendingPathExtension("migrated")
+                if !FileManager.default.fileExists(atPath: migratedURL.path) {
+                    try? FileManager.default.moveItem(at: legacyURL, to: migratedURL)
+                }
+            }
+        }
+    }
+
     private func moveOffsetYearMonths() {
         for name in (try? store.fileNames()) ?? [] {
             guard let month = ReplayMonth(fileName: name), let year = Self.gregorianYear(ofOffsetYear: month.year),

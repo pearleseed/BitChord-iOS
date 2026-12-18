@@ -1,6 +1,7 @@
 import BitChordCore
 import Replay
 import SwiftUI
+import os
 
 // Ports Android's ui/replay/year/ReplayYearSlides.kt: all 13 annual story cards including the
 // busiest-day 12x31 year grid, 24-hour listening personality clock, reveals, top lists, monthly
@@ -9,21 +10,21 @@ import SwiftUI
 enum ReplayYearText {
     static func personalityTitle(_ personality: ListeningPersonality) -> String {
         switch personality {
-        case .nightOwl: return L10n.replayYearNightOwl
-        case .earlyBird: return L10n.replayYearEarlyBird
-        case .goldenHour: return L10n.replayYearGoldenHour
-        case .daytime: return L10n.replayYearDaytime
-        case .allDay: return L10n.replayYearAllDay
+        case .nightOwl: return tr(.replayYearNightOwl)
+        case .earlyBird: return tr(.replayYearEarlyBird)
+        case .goldenHour: return tr(.replayYearGoldenHour)
+        case .daytime: return tr(.replayYearDaytime)
+        case .allDay: return tr(.replayYearAllDay)
         }
     }
 
     static func personalityDetail(_ personality: ListeningPersonality) -> String {
         switch personality {
-        case .nightOwl: return L10n.replayYearNightOwlDetail
-        case .earlyBird: return L10n.replayYearEarlyBirdDetail
-        case .goldenHour: return L10n.replayYearGoldenHourDetail
-        case .daytime: return L10n.replayYearDaytimeDetail
-        case .allDay: return L10n.replayYearAllDayDetail
+        case .nightOwl: return tr(.replayYearNightOwlDetail)
+        case .earlyBird: return tr(.replayYearEarlyBirdDetail)
+        case .goldenHour: return tr(.replayYearGoldenHourDetail)
+        case .daytime: return tr(.replayYearDaytimeDetail)
+        case .allDay: return tr(.replayYearAllDayDetail)
         }
     }
 
@@ -38,25 +39,24 @@ enum ReplayYearText {
         if hours >= 24 {
             let days = hours / 24
             let formatted = String(format: "%.1f", locale: ReplayText.locale, days)
-            value = L10n.replayYearMinutesDaysValue(formatted)
+            value = tr(.replayYearMinutesDaysValue(formatted))
         } else {
             let formatted = String(format: "%.1f", locale: ReplayText.locale, max(0.1, hours))
-            value = L10n.replayYearMinutesHoursValue(formatted)
+            value = tr(.replayYearMinutesHoursValue(formatted))
         }
-        return (L10n.replayYearMinutesDaysStart, value, L10n.replayYearMinutesDaysEnd)
+        return (tr(.replayYearMinutesDaysStart), value, tr(.replayYearMinutesDaysEnd))
     }
 
-    private static let shortMonthsLock = NSLock()
-    nonisolated(unsafe) private static var shortMonthsByLocale: [String: [String]] = [:]
+    private static let shortMonthsByLocale = OSAllocatedUnfairLock(initialState: [String: [String]]())
 
     static func shortMonth(_ month: ReplayMonth) -> String {
         let locale = ReplayText.locale
-        let symbols: [String] = shortMonthsLock.withLock {
-            if let cached = shortMonthsByLocale[locale.identifier] { return cached }
+        let symbols: [String] = shortMonthsByLocale.withLock { cache in
+            if let cached = cache[locale.identifier] { return cached }
             let formatter = DateFormatter()
             formatter.locale = locale
             let resolved = formatter.shortMonthSymbols ?? []
-            shortMonthsByLocale[locale.identifier] = resolved
+            cache[locale.identifier] = resolved
             return resolved
         }
         let idx = month.month - 1
@@ -72,6 +72,15 @@ enum ReplayYearText {
 struct ReplayYearSlideView: View {
     let year: ReplayYear
     let slide: YearSlide
+
+    @ScaledMetric(relativeTo: .largeTitle) private var openerYearSize: CGFloat = 72
+    @ScaledMetric(relativeTo: .largeTitle) private var minutesHeroSize: CGFloat = 64
+    @ScaledMetric(relativeTo: .largeTitle) private var clockHeroSize: CGFloat = 46
+    @ScaledMetric(relativeTo: .largeTitle) private var busiestHeroSize: CGFloat = 40
+    @ScaledMetric(relativeTo: .title) private var summaryMinutesSize: CGFloat = 38
+    @ScaledMetric(relativeTo: .title) private var artistHeroSize: CGFloat = 36
+    @ScaledMetric(relativeTo: .title) private var summaryTitleSize: CGFloat = 34
+    @ScaledMetric(relativeTo: .title2) private var songHeroSize: CGFloat = 30
 
     private var summary: ReplaySummary { year.summary }
     private var accent: Color { ReplayYearText.accentColor(for: slide) }
@@ -98,6 +107,7 @@ struct ReplayYearSlideView: View {
                 .padding(.bottom, 76)
         }
         .environment(\.colorScheme, .dark)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("replayYear.slide.\(slide.rawValue)")
     }
@@ -141,16 +151,16 @@ struct ReplayYearSlideView: View {
                 }
                 .frame(maxWidth: 256)
             }
-            Text(L10n.replayYearOpenerStart)
+            Text(tr(.replayYearOpenerStart))
                 .font(.title2.weight(.semibold))
                 .foregroundStyle(.white.opacity(0.8))
             Text(String(year.year))
-                .font(.system(size: 72, weight: .black, design: .rounded))
+                .font(.system(size: openerYearSize, weight: .black, design: .rounded))
                 .foregroundStyle(.white)
-            Text(L10n.replayYearOpenerEnd)
+            Text(tr(.replayYearOpenerEnd))
                 .font(.title2.weight(.bold))
                 .foregroundStyle(accent)
-            Text(L10n.replayYearOpenerDetail)
+            Text(tr(.replayYearOpenerDetail))
                 .font(.body)
                 .foregroundStyle(.white.opacity(0.76))
             Spacer(minLength: 0)
@@ -163,15 +173,15 @@ struct ReplayYearSlideView: View {
         let line = ReplayYearText.daysOrHoursLine(summary.totalMs)
         return VStack(alignment: .leading, spacing: 14) {
             Spacer(minLength: 0)
-            Text(L10n.replayYearMinutesStart)
+            Text(tr(.replayYearMinutesStart))
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(.white.opacity(0.8))
             Text(ReplayYearText.minutesNumber(summary.totalMs))
-                .font(.system(size: 64, weight: .black, design: .rounded))
+                .font(.system(size: minutesHeroSize, weight: .black, design: .rounded))
                 .foregroundStyle(.white)
                 .minimumScaleFactor(0.5)
                 .lineLimit(1)
-            Text(L10n.replayYearMinutesWord(count))
+            Text(tr(.replayYearMinutesWord(count: count)))
                 .font(.title.weight(.bold))
                 .foregroundStyle(accent)
             Text("\(line.prefix) \(line.value) \(line.suffix)")
@@ -188,14 +198,14 @@ struct ReplayYearSlideView: View {
         let formattedDay = dayISO.isEmpty ? "" : ReplayText.day(dayISO)
         let mins = ReplayYearText.minutesNumber(summary.busiestDayMs)
         return VStack(alignment: .leading, spacing: 16) {
-            Text(L10n.replayYearBusiestStart)
+            Text(tr(.replayYearBusiestStart))
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(.white.opacity(0.8))
             Text(formattedDay)
-                .font(.system(size: 40, weight: .black, design: .rounded))
+                .font(.system(size: busiestHeroSize, weight: .black, design: .rounded))
                 .foregroundStyle(.white)
                 .minimumScaleFactor(0.7)
-            Text(L10n.replayYearBusiestMinutes(mins))
+            Text(tr(.replayYearBusiestMinutes(mins)))
                 .font(.headline.weight(.semibold))
                 .foregroundStyle(accent)
             YearHeatmapGrid(year: year.year, dayMs: year.dayMs, highlightDay: summary.busiestDay, accent: accent)
@@ -205,7 +215,7 @@ struct ReplayYearSlideView: View {
                 HStack(spacing: 12) {
                     cover(url: song.thumbnailUrl, fallbackText: song.title, size: 48)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(L10n.replayYearBusiestSong(song.title))
+                        Text(tr(.replayYearBusiestSong(song.title)))
                             .font(.subheadline.weight(.bold))
                             .foregroundStyle(.white)
                             .lineLimit(1)
@@ -228,11 +238,11 @@ struct ReplayYearSlideView: View {
         let peak = summary.peakHour ?? 0
         let personality = year.personality ?? .allDay
         return VStack(alignment: .leading, spacing: 14) {
-            Text(L10n.replayYearClockStart)
+            Text(tr(.replayYearClockStart))
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(.white.opacity(0.8))
             Text(ReplayText.hour(peak))
-                .font(.system(size: 46, weight: .black, design: .rounded))
+                .font(.system(size: clockHeroSize, weight: .black, design: .rounded))
                 .foregroundStyle(.white)
             YearRadialClock(hours: summary.hourOfDay, peakHour: peak, accent: accent)
                 .frame(maxWidth: .infinity)
@@ -252,7 +262,7 @@ struct ReplayYearSlideView: View {
         let genres = Array(summary.genres.prefix(5))
         let topMs = max(Int64(1), genres.first?.milliseconds ?? 1)
         return VStack(alignment: .leading, spacing: 16) {
-            Text(L10n.replayYearGenresStart)
+            Text(tr(.replayYearGenresStart))
                 .font(.title2.weight(.heavy))
                 .foregroundStyle(.white)
             Spacer(minLength: 0)
@@ -286,7 +296,7 @@ struct ReplayYearSlideView: View {
     private var artistRevealSlide: some View {
         let top = summary.artists.first
         return VStack(spacing: 18) {
-            Text(L10n.replayYearArtistStart)
+            Text(tr(.replayYearArtistStart))
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(.white.opacity(0.82))
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -295,10 +305,10 @@ struct ReplayYearSlideView: View {
                 cover(url: top.artworkUrl, fallbackText: top.title, size: 210, circular: true)
                     .shadow(color: .black.opacity(0.45), radius: 18, y: 10)
                 Text(top.title)
-                    .font(.system(size: 36, weight: .black, design: .rounded))
+                    .font(.system(size: artistHeroSize, weight: .black, design: .rounded))
                     .foregroundStyle(.white)
                     .multilineTextAlignment(.center)
-                Text(L10n.replayYearMinutesTogether(ReplayYearText.minutesNumber(top.milliseconds)))
+                Text(tr(.replayYearMinutesTogether(ReplayYearText.minutesNumber(top.milliseconds))))
                     .font(.headline.weight(.semibold))
                     .foregroundStyle(accent)
             }
@@ -309,7 +319,7 @@ struct ReplayYearSlideView: View {
 
     private var topArtistsSlide: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(L10n.replayYearTopArtists)
+            Text(tr(.replayYearTopArtists))
                 .font(.title2.weight(.heavy))
                 .foregroundStyle(.white)
             Spacer(minLength: 0)
@@ -331,7 +341,7 @@ struct ReplayYearSlideView: View {
     private var songRevealSlide: some View {
         let top = summary.songs.first
         return VStack(spacing: 16) {
-            Text(L10n.replayYearSongStart)
+            Text(tr(.replayYearSongStart))
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(.white.opacity(0.82))
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -340,14 +350,14 @@ struct ReplayYearSlideView: View {
                 cover(url: top.song.thumbnailUrl, fallbackText: top.song.title, size: 220)
                     .shadow(color: .black.opacity(0.5), radius: 20, y: 10)
                 Text(top.song.title)
-                    .font(.system(size: 30, weight: .black, design: .rounded))
+                    .font(.system(size: songHeroSize, weight: .black, design: .rounded))
                     .foregroundStyle(.white)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
                 Text(top.song.artist)
                     .font(.title3.weight(.medium))
                     .foregroundStyle(.white.opacity(0.8))
-                Text(L10n.replayYearPlayedTimes(top.plays, formatted: replayGrouped(Int64(top.plays))))
+                Text(tr(.replayYearPlayedTimes(replayGrouped(Int64(top.plays)), count: top.plays)))
                     .font(.headline.weight(.bold))
                     .foregroundStyle(accent)
             }
@@ -358,7 +368,7 @@ struct ReplayYearSlideView: View {
 
     private var topSongsSlide: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(L10n.replayYearTopSongs)
+            Text(tr(.replayYearTopSongs))
                 .font(.title2.weight(.heavy))
                 .foregroundStyle(.white)
             Spacer(minLength: 0)
@@ -379,7 +389,7 @@ struct ReplayYearSlideView: View {
 
     private var albumsSlide: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(L10n.replayYearAlbums)
+            Text(tr(.replayYearAlbums))
                 .font(.title2.weight(.heavy))
                 .foregroundStyle(.white)
             Spacer(minLength: 0)
@@ -401,7 +411,7 @@ struct ReplayYearSlideView: View {
     private var monthsSlide: some View {
         let items = Array(year.monthTops.prefix(12))
         return VStack(alignment: .leading, spacing: 14) {
-            Text(L10n.replayYearMonths)
+            Text(tr(.replayYearMonths))
                 .font(.title2.weight(.heavy))
                 .foregroundStyle(.white)
             Spacer(minLength: 0)
@@ -461,20 +471,20 @@ struct ReplayYearSlideView: View {
 
     private var discoverySlide: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text(L10n.replayYearDiscoveryStart)
+            Text(tr(.replayYearDiscoveryStart))
                 .font(.title2.weight(.heavy))
                 .foregroundStyle(.white)
             Spacer(minLength: 0)
             discoveryMetric(
                 value: replayGrouped(Int64(summary.distinctSongs)),
-                label: L10n.replayYearSongsWord(summary.distinctSongs))
+                label: tr(.replayYearSongsWord(count: summary.distinctSongs)))
             discoveryMetric(
                 value: replayGrouped(Int64(summary.distinctArtists)),
-                label: L10n.replayYearArtistsWord(summary.distinctArtists))
+                label: tr(.replayYearArtistsWord(count: summary.distinctArtists)))
             if summary.distinctAlbums > 0 {
                 discoveryMetric(
                     value: replayGrouped(Int64(summary.distinctAlbums)),
-                    label: L10n.replayYearAlbumsWord(summary.distinctAlbums))
+                    label: tr(.replayYearAlbumsWord(count: summary.distinctAlbums)))
             }
             Spacer(minLength: 0)
         }
@@ -484,15 +494,15 @@ struct ReplayYearSlideView: View {
     private var summarySlide: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text(L10n.replayYearSummaryTitle(String(year.year)))
-                    .font(.system(size: 34, weight: .black, design: .rounded))
+                Text(tr(.replayYearSummaryTitle(String(year.year))))
+                    .font(.system(size: summaryTitleSize, weight: .black, design: .rounded))
                     .foregroundStyle(.white)
                 Spacer()
                 ReplayLogo(height: 22)
             }
             HStack(alignment: .top, spacing: 16) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(L10n.replayYearSummaryArtists)
+                    Text(tr(.replayYearSummaryArtists))
                         .font(.caption.weight(.bold))
                         .foregroundStyle(accent)
                     ForEach(Array(summary.artists.prefix(5).enumerated()), id: \.offset) { idx, artist in
@@ -505,7 +515,7 @@ struct ReplayYearSlideView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(L10n.replayYearSummarySongs)
+                    Text(tr(.replayYearSummarySongs))
                         .font(.caption.weight(.bold))
                         .foregroundStyle(accent)
                     ForEach(Array(summary.songs.prefix(5).enumerated()), id: \.offset) { idx, item in
@@ -519,11 +529,11 @@ struct ReplayYearSlideView: View {
             }
             Spacer(minLength: 0)
             VStack(alignment: .leading, spacing: 4) {
-                Text(L10n.replayYearSummaryMinutes)
+                Text(tr(.replayYearSummaryMinutes))
                     .font(.caption.weight(.bold))
                     .foregroundStyle(.white.opacity(0.75))
                 Text(ReplayYearText.minutesNumber(summary.totalMs))
-                    .font(.system(size: 38, weight: .black, design: .rounded))
+                    .font(.system(size: summaryMinutesSize, weight: .black, design: .rounded))
                     .foregroundStyle(.white)
             }
         }
@@ -568,7 +578,7 @@ struct ReplayYearSlideView: View {
     private func discoveryMetric(value: String, label: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text(value)
-                .font(.system(size: 46, weight: .black, design: .rounded))
+                .font(.system(size: clockHeroSize, weight: .black, design: .rounded))
                 .foregroundStyle(.white)
             Text(label)
                 .font(.title2.weight(.bold))

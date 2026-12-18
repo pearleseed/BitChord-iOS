@@ -67,8 +67,8 @@ extension TrackAnalyzer {
             if firstTime {
                 Self.logger.debug(
                     """
-                    Head pass for \(trackId, privacy: .public) waiting: \(prefix / 1024)kB cached of\
-                     \(needed / 1024)kB needed (rendition \(candidate.key, privacy: .public))
+                    Head pass for \(trackId, privacy: .private) waiting: \(prefix / 1024)kB cached of\
+                     \(needed / 1024)kB needed (rendition \(candidate.key, privacy: .private))
                     """
                 )
             }
@@ -108,8 +108,8 @@ extension TrackAnalyzer {
             if complete.count == 1 {
                 Self.logger.debug(
                     """
-                    Analysing \(trackId, privacy: .public) from its only cached rendition\
-                     \(complete[0].key, privacy: .public); no duration to check it against
+                    Analysing \(trackId, privacy: .private) from its only cached rendition\
+                     \(complete[0].key, privacy: .private); no duration to check it against
                     """
                 )
                 return complete[0]
@@ -124,7 +124,7 @@ extension TrackAnalyzer {
             if abs(length - durationSeconds) > Self.renditionDurationTolerance {
                 Self.logger.debug(
                     """
-                    Rendition \(candidate.key, privacy: .public) rejected for \(trackId, privacy: .public):\
+                    Rendition \(candidate.key, privacy: .private) rejected for \(trackId, privacy: .private):\
                      \(length)s against \(durationSeconds)s expected
                     """
                 )
@@ -132,7 +132,8 @@ extension TrackAnalyzer {
             }
             if candidate.key != own {
                 Self.logger.debug(
-                    "Analysing \(trackId, privacy: .public) from lighter rendition \(candidate.key, privacy: .public)")
+                    "Analysing \(trackId, privacy: .private) from lighter rendition \(candidate.key, privacy: .private)"
+                )
             }
             return candidate
         }
@@ -192,9 +193,9 @@ extension TrackAnalyzer {
             }
             if let videoId {
                 Self.logger.debug(
-                    "Automix analysis for \(trackId, privacy: .public) will use YouTube \(videoId, privacy: .public)")
+                    "Automix analysis for \(trackId, privacy: .private) will use YouTube \(videoId, privacy: .private)")
             } else {
-                Self.logger.debug("No YouTube match for Automix analysis of \(trackId, privacy: .public)")
+                Self.logger.debug("No YouTube match for Automix analysis of \(trackId, privacy: .private)")
             }
         }
         return nil

@@ -70,7 +70,7 @@ struct SearchScreen: View {
         }
         // Search has no big in-list heading to hand its title to — the field takes that space —
         // so the bar's title is always up, as on Android.
-        .navigationTitle(L10n.search)
+        .navigationTitle(tr(.search))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             search.configure(
@@ -131,7 +131,9 @@ struct SearchScreen: View {
                 resultList(rows)
             }
         } else if history.recent.isEmpty {
-            BrowseMessage(message: L10n.searchEmpty)
+            BrowseMessage(message: tr(.searchEmpty))
+                .contentShape(Rectangle())
+                .onTapGesture { fieldFocused = false }
         } else {
             recentSearches
         }
@@ -171,11 +173,11 @@ struct SearchScreen: View {
     private var recentSearches: some View {
         LazyVStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(L10n.recentSearches)
+                Text(tr(.recentSearches))
                     .font(BrowseFont.headline)
                     .accessibilityAddTraits(.isHeader)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Button(L10n.clear) { history.clear() }
+                Button(tr(.clear)) { history.clear() }
                     .font(BrowseFont.title)
                     .buttonStyle(.borderless)
                     .accessibilityIdentifier("search.clearHistory")
@@ -254,6 +256,9 @@ struct SearchScreen: View {
         }
     }
 
+}
+
+extension SearchScreen {
     @ViewBuilder
     private func resultRow(_ row: SearchResult) -> some View {
         switch row {

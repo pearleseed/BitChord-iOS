@@ -187,7 +187,7 @@ final class PlayerController {
         self.sources = sources
         self.likeState = likeState
         self.processors = processors
-        queue.queueLabel = L10n.queue
+        queue.queueLabel = tr(.queue)
         queue.onCurrentItemChange = { [weak self] change in self?.queueDidChangeItem(change) }
         engine.delegate = self
         engine.sourceRecovery = { [weak self, sources] item, reason in

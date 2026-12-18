@@ -30,14 +30,27 @@ struct NowPlayingScreen: View {
 
     /// Handed the app's lyrics up front, so the first frame already shows what is loaded rather
     /// than a stand-in's loading state.
-    @State var model = NowPlayingModel(
-        restoring: AppSettings.shared.lastPlayerScreen,
-        lyrics: AppModel.current?.currentLyrics,
-        initialArtworkURL: PlayerArtworkLoader.url(for: AppModel.current?.player.currentSong))
+    @State var model: NowPlayingModel
     /// The pick mode and the card it makes. Shared with the lyrics panel through the environment so
     /// the rows, the bar under them and the deck that stands down all read one state.
     @State var lyricsShare = LyricsShareController()
     @State private var isLowPowerMode = MixPresentation.isLowPowerModeEnabled()
+    @State private var didRestoreInitialPane = false
+    @AccessibilityFocusState private var playerAccessibilityFocused: Bool
+    private let explicitlyRestoredPane: Bool
+
+    init(
+        restoring: LastPlayerScreen? = nil,
+        lyrics: CurrentTrackLyrics? = nil,
+        initialArtworkURL: URL? = nil
+    ) {
+        _model = State(
+            initialValue: NowPlayingModel(
+                restoring: restoring ?? .main,
+                lyrics: lyrics,
+                initialArtworkURL: initialArtworkURL))
+        explicitlyRestoredPane = restoring != nil
+    }
 
     private var playerMixPolicy: MixPresentationPolicy {
         MixPresentationPolicy(
@@ -78,6 +91,7 @@ struct NowPlayingScreen: View {
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         // A container: without this the screen identifier lands on every child and hides theirs.
         .accessibilityElement(children: .contain)
+        .accessibilityFocused($playerAccessibilityFocused)
         .accessibilityIdentifier("screen.nowPlaying")
         .accessibilityAction(.escape) { router.nowPlaying.close() }
         .sheet(item: $model.sheet) { sheet in
@@ -104,8 +118,16 @@ struct NowPlayingScreen: View {
             }
         }
         .onAppear {
+            if !explicitlyRestoredPane, !didRestoreInitialPane {
+                didRestoreInitialPane = true
+                model.panes = PlayerPaneState(restoring: settings.lastPlayerScreen)
+            }
             model.persistPane = { [settings] screen in settings.lastPlayerScreen = screen }
             router.nowPlaying.playerDidAppear()
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(150))
+                playerAccessibilityFocused = true
+            }
         }
         // The lyrics were looked up when the track started (``CurrentTrackLyrics``, the app's);
         // the player only reads them, so reopening it finds them loaded.
@@ -167,23 +189,23 @@ struct NowPlayingScreen: View {
             )
             .task {
                 // The route half of the pipeline, for the output caption and sheet, while the player
-                // is up; and the party's badge, which changes about twice a party.
+                // is up; and the party's badge, updated reactively from the client's state stream.
                 let follow = AudioOutputStatus.shared.followAudioSession()
                 defer { follow.cancel() }
-                while !Task.isCancelled {
-                    let state = await app.party.state
+                for await state in await app.party.stateStream() {
+                    if Task.isCancelled { break }
                     let badge = PlayerPartyBadge(
                         inParty: state.inParty,
                         members: state.members.count,
                         hostFirstName: PlayerPartyBadge.firstName(of: state.members.first(where: \.isHost)?.displayName)
                     )
                     if badge != model.party { model.party = badge }
-                    try? await Task.sleep(for: .seconds(2))
                 }
             }
             .onChange(of: player.currentSong?.id) {
                 let handoff = playerMixPolicy.allowsCoverBlend ? player.transitionHandoff : nil
-                model.trackDidChange(to: player.currentSong?.videoId, handoff: handoff)
+                model.trackDidChange(
+                    to: player.currentSong?.videoId, entryID: player.currentSong?.id, handoff: handoff)
                 if playerMixPolicy.allowsCoverBlend {
                     model.syncMix(
                         handoff: handoff, currentTrackID: player.currentSong?.videoId, policy: playerMixPolicy)
@@ -207,7 +229,9 @@ struct NowPlayingScreen: View {
             }
             .onDisappear {
                 UIApplication.shared.isIdleTimerDisabled = false
+                playerAccessibilityFocused = false
                 router.nowPlaying.playerDidDisappear()
+                AccessibilityNotification.ScreenChanged(nil).post()
             }
             #if DEBUG
                 .dockProbe()

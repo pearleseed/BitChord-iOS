@@ -6,9 +6,9 @@ extension HTTPAudioSource {
     // MARK: Resolving
 
     func currentStream() async throws -> ResolvedStream {
-        let state: (stream: ResolvedStream?, task: Task<ResolvedStream, Error>?) = lock.withLock {
-            if let current, resolver == nil || !current.isExpired() { return (current, nil) }
-            return (nil, startResolve())
+        let state: (stream: ResolvedStream?, task: Task<ResolvedStream, Error>?) = lockedState.withLock { state in
+            if let current = state.current, resolver == nil || !current.isExpired() { return (current, nil) }
+            return (nil, startResolve(in: &state))
         }
         if let stream = state.stream { return stream }
         return try await finishResolve(state.task!)
@@ -16,25 +16,25 @@ extension HTTPAudioSource {
 
     /// Re-mints the URL after `url` was refused, unless someone already has.
     func refresh(replacing url: URL) async throws -> ResolvedStream {
-        let task: Task<ResolvedStream, Error> = lock.withLock {
-            if let current, current.url != url, resolving == nil { return Task { current } }
-            return startResolve()
+        let task: Task<ResolvedStream, Error> = lockedState.withLock { state in
+            if let current = state.current, current.url != url, state.resolving == nil { return Task { current } }
+            return startResolve(in: &state)
         }
         return try await finishResolve(task)
     }
 
-    /// Must be called with `lock` held.
-    private func startResolve() -> Task<ResolvedStream, Error> {
-        if let resolving { return resolving }
+    /// Must be called with `lockedState` held.
+    private func startResolve(in state: inout State) -> Task<ResolvedStream, Error> {
+        if let resolving = state.resolving { return resolving }
         guard let resolver else {
-            let stale = current
+            let stale = state.current
             return Task {
                 guard let stale else { throw AudioCacheError.badResponse("no stream and no resolver") }
                 return stale
             }
         }
         let task = Task { try await resolver() }
-        resolving = task
+        state.resolving = task
         return task
     }
 
@@ -42,11 +42,11 @@ extension HTTPAudioSource {
         do {
             let stream = try await task.value
             let length = stream.contentLength ?? Self.declaredLength(of: stream.url)
-            let (known, expected): (Int64?, Int64?) = lock.withLock {
-                if resolving == task { resolving = nil }
-                current = stream
-                if knownLength == nil { knownLength = length }
-                return (knownLength, expectedLength)
+            let (known, expected): (Int64?, Int64?) = lockedState.withLock { state in
+                if state.resolving == task { state.resolving = nil }
+                state.current = stream
+                if state.knownLength == nil { state.knownLength = length }
+                return (state.knownLength, state.expectedLength)
             }
             if let expected, let length, expected != length {
                 throw AudioCacheError.contentChanged(key: nil, expected: expected, actual: length)
@@ -56,7 +56,7 @@ extension HTTPAudioSource {
             }
             return stream
         } catch {
-            lock.withLock { if resolving == task { resolving = nil } }
+            lockedState.withLock { if $0.resolving == task { $0.resolving = nil } }
             throw error
         }
     }
@@ -79,7 +79,7 @@ extension HTTPAudioSource {
         }
     }
 
-    private final class EventDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private final class EventDelegate: NSObject, URLSessionDataDelegate, Sendable {
         let continuation: AsyncThrowingStream<Event, Error>.Continuation
 
         init(_ continuation: AsyncThrowingStream<Event, Error>.Continuation) {

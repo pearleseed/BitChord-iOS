@@ -53,8 +53,8 @@ public struct SpotifyLibraryConfiguration: Hashable, Sendable {
     public static func generatePKCE() -> (verifier: String, challenge: String) {
         var bytes = [UInt8](repeating: 0, count: 32)
         let status = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
-        let verifierData = status == errSecSuccess ? Data(bytes) : Data(UUID().uuidString.utf8)
-        let verifier = base64URL(verifierData)
+        precondition(status == errSecSuccess, "SecRandomCopyBytes failed with OSStatus \(status)")
+        let verifier = base64URL(Data(bytes))
         let digest = SHA256.hash(data: Data(verifier.utf8))
         let challenge = base64URL(Data(digest))
         return (verifier, challenge)
@@ -64,10 +64,8 @@ public struct SpotifyLibraryConfiguration: Hashable, Sendable {
     public static func generateState() -> String {
         var bytes = [UInt8](repeating: 0, count: 16)
         let status = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
-        if status == errSecSuccess {
-            return base64URL(Data(bytes))
-        }
-        return UUID().uuidString.replacingOccurrences(of: "-", with: "")
+        precondition(status == errSecSuccess, "SecRandomCopyBytes failed with OSStatus \(status)")
+        return base64URL(Data(bytes))
     }
 
     public func authorizeURL(codeChallenge: String, state: String) -> URL? {
@@ -496,7 +494,9 @@ public struct SpotifyWebLibraryClient: SpotifyLibraryProviding, Sendable {
         limit: Int = 50
     ) async throws -> SpotifyLibraryPage<SpotifyLibraryTrackEntry> {
         let trimmedId = playlistId.trimmedText
-        guard !trimmedId.isEmpty else { throw SpotifyLibraryError.unparseableResponse }
+        guard !trimmedId.isEmpty,
+            trimmedId.range(of: #"^[A-Za-z0-9_-]{1,64}$"#, options: .regularExpression) != nil
+        else { throw SpotifyLibraryError.unparseableResponse }
         let boundedOffset = max(0, offset)
         let boundedLimit = min(max(1, limit), 100)
         let root = try await getJSON(

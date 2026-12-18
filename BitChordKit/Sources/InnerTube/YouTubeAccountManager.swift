@@ -57,6 +57,7 @@ public final class YouTubeAccountManager {
     @ObservationIgnored private let validationRetryDelay: Duration
     @ObservationIgnored private var validatingWebSession = false
     @ObservationIgnored private var identityGeneration = 0
+    @ObservationIgnored private var scopeTask: Task<Void, Never>?
 
     /// - Parameters:
     ///   - clearBrowserCookies: forgets the in-app browser's Google login on sign-out (the app passes
@@ -123,7 +124,8 @@ extension YouTubeAccountManager {
         await client.activate(cookie: restored?.cookie, profile: profile, listener: listenerKey)
         if restored != nil {
             let client = self.client
-            Task.detached { await client.ensureSessionScope() }
+            scopeTask?.cancel()
+            scopeTask = Task { await client.ensureSessionScope() }
         }
     }
 
@@ -220,7 +222,7 @@ extension YouTubeAccountManager {
     /// Gives a temporarily unavailable account menu one retry within the validation timeout.
     private func validatedAccount(on candidate: InnerTubeClient) async -> Account? {
         let retryDelay = validationRetryDelay
-        return await Self.withTimeout(validationTimeout) {
+        return await withDeadline(validationTimeout) {
             do {
                 do {
                     return try await YTMusicRepository.readAccount(from: candidate)
@@ -235,7 +237,7 @@ extension YouTubeAccountManager {
                 DebugLog.w(InnerTubeClient.log, "profile validation failed: \(error.localizedDescription)")
                 return nil
             }
-        } ?? nil
+        }.flatMap { $0 }
     }
 
     // MARK: - Profiles
@@ -317,6 +319,8 @@ extension YouTubeAccountManager {
     }
 
     private func signOutCompletely() async {
+        scopeTask?.cancel()
+        scopeTask = nil
         identityGeneration += 1
         store.signOut()
         await clearBrowserCookies()

@@ -16,14 +16,11 @@ func waitUntil(
     line: UInt = #line,
     _ condition: @MainActor () -> Bool
 ) async -> Bool {
-    let deadline = Date().addingTimeInterval(timeout)
-    while Date() < deadline {
-        if condition() { return true }
-        try? await Task.sleep(for: .milliseconds(20))
+    let matched = await eventuallyOnMain(timeout: .seconds(timeout), condition)
+    if !matched {
+        XCTFail("Timed out after \(timeout)s waiting for \(description)", file: file, line: line)
     }
-    if condition() { return true }
-    XCTFail("Timed out after \(timeout)s waiting for \(description)", file: file, line: line)
-    return false
+    return matched
 }
 
 @MainActor
@@ -185,11 +182,11 @@ final class RecordingNowPlaying: NowPlayingPublishing {
 /// Stands in for `MPRemoteCommandCenter`: keeps the handler so tests can fire commands.
 @MainActor
 final class FakeRemoteCommandCenter: RemoteCommandRegistering {
-    var handler: (@MainActor (RemoteCommand) -> RemoteCommandResult)?
+    var handler: (@MainActor @Sendable (RemoteCommand) -> RemoteCommandResult)?
     var isActive = false
     var feedback: (liked: Bool, disliked: Bool) = (false, false)
 
-    func activate(handler: @escaping @MainActor (RemoteCommand) -> RemoteCommandResult) {
+    func activate(handler: @escaping @MainActor @Sendable (RemoteCommand) -> RemoteCommandResult) {
         self.handler = handler
         isActive = true
     }

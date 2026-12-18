@@ -1,15 +1,35 @@
+import Observation
+import SwiftUI
 import UIKit
 
 /// The share-sheet entry: "BitChord" under a YouTube / YouTube Music link or text shared from
-/// another app. Ports MainActivity's `ACTION_SEND` handling — Android shows no UI of its own for a
-/// share, it just opens the app on the right screen — so this has no interface either: it reads the
-/// first link (or the text), hands it to the app through ``SharedLinkHandoff`` and finishes.
+/// another app. Reads the shared link or text, attempts to open the app via public `extensionContext?.open`,
+/// and falls back to ``SharedLinkHandoff`` with a brief confirmation banner before dismissing.
 final class ShareViewController: UIViewController {
+    @MainActor @Observable
+    final class StatusModel {
+        var openedInApp: Bool?
+    }
+
     private var handled = false
+    private let statusModel = StatusModel()
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .clear
+
+        let host = UIHostingController(rootView: ShareStatusCard(model: statusModel))
+        addChild(host)
+        host.view.backgroundColor = .clear
+        host.view.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(host.view)
+        NSLayoutConstraint.activate([
+            host.view.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            host.view.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+            host.view.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 24),
+            host.view.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -24)
+        ])
+        host.didMove(toParent: self)
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -23,32 +43,65 @@ final class ShareViewController: UIViewController {
                 extensionContext?.completeRequest(returningItems: nil)
                 return
             }
-            // Refused (or no way to ask): leave it in the App Group for the app to serve when it is
-            // next opened. Only then, so a share that did open the app isn't served twice.
-            await SharedLinkHandoff.deliver(url, open: openApp)
+            let opened = await SharedLinkHandoff.deliver(url, open: openApp)
+            statusModel.openedInApp = opened
+            if !opened {
+                try? await Task.sleep(for: .milliseconds(900))
+            }
             extensionContext?.completeRequest(returningItems: nil)
         }
     }
 
-    /// A share extension has no `open(_:)` of its own (`NSExtensionContext.open` is for Today
-    /// widgets), so the request goes up the responder chain to the hosting application object.
     private func openApp(_ url: URL) async -> Bool {
-        let selector = NSSelectorFromString("openURL:options:completionHandler:")
-        var responder: UIResponder? = self
-        while let current = responder {
-            if current !== self, current.responds(to: selector),
-                NSStringFromClass(type(of: current)).contains("Application")
-            {
-                typealias OpenURL =
-                    @convention(c) (AnyObject, Selector, URL, NSDictionary, (@convention(block) (Bool) -> Void)?) ->
-                    Void
-                let open = unsafeBitCast(current.method(for: selector), to: OpenURL.self)
-                return await withCheckedContinuation { continuation in
-                    open(current, selector, url, NSDictionary()) { success in continuation.resume(returning: success) }
-                }
+        guard let context = extensionContext else { return false }
+        return await withCheckedContinuation { continuation in
+            context.open(url) { success in
+                continuation.resume(returning: success)
             }
-            responder = current.next
         }
-        return false
+    }
+}
+
+private struct ShareStatusCard: View {
+    let model: ShareViewController.StatusModel
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    private var titleKey: LocalizedStringResource {
+        switch model.openedInApp {
+        case nil: return "Opening in BitChord..."
+        case true?: return "Opening in BitChord..."
+        case false?: return "Saved to BitChord"
+        }
+    }
+
+    private var symbol: String {
+        model.openedInApp == false ? "checkmark.circle.fill" : "music.note"
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            if model.openedInApp == nil {
+                ProgressView()
+            } else {
+                Image(systemName: symbol)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(Color.accentColor)
+            }
+            Text(titleKey)
+                .font(.headline)
+                .foregroundStyle(.primary)
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 16)
+        .background {
+            let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+            if reduceTransparency {
+                shape.fill(Color(.secondarySystemBackground))
+            } else {
+                shape.fill(.regularMaterial)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
     }
 }

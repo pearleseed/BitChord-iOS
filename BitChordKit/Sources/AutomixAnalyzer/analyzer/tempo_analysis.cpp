@@ -133,7 +133,7 @@ void NormalizeEnvelope(std::vector<double>& envelope, double frames_per_second) 
 // suppresses steady-state energy, then peak normalization plus sqrt expands
 // quieter remaining onsets.
 OnsetEnvelopes OnsetEnvelope(
-  const std::vector<float>& samples,
+  FloatView samples,
   double sample_rate,
   size_t frame_size,
   size_t hop_size
@@ -239,7 +239,7 @@ double MetricalPrior(double bpm) {
 // is chosen on bass-band onset strength. Confidence blends tempo strength,
 // phase strength, and separation from non-neighboring candidates.
 TempoResult AnalyzeTempo(
-  const std::vector<float>& samples,
+  FloatView samples,
   double sample_rate,
   double duration,
   double audible_start

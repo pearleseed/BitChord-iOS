@@ -27,6 +27,7 @@ final class PlayerCanvasUIView: UIView {
         layer.addSublayer(playerLayer)
     }
 
+    @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     override func layoutSubviews() {
@@ -101,28 +102,28 @@ final class PlayerCanvasUIView: UIView {
 
         // The looper plays copies of its template item; the output follows whichever is current,
         // attached before that copy decodes so a read on first display finds a buffer waiting.
-        itemObservation = player.observe(\.currentItem, options: [.initial, .new]) { [weak self] player, _ in
-            let current = player.currentItem
-            DispatchQueue.main.async { [weak player] in
-                guard let self, let player, self.player === player else { return }
-                self.attachOutput(to: current)
+        let playerID = ObjectIdentifier(player)
+        itemObservation = player.observe(\.currentItem, options: [.initial, .new]) { [weak self] _, _ in
+            Task { @MainActor [weak self] in
+                guard let self, let player = self.player, ObjectIdentifier(player) == playerID else { return }
+                self.attachOutput(to: player.currentItem)
             }
         }
         attachOutput(to: player.currentItem)
-        statusObservation = player.observe(\.currentItem?.status, options: [.new]) { [weak self] player, _ in
-            guard player.currentItem?.status == .failed else { return }
-            DispatchQueue.main.async { [weak player] in
-                guard let self, let player, self.player === player else { return }
+        statusObservation = player.observe(\.currentItem?.status, options: [.new]) { [weak self] observed, _ in
+            guard observed.currentItem?.status == .failed else { return }
+            Task { @MainActor [weak self] in
+                guard let self, let player = self.player, ObjectIdentifier(player) == playerID else { return }
                 self.failed()
             }
         }
         playerLayer.player = player
         readyObservation = playerLayer.observe(
             \.isReadyForDisplay, options: [.initial, .new]
-        ) { [weak self, weak player] layer, _ in
+        ) { [weak self] layer, _ in
             let ready = layer.isReadyForDisplay
-            DispatchQueue.main.async {
-                guard let self, let player, self.player === player else { return }
+            Task { @MainActor [weak self] in
+                guard let self, let player = self.player, ObjectIdentifier(player) == playerID else { return }
                 self.displayChanged(ready)
             }
         }
@@ -184,7 +185,7 @@ final class PlayerCanvasUIView: UIView {
             DispatchQueue.main.async { [weak self] in self?.readFrame() }
         case .after(let delay):
             readTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
-                self?.readFrame()
+                Task { @MainActor [weak self] in self?.readFrame() }
             }
         }
     }

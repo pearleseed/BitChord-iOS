@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 // Ports playback/StreamContainer.kt.
 
@@ -27,7 +28,7 @@ import Foundation
 /// uses ``transport(of:)`` to hand an HLS URL to `AVURLAsset` with `AVURLAssetOverrideMIMETypeKey`
 /// when the URL has no `.m3u8` to sniff, and to treat a DASH answer as unplayable — falling back to
 /// YouTube (``PlaybackFallback``) — rather than as a broken stream.
-public final class StreamContainer: @unchecked Sendable {
+public final class StreamContainer: Sendable {
     public static let shared = StreamContainer()
 
     /// What a manifest URL carries.
@@ -64,11 +65,14 @@ public final class StreamContainer: @unchecked Sendable {
     /// an entry costs a guess, not a track.
     public static let maxRemembered = 64
 
-    private let lock = NSLock()
-    /// What a source stated about a URL — true wherever the URL turns up.
-    private var declared: [String: String] = [:]
-    /// What each track was last actually served, keyed by media id — true only until the track moves.
-    private var serving: [String: String] = [:]
+    private struct State: Sendable {
+        /// What a source stated about a URL — true wherever the URL turns up.
+        var declared: [String: String] = [:]
+        /// What each track was last actually served, keyed by media id — true only until the track moves.
+        var serving: [String: String] = [:]
+    }
+
+    private let state = OSAllocatedUnfairLock(initialState: State())
 
     public init() {}
 
@@ -93,7 +97,7 @@ public final class StreamContainer: @unchecked Sendable {
     ///
     /// A source that *said* what the URL is outranks the extension — see ``declare(_:transport:)``.
     public func manifestMime(of url: String) -> String? {
-        if let stated = lock.withLock({ declared[url] }) { return stated }
+        if let stated = state.withLock({ $0.declared[url] }) { return stated }
         let path = url.before("?")
         let ext = path.range(of: ".", options: .backwards).map { String(path[$0.upperBound...]) } ?? String(path)
         switch ext.lowercased() {
@@ -117,9 +121,9 @@ public final class StreamContainer: @unchecked Sendable {
     /// URL is already unique to one resolution of one track. Unknown transports are ignored.
     public func declare(_ url: String, transport: String) {
         guard let known = Transport(rawValue: transport.lowercased()) else { return }
-        lock.withLock {
-            if declared.count >= Self.maxRemembered { declared.removeAll() }
-            declared[url] = known.mimeType
+        state.withLock { state in
+            if state.declared.count >= Self.maxRemembered { state.declared.removeAll() }
+            state.declared[url] = known.mimeType
         }
     }
 
@@ -131,17 +135,17 @@ public final class StreamContainer: @unchecked Sendable {
     /// Records that `mediaId` is being served from `url`. Recorded on every resolve, so the entry is
     /// never a stale claim about a track that has since moved to another source.
     public func served(_ mediaId: String, from url: String) {
-        lock.withLock {
+        state.withLock { state in
             // Bounded rather than pruned: nothing here is a promise the way StreamChoice's entries
             // are, so the cheap eviction is the right one.
-            if serving.count >= Self.maxRemembered { serving.removeAll() }
-            serving[mediaId] = url
+            if state.serving.count >= Self.maxRemembered { state.serving.removeAll() }
+            state.serving[mediaId] = url
         }
     }
 
     /// The MIME type `mediaId`'s current stream needed, or nil if it is not being served a manifest.
     public func manifestServing(_ mediaId: String) -> String? {
-        guard let url = lock.withLock({ serving[mediaId] }) else { return nil }
+        guard let url = state.withLock({ $0.serving[mediaId] }) else { return nil }
         return manifestMime(of: url)
     }
 }

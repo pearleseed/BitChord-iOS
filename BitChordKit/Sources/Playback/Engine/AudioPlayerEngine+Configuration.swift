@@ -78,7 +78,7 @@ extension AudioPlayerEngine {
     /// at a different moment), or a version swap that owns the standby deck. Also true, whatever it
     /// was set to, while ``replaceCurrent(with:)`` holds the standby deck.
     public var transitionsSuspended: Bool {
-        get { storedTransitionsSuspended || swapTask != nil }
+        get { storedTransitionsSuspended || tasks.swap != nil }
         set { storedTransitionsSuspended = newValue }
     }
 
@@ -114,9 +114,8 @@ extension AudioPlayerEngine {
         checkpoint()
         cancelSwap()
         crossfade.release()
-        for task in [loadTask, preloadTask, armTask, statsTask, sleepTask, tickerTask, samplerTask] { task?.cancel() }
-        for task in silenceScans.values { task.cancel() }
-        silenceScans.removeAll()
+        tasks.cancelAll()
+        skipSilenceState.cancelScans()
         deckA.invalidate()
         deckB.invalidate()
         remoteCommands?.deactivate()
@@ -134,7 +133,7 @@ extension AudioPlayerEngine {
 
     /// The crossfade controller's clock: its phase decides how soon it wants to be asked again.
     func startTicker() {
-        tickerTask = Task { [weak self] in
+        tasks.ticker = Task { [weak self] in
             while !Task.isCancelled {
                 let step: TimeInterval
                 do {
@@ -150,7 +149,7 @@ extension AudioPlayerEngine {
     /// extrapolated clock can't drift.
     func startSampler() {
         let interval = configuration.sampleInterval
-        samplerTask = Task { [weak self] in
+        tasks.sampler = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(interval))
                 guard let engine = self else { return }

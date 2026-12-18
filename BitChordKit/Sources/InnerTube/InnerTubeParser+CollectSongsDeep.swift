@@ -9,14 +9,18 @@ extension InnerTubeParser {
     /// videoId. Layout-agnostic, so it survives the differences between playlist, album, library
     /// and history pages. One row per video id, in the order each id was first seen, holding the
     /// last row read for it (Android's LinkedHashMap).
-    static func collectSongsDeep(_ root: InnerTubeJSON) -> [Song] {
-        collectSongsDeep(root, keyBy: \.videoId)
+    static func collectSongsDeep(
+        _ root: InnerTubeJSON, uploads: PrivateUploadContext = .empty
+    ) -> [Song] {
+        collectSongsDeep(root, uploads: uploads, keyBy: \.videoId)
     }
 
     /// Playlist continuations delivered via `onResponseReceivedActions` preserve distinct playlist
     /// occurrences (`setVideoId`) even when the same `videoId` appears multiple times.
-    static func collectPlaylistContinuationSongs(_ root: InnerTubeJSON) -> [Song] {
-        collectSongsDeep(root, keyBy: playlistEntryIdentity)
+    static func collectPlaylistContinuationSongs(
+        _ root: InnerTubeJSON, uploads: PrivateUploadContext = .empty
+    ) -> [Song] {
+        collectSongsDeep(root, uploads: uploads, keyBy: playlistEntryIdentity)
     }
 
     static func playlistEntryIdentity(_ song: Song) -> String {
@@ -26,7 +30,9 @@ extension InnerTubeParser {
         return "vid:\(song.videoId)"
     }
 
-    private static func collectSongsDeep(_ root: InnerTubeJSON, keyBy: (Song) -> String) -> [Song] {
+    private static func collectSongsDeep(
+        _ root: InnerTubeJSON, uploads: PrivateUploadContext, keyBy: (Song) -> String
+    ) -> [Song] {
         var order: [String] = []
         var byKey: [String: Song] = [:]
         // A release's own rows are credited by its header, not one by one.
@@ -35,7 +41,7 @@ extension InnerTubeParser {
             switch node {
             case .object(let object):
                 if let renderer = object["musicResponsiveListItemRenderer"],
-                    let song = parseResponsiveListItem(renderer, fallback: credit)
+                    let song = parseResponsiveListItem(renderer, fallback: credit, uploads: uploads)
                 {
                     let key = keyBy(song)
                     let previous = byKey.updateValue(song, forKey: key)
@@ -73,7 +79,9 @@ extension InnerTubeParser {
     /// Returns nil off a page with nothing playlist-shaped in scope (an album, say, or a
     /// continuation delivered as `onResponseReceivedActions`), so callers fall back to the generic
     /// walk.
-    static func parsePlaylistShelf(_ root: InnerTubeJSON) -> PlaylistShelfPage? {
+    static func parsePlaylistShelf(
+        _ root: InnerTubeJSON, uploads: PrivateUploadContext = .empty
+    ) -> PlaylistShelfPage? {
         guard
             let scope = root.o("continuationContents")
                 ?? root.o("contents").o("twoColumnBrowseResultsRenderer").o("secondaryContents")
@@ -89,14 +97,14 @@ extension InnerTubeParser {
         let songs =
             playlistScope.map { playlist in
                 collectRenderers(playlist, "musicResponsiveListItemRenderer")
-                    .compactMap { parseResponsiveListItem($0, fallback: credit) }
+                    .compactMap { parseResponsiveListItem($0, fallback: credit, uploads: uploads) }
                     .distinct(by: playlistEntryIdentity)
             } ?? []
         let known = Set(songs.map(\.videoId))
         let suggested =
             suggestionShelves
             .flatMap { collectRenderers($0, "musicResponsiveListItemRenderer") }
-            .compactMap { parseResponsiveListItem($0, fallback: credit) }
+            .compactMap { parseResponsiveListItem($0, fallback: credit, uploads: uploads) }
             .filter { !known.contains($0.videoId) }
             .distinct(by: \.videoId)
         // The "Suggestions" shelf's own continuation reloads it with a fresh batch rather than
@@ -164,7 +172,11 @@ extension InnerTubeParser {
 
     /// One track row. `fallback` is what the page it came from is billed to — see pageCredit — and
     /// is used only where the row itself says nothing.
-    static func parseResponsiveListItem(_ renderer: InnerTubeJSON?, fallback: Credits = Credits()) -> Song? {
+    static func parseResponsiveListItem(
+        _ renderer: InnerTubeJSON?,
+        fallback: Credits = Credits(),
+        uploads: PrivateUploadContext = .empty
+    ) -> Song? {
         guard let renderer, let videoId = trackID(renderer), !videoId.isBlankText else { return nil }
         let columns = renderer.a("flexColumns") ?? []
         let title = columns.first.o("musicResponsiveListItemFlexColumnRenderer").o("text").runs()
@@ -224,7 +236,7 @@ extension InnerTubeParser {
             // music-video upload gives itself away with widescreen art where a catalogue track has
             // square album cover art.
             isVideo: rowType == "video" || thumbnails.isNotSquare(),
-            privateUploadOwner: renderer.objectValue?.privateUploadOwner ?? (isPrivateUpload(renderer) ? "" : nil),
+            privateUploadOwner: uploads.owner(for: videoId, isUploadRow: isPrivateUpload(renderer)),
             // Only playlist rows carry one; on an album or a search hit this is simply absent, which
             // is what makes "remove from playlist" offer itself exactly where it means something.
             setVideoId: renderer.o("playlistItemData").s("playlistSetVideoId"),
@@ -235,7 +247,9 @@ extension InnerTubeParser {
     /// The promoted result at the top of an unfiltered search is a `musicCardShelfRenderer`. Unlike
     /// the rows below it, its playable id and credits are placed directly on the card, so it would
     /// otherwise vanish from the All tab while remaining first in the Songs tab.
-    static func parseCardShelfSong(_ renderer: InnerTubeJSON) -> Song? {
+    static func parseCardShelfSong(
+        _ renderer: InnerTubeJSON, uploads: PrivateUploadContext = .empty
+    ) -> Song? {
         guard let videoId = renderer.o("onTap").o("watchEndpoint").s("videoId") else { return nil }
         let title = renderer.o("title").runs()
         if title.isBlankText { return nil }
@@ -265,7 +279,7 @@ extension InnerTubeParser {
             albumId: credits.albumId,
             albumName: credits.albumName,
             isVideo: rowType == "video" || thumbnails.isNotSquare(),
-            privateUploadOwner: renderer.objectValue?.privateUploadOwner ?? (isPrivateUpload(renderer) ? "" : nil),
+            privateUploadOwner: uploads.owner(for: videoId, isUploadRow: isPrivateUpload(renderer)),
             isExplicit: hasExplicitBadge(renderer["subtitleBadges"])
         )
     }

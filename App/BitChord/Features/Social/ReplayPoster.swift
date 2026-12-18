@@ -164,8 +164,8 @@ extension ReplayPoster {
         let wordWidth = measure(brand, font: brandFont)
         drawLogo(right: width - margin - wordWidth - 20, baseline: 132)
         let credit = [
-            content.holder.isEmpty ? L10n.defaultReplayHolder : content.holder,
-            content.memberSince.map(L10n.memberSinceValue)
+            content.holder.isEmpty ? tr(.defaultReplayHolder) : content.holder,
+            content.memberSince.map({ tr(.memberSinceValue($0)) })
         ].compactMap { $0 }.joined(separator: " · ")
         text(
             credit.uppercased(with: ReplayText.locale), x: margin, baseline: 182, font: label(24), color: white(0x8C),
@@ -176,7 +176,7 @@ extension ReplayPoster {
     private static func drawTotals(_ summary: ReplaySummary, top: CGFloat) -> CGFloat {
         text(ReplayText.minutes(summary.totalMs), x: margin, baseline: top + 120, font: heading(148), color: .white)
         text(
-            L10n.minutesListened.uppercased(with: ReplayText.locale), x: margin, baseline: top + 176, font: label(30),
+            tr(.minutesListened).uppercased(with: ReplayText.locale), x: margin, baseline: top + 176, font: label(30),
             color: white(0xB3), tracking: 0.14)
         let totals =
             """
@@ -194,10 +194,10 @@ extension ReplayPoster {
         let columnWidth = (width - margin * 2 - columnGap) / 2
         let right = margin + columnWidth + columnGap
         text(
-            L10n.topSongs.uppercased(with: ReplayText.locale), x: margin, baseline: top, font: label(28),
+            tr(.topSongs).uppercased(with: ReplayText.locale), x: margin, baseline: top, font: label(28),
             color: white(0xB3), tracking: 0.16)
         text(
-            L10n.topArtists.uppercased(with: ReplayText.locale), x: right, baseline: top, font: label(28),
+            tr(.topArtists).uppercased(with: ReplayText.locale), x: right, baseline: top, font: label(28),
             color: white(0xB3), tracking: 0.16)
         var originY = top + 54
         for index in 0..<max(songs.count, artists.count) {
@@ -239,7 +239,7 @@ extension ReplayPoster {
     private static func drawAlbums(_ albums: [ReplayRow], covers: [String: UIImage], top: CGFloat) -> CGFloat {
         guard !albums.isEmpty else { return top }
         text(
-            L10n.topAlbums.uppercased(with: ReplayText.locale), x: margin, baseline: top, font: label(28),
+            tr(.topAlbums).uppercased(with: ReplayText.locale), x: margin, baseline: top, font: label(28),
             color: white(0xB3), tracking: 0.16)
         let size: CGFloat = 200
         let count = CGFloat(posterAlbums)

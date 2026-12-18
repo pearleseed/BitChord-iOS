@@ -243,9 +243,10 @@ final class DownloadCollectionTests: XCTestCase {
         XCTAssertNil(DownloadLibrary.recordId(of: LocalBrowseID.playlistPrefix))
     }
 
-    func testCollectionsSurviveARelaunch() {
+    func testCollectionsSurviveARelaunch() async {
         library.rememberCollection(
             DownloadTarget(id: "VLPL1", title: "Late night drive", playlist: true), songs: [onDisk("a")])
+        await library.flushPersistence()
         let reopened = DownloadLibrary(store: DownloadStore(root: root))
         XCTAssertEqual(reopened.collections["VLPL1"]?.videoIds, ["a"])
     }

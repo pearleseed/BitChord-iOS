@@ -12,8 +12,9 @@ public protocol DiscordGatewayTransport: Sendable {
 }
 
 /// `URLSessionWebSocketTask`-backed transport.
-public final class URLSessionWebSocketTransport: DiscordGatewayTransport, @unchecked Sendable {
-    private let task: URLSessionWebSocketTask
+public final class URLSessionWebSocketTransport: DiscordGatewayTransport, Sendable {
+    private let taskBox: UncheckedSendableBox<URLSessionWebSocketTask>
+    private var task: URLSessionWebSocketTask { taskBox.value }
 
     /// Discord's READY for a real account carries its guilds, relationships and settings and runs
     /// to several megabytes; URLSessionWebSocketTask refuses any message over 1 MiB by default, so
@@ -22,7 +23,7 @@ public final class URLSessionWebSocketTransport: DiscordGatewayTransport, @unche
     public static let maximumMessageSize = 64 * 1024 * 1024
 
     public init(task: URLSessionWebSocketTask) {
-        self.task = task
+        self.taskBox = UncheckedSendableBox(task)
         task.maximumMessageSize = Self.maximumMessageSize
         task.resume()
     }
@@ -137,7 +138,7 @@ public actor DiscordGatewaySocket {
     var sessionId: String?
     var resumeGatewayURL: URL?
     var heartbeatIntervalMs: Int64 = 0
-    var lastAckAt: Date?
+    var lastAckAt: ContinuousClock.Instant?
     var awaitingAck = false
     var immediateRetry = false
     var currentTransport: (any DiscordGatewayTransport)?

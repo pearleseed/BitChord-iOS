@@ -160,9 +160,8 @@ final class ReplayYearTests: XCTestCase {
 
         // Releasing the gate lets remaining cards populate incrementally in the background.
         await laterGate.release()
-        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
-        while story.highlights.count < otherVideoIds.count + 1 && ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(20))
+        await waitUntil("remaining cards populate") {
+            story.highlights.count == otherVideoIds.count + 1
         }
         XCTAssertEqual(Set(story.highlights.keys), Set(year.clips.values.map(\.videoId)))
         story.cancelHighlightLoading()
@@ -567,7 +566,7 @@ final class ReplayYearTests: XCTestCase {
         XCTAssertFalse(story.building)
 
         await firstGate.release()
-        try? await Task.sleep(for: .milliseconds(80))
+        await settleAsyncTasks()
         XCTAssertTrue(
             story.highlights.isEmpty, "cancelled build must not leave an uncancelled background highlight task")
     }
@@ -805,7 +804,7 @@ final class ReplayYearTests: XCTestCase {
         appendLE(dataSize)
         wav.append(Data(repeating: 128, count: Int(dataSize)))
 
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("clip-\(UUID().uuidString).wav")
+        let url = makeTemporaryDirectory(self).appendingPathComponent("clip-\(UUID().uuidString).wav")
         try wav.write(to: url)
         return url
     }

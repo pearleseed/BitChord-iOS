@@ -28,7 +28,7 @@ final class CurrentTrackLyricsTests: XCTestCase {
 
         func lyrics(for request: LyricsProviderRequest) async throws -> LyricsProviderAnswer? {
             counter.record(request.videoId)
-            try await Task.sleep(for: .milliseconds(20))
+            await Task.yield()
             return lines.map { LyricsProviderAnswer(lines: $0) }
         }
     }
@@ -52,7 +52,7 @@ final class CurrentTrackLyricsTests: XCTestCase {
     }
 
     private func settle() async {
-        try? await Task.sleep(for: .milliseconds(300))
+        await settleAsyncTasks(ticks: 16)
     }
 
     /// A track starts with the player closed: its lyrics are looked up then, once — the duration

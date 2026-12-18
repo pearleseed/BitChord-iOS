@@ -44,14 +44,6 @@ final class HighlightJumpTests: XCTestCase {
         return try JSONSerialization.data(withJSONObject: payload)
     }
 
-    private func makeTempDirectory() throws -> URL {
-        let dir = FileManager.default.temporaryDirectory
-            .appending(path: "bitchord-highlights-\(UUID().uuidString)", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
-        return dir
-    }
-
     private func makeYouTubeSong(id: String = "5NV6Rdv1a3I", durationText: String = "4:00") -> Song {
         Song(videoId: id, title: "Highlight Track", artist: "Artist", durationText: durationText)
     }
@@ -152,7 +144,7 @@ final class HighlightJumpTests: XCTestCase {
     }
 
     func testLocalPathTrackSkipsYouTubeHeatmapFetch() async throws {
-        let dir = try makeTempDirectory()
+        let dir = makeTemporaryDirectory(self)
         let fileURL = dir.appending(path: "local-track.m4a")
         try Data("stub".utf8).write(to: fileURL)
 
@@ -217,7 +209,7 @@ final class HighlightJumpTests: XCTestCase {
     // MARK: - Service: disk cache, TTL, failure handling, fallback exclusion
 
     func testReplayHighlightsRejectsFlatFallbackAndCachesReliableCurvesOnDisk() async throws {
-        let dir = try makeTempDirectory()
+        let dir = makeTemporaryDirectory(self)
         let song = makeYouTubeSong(id: "5NV6Rdv1a3I")
         let peakedData = try makeHeatmapJSON(bumpRange: 40...50)
         let flatData = try makeHeatmapJSON(bumpRange: nil)
@@ -234,7 +226,7 @@ final class HighlightJumpTests: XCTestCase {
         XCTAssertNil(flatReliable, "unreliable fallback must never expose a Now Playing shortcut")
 
         // Peaked curve returns `.heatmap` and caches on disk across service restarts within 30 days.
-        let dir2 = try makeTempDirectory()
+        let dir2 = makeTemporaryDirectory(self)
         let clock = HighlightMutableClock(Date(timeIntervalSince1970: 1_700_000_000))
         let fetches = HighlightFetchCounter()
         let firstService = ReplayHighlights(
@@ -282,7 +274,7 @@ final class HighlightJumpTests: XCTestCase {
     }
 
     func testReplayHighlightsDoesNotCacheFailedNetworkLookupAsMissing() async throws {
-        let dir = try makeTempDirectory()
+        let dir = makeTemporaryDirectory(self)
         let song = makeYouTubeSong(id: "dQw4w9WgXcQ")
         let peakedData = try makeHeatmapJSON(bumpRange: 40...50)
         let shouldFail = HighlightLockedBool(true)
@@ -404,15 +396,9 @@ final class HighlightJumpTests: XCTestCase {
         let host = hostAndLayOut(NowPlayingScreen().nowPlayingEnvironment(app: app, harness: harness))
         defer { host.view.window?.isHidden = true }
 
-        var sawFirst = false
-        for _ in 0..<25 {
-            if host.view.renderedLabels.contains("First Spin"), host.view.renderedLabels.contains(L10n.bestPart) {
-                sawFirst = true
-                break
-            }
-            try? await Task.sleep(for: .milliseconds(80))
+        await waitUntil("first entry and Best Part button render") {
+            host.view.renderedLabels.contains("First Spin") && host.view.renderedLabels.contains(tr(.bestPart))
         }
-        XCTAssertTrue(sawFirst, "expected 'First Spin' and '\(L10n.bestPart)' on first entry")
 
         // Advance to the back-to-back duplicate (same videoId, new queueEntryId): wait until
         // SwiftUI has flushed the new entry to the rendered tree and settled past onChange
@@ -420,25 +406,19 @@ final class HighlightJumpTests: XCTestCase {
         XCTAssertTrue(harness.player.next())
         await waitUntil("second duplicate starts") { harness.player.currentSong?.id == secondEntryID }
 
-        var renderedSecond = false
-        for _ in 0..<25 {
-            if host.view.renderedLabels.contains("Second Spin") {
-                renderedSecond = true
-                break
-            }
-            try? await Task.sleep(for: .milliseconds(80))
+        await waitUntil("SwiftUI renders Second Spin") {
+            host.view.renderedLabels.contains("Second Spin")
         }
-        XCTAssertTrue(renderedSecond, "expected SwiftUI to render 'Second Spin' after next()")
 
         // Settle past onChange(of: currentSong?.id) -> clearHighlight() and .task(id: highlightKey)
         // reload so a stale pre-update label cannot produce a false green.
-        try? await Task.sleep(for: .milliseconds(400))
+        await settleAsyncTasks(ticks: 16)
         host.view.setNeedsLayout()
         host.view.layoutIfNeeded()
 
         XCTAssertTrue(
-            host.view.renderedLabels.contains(L10n.bestPart),
-            "expected '\(L10n.bestPart)' to stay visible after settling on consecutive duplicate entry: \(host.view.renderedLabels)"
+            host.view.renderedLabels.contains(tr(.bestPart)),
+            "expected '\(tr(.bestPart))' to stay visible after settling on consecutive duplicate entry: \(host.view.renderedLabels)"
         )
         XCTAssertEqual(fetches.value, 1, "consecutive duplicate should hit ReplayHighlights in-memory cache")
     }
@@ -466,27 +446,15 @@ final class HighlightJumpTests: XCTestCase {
         defer { host.view.window?.isHidden = true }
 
         // Wait for async highlight task to attach the Best Part button.
-        var sawButton = false
-        for _ in 0..<25 {
-            if host.view.renderedLabels.contains(L10n.bestPart) {
-                sawButton = true
-                break
-            }
-            try? await Task.sleep(for: .milliseconds(80))
+        await waitUntil("Best Part button appears") {
+            host.view.renderedLabels.contains(tr(.bestPart))
         }
-        XCTAssertTrue(sawButton, "expected '\(L10n.bestPart)' in \(host.view.renderedLabels)")
 
         // Turning off showBestPart hides the button.
         harness.settings.showBestPart = false
-        var hidButton = false
-        for _ in 0..<20 {
-            if !host.view.renderedLabels.contains(L10n.bestPart) {
-                hidButton = true
-                break
-            }
-            try? await Task.sleep(for: .milliseconds(80))
+        await waitUntil("Best Part button hides when showBestPart is false") {
+            !host.view.renderedLabels.contains(tr(.bestPart))
         }
-        XCTAssertTrue(hidButton, "button must hide when showBestPart is false")
     }
 
     func testNowPlayingScreenHidesBestPartButtonOnFlatCurve() async throws {
@@ -511,9 +479,9 @@ final class HighlightJumpTests: XCTestCase {
         let host = hostAndLayOut(NowPlayingScreen().nowPlayingEnvironment(app: app, harness: harness))
         defer { host.view.window?.isHidden = true }
 
-        try? await Task.sleep(for: .milliseconds(400))
+        await settleAsyncTasks(ticks: 16)
         XCTAssertFalse(
-            host.view.renderedLabels.contains(L10n.bestPart),
+            host.view.renderedLabels.contains(tr(.bestPart)),
             "flat curve must never show Best Part button: \(host.view.renderedLabels)")
     }
 

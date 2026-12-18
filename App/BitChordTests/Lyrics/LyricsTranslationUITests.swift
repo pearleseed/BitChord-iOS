@@ -31,7 +31,7 @@ final class LyricsTranslationUITests: XCTestCase {
         XCTAssertEqual(
             LyricsStatus.text(
                 translation: translation, source: .lrcLib, unavailable: false, hasLyrics: true, loadingText: ""),
-            L10n.translatingLyricsTo(translation.targetLanguageName))
+            tr(.translatingLyricsTo(translation.targetLanguageName)))
         await waitUntil("translated") { translation.showingTranslation }
 
         let sub = try XCTUnwrap(translation.subLines)
@@ -44,7 +44,7 @@ final class LyricsTranslationUITests: XCTestCase {
         XCTAssertEqual(
             LyricsStatus.text(
                 translation: translation, source: .lrcLib, unavailable: false, hasLyrics: true, loadingText: ""),
-            L10n.lyricsTranslatedTo(translation.targetLanguageName))
+            tr(.lyricsTranslatedTo(translation.targetLanguageName)))
 
         // The panel hangs them under the originals.
         let clock = LyricFrameClock()
@@ -65,7 +65,7 @@ final class LyricsTranslationUITests: XCTestCase {
         XCTAssertEqual(
             LyricsStatus.text(
                 translation: translation, source: .lrcLib, unavailable: false, hasLyrics: true, loadingText: ""),
-            L10n.lyricsBy(LyricsSource.lrcLib.label))
+            tr(.lyricsBy(LyricsSource.lrcLib.label)))
     }
 
     func testJapaneseLyricsRomanize() async throws {
@@ -78,7 +78,7 @@ final class LyricsTranslationUITests: XCTestCase {
         XCTAssertEqual(
             LyricsStatus.text(
                 translation: translation, source: nil, unavailable: false, hasLyrics: true, loadingText: ""),
-            L10n.lyricsRomanized)
+            tr(.lyricsRomanized))
     }
 
     func testTheLanguagePickerListsAboutOneHundredThirtyAndFiltersInEitherLanguage() {
@@ -105,8 +105,8 @@ final class LyricsTranslationUITests: XCTestCase {
     func testNoticesAndDiscsAndTheSheetRender() {
         XCTAssertEqual(
             LyricsStatus.message(for: .alreadyInLanguage(languageName: "English")),
-            L10n.lyricsAlreadyInLanguage("English"))
-        XCTAssertEqual(LyricsStatus.message(for: .romanizationUnavailable), L10n.lyricsRomanizationUnavailable)
+            tr(.lyricsAlreadyInLanguage("English")))
+        XCTAssertEqual(LyricsStatus.message(for: .romanizationUnavailable), tr(.lyricsRomanizationUnavailable))
         let settings = makeTestSettings()
         settings.translationLanguage = "ja"
         renderLyricsView(TranslationLanguageSheet(), settings: settings)

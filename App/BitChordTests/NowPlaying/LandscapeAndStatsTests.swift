@@ -54,7 +54,7 @@ final class LandscapeLayoutTests: XCTestCase {
         defer { screen.view.window?.isHidden = true }
         _ = await renderedLabelsSettling(screen)
         let queue = try XCTUnwrap(
-            screen.view.accessibilityFrames(labelled: L10n.upNext).first, "the queue button is not drawn")
+            screen.view.accessibilityFrames(labelled: tr(.upNext)).first, "the queue button is not drawn")
         XCTAssertLessThanOrEqual(queue.maxX, size.width / 2 + 2, "\(queue) is not in the left column")
     }
 }
@@ -83,14 +83,14 @@ final class StatsForNerdsTests: XCTestCase {
         XCTAssertTrue(snapshot.isHiRes)
         XCTAssertEqual(
             PlayerNerdStatsText.line(snapshot),
-            ["FLAC", L10n.bitDepth(24), "96.0 kHz", "4608 kbps", L10n.stereo].joined(separator: " · ")
+            ["FLAC", tr(.bitDepth(24)), "96.0 kHz", "4608 kbps", tr(.stereo)].joined(separator: " · ")
         )
         XCTAssertEqual(
             PlaybackQualityBadge.resolve(
                 isLoading: false, stillRacing: false, effectiveQuality: .lossless, stats: snapshot),
             .hiResLossless
         )
-        XCTAssertEqual(PlaybackQualityBadge.hiResLossless.playerLabel, L10n.hiResLossless)
+        XCTAssertEqual(PlaybackQualityBadge.hiResLossless.playerLabel, tr(.hiResLossless))
     }
 
     func testDolbyAtmosAndLossyTiersGetTheirBadges() throws {
@@ -121,7 +121,7 @@ final class StatsForNerdsTests: XCTestCase {
             itemID: "i", codec: "flac", sampleRateHz: 48_000, channels: 2, bitDepth: 16, declared: promised)
         let snapshot = try XCTUnwrap(PlayerNerdStatsText.snapshot(stats: stats, stream: nil, itemID: "i"))
         XCTAssertTrue(snapshot.downgraded)
-        XCTAssertTrue(PlayerNerdStatsText.line(snapshot)?.hasSuffix(L10n.downgradedFrom(promised.summary)) == true)
+        XCTAssertTrue(PlayerNerdStatsText.line(snapshot)?.hasSuffix(tr(.downgradedFrom(promised.summary))) == true)
     }
 
     func testAutomixSaysWhyItIsntAnalysingOnlyWhileItsOn() {
@@ -129,10 +129,10 @@ final class StatsForNerdsTests: XCTestCase {
         XCTAssertNil(PlayerNerdStatsText.automixLine(smartFadeEnabled: false, inParty: true, song: video))
         XCTAssertEqual(
             PlayerNerdStatsText.automixLine(smartFadeEnabled: true, inParty: true, song: video),
-            L10n.automixStoppedInParty)
+            tr(.automixStoppedInParty))
         XCTAssertEqual(
             PlayerNerdStatsText.automixLine(smartFadeEnabled: true, inParty: false, song: video),
-            L10n.automixNotSupportedVideo)
+            tr(.automixNotSupportedVideo))
     }
 
     func testTurningOnTheToggleShowsRealStreamStatsOnTheSleeve() async throws {
@@ -150,7 +150,7 @@ final class StatsForNerdsTests: XCTestCase {
         let snapshot = try XCTUnwrap(PlayerQuality.snapshot(player: harness.player))
         let line = try XCTUnwrap(PlayerNerdStatsText.line(snapshot))
         XCTAssertTrue(line.contains("44.1 kHz"), line)
-        XCTAssertTrue(line.contains(L10n.stereo), line)
+        XCTAssertTrue(line.contains(tr(.stereo)), line)
 
         AppSettings.shared.lastPlayerScreen = .main
         assertRendered(hostAndLayOut(NowPlayingScreen().nowPlayingEnvironment(app: app, harness: harness)))
@@ -283,7 +283,7 @@ final class LandscapeArtworkFitTests: XCTestCase {
                 XCTAssertEqual(stats.midX, artwork.midX, accuracy: 6, label)
 
                 // Android: the lyrics / output / queue row is the left column's, under the sleeve.
-                for name in [L10n.openLyrics, L10n.upNext] {
+                for name in [tr(.openLyrics), tr(.upNext)] {
                     guard let button = frame(name) else { continue }
                     XCTAssertGreaterThanOrEqual(
                         button.minY, artwork.maxY - 2, "\(name) \(button) is not under the artwork \(artwork): \(label)"

@@ -32,13 +32,14 @@ struct SongActionsSheet: View {
     @State private var resolvingLinks = false
     @State private var exportDocument: ExportedAudioDocument?
     @State private var showingFileExporter = false
+    @AccessibilityFocusState private var sheetAccessibilityFocused: Bool
 
 }
 
 extension SongActionsSheet {
 
-    var store: CollectionsStore { CollectionsStore.shared(for: model) }
-    private var downloads: DownloadsContext { DownloadsContext.shared(for: model) }
+    var store: CollectionsStore { model.collectionsStore }
+    private var downloads: DownloadsContext { model.downloadsContext }
 
     /// "Opened from the player": the player is up and this is its track. Only that copy of the menu
     /// carries the player's rows (sleep timer, lyrics offset, versions, the log).
@@ -101,15 +102,22 @@ extension SongActionsSheet {
         .task(id: song.videoId) { await resolveLinksIfNeeded() }
         .onAppear {
             if localPlaylistID == nil { localPlaylistID = downloads.activeLocalPlaylistID }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(150))
+                sheetAccessibilityFocused = true
+            }
         }
         .onDisappear {
             downloads.activeLocalPlaylistID = nil
+            sheetAccessibilityFocused = false
             // A failure is worth stating once, not again next week.
             if case .failed = store.service.downloadState(song.videoId) {
                 store.service.dismissDownloadFailure(song.videoId)
             }
+            AccessibilityNotification.ScreenChanged(nil).post()
         }
         .accessibilityElement(children: .contain)
+        .accessibilityFocused($sheetAccessibilityFocused)
         .accessibilityIdentifier("sheet.songActions")
         .inAppLayoutDirection()
         .fileExporter(
@@ -136,7 +144,7 @@ extension SongActionsSheet {
             let disliked = status == .dislike
             SheetActionRow(
                 symbol: liked ? AppSymbol.heartFilled : AppSymbol.heart,
-                label: liked ? L10n.removeFromLiked : L10n.like,
+                label: liked ? tr(.removeFromLiked) : tr(.like),
                 tint: liked ? palette.accentColor : nil, accent: palette.accentColor, identifier: "songActions.like"
             ) {
                 // The sheet stays up for a rating: it shows the new state in place.
@@ -146,7 +154,7 @@ extension SongActionsSheet {
             }
             SheetActionRow(
                 symbol: disliked ? AppSymbol.dislikeFilled : AppSymbol.dislike,
-                label: disliked ? L10n.undoDislike : L10n.dislike,
+                label: disliked ? tr(.undoDislike) : tr(.dislike),
                 tint: disliked ? palette.accentColor : nil, accent: palette.accentColor,
                 identifier: "songActions.dislike"
             ) {
@@ -156,7 +164,7 @@ extension SongActionsSheet {
                 Task { await store.ratingChanged(song.videoId, from: status, to: next) }
             }
             SheetActionRow(
-                symbol: AppSymbol.playlistAdd, label: L10n.addToPlaylist, accent: palette.accentColor,
+                symbol: AppSymbol.playlistAdd, label: tr(.addToPlaylist), accent: palette.accentColor,
                 identifier: "songActions.addToPlaylist"
             ) {
                 // The picker is the next step, replacing this sheet rather than stacking on it.
@@ -164,7 +172,7 @@ extension SongActionsSheet {
             }
             if let id = historyEntryID, store.removableHistoryEntry(id) != nil {
                 SheetActionRow(
-                    symbol: "clock.badge.xmark", label: L10n.removeFromHistory, accent: palette.accentColor,
+                    symbol: "clock.badge.xmark", label: tr(.removeFromHistory), accent: palette.accentColor,
                     identifier: "songActions.removeFromHistory"
                 ) {
                     close()
@@ -173,7 +181,7 @@ extension SongActionsSheet {
             }
             if let editable = editablePlaylist {
                 SheetActionRow(
-                    symbol: "text.badge.minus", label: L10n.removeFromPlaylist, accent: palette.accentColor,
+                    symbol: "text.badge.minus", label: tr(.removeFromPlaylist), accent: palette.accentColor,
                     identifier: "songActions.removeFromPlaylist"
                 ) {
                     close()
@@ -187,7 +195,7 @@ extension SongActionsSheet {
             let favorite = downloads.isLocalFavorite(song)
             SheetActionRow(
                 symbol: favorite ? AppSymbol.heartFilled : AppSymbol.heart,
-                label: favorite ? L10n.removeFromLocalFavorites : L10n.addToLocalFavorites,
+                label: favorite ? tr(.removeFromLocalFavorites) : tr(.addToLocalFavorites),
                 tint: favorite ? palette.accentColor : nil,
                 accent: palette.accentColor,
                 identifier: "songActions.localFavorite"
@@ -197,7 +205,7 @@ extension SongActionsSheet {
             }
             SheetActionRow(
                 symbol: AppSymbol.playlistAdd,
-                label: L10n.addToOfflinePlaylist,
+                label: tr(.addToOfflinePlaylist),
                 accent: palette.accentColor,
                 identifier: "songActions.localPlaylists"
             ) {
@@ -209,7 +217,7 @@ extension SongActionsSheet {
             {
                 SheetActionRow(
                     symbol: "text.badge.minus",
-                    label: L10n.removeFromPlaylist,
+                    label: tr(.removeFromPlaylist),
                     accent: palette.accentColor,
                     identifier: "songActions.removeFromLocalPlaylist"
                 ) {
@@ -238,21 +246,21 @@ extension SongActionsSheet {
 
         SongDownloadRow(song: song, isOffline: isOffline, accent: palette.accentColor)
         SheetActionRow(
-            symbol: AppSymbol.radio, label: L10n.startRadio, accent: palette.accentColor,
+            symbol: AppSymbol.radio, label: tr(.startRadio), accent: palette.accentColor,
             identifier: "songActions.radio"
         ) {
             close()
             Task { await player.startRadio(from: song) }
         }
         SheetActionRow(
-            symbol: AppSymbol.playNext, label: L10n.playNext, accent: palette.accentColor,
+            symbol: AppSymbol.playNext, label: tr(.playNext), accent: palette.accentColor,
             identifier: "songActions.playNext"
         ) {
             close()
             player.playNext([song])
         }
         SheetActionRow(
-            symbol: AppSymbol.addToQueue, label: L10n.addToQueue, accent: palette.accentColor,
+            symbol: AppSymbol.addToQueue, label: tr(.addToQueue), accent: palette.accentColor,
             identifier: "songActions.addToQueue"
         ) {
             close()
@@ -260,7 +268,7 @@ extension SongActionsSheet {
         }
         if let albumId {
             SheetActionRow(
-                symbol: AppSymbol.album, label: L10n.openAlbum, accent: palette.accentColor,
+                symbol: AppSymbol.album, label: tr(.openAlbum), accent: palette.accentColor,
                 identifier: "songActions.openAlbum"
             ) {
                 // The track's cover stands in for the album's until the page loads its own.
@@ -272,11 +280,11 @@ extension SongActionsSheet {
                             subtitle: song.artist, thumbnailUrl: song.thumbnailUrl, type: .album)))
             }
         } else if resolvingLinks {
-            loadingRow(symbol: AppSymbol.album, label: L10n.openAlbum, palette: palette)
+            loadingRow(symbol: AppSymbol.album, label: tr(.openAlbum), palette: palette)
         }
         if let artistId {
             SheetActionRow(
-                symbol: "person", label: L10n.openArtist, accent: palette.accentColor,
+                symbol: "person", label: tr(.openArtist), accent: palette.accentColor,
                 identifier: "songActions.openArtist"
             ) {
                 // Never the track's cover for an artist: that page loads its own picture.
@@ -284,22 +292,22 @@ extension SongActionsSheet {
                     .artist(
                         browseId: artistId,
                         seed: BrowseItem(
-                            browseId: artistId, title: song.artist, subtitle: L10n.artist,
+                            browseId: artistId, title: song.artist, subtitle: tr(.artist),
                             thumbnailUrl: nil, type: .artist)))
             }
         } else if resolvingLinks {
-            loadingRow(symbol: "person", label: L10n.openArtist, palette: palette)
+            loadingRow(symbol: "person", label: tr(.openArtist), palette: palette)
         }
         if fromPlayer {
             SheetActionRow(
-                symbol: AppSymbol.sleepTimer, label: L10n.sleepTimer, value: sleepTimerStatus,
+                symbol: AppSymbol.sleepTimer, label: tr(.sleepTimer), value: sleepTimerStatus,
                 accent: palette.accentColor, identifier: "songActions.sleepTimer"
             ) {
                 pickingSleepTimer = true
             }
             // Local files use the same lyric clock, so this sits outside the online-only rows.
             SheetActionRow(
-                symbol: "slider.horizontal.3", label: L10n.lyricsOffset, accent: palette.accentColor,
+                symbol: "slider.horizontal.3", label: tr(.lyricsOffset), accent: palette.accentColor,
                 identifier: "songActions.lyricsOffset"
             ) {
                 model.router.present(.lyricsOffset)
@@ -307,7 +315,7 @@ extension SongActionsSheet {
         }
         if !isOffline, !song.videoId.isEmpty {
             SheetActionRow(
-                symbol: "info.circle", label: L10n.songInfo, accent: palette.accentColor,
+                symbol: "info.circle", label: tr(.songInfo), accent: palette.accentColor,
                 identifier: "songActions.songInfo"
             ) {
                 showingSongInfo = true
@@ -315,7 +323,7 @@ extension SongActionsSheet {
         }
         if !isOffline, !song.videoId.isEmpty, let url = DetailText.shareURL(videoId: song.videoId) {
             ShareLink(item: url, subject: Text(song.title)) {
-                SheetActionRowLabel(symbol: AppSymbol.share, label: L10n.share, accent: palette.accentColor)
+                SheetActionRowLabel(symbol: AppSymbol.share, label: tr(.share), accent: palette.accentColor)
             }
             .buttonStyle(SheetRowButtonStyle())
             .accessibilityIdentifier("songActions.share")
@@ -323,12 +331,12 @@ extension SongActionsSheet {
         if fromPlayer {
             // Last, and only from the player: it is about the track playing now.
             SheetActionRow(
-                symbol: "ladybug", label: L10n.copyLog, accent: palette.accentColor, identifier: "songActions.copyLog"
+                symbol: "ladybug", label: tr(.copyLog), accent: palette.accentColor, identifier: "songActions.copyLog"
             ) {
                 let text = TrackLog.shared.forTrack(song)
                 UIPasteboard.general.string = text
                 let lines = text.split(separator: "\n", omittingEmptySubsequences: false).count
-                player.notice = QueueNotice(message: L10n.logCopiedLineCount(lines), symbol: nil)
+                player.notice = QueueNotice(message: tr(.logCopiedLineCount(lines)), symbol: nil)
                 close()
             }
         }
@@ -349,14 +357,14 @@ extension SongActionsSheet {
             switch quality {
             case .revertToOriginal:
                 SheetActionRow(
-                    symbol: "arrow.uturn.backward", label: L10n.revertToOriginal, accent: palette.accentColor
+                    symbol: "arrow.uturn.backward", label: tr(.revertToOriginal), accent: palette.accentColor
                 ) {
                     player.revertToOriginal()
                     close()
                 }
             case .upgradeQuality(let enabled):
                 SheetActionRow(
-                    symbol: "sparkles", label: L10n.upgradeQuality, accent: palette.accentColor, enabled: enabled
+                    symbol: "sparkles", label: tr(.upgradeQuality), accent: palette.accentColor, enabled: enabled
                 ) {
                     player.upgradeQuality()
                     close()
@@ -367,7 +375,7 @@ extension SongActionsSheet {
             if offersVersion {
                 SheetActionRow(
                     symbol: song.isVideo ? AppSymbol.musicNote : "video",
-                    label: song.isVideo ? L10n.convertToAudio : L10n.convertToVideo, accent: palette.accentColor
+                    label: song.isVideo ? tr(.convertToAudio) : tr(.convertToVideo), accent: palette.accentColor
                 ) {
                     close()
                     Task { await player.switchVersion() }
@@ -396,7 +404,7 @@ extension SongActionsSheet {
 
     private var sleepTimerStatus: String? {
         guard let timer = player.sleepTimer else { return nil }
-        if timer.afterTrack { return L10n.afterThisSong }
+        if timer.afterTrack { return tr(.afterThisSong) }
         guard let remaining = player.sleepTimerRemaining else { return nil }
         let seconds = Int(remaining.rounded(.up))
         return String(format: "%d:%02d", seconds / 60, seconds % 60)
@@ -422,7 +430,7 @@ extension SongActionsSheet {
             close()
         case .failure(let error):
             if (error as? CocoaError)?.code != .userCancelled && !(error is CancellationError) {
-                notify(L10n.exportFailed(error.localizedDescription), AppSymbol.error)
+                notify(tr(.exportFailed(error.localizedDescription)), AppSymbol.error)
                 close()
             }
         }
@@ -464,14 +472,14 @@ private struct LocalPlaylistPickerPanel: View {
         VStack(spacing: 0) {
             if creating {
                 VStack(spacing: 0) {
-                    SheetPanelHeader(title: L10n.newPlaylist, subtitle: L10n.savedOnThisDevice) {
+                    SheetPanelHeader(title: tr(.newPlaylist), subtitle: tr(.savedOnThisDevice)) {
                         creating = false
                     }
                     SheetDivider(color: divider)
                     PillNameField(
-                        placeholder: L10n.playlistName, text: $newName, focused: $focused, onSubmit: createPlaylist)
+                        placeholder: tr(.playlistName), text: $newName, focused: $focused, onSubmit: createPlaylist)
                     Button(action: createPlaylist) {
-                        Text(L10n.createPlaylist)
+                        Text(tr(.createPlaylist))
                             .font(CollectionsType.title)
                             .frame(maxWidth: .infinity)
                     }
@@ -486,10 +494,10 @@ private struct LocalPlaylistPickerPanel: View {
                 }
                 .onAppear { focused = true }
             } else {
-                SheetPanelHeader(title: L10n.offlinePlaylists, subtitle: L10n.savedOnThisDevice, onBack: onBack)
+                SheetPanelHeader(title: tr(.offlinePlaylists), subtitle: tr(.savedOnThisDevice), onBack: onBack)
                 SheetDivider(color: divider)
                 SheetActionRow(
-                    symbol: AppSymbol.plus, label: L10n.newPlaylist, accent: accent,
+                    symbol: AppSymbol.plus, label: tr(.newPlaylist), accent: accent,
                     identifier: "localPicker.newPlaylist"
                 ) {
                     creating = true
@@ -497,7 +505,7 @@ private struct LocalPlaylistPickerPanel: View {
                 }
                 let named = downloads.service.localPlaylists.namedPlaylists
                 if named.isEmpty {
-                    Text(L10n.noPlaylistsYet)
+                    Text(tr(.noPlaylistsYet))
                         .font(CollectionsType.bodySmall)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -523,14 +531,14 @@ private struct LocalPlaylistPickerPanel: View {
                                     Text(playlist.title)
                                         .font(CollectionsType.body)
                                         .lineLimit(1)
-                                    Text(L10n.songCountPlural(visibleCount))
+                                    Text(tr(.songCountPlural(visibleCount)))
                                         .font(CollectionsType.bodySmall)
                                         .foregroundStyle(.secondary)
                                         .lineLimit(1)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                                    .font(.system(size: 22, weight: .regular))
+                                    .font(.title3.weight(.regular))
                                     .foregroundStyle(selected ? accent : .secondary)
                             }
                             .padding(.horizontal, 22)

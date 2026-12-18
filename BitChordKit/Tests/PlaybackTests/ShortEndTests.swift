@@ -16,16 +16,34 @@ final class ShortEndTests: EngineTestCase {
         private var gate: Int64
         private var failure: Error?
 
+        private var waiters: [(id: UUID, continuation: CheckedContinuation<Void, any Error>)] = []
+
         init(data: Data, gate: Int, knownDuration: TimeInterval?) {
             self.data = data
             self.gate = Int64(gate)
             self.knownDuration = knownDuration
         }
 
-        func openGate() { lock.withLock { gate = .max } }
+        func openGate() {
+            let pending = lock.withLock {
+                gate = .max
+                let list = waiters.map(\.continuation)
+                waiters.removeAll(keepingCapacity: true)
+                return list
+            }
+            for continuation in pending { continuation.resume() }
+        }
 
         /// The link dies: anything past the gate fails from now on.
-        func fail(with error: Error) { lock.withLock { failure = error } }
+        func fail(with error: Error) {
+            let pending = lock.withLock {
+                failure = error
+                let list = waiters.map(\.continuation)
+                waiters.removeAll(keepingCapacity: true)
+                return list
+            }
+            for continuation in pending { continuation.resume(throwing: error) }
+        }
 
         func contentInfo() async throws -> AudioContentInfo {
             AudioContentInfo(contentLength: Int64(data.count), mimeType: "audio/mp4")
@@ -34,7 +52,25 @@ final class ShortEndTests: EngineTestCase {
         func read(_ range: Range<Int64>) async throws -> Data {
             while range.lowerBound >= lock.withLock({ gate }) {
                 if let failure = lock.withLock({ failure }) { throw failure }
-                try await Task.sleep(for: .milliseconds(20))
+                let id = UUID()
+                try await withTaskCancellationHandler {
+                    try await withCheckedThrowingContinuation { continuation in
+                        let result: Result<Void, any Error>? = lock.withLock {
+                            if let failure { return .failure(failure) }
+                            if range.lowerBound < gate { return .success(()) }
+                            if Task.isCancelled { return .failure(CancellationError()) }
+                            waiters.append((id, continuation))
+                            return nil
+                        }
+                        if let result { continuation.resume(with: result) }
+                    }
+                } onCancel: {
+                    let pending = lock.withLock { () -> CheckedContinuation<Void, any Error>? in
+                        guard let idx = waiters.firstIndex(where: { $0.id == id }) else { return nil }
+                        return waiters.remove(at: idx).continuation
+                    }
+                    pending?.resume(throwing: CancellationError())
+                }
             }
             let end = min(range.upperBound, lock.withLock { gate }, Int64(data.count))
             return data.subdata(in: Int(range.lowerBound)..<Int(end))

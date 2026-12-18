@@ -1,6 +1,7 @@
 import BitChordCore
 import Foundation
 import JavaScriptCore
+import os
 
 extension ModuleScriptEngine {
 
@@ -8,37 +9,50 @@ extension ModuleScriptEngine {
     /// returns its answer as a JSON string — a string answer verbatim, anything else stringified, a
     /// thrown error as `{"error": "…"}`, as Android did.
     func call(_ functionName: String, argumentsJSON: String, timeout: TimeInterval) async -> Result<String, Error> {
-        let kind = context.evaluateScript("typeof __spine_mod[\(Self.jsString(functionName))]")?.toString()
-        guard kind == "function" else {
+        let isFunction = jsQueue.sync {
+            context.evaluateScript("typeof __spine_mod[\(Self.jsString(functionName))]")?.toString() == "function"
+        }
+        guard isFunction else {
             return .failure(ModuleScriptError.missingExport(functionName))
         }
 
-        let gate = ResumeOnce<Result<String, Error>>()
+        let once = OneShotContinuation<Result<String, Error>>()
         let timer = Task {
             try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
-            gate.resume(with: .failure(ModuleScriptError.timedOut(functionName)))
+            guard !Task.isCancelled else { return }
+            once.resume(returning: .failure(ModuleScriptError.timedOut(functionName)))
         }
         defer { timer.cancel() }
-        return await withCheckedContinuation { continuation in
-            gate.install(continuation)
-            let resolved: @convention(block) (JSValue?) -> Void = { value in
-                gate.resume(with: .success(value?.toString() ?? "null"))
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                once.wait(continuation)
+                if Task.isCancelled {
+                    once.resume(returning: .failure(CancellationError()))
+                    return
+                }
+                jsQueue.async { [self] in
+                    let resolved: @convention(block) (JSValue?) -> Void = { value in
+                        once.resume(returning: .success(value?.toString() ?? "null"))
+                    }
+                    let rejected: @convention(block) (JSValue?) -> Void = { value in
+                        once.resume(returning: .failure(ModuleScriptError.engine(value?.toString() ?? "rejected")))
+                    }
+                    let invoke = context.objectForKeyedSubscript("__spine_invoke")
+                    let promise = invoke?.call(withArguments: [functionName, argumentsJSON])
+                    if let failure = lastError.take() {
+                        once.resume(returning: .failure(ModuleScriptError.engine(failure)))
+                        return
+                    }
+                    _ = promise?.invokeMethod(
+                        "then",
+                        withArguments: [
+                            JSValue(object: resolved, in: context) as Any,
+                            JSValue(object: rejected, in: context) as Any
+                        ])
+                }
             }
-            let rejected: @convention(block) (JSValue?) -> Void = { value in
-                gate.resume(with: .failure(ModuleScriptError.engine(value?.toString() ?? "rejected")))
-            }
-            let invoke = context.objectForKeyedSubscript("__spine_invoke")
-            let promise = invoke?.call(withArguments: [functionName, argumentsJSON])
-            if let failure = lastError.take() {
-                gate.resume(with: .failure(ModuleScriptError.engine(failure)))
-                return
-            }
-            _ = promise?.invokeMethod(
-                "then",
-                withArguments: [
-                    JSValue(object: resolved, in: context) as Any,
-                    JSValue(object: rejected, in: context) as Any
-                ])
+        } onCancel: {
+            once.resume(returning: .failure(CancellationError()))
         }
     }
 
@@ -62,10 +76,19 @@ extension ModuleScriptEngine {
     /// `__spine.fetch(url, method, headersJson, body)` → Promise of `{"status","ok","body"}` JSON,
     /// and `__spine.setTimeout(_, ms)` → Promise resolved after `ms`. The web-shaped `fetch()` and
     /// `setTimeout()` in ``webShims`` sit on top, as on Android.
-    static func bindNative(_ context: JSContext, fetchBase: String, session: URLSession) {
+    static func bindNative(_ context: JSContext, jsQueue: DispatchQueue, fetchBase: String, session: URLSession) {
         let native = JSValue(newObjectIn: context)
-        let fetch: @convention(block) (JSValue?, JSValue?, JSValue?, JSValue?) -> JSValue? = {
-            url, method, headers, body in
+        native?.setObject(
+            makeFetchBlock(jsQueue: jsQueue, fetchBase: fetchBase, session: session),
+            forKeyedSubscript: "fetch" as NSString)
+        native?.setObject(makeSleepBlock(jsQueue: jsQueue), forKeyedSubscript: "setTimeout" as NSString)
+        context.setObject(native, forKeyedSubscript: "__spine" as NSString)
+    }
+
+    private static func makeFetchBlock(
+        jsQueue: DispatchQueue, fetchBase: String, session: URLSession
+    ) -> @convention(block) (JSValue?, JSValue?, JSValue?, JSValue?) -> JSValue? {
+        { url, method, headers, body in
             guard let context = JSContext.current() else { return nil }
             let rawURL = url.flatMap { $0.isUndefined || $0.isNull ? nil : $0.toString() } ?? ""
             let methodName = method.flatMap { $0.isUndefined || $0.isNull ? nil : $0.toString() } ?? "GET"
@@ -79,6 +102,9 @@ extension ModuleScriptEngine {
                     return
                 }
                 let target = resolveURL(rawURL, base: fetchBase)
+                let resolveBox = UncheckedSendableBox(resolve)
+                let rejectBox = UncheckedSendableBox(reject)
+                let contextBox = UncheckedSendableBox(context)
                 Task {
                     do {
                         let (status, text) = try await perform(
@@ -87,16 +113,25 @@ extension ModuleScriptEngine {
                             "status": status, "ok": (200...299).contains(status), "body": text
                         ]
                         let json = String(repairingUTF8: try JSONSerialization.data(withJSONObject: payload))
-                        resolve?.call(withArguments: [json])
+                        jsQueue.async {
+                            resolveBox.value?.call(withArguments: [json])
+                        }
                     } catch {
-                        reject?.call(withArguments: [
-                            JSValue(newErrorFromMessage: error.localizedDescription, in: context) as Any
-                        ])
+                        let message = error.localizedDescription
+                        jsQueue.async {
+                            let err = JSValue(newErrorFromMessage: message, in: contextBox.value) as Any
+                            rejectBox.value?.call(withArguments: [err])
+                        }
                     }
                 }
             }
         }
-        let sleep: @convention(block) (JSValue?, JSValue?) -> JSValue? = { _, milliseconds in
+    }
+
+    private static func makeSleepBlock(
+        jsQueue: DispatchQueue
+    ) -> @convention(block) (JSValue?, JSValue?) -> JSValue? {
+        { _, milliseconds in
             guard let context = JSContext.current() else { return nil }
             let delay = max(0, milliseconds?.toDouble() ?? 0)
             return JSValue(newPromiseIn: context) { resolve, _ in
@@ -104,16 +139,18 @@ extension ModuleScriptEngine {
                 // is the module's own number: sleeping it out would hold the context for a day, and
                 // one past about 1.8e13 ms overflowed UInt64 nanoseconds, which traps.
                 let nanoseconds = delay.isFinite && delay <= 86_400_000 ? UInt64(delay * 1_000_000) : 0
+                let resolveBox = UncheckedSendableBox(resolve)
                 Task {
                     try? await Task.sleep(nanoseconds: nanoseconds)
-                    resolve?.call(withArguments: ["0"])
+                    jsQueue.async {
+                        resolveBox.value?.call(withArguments: ["0"])
+                    }
                 }
             }
         }
-        native?.setObject(fetch, forKeyedSubscript: "fetch" as NSString)
-        native?.setObject(sleep, forKeyedSubscript: "setTimeout" as NSString)
-        context.setObject(native, forKeyedSubscript: "__spine" as NSString)
     }
+
+    static let maxFetchResponseBytes = 10 * 1024 * 1024
 
     private static func perform(
         _ url: String,
@@ -122,8 +159,11 @@ extension ModuleScriptEngine {
         body: String?,
         session: URLSession
     ) async throws -> (Int, String) {
-        guard let target = URL(string: url), let scheme = target.scheme?.lowercased(),
-            scheme == "http" || scheme == "https"
+        guard let target = URL(string: url),
+            target.scheme?.lowercased() == "https",
+            let host = target.host,
+            !host.isEmpty,
+            !NetworkHostPolicy.isBlockedSSRFHost(host)
         else {
             throw URLError(.unsupportedURL)
         }
@@ -147,7 +187,25 @@ extension ModuleScriptEngine {
                 request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
             }
         }
-        let (data, response) = try await session.data(for: request)
+        return try await readBoundedResponse(for: request, session: session)
+    }
+
+    private static func readBoundedResponse(for request: URLRequest, session: URLSession) async throws -> (Int, String)
+    {
+        let (bytes, response) = try await session.bytes(for: request)
+        if response.expectedContentLength > Int64(Self.maxFetchResponseBytes) {
+            throw URLError(.dataLengthExceedsMaximum)
+        }
+        var data = Data()
+        if response.expectedContentLength > 0 {
+            data.reserveCapacity(min(Int(response.expectedContentLength), Self.maxFetchResponseBytes))
+        }
+        for try await byte in bytes {
+            if data.count >= Self.maxFetchResponseBytes {
+                throw URLError(.dataLengthExceedsMaximum)
+            }
+            data.append(byte)
+        }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 200
         let text = String(repairingUTF8: data)
         SourcesLog.d("    HTTP \(status) (\(data.count) bytes)")
@@ -219,24 +277,23 @@ enum ModuleScriptError: LocalizedError {
 }
 
 /// A value behind a lock.
-final class LockedBox<Value>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var stored: Value
+final class LockedBox<Value: Sendable>: Sendable {
+    private let stored: OSAllocatedUnfairLock<Value>
 
-    init(_ value: Value) { stored = value }
+    init(_ value: Value) { stored = OSAllocatedUnfairLock(initialState: value) }
 
     var value: Value {
-        get { lock.withLock { stored } }
-        set { lock.withLock { stored = newValue } }
+        get { stored.withLock { $0 } }
+        set { stored.withLock { $0 = newValue } }
     }
 }
 
 extension LockedBox {
     /// The current value, replaced with nil.
     func take<Wrapped>() -> Wrapped? where Value == Wrapped? {
-        lock.withLock {
-            let current = stored
-            stored = nil
+        stored.withLock { state in
+            let current = state
+            state = nil
             return current
         }
     }

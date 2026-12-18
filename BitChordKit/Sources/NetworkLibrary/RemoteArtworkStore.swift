@@ -43,7 +43,8 @@ public actor RemoteArtworkStore {
     }
 
     private let cacheDirectory: URL
-    private let fileManager: FileManager
+    private let fileManagerBox: UncheckedSendableBox<FileManager>
+    private var fileManager: FileManager { fileManagerBox.value }
     private var memory: [String: URL] = [:]
     private var inFlight: [String: Task<URL?, Never>] = [:]
 
@@ -51,7 +52,7 @@ public actor RemoteArtworkStore {
     ///   passes a `remote_art` folder under its caches directory).
     public init(cacheDirectory: URL, fileManager: FileManager = .default) {
         self.cacheDirectory = cacheDirectory
-        self.fileManager = fileManager
+        self.fileManagerBox = UncheckedSendableBox(fileManager)
     }
 
     /// A drawable art URL for `song`: its own thumbnail when it has one,
@@ -67,10 +68,10 @@ public actor RemoteArtworkStore {
         }
         if let running = inFlight[key] { return await running.value }
         let cacheDirectory = cacheDirectory
-        let fileManager = fileManager
+        let fileManagerBox = fileManagerBox
         let task = Task<URL?, Never>.detached {
             await Self.extractAndStore(
-                song: song, key: key, source: source, cacheDirectory: cacheDirectory, fileManager: fileManager)
+                song: song, key: key, source: source, cacheDirectory: cacheDirectory, fileManager: fileManagerBox.value)
         }
         inFlight[key] = task
         let result = await task.value

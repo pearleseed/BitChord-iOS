@@ -24,6 +24,62 @@ public actor ListenBrainzClient {
 
     // MARK: - Payload builders (public for tests)
 
+    private struct TrackMetadataPayload: Encodable {
+        let artistName: String
+        let trackName: String
+        let releaseName: String
+        let additionalInfo: AdditionalInfoPayload
+
+        enum CodingKeys: String, CodingKey {
+            case artistName = "artist_name"
+            case trackName = "track_name"
+            case releaseName = "release_name"
+            case additionalInfo = "additional_info"
+        }
+    }
+
+    private struct AdditionalInfoPayload: Encodable {
+        let positionMs: Int64?
+        let startMs: Int64?
+        let endMs: Int64?
+        let durationMs: Int64?
+        let submissionClient: String
+
+        enum CodingKeys: String, CodingKey {
+            case positionMs = "position_ms"
+            case startMs = "start_ms"
+            case endMs = "end_ms"
+            case durationMs = "duration_ms"
+            case submissionClient = "submission_client"
+        }
+    }
+
+    private struct ListenPayloadEntry: Encodable {
+        let listenedAt: Int64?
+        let trackMetadata: TrackMetadataPayload
+
+        enum CodingKeys: String, CodingKey {
+            case listenedAt = "listened_at"
+            case trackMetadata = "track_metadata"
+        }
+    }
+
+    private struct SubmitListensRequest: Encodable {
+        let listenType: String
+        let payload: [ListenPayloadEntry]
+
+        enum CodingKeys: String, CodingKey {
+            case listenType = "listen_type"
+            case payload
+        }
+    }
+
+    private static let bodyEncoder: JSONEncoder = {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return encoder
+    }()
+
     /// Body for a `playing_now` submission, or `nil` when there is nothing to send.
     public static func playingNowBody(
         song: Song,
@@ -33,20 +89,24 @@ public actor ListenBrainzClient {
     ) -> Data? {
         guard !song.title.isEmpty else { return nil }
         let durationMs = durationMsOverride ?? ScrobbleTiming.parseDurationMs(song.durationText)
-        var additionalInfo: [String: Any] = [
-            "position_ms": positionMs,
-            "submission_client": submissionClient
-        ]
-        if durationMs > 0 { additionalInfo["duration_ms"] = durationMs }
-        let metadata: [String: Any] = [
-            "artist_name": primaryArtistOnly ? ArtistCredit.primary(of: song.artist) : song.artist,
-            "track_name": song.title,
-            "release_name": song.albumName ?? "",
-            "additional_info": additionalInfo
-        ]
+        let metadata = TrackMetadataPayload(
+            artistName: primaryArtistOnly ? ArtistCredit.primary(of: song.artist) : song.artist,
+            trackName: song.title,
+            releaseName: song.albumName ?? "",
+            additionalInfo: AdditionalInfoPayload(
+                positionMs: positionMs,
+                startMs: nil,
+                endMs: nil,
+                durationMs: durationMs > 0 ? durationMs : nil,
+                submissionClient: submissionClient
+            )
+        )
         // Kotlin always emits release_name (possibly empty); keep the wire shape identical.
-        let body: [String: Any] = ["listen_type": "playing_now", "payload": [["track_metadata": metadata]]]
-        return try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
+        let request = SubmitListensRequest(
+            listenType: "playing_now",
+            payload: [ListenPayloadEntry(listenedAt: nil, trackMetadata: metadata)]
+        )
+        return try? bodyEncoder.encode(request)
     }
 
     /// Body for a finished (`single`) listen, or `nil` when there is nothing to send.
@@ -64,21 +124,23 @@ public actor ListenBrainzClient {
         if listenedAt < minimumListenTimestamp {
             listenedAt = nowSeconds ?? Int64(Date().timeIntervalSince1970)
         }
-        var additionalInfo: [String: Any] = [
-            "start_ms": startMs,
-            "end_ms": endMs,
-            "submission_client": submissionClient
-        ]
-        if durationMs > 0 { additionalInfo["duration_ms"] = durationMs }
-        let metadata: [String: Any] = [
-            "artist_name": primaryArtistOnly ? ArtistCredit.primary(of: song.artist) : song.artist,
-            "track_name": song.title,
-            "release_name": song.albumName ?? "",
-            "additional_info": additionalInfo
-        ]
-        let payloadEntry: [String: Any] = ["listened_at": listenedAt, "track_metadata": metadata]
-        let body: [String: Any] = ["listen_type": "single", "payload": [payloadEntry]]
-        return try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
+        let metadata = TrackMetadataPayload(
+            artistName: primaryArtistOnly ? ArtistCredit.primary(of: song.artist) : song.artist,
+            trackName: song.title,
+            releaseName: song.albumName ?? "",
+            additionalInfo: AdditionalInfoPayload(
+                positionMs: nil,
+                startMs: startMs,
+                endMs: endMs,
+                durationMs: durationMs > 0 ? durationMs : nil,
+                submissionClient: submissionClient
+            )
+        )
+        let request = SubmitListensRequest(
+            listenType: "single",
+            payload: [ListenPayloadEntry(listenedAt: listenedAt, trackMetadata: metadata)]
+        )
+        return try? bodyEncoder.encode(request)
     }
 
     // MARK: - Submission

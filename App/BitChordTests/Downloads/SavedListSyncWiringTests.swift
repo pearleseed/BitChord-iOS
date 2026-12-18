@@ -14,7 +14,7 @@ final class SavedListSyncWiringTests: XCTestCase {
         #"{"responseContext":{},"actions":[]}"#
 
     func testAppDelegateLaunchAndSchedulerRespectUnitTestHost() {
-        let dir = makeTempDir()
+        let dir = makeTemporaryDirectory(self)
         let app = makeSyncModel(directory: dir, remote: StubWiringSyncRemote())
         XCTAssertTrue(RootView.isUnitTestHost)
         XCTAssertEqual(SavedListRefreshScheduler.taskIdentifier, "com.music.bitchord.saved-list-sync")
@@ -27,7 +27,7 @@ final class SavedListSyncWiringTests: XCTestCase {
     }
 
     func testForegroundActivationThrottlePostLikeBypassAndProfileIsolation() async throws {
-        let dir = makeTempDir()
+        let dir = makeTemporaryDirectory(self)
         let answer = likeAnswer
         let http = HTTPRecordingStub { request in
             request.path.hasPrefix("/youtubei/v1/like/")
@@ -79,7 +79,7 @@ final class SavedListSyncWiringTests: XCTestCase {
     }
 
     func testDownloadsServiceRefreshSavedListsForcesSync() async {
-        let dir = makeTempDir()
+        let dir = makeTemporaryDirectory(self)
         let clock = WiringClock(Date(timeIntervalSince1970: 1_700_000_000))
         let remote = StubWiringSyncRemote()
         let store = YouTubeAuthStore(credentials: InMemoryCredentialStore())
@@ -144,13 +144,6 @@ final class SavedListSyncWiringTests: XCTestCase {
         return model
     }
 
-    private func makeTempDir() -> URL {
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("bitchord-sync-wiring-\(UUID().uuidString)", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
-        return dir
-    }
 }
 
 private final class StubWiringSyncRemote: SavedListRemoteProviding, @unchecked Sendable {

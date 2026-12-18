@@ -43,9 +43,10 @@ extension StreamResolver {
         poTokens: StreamPoTokenProvider? = nil,
         auth: StreamAuthProvider? = nil
     ) -> StreamResolver {
-        let visitorData = StreamVisitorDataStore(session: session, defaults: defaults)
+        let defaultsBox = defaults.map(UserDefaultsBox.init)
+        let visitorData = StreamVisitorDataStore(session: session, defaultsBox: defaultsBox)
         let cipher = StreamCipherSolver(
-            session: session, defaults: defaults, fallbackHash: { await visitorData.musicShell()?.playerHash }
+            session: session, defaultsBox: defaultsBox, fallbackHash: { await visitorData.musicShell()?.playerHash }
         )
         return StreamResolver(
             session: session, configuration: configuration, visitorData: visitorData, cipher: cipher,
@@ -202,7 +203,7 @@ extension StreamResolver {
                 skip.insert(found.profileId)
             case .exhausted(_, let anyOffered, let detail):
                 if anyOffered { offered = true }
-                streamLog.warning("no downloadable copy of \(videoId, privacy: .public): \(detail, privacy: .public)")
+                streamLog.warning("no downloadable copy of \(videoId, privacy: .private): \(detail, privacy: .private)")
                 return try downloadFailure(offered: offered)
             }
         }
@@ -299,7 +300,7 @@ extension StreamResolver {
                     await extractor.noteProbe(profileId: found.profileId, ok: true)
                     streamLog.debug(
                         """
-                        resolved \(videoId, privacy: .public) via \(found.profileId, privacy: .public) itag\
+                        resolved \(videoId, privacy: .private) via \(found.profileId, privacy: .public) itag\
                          \(found.itag) @ \(found.kbps)kbps in \(milliseconds)ms
                         """
                     )
@@ -315,7 +316,7 @@ extension StreamResolver {
                 streamLog.warning(
                     """
                     \(found.profileId, privacy: .public) minted an unusable URL for\
-                     \(videoId, privacy: .public): \(String(describing: verdict), privacy: .public)
+                     \(videoId, privacy: .private): \(String(describing: verdict), privacy: .public)
                     """
                 )
                 TrackLog.w(
@@ -337,13 +338,13 @@ extension StreamResolver {
                     }
                     streamLog.warning(
                         """
-                        \(videoId, privacy: .public) is not playable: \(reason, privacy: .public); not asking\
+                        \(videoId, privacy: .private) is not playable: \(reason, privacy: .private); not asking\
                          again for \(Int(self.configuration.unplayableTTL / 60)) minutes
                         """
                     )
                     throw StreamResolutionError.permanentlyUnplayable(reason: reason)
                 }
-                streamLog.warning("resolve failed for \(videoId, privacy: .public): \(detail, privacy: .public)")
+                streamLog.warning("resolve failed for \(videoId, privacy: .private): \(detail, privacy: .private)")
                 TrackLog.w(
                     Self.logCategory,
                     "YouTube: no client could play it (\(Int(now().timeIntervalSince(started) * 1000))ms): \(detail)",

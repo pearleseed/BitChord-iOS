@@ -130,10 +130,10 @@
             return (
                 [
                     ReplayHeroCard(
-                        label: L10n.minutesListened, value: "5,231", detail: "1,204 plays · 2026",
+                        label: tr(.minutesListened), value: "5,231", detail: "1,204 plays · 2026",
                         artworkUrl: top.thumbnailUrl, page: .minutes),
                     ReplayHeroCard(
-                        label: L10n.topSong, value: top.title, detail: "\(top.artist) · 212 plays",
+                        label: tr(.topSong), value: top.title, detail: "\(top.artist) · 212 plays",
                         artworkUrl: top.thumbnailUrl, page: .songs)
                 ], "03/24"
             )

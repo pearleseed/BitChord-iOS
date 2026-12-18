@@ -160,7 +160,7 @@ final class AppRouter {
         case .track(let videoId):
             Task { @MainActor in
                 let song = await resolveTrack(videoId) ?? Song(videoId: videoId, title: "", artist: "")
-                player?.playSong(song, source: QueueSource(title: L10n.sharedLink, type: .sharedLink, id: videoId))
+                player?.playSong(song, source: QueueSource(title: tr(.sharedLink), type: .sharedLink, id: videoId))
                 self.nowPlaying.open()
             }
         }

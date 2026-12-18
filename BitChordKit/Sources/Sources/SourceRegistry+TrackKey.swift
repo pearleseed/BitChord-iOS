@@ -10,16 +10,13 @@ extension SourceRegistry {
     /// the app's media id everywhere — rather than beside it, where every place that forgot a second
     /// field would silently treat the track as YouTube's.
     public nonisolated static func trackKey(configId: String, trackId: String) -> String {
-        "\(trackKeyPrefix)\(configId)\(trackKeySeparator)\(trackId)"
+        SourceTrackKey.make(configId: configId, trackId: trackId)
     }
 
     /// The `(configId, trackId)` inside a ``trackKey(configId:trackId:)``, or nil for a YouTube id.
     /// The first separator splits, so track ids may themselves contain `::`.
     public nonisolated static func parseTrackKey(_ key: String) -> (configId: String, trackId: String)? {
-        guard key.hasPrefix(trackKeyPrefix) else { return nil }
-        let body = key.dropFirst(trackKeyPrefix.count)
-        guard let cut = body.range(of: trackKeySeparator), cut.lowerBound > body.startIndex else { return nil }
-        return (String(body[..<cut.lowerBound]), String(body[cut.upperBound...]))
+        SourceTrackKey.parse(key)
     }
 
     /// `bitchord://source?s=…&t=…` for a source-backed track (the same URI PlaybackPolicy's
@@ -78,26 +75,72 @@ public struct SourceConfigStore: Sendable {
     }
 
     public let store: JSONFileStore
+    public let credentials: (any CredentialStoring)?
     public static let fileName = "sources.json"
+    private static let keychainPrefix = "keychain://"
 
-    public init(store: JSONFileStore) {
+    public init(store: JSONFileStore, credentials: (any CredentialStoring)? = nil) {
         self.store = store
+        self.credentials = credentials
     }
 
     public static var standard: SourceConfigStore {
-        SourceConfigStore(store: .applicationSupport("Sources", excludedFromBackup: true))
+        SourceConfigStore(
+            store: .applicationSupport("Sources", excludedFromBackup: true),
+            credentials: KeychainStore()
+        )
     }
+
+    private static func credentialKey(for id: String) -> String { "source.baseUrl.\(id)" }
+    private static func keychainReference(for id: String) -> String { "\(keychainPrefix)\(id)" }
 
     /// What is stored; nil when nothing is yet. Throws a `DecodingError` when the file is corrupt
     /// and any other error when it exists but can't be read, which a caller must not mistake for a
     /// first run.
     public func load() throws -> Contents? {
-        try store.load(Contents.self, from: Self.fileName)
+        guard var contents = try store.load(Contents.self, from: Self.fileName) else { return nil }
+        guard let credentials else { return contents }
+        var migrated = false
+        for index in contents.sources.indices {
+            var source = contents.sources[index]
+            guard source.kind.needsServer else { continue }
+            if source.baseUrl.hasPrefix(Self.keychainPrefix) {
+                source.baseUrl = try credentials.string(forKey: Self.credentialKey(for: source.id)) ?? ""
+            } else if let secret = source.baseUrl.nonBlank {
+                do {
+                    try credentials.setString(secret, forKey: Self.credentialKey(for: source.id))
+                    migrated = true
+                } catch let error as KeychainError where error.isUnavailable {
+                }
+            }
+            contents.sources[index] = source
+        }
+        if migrated {
+            save(contents)
+        }
+        return contents
     }
 
     public func save(_ contents: Contents) {
         do {
-            let data = try JSONFileStore.makeEncoder().encode(contents)
+            var persisted = contents
+            if let credentials {
+                for index in persisted.sources.indices {
+                    var source = persisted.sources[index]
+                    guard source.kind.needsServer else { continue }
+                    if let secret = source.baseUrl.nonBlank, !secret.hasPrefix(Self.keychainPrefix) {
+                        do {
+                            try credentials.setString(secret, forKey: Self.credentialKey(for: source.id))
+                            source.baseUrl = Self.keychainReference(for: source.id)
+                            persisted.sources[index] = source
+                        } catch let error as KeychainError where error.isUnavailable {
+                        }
+                    } else if source.baseUrl.nonBlank == nil {
+                        try? credentials.removeValue(forKey: Self.credentialKey(for: source.id))
+                    }
+                }
+            }
+            let data = try JSONFileStore.makeEncoder().encode(persisted)
             try FileManager.default.createDirectory(at: store.directory, withIntermediateDirectories: true)
             var options: Data.WritingOptions = [.atomic]
             #if os(iOS)

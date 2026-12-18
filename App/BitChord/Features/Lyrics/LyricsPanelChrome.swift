@@ -8,16 +8,16 @@ import SwiftUI
 /// through the environment: `.environment(\.lyricsPanelChrome, …)`. The defaults describe a player
 /// that never hides its controls — the landscape layout's case, where Android passes a constant
 /// `controlsOpen = true` and no-op callbacks.
-struct LyricsPanelChrome {
+struct LyricsPanelChrome: Sendable {
     /// False while the panel is kept laid out off screen; it stops following and stops the clock.
     var active = true
     /// Whether the player's controls are showing under the panel. The translate and romanize
     /// discs ride on them, and a tap on the lower half brings them back when they're away.
     var controlsOpen = true
-    var onRevealControls: () -> Void = {}
-    var onHideControls: () -> Void = {}
+    var onRevealControls: @MainActor () -> Void = {}
+    var onHideControls: @MainActor () -> Void = {}
     /// Whether the list is mid-scroll, so the player can stand down its own swipe gestures.
-    var onScrollingChange: (Bool) -> Void = { _ in }
+    var onScrollingChange: @MainActor (Bool) -> Void = { _ in }
     /// How far the list reaches past the panel's own frame on each side. The player pads its
     /// column by its gutter; the lyrics bleed back out to the screen edge and put the gutter back
     /// as content padding (Android's `bleedHorizontally(PLAYER_GUTTER)`), so the bloom has room.

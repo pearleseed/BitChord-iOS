@@ -1,5 +1,6 @@
 import BitChordCore
 import Foundation
+import os
 
 // Ports playback/StreamChoice.kt.
 
@@ -28,7 +29,7 @@ import Foundation
 ///
 /// Thread-safe: the resolver, the read-ahead and the recovery path all call in from their own
 /// threads.
-public final class StreamChoice: @unchecked Sendable {
+public final class StreamChoice: Sendable {
     /// The instance the app shares between the resolver, the cache and the player menu.
     public static let shared = StreamChoice()
 
@@ -44,15 +45,18 @@ public final class StreamChoice: @unchecked Sendable {
 
     public static let maxRemembered = 32
 
-    private struct Choice {
+    private struct Choice: Sendable {
         let stream: ResolvedStream
         let timestamp: TimeInterval
         let substituted: Bool
     }
 
-    private let lock = NSLock()
-    private var chosen: [String: Choice] = [:]
-    private var refusedSubstitutes: [String: TimeInterval] = [:]
+    private struct State: Sendable {
+        var chosen: [String: Choice] = [:]
+        var refusedSubstitutes: [String: TimeInterval] = [:]
+    }
+
+    private let state = OSAllocatedUnfairLock(initialState: State())
     private let now: @Sendable () -> TimeInterval
 
     public convenience init() {
@@ -67,10 +71,10 @@ public final class StreamChoice: @unchecked Sendable {
     /// The stream already serving `videoId`, or nil if this is the first read for it — or the last
     /// one was long enough ago that its URL is no longer worth trusting.
     public func stream(for videoId: String) -> ResolvedStream? {
-        lock.withLock {
-            guard let choice = chosen[videoId] else { return nil }
+        state.withLock { state in
+            guard let choice = state.chosen[videoId] else { return nil }
             if now() - choice.timestamp > Self.ttl {
-                chosen[videoId] = nil
+                state.chosen[videoId] = nil
                 return nil
             }
             return choice.stream
@@ -84,23 +88,23 @@ public final class StreamChoice: @unchecked Sendable {
     ///   a substitution that turns out to be unplayable has somewhere else to fall back to, and a
     ///   YouTube stream that fails has not.
     public func remember(_ stream: ResolvedStream, for videoId: String, substituted: Bool) {
-        lock.withLock {
+        state.withLock { state in
             let timestamp = now()
-            if chosen.count >= Self.maxRemembered {
+            if state.chosen.count >= Self.maxRemembered {
                 // Drop what can no longer be honoured, and only then the oldest of what can. This
                 // used to empty the map, which is the one eviction capable of causing the corruption
                 // this type exists to prevent: every live entry is a promise that a half-filled
                 // cache entry will be finished by the stream that started filling it. Read-ahead
                 // pins the next track before it is reached, so a promise can outlive several other
                 // tracks' worth of entries and the blunt version became reachable.
-                chosen = chosen.filter { timestamp - $0.value.timestamp <= Self.ttl }
-                if chosen.count >= Self.maxRemembered,
-                    let oldest = chosen.min(by: { $0.value.timestamp < $1.value.timestamp })?.key
+                state.chosen = state.chosen.filter { timestamp - $0.value.timestamp <= Self.ttl }
+                if state.chosen.count >= Self.maxRemembered,
+                    let oldest = state.chosen.min(by: { $0.value.timestamp < $1.value.timestamp })?.key
                 {
-                    chosen[oldest] = nil
+                    state.chosen[oldest] = nil
                 }
             }
-            chosen[videoId] = Choice(stream: stream, timestamp: timestamp, substituted: substituted)
+            state.chosen[videoId] = Choice(stream: stream, timestamp: timestamp, substituted: substituted)
         }
     }
 
@@ -110,13 +114,13 @@ public final class StreamChoice: @unchecked Sendable {
     /// substitution from one that died on YouTube's own stream. The two have opposite right
     /// answers: the first should stop substituting, the second has nothing better to try.
     public func isSubstitute(_ videoId: String) -> Bool {
-        lock.withLock { chosen[videoId]?.substituted == true }
+        state.withLock { $0.chosen[videoId]?.substituted == true }
     }
 
     /// Releases `videoId` to be resolved afresh: the queue moved past the track, its cache entry
     /// was discarded after a read error, or ``QualityUpgrade`` replaced the whole stream.
     public func forget(_ videoId: String) {
-        _ = lock.withLock { chosen.removeValue(forKey: videoId) }
+        _ = state.withLock { $0.chosen.removeValue(forKey: videoId) }
     }
 
     /// Stops `videoId` being substituted for ``refusalPeriod`` and sends it to YouTube instead.
@@ -133,27 +137,29 @@ public final class StreamChoice: @unchecked Sendable {
     /// minute) clear up by themselves, and holding one forever would cost the lossless copy of
     /// every track it touched.
     public func refuseSubstitutes(for videoId: String) {
-        lock.withLock {
+        state.withLock { state in
             let timestamp = now()
-            if refusedSubstitutes.count >= Self.maxRemembered {
+            if state.refusedSubstitutes.count >= Self.maxRemembered {
                 // Same eviction as remember(): emptying the map would lift refusals still in force.
-                refusedSubstitutes = refusedSubstitutes.filter { timestamp - $0.value <= Self.refusalPeriod }
-                if refusedSubstitutes.count >= Self.maxRemembered,
-                    let oldest = refusedSubstitutes.min(by: { $0.value < $1.value })?.key
+                state.refusedSubstitutes = state.refusedSubstitutes.filter {
+                    timestamp - $0.value <= Self.refusalPeriod
+                }
+                if state.refusedSubstitutes.count >= Self.maxRemembered,
+                    let oldest = state.refusedSubstitutes.min(by: { $0.value < $1.value })?.key
                 {
-                    refusedSubstitutes[oldest] = nil
+                    state.refusedSubstitutes[oldest] = nil
                 }
             }
-            refusedSubstitutes[videoId] = timestamp
+            state.refusedSubstitutes[videoId] = timestamp
         }
     }
 
     /// Whether a substitution has broken `videoId` recently enough to still count.
     public func substitutesRefused(for videoId: String) -> Bool {
-        lock.withLock {
-            guard let timestamp = refusedSubstitutes[videoId] else { return false }
+        state.withLock { state in
+            guard let timestamp = state.refusedSubstitutes[videoId] else { return false }
             if now() - timestamp <= Self.refusalPeriod { return true }
-            refusedSubstitutes[videoId] = nil
+            state.refusedSubstitutes[videoId] = nil
             return false
         }
     }

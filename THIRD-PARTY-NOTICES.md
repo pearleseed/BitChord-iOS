@@ -35,7 +35,7 @@ A licence is given only where a licence file or a licence statement was found. W
 
 ## Models in this repository
 
-Both models are compiled Core ML (`.mlmodelc`) conversions of the upstream MIT PyTorch checkpoints (`Beat This! final0` and `Open-Unmix UMX-HQ vocals`), verified against BitChord for Android's `v1.10.1` ONNX models (`beat_this_final0_q8.onnx` and `vocals_umxhq_int8.onnx`). They are loaded by `BitChordKit/Sources/Automix/AutomixModelSession.swift` using Apple's Core ML framework. See [Automix models](docs/AUTOMIX-MODELS.md) for regeneration instructions.
+Both models are compiled Core ML (`.mlmodelc`) conversions of the upstream PyTorch checkpoints (`Beat This! final0` and `Open-Unmix UMX-HQ vocals`), verified against BitChord for Android's `v1.10.1` ONNX models (`beat_this_final0_q8.onnx` and `vocals_umxhq_int8.onnx`). They are loaded by `BitChordKit/Sources/Automix/AutomixModelSession.swift` using Apple's Core ML framework. See [Automix models](docs/AUTOMIX-MODELS.md) for regeneration instructions.
 
 | File | Model | Origin | Licence |
 |---|---|---|---|
@@ -78,3 +78,10 @@ No verbatim source from these projects was found in this repository. The Swift c
 
 - BotGuard client page: `BitChordKit/Sources/StreamResolution/PoToken/PoTokenPage.swift` holds the page BitChord for Android ships as `app/src/main/assets/po_token.html`. Neither copy states an origin or a licence. Licence not confirmed.
 - Test fixtures: the `Fixtures/` folders under `BitChordKit/Tests/` and `App/BitChordTests/` hold responses recorded from the services the app talks to, for offline tests. They include a compressed copy of YouTube's player script (`BitChordKit/Tests/StreamResolutionTests/Fixtures/player_ias_*.js.deflate`), lyrics provider responses that contain song lyrics (`BitChordKit/Tests/LyricsTests/Fixtures/`), two album cover images (`BitChordKit/Tests/ThemingTests/Fixtures/*.jpg`) and YouTube Music page and API responses. These remain the property of their owners and are not covered by this repository's licence.
+
+## Distribution Boundary & Compliance Tracking
+
+Prior to any App Store, TestFlight external, or public binary distribution, the following compliance items must be resolved and signed off:
+
+1. **Unverified origin / licence (`PoTokenPage.swift`)**: `BitChordKit/Sources/StreamResolution/PoToken/PoTokenPage.swift` has no confirmed upstream author or licence header; replace with an author-verified implementation or remove from distributed builds unless licensing is confirmed.
+2. **Automix model weights.** Verify the redistribution terms and attribution requirements for the exact `BeatThisFinal0.mlmodelc` and `VocalsUmxhq.mlmodelc` checkpoints listed above, including any restrictions on commercial use. The licence comments in source describe the original port’s assessment.

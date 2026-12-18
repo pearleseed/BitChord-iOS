@@ -23,6 +23,10 @@ public enum BackupFrequency: String, CaseIterable, Codable, Hashable, Sendable, 
         case .monthly: return 30
         }
     }
+
+    public var intervalMillis: Int64? {
+        days > 0 ? Int64(days) * 86_400_000 : nil
+    }
 }
 
 /// Who this install is as far as Google Drive sync is concerned.

@@ -5,7 +5,7 @@ import Foundation
 
 /// JioSaavn: AAC in MP4 up to 320 kbps, answering a search and a stream URL in about 0.4 s — the
 /// one source quick enough to ask before a track plays (``SourceKind/worthPrefetching``).
-public final class JioSaavnSource: MusicSource, @unchecked Sendable {
+public final class JioSaavnSource: MusicSource, Sendable {
     public let config: SourceConfig?
     private let sourceConfig: SourceConfig
     private let service: JioSaavnService

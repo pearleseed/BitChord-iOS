@@ -17,10 +17,10 @@ struct DriveDevicesScreen: View {
 
         List {
             if state.needsDevice {
-                SettingsGroup(footer: L10n.driveNewDeviceFooter, topSpacing: 16) {
+                SettingsGroup(footer: tr(.driveNewDeviceFooter), topSpacing: 16) {
                     SettingsRow(
                         symbol: "icloud.and.arrow.up",
-                        title: L10n.driveNewDevice,
+                        title: tr(.driveNewDevice),
                         subtitle: drive.defaultDeviceName()
                     ) {
                         drive.chooseNewDevice()
@@ -30,33 +30,33 @@ struct DriveDevicesScreen: View {
             }
 
             SettingsGroup(
-                header: L10n.driveRestoreAsHeader,
-                footer: L10n.driveRestoreAsFooter,
+                header: tr(.driveRestoreAsHeader),
+                footer: tr(.driveRestoreAsFooter),
                 topSpacing: state.needsDevice ? 26 : 16
             ) {
                 switch drive.devices {
                 case .unknown, .checking:
-                    SettingsRow(symbol: "icloud", title: L10n.driveDevicesChecking) {
+                    SettingsRow(symbol: "icloud", title: tr(.driveDevicesChecking)) {
                         ProgressView()
                     }
                 case .failed(let message):
                     SettingsRow(
                         symbol: "exclamationmark.circle",
-                        title: L10n.driveDevicesFailed(message)
+                        title: tr(.driveDevicesFailed(message))
                     ) {
                         Task { await drive.refreshDevices() }
                     }
                 case .loaded(let list):
                     let others = list.filter { $0.deviceId != state.identity.deviceId }
                     if others.isEmpty {
-                        SettingsRow(symbol: "icloud", title: L10n.driveDevicesNoneOther)
+                        SettingsRow(symbol: "icloud", title: tr(.driveDevicesNoneOther))
                     } else {
                         ForEach(others) { device in
                             SettingsRow(
                                 symbol: "iphone",
                                 title: device.name,
                                 subtitle: DriveBackupScreen.describe(device: device),
-                                value: L10n.driveRestoreAction
+                                value: tr(.driveRestoreAction)
                             ) {
                                 deviceToRestore = device
                             }
@@ -66,29 +66,29 @@ struct DriveDevicesScreen: View {
             }
         }
         .settingsGroupList()
-        .navigationTitle(L10n.driveDevicesTitle)
+        .navigationTitle(tr(.driveDevicesTitle))
         .navigationBarTitleDisplayMode(.large)
         .task {
             await drive.refreshDevices()
         }
         .alert(
-            deviceToRestore.map { L10n.driveRestoreConfirmTitle($0.name) } ?? "",
+            deviceToRestore.map { tr(.driveRestoreConfirmTitle($0.name)) } ?? "",
             isPresented: Binding(
                 get: { deviceToRestore != nil },
                 set: { if !$0 { deviceToRestore = nil } }
             ),
             presenting: deviceToRestore
         ) { target in
-            Button(L10n.driveRestoreAction, role: .destructive) {
+            Button(tr(.driveRestoreAction), role: .destructive) {
                 drive.restore(as: target, confirmed: true)
                 deviceToRestore = nil
                 dismiss()
             }
-            Button(L10n.cancel, role: .cancel) {
+            Button(tr(.cancel), role: .cancel) {
                 deviceToRestore = nil
             }
         } message: { target in
-            Text(L10n.driveRestoreConfirmBody(target.name))
+            Text(tr(.driveRestoreConfirmBody(target.name)))
         }
     }
 }

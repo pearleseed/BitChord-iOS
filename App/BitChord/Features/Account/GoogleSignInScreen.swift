@@ -60,10 +60,10 @@ struct GoogleSignInScreen: View {
                     .contentShape(Rectangle())
             }
             .foregroundStyle(.primary)
-            .accessibilityLabel(L10n.close)
+            .accessibilityLabel(tr(.close))
 
             VStack(alignment: .leading, spacing: 1) {
-                Text(L10n.signInYoutubeMusic)
+                Text(tr(.signInYoutubeMusic))
                     .font(AppTheme.Typeface.title)
                     .foregroundStyle(.primary)
                     .accessibilityAddTraits(.isHeader)
@@ -78,7 +78,7 @@ struct GoogleSignInScreen: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             if session.pageReady {
-                Button(session.confirming ? L10n.checking : L10n.useThisProfile) {
+                Button(session.confirming ? tr(.checking) : tr(.useThisProfile)) {
                     Task { await confirm() }
                 }
                 .font(.body.weight(.semibold))
@@ -117,9 +117,9 @@ final class GoogleSignInModel {
     private(set) var confirmationFailure: ConfirmationFailure?
     var confirmationHint: String {
         switch confirmationFailure {
-        case .capture: L10n.profileUnavailable
-        case .validation: L10n.somethingWentWrong
-        case nil: L10n.switchProfileHint
+        case .capture: tr(.profileUnavailable)
+        case .validation: tr(.somethingWentWrong)
+        case nil: tr(.switchProfileHint)
         }
     }
     private var started = false

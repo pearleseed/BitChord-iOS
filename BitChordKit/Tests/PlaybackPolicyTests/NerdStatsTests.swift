@@ -128,7 +128,8 @@ final class NerdStatsTests: XCTestCase {
     // MARK: Racing
 
     /// Read-ahead starts races for other tracks on other threads; none may erase another's marker.
-    func testConcurrentRaceStartsAreAllKept() {
+    func testConcurrentRaceStartsAreAllKept() throws {
+        let stats = try XCTUnwrap(self.stats)
         let ids = (0..<200).map { "track-\($0)" }
         DispatchQueue.concurrentPerform(iterations: ids.count) { index in
             stats.onLosslessRaceStart(ids[index])

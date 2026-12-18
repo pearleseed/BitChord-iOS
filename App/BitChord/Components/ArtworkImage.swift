@@ -11,7 +11,7 @@ import os
 // under Caches, and a short fade so covers develop rather than flicker in.
 
 /// Artwork loading with a memory and a disk cache. Thread-safe; one per process.
-final class ArtworkImageCache: @unchecked Sendable {
+final class ArtworkImageCache: Sendable {
     static let shared = ArtworkImageCache()
 
     /// Coil's disk budget in BitChordApplication.kt.
@@ -32,18 +32,27 @@ final class ArtworkImageCache: @unchecked Sendable {
     /// What this cache's memory budget came out at, in decoded bytes.
     let memoryBudgetBytes: Int
 
+    private struct State: Sendable {
+        /// Downloads (or disk reads) running, per URL: every size of a cover shares one.
+        var fetches: [URL: Task<Data?, Never>] = [:]
+        /// Decodes running, per memory key: rows showing the same cover at one size share one.
+        var decodes: [String: Task<UIImage?, Never>] = [:]
+        /// Covers ``diskImage(for:pixels:)`` found missing or unreadable, so a body pass that asks
+        /// again costs nothing; cleared when a load puts the cover in memory.
+        var diskMisses: Set<String> = []
+        var trimScheduled = false
+    }
+
     /// Decoded covers, one per URL and drawn size (see ``memoryKey(_:_:)``).
-    let memory = NSCache<NSString, UIImage>()
+    private let memoryBox = UncheckedSendableBox(NSCache<NSString, UIImage>())
+    var memory: NSCache<NSString, UIImage> { memoryBox.value }
     private let directory: URL
     private let session: URLSession
-    private let lock = NSLock()
-    /// Downloads (or disk reads) running, per URL: every size of a cover shares one.
-    private var fetches: [URL: Task<Data?, Never>] = [:]
-    /// Decodes running, per memory key: rows showing the same cover at one size share one.
-    var decodes: [NSString: Task<UIImage?, Never>] = [:]
-    /// Covers ``diskImage(for:pixels:)`` found missing or unreadable, so a body pass that asks
-    /// again costs nothing; cleared when a load puts the cover in memory. Guarded by `lock`.
-    private var diskMisses: Set<NSString> = []
+    private let state = OSAllocatedUnfairLock(initialState: State())
+    var decodes: [String: Task<UIImage?, Never>] {
+        get { state.withLock { $0.decodes } }
+        set { state.withLock { $0.decodes = newValue } }
+    }
     private static let signposter = OSSignposter(subsystem: "com.music.bitchord", category: "Artwork")
 
     /// `Library/Caches/BitChord/Artwork`, where the shared cache keeps its files.
@@ -70,14 +79,14 @@ final class ArtworkImageCache: @unchecked Sendable {
 
     /// The memory cache's key. A cover decoded for a box of `pixels` is its own bitmap: the same
     /// URL (a video thumbnail carries no size hint) can be drawn in a row and in the player.
-    private static func memoryKey(_ url: URL, _ pixels: Int?) -> NSString {
-        (pixels.map { "\($0)|" } ?? "") + url.absoluteString as NSString
+    private static func memoryKey(_ url: URL, _ pixels: Int?) -> String {
+        (pixels.map { "\($0)|" } ?? "") + url.absoluteString
     }
 
     /// The decoded image already in memory, if any. Cheap enough to call from a view body.
     /// `pixels` is the box it's drawn in, as passed to ``image(for:pixels:)``.
     func memoryImage(for url: URL, pixels: Int? = nil) -> UIImage? {
-        memory.object(forKey: Self.memoryKey(url, pixels))
+        memory.object(forKey: Self.memoryKey(url, pixels) as NSString)
     }
 
     func seedMemory(_ image: UIImage, for url: URL, pixels: Int? = nil) {
@@ -85,7 +94,7 @@ final class ArtworkImageCache: @unchecked Sendable {
     }
 
     func removeMemory(for url: URL, pixels: Int? = nil) {
-        memory.removeObject(forKey: Self.memoryKey(url, pixels))
+        memory.removeObject(forKey: Self.memoryKey(url, pixels) as NSString)
     }
 
     /// The cover's disk copy decoded here and now, for the one frame that can't wait for a task:
@@ -94,19 +103,19 @@ final class ArtworkImageCache: @unchecked Sendable {
     /// asks again is a memory read either way.
     func diskImage(for url: URL, pixels: Int) -> UIImage? {
         let key = Self.memoryKey(url, pixels)
-        guard !url.isFileURL, !lock.withLock({ diskMisses.contains(key) }) else { return nil }
+        guard !url.isFileURL, !state.withLock({ $0.diskMisses.contains(key) }) else { return nil }
         guard let data = try? Data(contentsOf: diskURL(for: url)), let image = Self.decode(data, pixels: pixels) else {
-            _ = lock.withLock { diskMisses.insert(key) }
+            _ = state.withLock { $0.diskMisses.insert(key) }
             return nil
         }
         remember(image, forKey: key)
         return image
     }
 
-    private func remember(_ image: UIImage, forKey key: NSString) {
+    private func remember(_ image: UIImage, forKey key: String) {
         let cost = Int(image.size.width * image.size.height * image.scale * image.scale * 4)
-        memory.setObject(image, forKey: key, cost: cost)
-        _ = lock.withLock { diskMisses.remove(key) }
+        memory.setObject(image, forKey: key as NSString, cost: cost)
+        _ = state.withLock { $0.diskMisses.remove(key) }
     }
 
     /// Memory, then disk, then the network, decoded for a box `pixels` on its long edge (nil: the
@@ -137,12 +146,12 @@ final class ArtworkImageCache: @unchecked Sendable {
     /// main thread and finishes into the cache even when the row that asked has scrolled away.
     private func decodeTask(_ url: URL, pixels: Int?, priority: TaskPriority) -> Task<UIImage?, Never> {
         let key = Self.memoryKey(url, pixels)
-        return lock.withLock {
-            if let running = decodes[key] { return running }
+        return state.withLock { state in
+            if let running = state.decodes[key] { return running }
             // Registered under the lock, so the task can't finish (and deregister) first.
             let made = Task.detached(priority: priority) { [weak self] () -> UIImage? in
                 guard let self else { return nil }
-                defer { self.lock.withLock { self.decodes[key] = nil } }
+                defer { self.state.withLock { $0.decodes[key] = nil } }
                 guard let data = await self.fetchTask(url, priority: priority).value else { return nil }
                 guard let image = Self.decode(data, pixels: pixels) else {
                     // Kept bytes that don't decode go, so the next request downloads the cover
@@ -154,7 +163,7 @@ final class ArtworkImageCache: @unchecked Sendable {
                 self.remember(image, forKey: key)
                 return image
             }
-            decodes[key] = made
+            state.decodes[key] = made
             return made
         }
     }
@@ -162,14 +171,14 @@ final class ArtworkImageCache: @unchecked Sendable {
     /// The bytes at `url`: a file URL's own, else the disk copy, else one download shared by every
     /// caller and kept on disk once it proves to be a picture.
     private func fetchTask(_ url: URL, priority: TaskPriority) -> Task<Data?, Never> {
-        lock.withLock {
-            if let running = fetches[url] { return running }
+        state.withLock { state in
+            if let running = state.fetches[url] { return running }
             let made = Task.detached(priority: priority) { [weak self] () -> Data? in
                 guard let self else { return nil }
-                defer { self.lock.withLock { self.fetches[url] = nil } }
+                defer { self.state.withLock { $0.fetches[url] = nil } }
                 return await self.fetch(url)
             }
-            fetches[url] = made
+            state.fetches[url] = made
             return made
         }
     }
@@ -233,12 +242,10 @@ final class ArtworkImageCache: @unchecked Sendable {
         return directory.appending(path: digest)
     }
 
-    private var trimScheduled = false
-
     private func trimIfNeeded() {
-        let shouldRun: Bool = lock.withLock {
-            guard !trimScheduled else { return false }
-            trimScheduled = true
+        let shouldRun: Bool = state.withLock { state in
+            guard !state.trimScheduled else { return false }
+            state.trimScheduled = true
             return true
         }
         guard shouldRun else { return }
@@ -246,7 +253,7 @@ final class ArtworkImageCache: @unchecked Sendable {
             try? await Task.sleep(for: .seconds(5))
             guard let self else { return }
             self.trim(to: Self.diskLimitBytes)
-            self.lock.withLock { self.trimScheduled = false }
+            self.state.withLock { $0.trimScheduled = false }
         }
     }
 

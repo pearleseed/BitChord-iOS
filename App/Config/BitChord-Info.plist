@@ -4,7 +4,6 @@
 <dict>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
-		<string>com.music.bitchord.analysis</string>
 		<string>com.music.bitchord.saved-list-sync</string>
 		<string>com.music.bitchord.drive-backup</string>
 	</array>
@@ -45,8 +44,6 @@
 	<string>$(GOOGLE_DRIVE_REDIRECT_URI)</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
-		<key>NSAllowsArbitraryLoads</key>
-		<true/>
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
@@ -77,7 +74,6 @@
 	<array>
 		<string>audio</string>
 		<string>fetch</string>
-		<string>processing</string>
 	</array>
 	<key>UILaunchScreen</key>
 	<dict>

@@ -1,33 +1,35 @@
 import Foundation
 import SwiftUI
 
-/// The language the UI is shown in.
+/// Overrides the lookup locale for an in-app language change without relaunching.
 ///
-/// iOS normally owns the per-app language (Settings › BitChord › Language), and that path
-/// keeps working: with no override set, lookups go through the main bundle like any app.
-/// Android lets people pick the language inside the app too, so an override is kept in
-/// UserDefaults and lookups are redirected to that language's `.lproj` without a relaunch.
+/// The app runs in whichever language was chosen here, and restarts reset nothing: every read goes
+/// through ``localized(_:)`` / ``tr(_:)`` against ``locale`` rather than baking the system locale in
+/// at startup.
 enum LanguageBundle {
-    /// UserDefaults key holding the chosen localization identifier ("he", "zh-Hans"...); absent = follow the system.
-    static let overrideKey = "app_language_override"
+    private static let preferenceKey = "app_language"
+    private static let defaultCode = "en"
+    /// Stored when no language has been picked (Android's `SYSTEM_DEFAULT`), or as an invalid pick.
+    static let systemCode = "system"
 
-    /// Every localization the app ships, in the order the language picker lists them.
-    static let supported = [
-        "en", "de", "es", "fr", "he", "hi", "id", "it", "ja", "pl", "pt", "ru", "th", "tr", "vi", "zh-Hans"
+    /// The languages the app ships a localization for, in the picker's order.
+    static let supported: [String] = [
+        "en", "de", "es", "fr", "he", "hi", "id", "it",
+        "ja", "pl", "pt", "ru", "th", "tr", "vi", "zh-Hans"
     ]
 
+    /// The active override tag, or `nil` when following the device language.
     static var override: String? {
-        get { UserDefaults.standard.string(forKey: overrideKey) }
+        get { resolvedOverride() }
         set {
-            if let newValue, supported.contains(newValue) {
-                UserDefaults.standard.set(newValue, forKey: overrideKey)
-            } else {
-                UserDefaults.standard.removeObject(forKey: overrideKey)
+            guard let code = newValue, supported.contains(code) else {
+                UserDefaults.standard.removeObject(forKey: preferenceKey)
+                return
             }
+            UserDefaults.standard.set(code, forKey: preferenceKey)
         }
     }
 
-    /// Bundle that string lookups should use.
     static var current: Bundle {
         guard let code = override,
             let path = Bundle.main.path(forResource: code, ofType: "lproj"),
@@ -36,20 +38,59 @@ enum LanguageBundle {
         return bundle
     }
 
-    /// Locale used for number formatting in localized strings.
     static var locale: Locale {
-        override.map(Locale.init(identifier:)) ?? .current
+        if let code = override { return Locale(identifier: code) }
+        return .current
     }
 
-    /// Hebrew is the one right-to-left language shipped; SwiftUI mirrors the layout from this.
     static var layoutDirection: LayoutDirection {
         layoutDirection(override: override, preferred: Locale.preferredLanguages)
     }
 
-    /// Judged on the language the strings actually come from (`AppLanguage.current`): a system
-    /// language the app doesn't ship, such as Arabic, shows English text and must not mirror it.
     static func layoutDirection(override: String?, preferred: [String]) -> LayoutDirection {
-        let code = AppLanguage.current(override: override, preferred: preferred).code
-        return Locale.Language(identifier: code).characterDirection == .rightToLeft ? .rightToLeft : .leftToRight
+        // Explicit app override: only use that language's writing direction.
+        if let override {
+            let dir = Locale.Language(identifier: override).characterDirection
+            return dir == .rightToLeft ? .rightToLeft : .leftToRight
+        }
+        // System default: follow the first preferred language that bitChord actually localizes
+        // into. If none matches (e.g. Arabic where bitChord falls back to English), UI stays LTR.
+        for tag in preferred where supportedTag(for: tag) != nil {
+            let dir = Locale.Language(identifier: tag).characterDirection
+            return dir == .rightToLeft ? .rightToLeft : .leftToRight
+        }
+        return .leftToRight
     }
+
+    /// Resolves a generated `LocalizedStringResource` using the active in-app language override.
+    static func localized(_ resource: LocalizedStringResource) -> String {
+        var localized = resource
+        localized.locale = locale
+        return String(localized: localized)
+    }
+
+    private static func supportedTag(for identifier: String) -> String? {
+        let lower = identifier.lowercased()
+        if let exact = supported.first(where: { $0.lowercased() == lower }) { return exact }
+        if lower.hasPrefix("zh") {
+            return supported.contains("zh-Hans") ? "zh-Hans" : nil
+        }
+        let lang = Locale.Language(identifier: identifier).languageCode?.identifier.lowercased()
+        return supported.first { $0.lowercased() == lang }
+    }
+
+    private static func resolvedOverride() -> String? {
+        guard let stored = UserDefaults.standard.string(forKey: preferenceKey),
+            supported.contains(stored)
+        else { return nil }
+        return stored
+    }
+
+    /// Resets cached state for unit tests.
+    static func invalidate() {}
+}
+
+/// Resolves a String Catalog resource respecting the active in-app language selection.
+func tr(_ resource: LocalizedStringResource) -> String {
+    LanguageBundle.localized(resource)
 }

@@ -141,23 +141,53 @@ public enum HLSClipAssembler {
 
     // MARK: - Download
 
-    /// The clip at `playlist` as one file's bytes, or nil when any step fails or it would be too big.
-    public static func assemble(from playlist: URL, session: URLSession) async -> Data? {
+    /// Assembles the HLS clip directly into a file on disk using streaming chunk copies so up to
+    /// `maximumBytes` of CMAF segments are never buffered simultaneously in RAM.
+    public static func assembleToFile(from playlist: URL, destination: URL, session: URLSession) async -> Bool {
         guard let playlistText = await text(playlist, session: session),
             let variant = pick(variants(in: playlistText, base: playlist)),
             let mediaText = await text(variant.url, session: session),
             let plan = parts(media: mediaText, base: variant.url).map(coalesce)
-        else { return nil }
+        else { return false }
         let sizes = plan.compactMap { $0.range?.count }
         // Each size is capped first, so their sum can't overflow on a hostile playlist.
-        guard sizes.allSatisfy({ $0 <= maximumBytes }), sizes.reduce(0, +) <= maximumBytes else { return nil }
-        var data = Data()
-        for part in plan {
-            guard !Task.isCancelled, let bytes = await fetch(part, session: session) else { return nil }
-            data.append(bytes)
-            guard data.count <= maximumBytes else { return nil }
+        guard sizes.allSatisfy({ $0 <= maximumBytes }), sizes.reduce(0, +) <= maximumBytes else { return false }
+
+        let temp = destination.deletingLastPathComponent().appending(path: ".\(UUID().uuidString).hls")
+        FileManager.default.createFile(atPath: temp.path(percentEncoded: false), contents: nil)
+        guard let writer = try? FileHandle(forWritingTo: temp) else { return false }
+        var totalWritten = 0
+        var succeeded = false
+        defer {
+            try? writer.close()
+            if !succeeded {
+                try? FileManager.default.removeItem(at: temp)
+            }
         }
-        return data.isEmpty ? nil : data
+        for part in plan {
+            guard !Task.isCancelled else { return false }
+            guard let appended = await streamPart(part, into: writer, currentTotal: &totalWritten, session: session),
+                appended
+            else { return false }
+        }
+        guard totalWritten > 0 else { return false }
+        do {
+            try writer.synchronize()
+            try? FileManager.default.removeItem(at: destination)
+            try FileManager.default.moveItem(at: temp, to: destination)
+            succeeded = true
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// The clip at `playlist` as one file's bytes, or nil when any step fails or it would be too big.
+    public static func assemble(from playlist: URL, session: URLSession) async -> Data? {
+        let temp = FileManager.default.temporaryDirectory.appending(path: "hls-\(UUID().uuidString).mp4")
+        defer { try? FileManager.default.removeItem(at: temp) }
+        guard await assembleToFile(from: playlist, destination: temp, session: session) else { return nil }
+        return try? Data(contentsOf: temp, options: .mappedIfSafe)
     }
 
     /// Playlists are a few kilobytes; anything near this is not one.
@@ -170,26 +200,46 @@ public enum HLSClipAssembler {
         return read(body, 0..<size).flatMap { String(data: $0, encoding: .utf8) }
     }
 
-    /// One part's bytes.
-    private static func fetch(_ part: Part, session: URLSession) async -> Data? {
+    /// Streams one part directly into `writer` in 256 KB chunks.
+    private static func streamPart(
+        _ part: Part,
+        into writer: FileHandle,
+        currentTotal: inout Int,
+        session: URLSession
+    ) async -> Bool? {
         var request = URLRequest(url: part.url)
         if let range = part.range {
             request.setValue("bytes=\(range.lowerBound)-\(range.upperBound - 1)", forHTTPHeaderField: "Range")
         }
-        guard let (status, body, size) = await download(request, session: session) else { return nil }
+        guard let (status, body, size) = await download(request, session: session) else { return false }
         defer { try? body.close() }
+        let copySpan: Range<Int>
         switch (status, part.range) {
         case (200..<300, nil) where size <= maximumBytes:
-            return read(body, 0..<size)
+            copySpan = 0..<size
         case (206, let range?) where size == range.count:
-            return read(body, 0..<size)
-        // A server that ignores the Range header answers 200 with the whole file: the range is
-        // cut out of it here.
+            copySpan = 0..<size
         case (200, let range?) where size >= range.upperBound:
-            return read(body, range)
+            copySpan = range
         default:
-            return nil
+            return false
         }
+        guard !copySpan.isEmpty, currentTotal + copySpan.count <= maximumBytes else { return false }
+        guard (try? body.seek(toOffset: UInt64(copySpan.lowerBound))) != nil else { return false }
+        var remaining = copySpan.count
+        let chunkSize = 256 * 1024
+        while remaining > 0 {
+            guard !Task.isCancelled else { return false }
+            guard let chunk = try? body.read(upToCount: min(remaining, chunkSize)), !chunk.isEmpty else { return false }
+            do {
+                try writer.write(contentsOf: chunk)
+            } catch {
+                return false
+            }
+            remaining -= chunk.count
+            currentTotal += chunk.count
+        }
+        return true
     }
 
     /// `request`'s answer, kept on disk so a body far past the caps is never read into memory.

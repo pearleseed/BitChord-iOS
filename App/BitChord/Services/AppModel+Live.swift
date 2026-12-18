@@ -3,7 +3,7 @@ import AudioCache
 import AudioDSP
 import Automix
 import BitChordCore
-import Canvas
+import CryptoKit
 import Downloads
 import Foundation
 import InnerTube
@@ -20,8 +20,6 @@ import Replay
 import Sources
 import StreamResolution
 import SwiftUI
-import Theming
-import WebKit
 
 extension AppModel {
 
@@ -35,20 +33,15 @@ extension AppModel {
             hasStoredAccounts: !YouTubeAuthStore().sessions.isEmpty,
             hasPlaybackQueue: FirstLaunchPolicy.hasSavedPlaybackQueue(in: playbackDirectory)
         )
-        // Before anything that logs: the file opens with the build and the device, or stays off.
+        AppSettings.shared.runLaunchMigrations()
         DiagnosticLog.shared.setEnabled(AppSettings.shared.keepDiagnosticLog, header: DiagnosticLog.launchHeader())
-        // First, before any cache opens: the first launch of a new build drops what the old one
-        // wrote, the audio cache an earlier build left in Caches included.
         VersionUpdateWipe.run(settings: .shared)
-        // Then whatever is still in Caches (where iOS may purge it) moves to the audio cache's home.
         AudioStreamCache.moveCache()
         let cache: AudioStreamCache?
         do {
             let opened = try AudioStreamCache(
                 configuration: .standard(limitBytes: AppSettings.shared.audioCacheLimitBytes))
             cache = opened
-            // Nothing plays yet, so no partial add-on copy has anyone to finish it (Android's start-up
-            // `dropForeignEntries(keep = emptySet())`). Whole ones stay.
             Task { await opened.dropPartialAddonEntries(keepingTracks: []) }
         } catch {
             DebugLog.e("App", "the audio cache could not be opened; streaming uncached", error: error)
@@ -59,7 +52,7 @@ extension AppModel {
             likeState: .shared,
             searchHistory: .shared,
             network: NetworkMonitor(),
-            innerTube: .shared,
+            innerTube: launch.catalogClient,
             audioCache: cache,
             launch: launch,
             playbackDirectory: playbackDirectory,
@@ -69,8 +62,6 @@ extension AppModel {
         return model
     }
 
-    /// The resolver's walk (StreamResolution's default catalog: VISIONOS first, then the embedded
-    /// player and the cipher tier) and the playback ceiling read live from the per-network setting.
     nonisolated static func streamConfiguration(ceiling: PlaybackQualityCeiling) -> StreamResolver.Configuration {
         var configuration = StreamResolver.Configuration()
         configuration.catalog = streamCatalog
@@ -79,18 +70,63 @@ extension AppModel {
         return configuration
     }
 
-    /// StreamResolution's default walk, in its order.
     nonisolated static var streamCatalog: [StreamClientProfile] {
         StreamClientProfile.defaultCatalog
     }
 
     // MARK: - Startup
 
-    /// Everything that can wait until the first frame: restoring the signed-in session and last
-    /// session's queue, the cache following its size setting, playback observers.
     func start() {
         guard !started else { return }
         started = true
+        bindSettingsTrackers()
+        listenTogether.start()
+        let facts = replayFacts
+        Task.detached(priority: .utility) { facts.load() }
+        currentLyrics.follow(player: player, settings: settings)
+        currentCanvas.follow(app: self)
+
+        let discord = DiscordPresenceObserver(
+            settings: settings,
+            speed: { [weak self] in self?.player.speed ?? 1 },
+            stats: { [weak self] song in
+                guard let player = self?.player, let stats = player.stats,
+                    stats.itemID == player.sources.engineItemID(for: song)
+                else { return nil }
+                return stats
+            }
+        )
+        self.discordObserver = discord
+        let list: [PlaybackEventObserver] = [
+            ScrobblingObserver(
+                settings: settings,
+                listener: { [weak self] in self?.confirmedListener },
+                online: { [network] in network.status.isOnline }),
+            discord,
+            ReplayObserver(recorder: replayRecorder, enrichment: replayEnrichment),
+            YouTubeHistoryObserver(tracker: historyTracker),
+            WidgetSnapshotObserver(player: player),
+            OfflineBackupObserver(
+                backup: offlineBackup,
+                upcoming: { [weak self] in
+                    Array((self?.player.queue.state.upcoming ?? []).prefix(AudioStreamCache.queueDepth))
+                })
+        ]
+        list.forEach(player.addObserver)
+        self.observers = list
+
+        Task { [weak self] in
+            guard let self else { return }
+            await self.restoreListener()
+            try? await Task.sleep(for: .seconds(2))
+            _ = self.downloads
+        }
+        Task(priority: .utility) { [streamResolver] in
+            await streamResolver.prewarm()
+        }
+    }
+
+    private func bindSettingsTrackers() {
         Self.atmosSetting.value = settings.dolbyAtmos
         trackers.append(
             ChangeTracker.track(
@@ -101,7 +137,6 @@ extension AppModel {
                 { [settings, accounts] in settings.premiumAudioEnabled(for: accounts.listenerKey) },
                 apply: { [premiumAudioSetting] enabled in premiumAudioSetting.value = enabled }))
         if let audioCache { _ = audioCache.followLimit(of: settings) }
-        // The settings switch: off deletes the log file, on starts a fresh one.
         trackers.append(
             ChangeTracker.track(
                 { [settings] in settings.keepDiagnosticLog }, initial: false,
@@ -136,122 +171,44 @@ extension AppModel {
                         _ = await self?.savedListSync.handleOptInChanged(likedSongs: false, savedPlaylists: true)
                     }
                 }))
-
-        // Automix measures nothing while it is off or a party is on (every device then moves
-        // through the plain transition together), and at the CPU budget the listener chose.
         trackers.append(
             ChangeTracker.track(
                 { [settings, player] in !settings.smartFadeEnabled || player.isInParty },
-                apply: { [automixStopped] stopped in
-                    automixStopped.value = stopped
-                }))
-        // Direct source stream stands aside during a party: every member starts where the host is.
+                apply: { [automixStopped] stopped in automixStopped.value = stopped }))
         trackers.append(
             ChangeTracker.track(
                 { [player] in player.isInParty },
-                apply: { [qualityCeiling] inParty in
-                    qualityCeiling.setInParty(inParty)
-                }))
+                apply: { [qualityCeiling] inParty in qualityCeiling.setInParty(inParty) }))
         trackers.append(
             ChangeTracker.track(
                 { [settings] in settings.automixPerformanceMode },
-                apply: { [automixBudget] mode in
-                    automixBudget.value = AutomixAnalysisBudget(mode)
-                }))
-        listenTogether.start()
-        // What Replay already knows about each artist, and whether it may ask Last.fm for genres.
+                apply: { [automixBudget] mode in automixBudget.value = AutomixAnalysisBudget(mode) }))
         let facts = replayFacts
-        Task.detached { facts.load() }
         trackers.append(
             ChangeTracker.track(
                 { [settings] in ReplayText.genresAvailable(settings: settings) },
-                apply: {
-                    facts.genresEnabled = $0
-                }))
-        // Lyrics load when the track changes, whether or not the player is open.
-        currentLyrics.follow(player: player, settings: settings)
-        // And the lock screen's animated cover is resolved on the same trigger, for the
-        // `MPMediaItemAnimatedArtwork` the engine publishes.
-        currentCanvas.follow(app: self)
-        // The playing cover and the neighbours a skip lands on are warmed while this track plays.
+                apply: { enabled in facts.genresEnabled = enabled }))
         trackers.append(
             ChangeTracker.track(
-                { [player] in
-                    PlayerArtworkWarmer.targets(in: player.queueState).map(\.videoId)
-                },
+                { [player] in PlayerArtworkWarmer.targets(in: player.queueState).map(\.videoId) },
                 apply: { [player, artworkWarmer] _ in
                     artworkWarmer.schedule(PlayerArtworkWarmer.targets(in: player.queueState))
                 }))
-
-        let discordObserver = DiscordPresenceObserver(
-            settings: settings,
-            speed: { [weak self] in self?.player.speed ?? 1 },
-            stats: { [weak self] song in
-                // Only the figures measured on this row's own copy: after a track change the
-                // engine still reports the outgoing one's until the sampler runs again.
-                guard let player = self?.player, let stats = player.stats,
-                    stats.itemID == player.sources.engineItemID(for: song)
-                else { return nil }
-                return stats
-            }
-        )
-        self.discordObserver = discordObserver
-        let observers: [PlaybackEventObserver] = [
-            ScrobblingObserver(
-                settings: settings,
-                listener: { [weak self] in self?.confirmedListener },
-                online: { [network] in network.status.isOnline }),
-            discordObserver,
-            ReplayObserver(recorder: replayRecorder, enrichment: replayEnrichment),
-            YouTubeHistoryObserver(tracker: historyTracker),
-            WidgetSnapshotObserver(player: player),
-            OfflineBackupObserver(
-                backup: offlineBackup,
-                upcoming: { [weak self] in
-                    Array((self?.player.queue.state.upcoming ?? []).prefix(AudioStreamCache.queueDepth))
-                })
-        ]
-        observers.forEach(player.addObserver)
-        self.observers = observers
-
-        Task { [weak self] in
-            guard let self else { return }
-            await self.restoreListener()
-            // Downloads re-attach to their background session soon after launch, off the first frame.
-            try? await Task.sleep(for: .seconds(2))
-            _ = self.downloads
-        }
-        Task.detached(priority: .utility) { [streamResolver] in
-            await streamResolver.prewarm()
-        }
     }
 
-    /// The app went to the background: write the restart snapshot now.
     func didEnterBackground() {
-        player.flushPersistence()
+        playbackCoordinator.didEnterBackground()
     }
 
     func scenePhaseChanged(_ phase: ScenePhase) {
         isInForeground = phase == .active
         if phase == .active {
-            // Activation diagnostics. One cheap line per activation so a user's pasted log can answer:
-            // which build, which kind of in-app page was on top (for example the sign-in web view),
-            // whether the app published anything to the system, and where the audio is
-            // routed. It is kept in Release builds, so it carries no titles, ids or device names.
-            let top =
-                router.path(for: router.selectedTab).last.map { route in
-                    // The case name only: describing the whole route would build its payload (ids, titles) just to
-                    // cut it off.
-                    Mirror(reflecting: route).children.first?.label ?? String(describing: route)
-                } ?? "root"
+            let top = router.path(for: router.selectedTab).last?.logLabel ?? "root"
             let nowPlayingSet = MPNowPlayingInfoCenter.default().nowPlayingInfo != nil
             let outputs = AVAudioSession.sharedInstance().currentRoute.outputs.prefix(4).map(\.portType.rawValue)
             TrackLog.i(
                 "Activation",
                 "bundle=\(Bundle.main.bundleIdentifier ?? "?") top=\(top) np=\(nowPlayingSet) route=\(outputs)")
-            // Reconcile Discord Rich Presence when returning to the foreground. iOS suspends the
-            // gateway socket when backgrounded without active audio playback (and we do not keep
-            // the app awake in the background for Rich Presence), so the socket may need waking.
             discordObserver?.reconcileForeground()
             if accounts.isSignedIn, settings.autoDownloadLikedSongs || settings.autoSyncSavedPlaylists {
                 savedListSync.setProfileKey(accounts.listenerKey)
@@ -263,17 +220,13 @@ extension AppModel {
                 if active.settings.account != nil {
                     Task { [weak self] in
                         guard let self else { return }
-                        await active.foregroundCatchUpIfNeeded(
-                            isMetered: self.network.status.isMetered == true)
+                        await active.foregroundCatchUpIfNeeded(isMetered: self.network.status.isMetered == true)
                     }
                 }
-            } else if launch.integratesWithSystem, !launch.isUITest,
-                DriveBackupSession.hasStoredAccount()
-            {
+            } else if launch.integratesWithSystem, !launch.isUITest, DriveBackupSession.hasStoredAccount() {
                 Task { [weak self] in
                     guard let self else { return }
-                    await self.driveBackup.foregroundCatchUpIfNeeded(
-                        isMetered: self.network.status.isMetered == true)
+                    await self.driveBackup.foregroundCatchUpIfNeeded(isMetered: self.network.status.isMetered == true)
                 }
             }
         }
@@ -282,19 +235,13 @@ extension AppModel {
                 SavedListRefreshScheduler.scheduleIfNeeded(for: self)
                 DriveBackupRefreshScheduler.scheduleIfNeeded(for: self)
             #endif
-            // Held open until the list is on disk: the process may be suspended a moment from now.
-            let token = UIApplication.shared.beginBackgroundTask(withName: "offline-backup")
-            Task {
-                await offlineBackup.flush()
-                UIApplication.shared.endBackgroundTask(token)
-            }
+            syncCoordinator.flushOfflineBackupInBackground()
             didEnterBackground()
         }
     }
 
     // MARK: - Links
 
-    /// A URL opened into the app (`onOpenURL`, a Universal Link, the Share Extension).
     func open(_ url: URL) {
         guard let link = DeepLink.parse(url) else { return }
         handle(link)
@@ -312,138 +259,73 @@ extension AppModel {
         }
     }
 
-    // MARK: - Files and shares behind rows
+    // MARK: - Listener
 
-    func savedFile(for song: Song) -> SavedAudioFile? {
-        let library = downloadLibrary
-        guard let url = library.savedFileURL(for: song.videoId) else { return nil }
-        let record = library.records[song.videoId]
-        let isYouTube =
-            record.map {
-                $0.origin == .download && url.pathExtension.lowercased() == "m4a"
-                    && ($0.downloadFormat?.hasPrefix("AAC") ?? true)
-            } ?? false
-        return SavedAudioFile(url: url, isYouTubeOrigin: isYouTube)
-    }
-
-    func networkSource(for song: Song) -> (any AudioRangeDataSource)? {
-        if SmbConfig.isSmbId(song.videoId), let stream = song.localUri, SmbConfig.isSmbUrl(stream),
-            settings.isSMBConfigured
-        {
-            let credentials = SmbCredentials(
-                host: settings.smbHost, share: settings.smbShare, basePath: settings.smbBasePath,
-                username: settings.smbUsername, password: settings.smbPassword)
-            let client = SmbClient(credentials: credentials, pool: smbPool(for: credentials))
-            let source = SmbAudioSource(streamURL: stream, client: client)
-            return NetworkShareAudioSource(
-                contentInfo: { try await source.contentInfo() }, read: { try await source.read($0) })
+    func restoreListener() async {
+        if let active = restoreTask {
+            await active.value
+            return
         }
-        if WebDavConfig.isWebDavId(song.videoId), let file = WebDavConfig.fileUrlOf(song.videoId),
-            settings.isWebDAVConfigured
-        {
-            let credentials = WebDavCredentials(
-                url: settings.webdavUrl, username: settings.webdavUsername, password: settings.webdavPassword)
-            let source = WebDavAudioSource(fileURL: file, client: WebDavClient(), credentials: credentials)
-            return NetworkShareAudioSource(
-                contentInfo: { try await source.contentInfo() }, read: { try await source.read($0) })
+        let task = Task {
+            await accounts.restore()
+            listenerRestored = true
+            installListener()
         }
-        return nil
+        restoreTask = task
+        await task.value
+        restoreTask = nil
     }
 
-    /// One pooled SMB session per credentials set, as NetworkLibrary expects.
-    func smbPool(for credentials: SmbCredentials) -> SmbConnectionPool {
-        if let pool = smbPools[credentials] { return pool }
-        let pool = SmbConnectionPool(credentials: credentials, factory: smbSessionFactory)
-        smbPools[credentials] = pool
-        return pool
-    }
-
-    // MARK: - Versions
-
-    /// The music video for a song, or the song for a music video (InnerTube's resolveAudio /
-    /// resolveVideo with Sources' track matcher).
-    func otherVersion(of song: Song) async -> Song? {
-        guard song.privateUploadOwner == nil else { return nil }
-        if song.isVideo {
-            let audio = await repository.resolveAudio(for: song, using: TrackMatcherVersions())
-            return audio.videoId == song.videoId ? nil : audio
+    func ensureListenerRestored() async {
+        if let active = restoreTask {
+            await active.value
+            return
         }
-        return await repository.resolveVideo(for: song, using: TrackMatcherVersions())
-    }
-}
-
-/// A Bool readable from any thread.
-final class AtomicFlag: @unchecked Sendable {
-    let lock = NSLock()
-    private var stored: Bool
-
-    init(_ value: Bool) { stored = value }
-
-    var value: Bool {
-        get { lock.withLock { stored } }
-        set { lock.withLock { stored = newValue } }
-    }
-
-    /// Atomically sets `stored` to `next` and returns the previous value.
-    func exchange(_ next: Bool) -> Bool {
-        lock.withLock {
-            let previous = stored
-            stored = next
-            return previous
+        if !listenerRestored {
+            await restoreListener()
         }
     }
-}
 
-/// A value readable and writable from any thread.
-final class LockedValue<Value: Sendable>: @unchecked Sendable {
-    let lock = NSLock()
-    private var stored: Value
-
-    init(_ value: Value) { stored = value }
-
-    var value: Value {
-        get { lock.withLock { stored } }
-        set { lock.withLock { stored = newValue } }
-    }
-}
-
-/// NetworkLibrary's SMB and WebDAV byte sources behind AudioCache's protocol ("the app adapts in
-/// one line" — NetworkLibrary report): the module can't import AudioCache, so the shapes meet here.
-struct NetworkShareAudioSource: AudioRangeDataSource {
-    let contentInfoProvider: @Sendable () async throws -> RemoteContentInfo
-    let reader: @Sendable (Range<Int64>) async throws -> Data
-
-    init(
-        contentInfo: @escaping @Sendable () async throws -> RemoteContentInfo,
-        read: @escaping @Sendable (Range<Int64>) async throws -> Data
-    ) {
-        contentInfoProvider = contentInfo
-        reader = read
+    var confirmedListener: String? {
+        guard playbackListener == currentListener else { return nil }
+        return playbackListener
     }
 
-    func contentInfo() async throws -> AudioContentInfo {
-        let info = try await contentInfoProvider()
-        return AudioContentInfo(
-            contentLength: info.contentLength,
-            mimeType: info.mimeType ?? RemoteMimeTypes.mimeType(forExtension: info.fileExtension))
+    private var currentListener: String? {
+        if accounts.isSignedIn { return accounts.listenerKey }
+        return accounts.activeAccountId == nil ? "guest" : nil
     }
 
-    func read(_ range: Range<Int64>) async throws -> Data {
-        try await reader(range)
+    func installListener() {
+        let syncProfile = accounts.isSignedIn ? accounts.listenerKey : nil
+        libraryCoordinator.storedSpotifyLibrary?.switchProfile(to: syncProfile)
+        if let sync = activeSavedListSync {
+            sync.setProfileKey(syncProfile)
+        } else if syncProfile != nil, settings.autoDownloadLikedSongs || settings.autoSyncSavedPlaylists {
+            savedListSync.setProfileKey(syncProfile)
+        }
+        let listener = currentListener
+        premiumAudioSetting.value = settings.premiumAudioEnabled(for: accounts.listenerKey)
+        guard listener != playbackListener else { return }
+        likeState.clear()
+        playbackListener = listener
+        let store = listener.flatMap { key -> JSONFileStore? in
+            guard let playbackDirectory else { return nil }
+            let name = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
+            return JSONFileStore(directory: playbackDirectory.appending(path: name))
+        }
+        queue.selectListener(store: store)
+        if isInForeground, syncProfile != nil, settings.autoDownloadLikedSongs || settings.autoSyncSavedPlaylists {
+            Task { [weak self] in
+                _ = await self?.savedListSync.reconcileForegroundIfNeeded()
+            }
+        }
     }
-}
 
-/// Sources' track matcher as InnerTube's version matcher (song ↔ music video).
-struct TrackMatcherVersions: SongVersionMatching {
-    func searchQueries(for song: Song) -> [String] {
-        TrackMatcher.queries(TrackMatcher.targetOf(song))
+    func setLanguage(_ code: String?) {
+        LanguageBundle.override = code
+        languageRevision += 1
     }
 
-    func bestMatch(among candidates: [Song], for song: Song) -> Song? {
-        TrackMatcher.best(candidates, TrackMatcher.targetOf(song))
-    }
-
-    func bestOfficialAudio(forVideo song: Song, among candidates: [Song]) -> Song? {
-        TrackMatcher.bestOfficialAudioForVideo(candidates, TrackMatcher.targetOf(song))
-    }
+    nonisolated static let atmosSetting = AtomicFlag(true)
 }

@@ -34,7 +34,7 @@ extension QualityUpgradeWiringTests {
         let late = try losslessCopy(harness, seconds: 8, name: "staleLate")
         harness.factory.noteResolved(itemID: oldID, videoId: song.videoId, stream: late)
 
-        try await Task.sleep(for: .milliseconds(300))
+        await settleAsyncTasks(ticks: 16)
         XCTAssertEqual(
             harness.player.currentStream?.url, playing.url, "the replaced copy's late answer never describes the row")
         XCTAssertNil(upgrades.status, "and it never starts an upgrade for the replaced copy")
@@ -135,35 +135,39 @@ extension QualityUpgradeWiringTests {
     /// A cached entry already holding lossless bytes gets no second look — and says so, because the
     /// line is the only way a correct verdict can be told from one reached on the wrong track.
     func testAFullyCachedLosslessTrackGetsNoSecondLook() async throws {
-        let cache = try makeTestCache(in: makeTemporaryDirectory(self))
-        let harness = PlayerHarness(test: self, cache: cache)
-        let search = FakeUpgradeSearch()
-        let upgrades = controller(harness, search: search)
-        let song = try harness.song("cachedFlac1", seconds: 6)
-        // A real raw-FLAC file (the PlaybackPolicy tests' fixture): the container AVFoundation
-        // decodes as `flac` and reports as lossless. (FLAC/ALAC written into CAF are refused by the
-        // simulator's AVFoundation through a resource-loaded asset.)
-        let fixture = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .appending(path: "BitChordKit/Tests/PlaybackPolicyTests/Fixtures/audio/flac_24_96.flac")
-        let filled = await cache.fillFullyCachedYouTube(song.videoId, from: fixture, mimeType: "audio/flac")
-        XCTAssertTrue(filled)
+        try await TrackLog.$current.withValue(TrackLog(writesDiagnosticLog: false)) {
+            let cache = try makeTestCache(in: makeTemporaryDirectory(self))
+            let harness = PlayerHarness(test: self, cache: cache)
+            let search = FakeUpgradeSearch()
+            let upgrades = controller(harness, search: search)
+            let song = try harness.song("cachedFlac1", seconds: 6)
+            // A real raw-FLAC file (the PlaybackPolicy tests' fixture): the container AVFoundation
+            // decodes as `flac` and reports as lossless. (FLAC/ALAC written into CAF are refused by the
+            // simulator's AVFoundation through a resource-loaded asset.)
+            let fixture = URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appending(path: "BitChordKit/Tests/PlaybackPolicyTests/Fixtures/audio/flac_24_96.flac")
+            let filled = await cache.fillFullyCachedYouTube(song.videoId, from: fixture, mimeType: "audio/flac")
+            XCTAssertTrue(filled)
 
-        harness.player.play([song], startAt: 0)
-        let queued = try XCTUnwrap(harness.player.songs.first { $0.videoId == song.videoId })
-        await waitUntil("the decoder reports the cached lossless track", timeout: 20) {
-            harness.engine.stats?.itemID == harness.player.sources.engineItemID(for: queued)
-                && harness.engine.stats?.codec != nil
+            harness.player.play([song], startAt: 0)
+            let queued = try XCTUnwrap(harness.player.songs.first { $0.videoId == song.videoId })
+            await waitUntil("the decoder reports and logs the cached lossless track", timeout: 20) {
+                harness.engine.stats?.itemID == harness.player.sources.engineItemID(for: queued)
+                    && harness.engine.stats?.codec != nil
+                    && TrackLog.shared.heldLines.contains {
+                        $0.track == song.videoId && $0.text.contains("from cache; no second look needed")
+                    }
+            }
+
+            XCTAssertTrue(search.searchedTitles.isEmpty, "a track already playing lossless needs no second look")
+            XCTAssertNil(upgrades.status, "and no \"Upgrading quality\" badge flashes")
+            let lines = TrackLog.shared.heldLines.map(\.text)
+            XCTAssertTrue(
+                lines.contains { $0.contains("'\(song.title)'") && $0.contains("from cache; no second look needed") },
+                "\(lines)")
         }
-        try await Task.sleep(for: .seconds(1.5))
-
-        XCTAssertTrue(search.searchedTitles.isEmpty, "a track already playing lossless needs no second look")
-        XCTAssertNil(upgrades.status, "and no \"Upgrading quality\" badge flashes")
-        let lines = TrackLog.shared.heldLines.map(\.text)
-        XCTAssertTrue(
-            lines.contains { $0.contains("'\(song.title)'") && $0.contains("from cache; no second look needed") },
-            "\(lines)")
     }
 
     /// A downloaded track owns its bytes on this device; the cached-track path must not spend data

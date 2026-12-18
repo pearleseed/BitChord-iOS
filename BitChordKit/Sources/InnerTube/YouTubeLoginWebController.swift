@@ -50,6 +50,7 @@
         public let mode: WebSessionMode
         public let webView: WKWebView
         private let initialCookie: String?
+        private let isAllowedURL: @MainActor (URL?, Bool) -> Bool
 
         /// True once a YouTube Music page has finished loading and confirmation can be offered.
         public private(set) var isPageReady = false {
@@ -71,12 +72,19 @@
         ///   - mode: sign in fresh, or switch the channel of an existing account.
         ///   - initialCookie: for ``WebSessionMode/switchChannel``, the saved account's cookie snapshot to
         ///     install before opening YouTube Music.
-        ///   - dataStore: the website data store; nil for the default one, which the app uses.
-        public init(mode: WebSessionMode, initialCookie: String? = nil, dataStore: WKWebsiteDataStore? = nil) {
+        ///   - dataStore: the website data store; nil for an isolated non-persistent store.
+        ///   - isAllowedURL: navigation policy predicate; defaults to Google/YouTube auth hosts.
+        public init(
+            mode: WebSessionMode,
+            initialCookie: String? = nil,
+            dataStore: WKWebsiteDataStore? = nil,
+            isAllowedURL: @escaping @MainActor (URL?, Bool) -> Bool = YouTubeWebLogin.isAllowedAuthURL
+        ) {
             self.mode = mode
             self.initialCookie = initialCookie
+            self.isAllowedURL = isAllowedURL
             let configuration = WKWebViewConfiguration()
-            configuration.websiteDataStore = dataStore ?? .default()
+            configuration.websiteDataStore = dataStore ?? .nonPersistent()
             configuration.applicationNameForUserAgent = YouTubeWebLogin.safariApplicationName
             webView = WKWebView(frame: .zero, configuration: configuration)
             super.init()
@@ -112,11 +120,7 @@
             }
             // The completion-handler form, because a page without ytcfg answers null, which the async
             // overload reports as an error rather than as the fine answer it is.
-            let probe: [String: String]? = await withCheckedContinuation { continuation in
-                webView.evaluateJavaScript(YouTubeWebLogin.ytcfgProbeScript) { result, _ in
-                    continuation.resume(returning: YouTubeWebLogin.probeValues(result))
-                }
-            }
+            let probe = await evaluateYtcfgProbe()
             guard isPageReady, !isTornDown, webView.url == page else { return .failure(.notSignedIn) }
             let outcome = YouTubeWebLogin.captureSession(cookieHeader: header, probeResult: probe)
             if case .failure(let failure) = outcome {
@@ -154,13 +158,50 @@
             webView.load(URLRequest(url: interruptedURL ?? YouTubeWebLogin.startURL(for: mode)))
         }
 
+        private func evaluateYtcfgProbe() async -> [String: String]? {
+            var settled = false
+            var saved: CheckedContinuation<[String: String]?, Never>?
+            let resumeOnce: @MainActor ([String: String]?) -> Void = { value in
+                guard !settled else { return }
+                settled = true
+                let continuation = saved
+                saved = nil
+                continuation?.resume(returning: value)
+            }
+            let timeout = Task { @MainActor in
+                try? await Task.sleep(for: .seconds(5))
+                resumeOnce(nil)
+            }
+            defer { timeout.cancel() }
+            return await withTaskCancellationHandler {
+                await withCheckedContinuation { continuation in
+                    if Task.isCancelled || settled {
+                        settled = true
+                        continuation.resume(returning: nil)
+                        return
+                    }
+                    saved = continuation
+                    webView.evaluateJavaScript(YouTubeWebLogin.ytcfgProbeScript) { result, _ in
+                        resumeOnce(YouTubeWebLogin.probeValues(result))
+                    }
+                }
+            } onCancel: {
+                Task { @MainActor in resumeOnce(nil) }
+            }
+        }
+
         // The completion-handler form, not `async`: the async one answers from a main-actor task, so the
         // navigation waits until the main queue is free to run it.
         public func webView(
             _ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
             decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void
         ) {
-            if navigationAction.targetFrame?.isMainFrame == true {
+            let isMainFrame = navigationAction.targetFrame?.isMainFrame ?? true
+            guard isAllowedURL(navigationAction.request.url, isMainFrame) else {
+                decisionHandler(.cancel)
+                return
+            }
+            if isMainFrame {
                 inFlightURL = navigationAction.request.httpMethod == "GET" ? navigationAction.request.url : nil
             }
             decisionHandler(.allow)

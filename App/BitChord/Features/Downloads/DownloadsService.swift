@@ -41,8 +41,8 @@ enum LocalFolder: String, Hashable, CaseIterable {
     /// The Library card's title, which is what the page bills itself as (`page.title`).
     var title: String {
         switch self {
-        case .downloads: return L10n.downloads
-        case .localMusic: return L10n.localMusic
+        case .downloads: return tr(.downloads)
+        case .localMusic: return tr(.localMusic)
         }
     }
 
@@ -51,7 +51,7 @@ enum LocalFolder: String, Hashable, CaseIterable {
         switch self {
         // Android hard-coded "No downloaded tracks"; it lives in Downloads.xcstrings here.
         case .downloads: return DownloadsText.noDownloadedTracks
-        case .localMusic: return L10n.noLocalAudioFound
+        case .localMusic: return tr(.noLocalAudioFound)
         }
     }
 }
@@ -123,6 +123,7 @@ enum NetworkListing {
     /// (they swallow the error), so an empty answer is checked once more against the server: a
     /// share that refuses the login is not an empty share, and "no audio files" would send the user
     /// hunting through folder paths for a password problem (RemoteListing.kt's reason to exist).
+    @MainActor
     static func state(
         isConfigured: Bool,
         emptyMessage: String,
@@ -144,25 +145,29 @@ enum NetworkListing {
 /// The running app's downloads, library and remote servers.
 @MainActor
 final class LiveDownloadsService: DownloadsService {
-    private unowned let model: AppModel
+    private weak var model: AppModel?
+    private let settings: AppSettings
+    private let fallbackSourceRegistry: SourceRegistry
     private let covers: RemoteCoverLoader
     private let registryOverride: SourceRegistry?
 
     init(model: AppModel, sourceRegistry: SourceRegistry? = nil) {
         self.model = model
+        self.settings = model.settings
+        self.fallbackSourceRegistry = model.sourceRegistry
         covers = RemoteCoverLoader.shared
         registryOverride = sourceRegistry
     }
 
-    private var sourceRegistry: SourceRegistry { registryOverride ?? model.sourceRegistry }
+    private var sourceRegistry: SourceRegistry { registryOverride ?? model?.sourceRegistry ?? fallbackSourceRegistry }
 
-    private var library: DownloadLibrary { model.downloadLibrary }
-    private var settings: AppSettings { model.settings }
-    var localPlaylists: LocalPlaylistStore { model.localPlaylists }
+    private var library: DownloadLibrary? { model?.downloadLibrary }
+    var localPlaylists: LocalPlaylistStore { model?.localPlaylists ?? LocalPlaylistStore(store: nil) }
 
-    var session: DownloadSession { model.downloads.session }
+    var session: DownloadSession { model?.downloads.session ?? DownloadSession() }
 
     var libraryVersion: Int {
+        guard let library else { return 0 }
         var hasher = Hasher()
         hasher.combine(library.saved)
         hasher.combine(library.records.count)
@@ -171,39 +176,48 @@ final class LiveDownloadsService: DownloadsService {
     }
 
     func songs(in folder: LocalFolder) async -> [Song] {
-        await library.listSongs(includeImported: folder == .localMusic)
+        guard let library else { return [] }
+        return await library.listSongs(includeImported: folder == .localMusic)
     }
 
     func playlistSongs() async -> [Song] {
-        await library.listSongs(includeImported: true)
+        guard let library else { return [] }
+        return await library.listSongs(includeImported: true)
     }
 
     func visibleSongs(for playlist: LocalPlaylist, among songs: [Song]) -> [Song] {
-        library.visiblePlaylistSongs(savedIDs: playlist.trackIDs, among: songs)
+        guard let library else { return [] }
+        return library.visiblePlaylistSongs(savedIDs: playlist.trackIDs, among: songs)
     }
 
     func trackIDs(for song: Song) -> [String] {
-        library.trackIDs(for: song)
+        library?.trackIDs(for: song) ?? [song.videoId]
     }
 
     var presentTrackIDs: Set<String> {
-        Set(library.saved.keys)
+        Set(library?.saved.keys ?? [:].keys)
     }
 
-    func collections(among songs: [Song]) -> [DownloadedCollection] { library.collectionsAmong(songs) }
-    func isDownloaded(_ videoId: String) -> Bool { library.isDownloaded(videoId) }
-    func delete(_ videoIds: [String]) -> DownloadDeletion { library.delete(videoIds) }
+    func collections(among songs: [Song]) -> [DownloadedCollection] { library?.collectionsAmong(songs) ?? [] }
+    func isDownloaded(_ videoId: String) -> Bool { library?.isDownloaded(videoId) ?? false }
+    func delete(_ videoIds: [String]) -> DownloadDeletion {
+        library?.delete(videoIds) ?? DownloadDeletion(deletedFiles: 0, freedBytes: 0)
+    }
 
     func importFiles(at urls: [URL]) async -> LocalImportResult {
-        await LocalMusicImporter(library: library, filterNonMusicAudio: settings.filterNonMusicAudio).importItems(
-            at: urls)
+        guard let library else {
+            return LocalImportResult(
+                skipped: urls.map { .init(name: $0.lastPathComponent, reason: "Library unavailable") })
+        }
+        return await LocalMusicImporter(library: library, filterNonMusicAudio: settings.filterNonMusicAudio)
+            .importItems(at: urls)
     }
 
     func exportEligibility(for song: Song) -> FileTransferPolicy.ExportEligibility {
         let record = savedRecord(for: song)
         let isProtected = song.privateUploadOwner != nil || record?.isProtected == true
         let isSourcePermitted = isSourcePermittedForExport(song: song, record: record)
-        if let record {
+        if let record, let library {
             return FileTransferPolicy.evaluate(
                 record: record,
                 in: library.store,
@@ -212,7 +226,7 @@ final class LiveDownloadsService: DownloadsService {
             )
         }
         let fileURL =
-            library.savedFileURL(for: song.videoId)
+            library?.savedFileURL(for: song.videoId)
             ?? song.localUri.flatMap(URL.init(string:)).flatMap { $0.isFileURL ? $0 : nil }
         let ext = fileURL?.pathExtension.lowercased() ?? ""
         let suggested =
@@ -227,6 +241,7 @@ final class LiveDownloadsService: DownloadsService {
     }
 
     private func savedRecord(for song: Song) -> SavedTrackRecord? {
+        guard let library else { return nil }
         if let direct = library.records[song.videoId] { return direct }
         if let uri = song.localUri, let url = URL(string: uri), let path = library.store.relativePath(of: url) {
             return library.records.values.first { $0.path == path }
@@ -250,19 +265,19 @@ final class LiveDownloadsService: DownloadsService {
         return true
     }
 
-    func cancelDownload(_ videoId: String) { model.downloads.cancel(videoId) }
-    func retryDownload(_ videoId: String) { model.downloads.retry(videoId) }
-    var isWaitingForWiFi: Bool { model.downloads.isWaitingForWiFi }
-    var isSyncingLists: Bool { model.activeSavedListSync?.isSyncing ?? false }
+    func cancelDownload(_ videoId: String) { model?.downloads.cancel(videoId) }
+    func retryDownload(_ videoId: String) { model?.downloads.retry(videoId) }
+    var isWaitingForWiFi: Bool { model?.downloads.isWaitingForWiFi ?? false }
+    var isSyncingLists: Bool { model?.activeSavedListSync?.isSyncing ?? false }
 
     func refreshSavedLists() async {
-        guard model.accounts.isSignedIn,
+        guard let model, model.accounts.isSignedIn,
             model.settings.autoDownloadLikedSongs || model.settings.autoSyncSavedPlaylists
         else { return }
         model.savedListSync.setProfileKey(model.accounts.listenerKey)
         let result = await model.savedListSync.reconcileManual()
         if result.deferredForWiFi {
-            model.player.notice = QueueNotice(message: L10n.wifiOnlyDownloadRefusal, symbol: "wifi.slash")
+            model.player.notice = QueueNotice(message: tr(.wifiOnlyDownloadRefusal), symbol: "wifi.slash")
         }
     }
 
@@ -294,7 +309,7 @@ final class LiveDownloadsService: DownloadsService {
     /// The file behind a row: the verified saved file, else the row's own `file://` URI.
     private func uploadItem(_ song: Song) -> WebDavUploads.UploadItem? {
         let file =
-            library.savedFileURL(for: song.videoId)
+            library?.savedFileURL(for: song.videoId)
             ?? song.localUri.flatMap(URL.init(string:)).flatMap { $0.isFileURL ? $0 : nil }
         guard let file else { return nil }
         return WebDavUploads.UploadItem(id: song.videoId, fileURL: file, title: song.title, artist: song.artist)
@@ -318,18 +333,19 @@ final class LiveDownloadsService: DownloadsService {
     func listNetworkLibrary(_ kind: NetworkLibraryKind) async -> LoadState<[Song]> {
         switch kind {
         case .smb:
+            guard let model else { return .error(tr(.smbEmpty)) }
             let credentials = smbCredentials
             let repository = SmbRepository(
                 credentials: credentials,
                 client: SmbClient(credentials: credentials, pool: model.smbPool(for: credentials)))
             return await NetworkListing.state(
-                isConfigured: repository.isConfigured, emptyMessage: L10n.smbEmpty,
+                isConfigured: repository.isConfigured, emptyMessage: tr(.smbEmpty),
                 songs: { await repository.getSongs() },
                 probe: { try await repository.testConnection() })
         case .webDAV:
             let repository = WebDavRepository(credentials: webDavCredentials, client: WebDavClient())
             return await NetworkListing.state(
-                isConfigured: repository.isConfigured, emptyMessage: L10n.webdavEmpty,
+                isConfigured: repository.isConfigured, emptyMessage: tr(.webdavEmpty),
                 songs: { await repository.getSongs() },
                 probe: { try await repository.testConnection() })
         }
@@ -337,8 +353,14 @@ final class LiveDownloadsService: DownloadsService {
 
     func remoteArtwork(for song: Song) async -> URL? {
         let smb = smbCredentials
+        let smbClient: SmbClient? =
+            if smb.isConfigured, let model {
+                SmbClient(credentials: smb, pool: model.smbPool(for: smb))
+            } else {
+                nil
+            }
         let access = RemoteLibraryAccess(
-            smbClient: smb.isConfigured ? SmbClient(credentials: smb, pool: model.smbPool(for: smb)) : nil,
+            smbClient: smbClient,
             smbShare: smb.share,
             webdav: settings.isWebDAVConfigured ? webDavCredentials : nil,
             settingsKey: networkSettingsKey(.smb) + "#" + networkSettingsKey(.webDAV)
@@ -374,34 +396,25 @@ final class DownloadsContext {
         self.service = service
     }
 
-    /// One context per model. The model is held weakly beside its context and checked on the way
-    /// out: an identifier is only an address, and a model made where a released one lived (tests
-    /// build many) must not inherit a context whose service points at the dead one.
-    private struct Entry {
-        weak var model: AppModel?
-        let context: DownloadsContext
+    static func shared(for model: AppModel) -> DownloadsContext {
+        model.downloadsContext
     }
 
-    @ObservationIgnored private static var contexts: [ObjectIdentifier: Entry] = [:]
-
-    static func shared(for model: AppModel) -> DownloadsContext {
-        let key = ObjectIdentifier(model)
-        if let entry = contexts[key], entry.model === model { return entry.context }
+    static func makeDefault(for model: AppModel) -> DownloadsContext {
         var service: DownloadsService = LiveDownloadsService(model: model)
         #if DEBUG
-            if let demo = DownloadsDemoService.requested() { service = demo }
+            if let demo = DownloadsDemoService.requested(model: model) { service = demo }
         #endif
         let context = DownloadsContext(service: service)
         context.notify = { [weak model] message, symbol in
             model?.player.notice = QueueNotice(message: message, symbol: symbol)
         }
-        contexts[key] = Entry(model: model, context: context)
         return context
     }
 
     /// Puts `context` in place for `model` (tests and the screenshot fixtures).
     static func install(_ context: DownloadsContext, for model: AppModel) {
-        contexts[ObjectIdentifier(model)] = Entry(model: model, context: context)
+        model.installDownloadsContext(context)
     }
 
     // MARK: - WebDAV upload
@@ -412,7 +425,7 @@ final class DownloadsContext {
         guard !songs.isEmpty else { return }
         // Android's progress lived in a notification; iOS has no ongoing notifications (PORTING §4),
         // so the start of the batch is said in the app instead.
-        notify(L10n.uploadingSongCount(songs.count), "arrow.up.circle")
+        notify(tr(.uploadingSongCount(songs.count)), "arrow.up.circle")
         // One batch at a time: the prompt answers one clash, so a second batch must not take over
         // the clash the first one is waiting on.
         let previous = lastUpload
@@ -429,7 +442,7 @@ final class DownloadsContext {
             await self?.ask(request) ?? WebDavUploads.Resolution(choice: .skip, applyToAll: true)
         }
         if summary.total > 0 {
-            notify(L10n.webdavUploadSummary(summary.uploaded, summary.skipped, summary.failed), nil)
+            notify(tr(.webdavUploadSummary(summary.uploaded, summary.skipped, summary.failed)), nil)
         }
         if summary.uploaded > 0 { webDAVRevision += 1 }
     }

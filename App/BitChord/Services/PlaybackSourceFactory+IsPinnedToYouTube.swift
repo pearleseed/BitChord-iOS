@@ -243,15 +243,15 @@ extension PlaybackSourceFactory {
         _ waiting: Task<ResolvedStream, Error>, until isPlaying: @escaping @Sendable () async -> Bool,
         poll: Duration = .milliseconds(150)
     ) async -> ResolvedStream? {
-        let first = FirstAnswer()
+        let once = OneShotContinuation<ResolvedStream?>()
         // A skip cancels the open: the wait ends there too, and `waiting` runs on regardless.
         return await withTaskCancellationHandler {
             await withCheckedContinuation { (continuation: CheckedContinuation<ResolvedStream?, Never>) in
-                first.hold(continuation)
+                once.wait(continuation)
                 let watcher = Task {
                     while !Task.isCancelled {
                         if await isPlaying() {
-                            first.answer(nil)
+                            once.resume(returning: nil)
                             return
                         }
                         try? await Task.sleep(for: poll)
@@ -260,38 +260,11 @@ extension PlaybackSourceFactory {
                 Task {
                     let found = try? await waiting.value
                     watcher.cancel()
-                    first.answer(found)
+                    once.resume(returning: found)
                 }
             }
         } onCancel: {
-            first.answer(nil)
+            once.resume(returning: nil)
         }
-    }
-}
-
-/// Resumes a continuation once, with the first answer any racer gives, including one given
-/// before the continuation was handed over.
-private final class FirstAnswer: @unchecked Sendable {
-    let lock = NSLock()
-    var continuation: CheckedContinuation<ResolvedStream?, Never>?
-    var answered: ResolvedStream??
-
-    func hold(_ continuation: CheckedContinuation<ResolvedStream?, Never>) {
-        let early = lock.withLock { () -> ResolvedStream?? in
-            if let answered { return answered }
-            self.continuation = continuation
-            return nil
-        }
-        if let early { continuation.resume(returning: early) }
-    }
-
-    func answer(_ value: ResolvedStream?) {
-        let waiting = lock.withLock { () -> CheckedContinuation<ResolvedStream?, Never>? in
-            guard answered == nil else { return nil }
-            answered = .some(value)
-            defer { continuation = nil }
-            return continuation
-        }
-        waiting?.resume(returning: value)
     }
 }

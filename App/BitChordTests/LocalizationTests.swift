@@ -20,31 +20,38 @@ final class LocalizationTests: XCTestCase {
 
     func testEnglishIsTheFallback() {
         LanguageBundle.override = "en"
-        XCTAssertEqual(L10n.cancel, "Cancel")
-        XCTAssertEqual(L10n.songCountPlural(1), "1 song")
-        XCTAssertEqual(L10n.songCountPlural(3), "3 songs")
+        XCTAssertEqual(tr(.cancel), "Cancel")
+        XCTAssertEqual(tr(.songCountPlural(1)), "1 song")
+        XCTAssertEqual(tr(.songCountPlural(3)), "3 songs")
     }
 
     func testOverrideSwitchesLanguageWithoutRelaunch() {
         LanguageBundle.override = "de"
-        XCTAssertEqual(L10n.cancel, "Abbrechen")
+        XCTAssertEqual(tr(.cancel), "Abbrechen")
         LanguageBundle.override = "he"
-        XCTAssertEqual(L10n.cancel, "ביטול")
+        XCTAssertEqual(tr(.cancel), "ביטול")
     }
 
     func testRussianUsesAllPluralCategories() {
         LanguageBundle.override = "ru"
-        XCTAssertEqual(L10n.songCountPlural(1), "1 песня")
-        XCTAssertEqual(L10n.songCountPlural(3), "3 песни")
-        XCTAssertEqual(L10n.songCountPlural(5), "5 песен")
+        XCTAssertEqual(tr(.songCountPlural(1)), "1 песня")
+        XCTAssertEqual(tr(.songCountPlural(3)), "3 песни")
+        XCTAssertEqual(tr(.songCountPlural(5)), "5 песен")
+        XCTAssertEqual(tr(.playlistCount(1)), "1 плейлист")
+        XCTAssertEqual(tr(.playlistCount(3)), "3 плейлиста")
+        XCTAssertEqual(tr(.playlistCount(5)), "5 плейлистов")
+        XCTAssertEqual(tr(.playlistOrderMovesCount(1)), "1 перемещение")
+        XCTAssertEqual(tr(.playlistOrderMovesCount(3)), "3 перемещения")
+        XCTAssertEqual(tr(.playlistOrderMovesCount(5)), "5 перемещений")
+        XCTAssertEqual(tr(.replayYearPlayedTimes("3", count: 3)), "Прослушано 3 раза")
     }
 
     func testTextCountPluralsSelectOnTheNumberButPrintTheText() {
         LanguageBundle.override = "en"
-        XCTAssertEqual(L10n.replayPlayCount(1, formatted: "1"), "1 play")
-        XCTAssertEqual(L10n.replayPlayCount(1_234, formatted: "1,234"), "1,234 plays")
+        XCTAssertEqual(tr(.replayPlayCount("1", count: 1)), "1 play")
+        XCTAssertEqual(tr(.replayPlayCount("1,234", count: 1_234)), "1,234 plays")
         LanguageBundle.override = "de"
-        XCTAssertEqual(L10n.replayPlayCount(2, formatted: "2"), "2 Wiedergaben")
+        XCTAssertEqual(tr(.replayPlayCount("2", count: 2)), "2 Wiedergaben")
     }
 
     func testEveryShippedLanguageHasALocalizationBundle() {
@@ -73,63 +80,63 @@ final class LocalizationTests: XCTestCase {
 
     func testAutomixArtTransitionStringsResolveInEnglish() {
         LanguageBundle.override = "en"
-        XCTAssertEqual(L10n.automixArtTransition, "Art transition")
-        XCTAssertEqual(L10n.automixArtTransitionSubtitle, "Smoothly blends cover art between tracks during Automix.")
-        XCTAssertEqual(L10n.automixMiniArtTransition, "Mini-player art transition")
+        XCTAssertEqual(tr(.automixArtTransition), "Art transition")
+        XCTAssertEqual(tr(.automixArtTransitionSubtitle), "Smoothly blends cover art between tracks during Automix.")
+        XCTAssertEqual(tr(.automixMiniArtTransition), "Mini-player art transition")
         XCTAssertEqual(
-            L10n.automixMiniArtTransitionSubtitle,
+            tr(.automixMiniArtTransitionSubtitle),
             "Shows artwork transitions in the mini-player during Automix.")
     }
 
     func testBestPartStringsResolveInEnglish() {
         LanguageBundle.override = "en"
-        XCTAssertEqual(L10n.bestPart, "Best Part")
-        XCTAssertEqual(L10n.showBestPart, "Best Part button")
+        XCTAssertEqual(tr(.bestPart), "Best Part")
+        XCTAssertEqual(tr(.showBestPart), "Best Part button")
         XCTAssertEqual(
-            L10n.showBestPartSubtitle,
+            tr(.showBestPartSubtitle),
             "A button on the artwork that skips to the part of the song people replay most")
     }
 
     func testAnnualReplayStringsAndPluralsResolveInEnglish() {
         LanguageBundle.override = "en"
-        XCTAssertEqual(L10n.replayYearOpen("2026"), "Open your Replay 2026")
-        XCTAssertEqual(L10n.replayYearBuilding, "Building your year…")
-        XCTAssertEqual(L10n.replayYearBusiestStart, "Your biggest day was")
-        XCTAssertEqual(L10n.replayYearClockStart, "You came alive around")
-        XCTAssertEqual(L10n.replayYearNightOwl, "Night Owl")
-        XCTAssertEqual(L10n.replayYearMinutesWord(1), "minute")
-        XCTAssertEqual(L10n.replayYearMinutesWord(42), "minutes")
-        XCTAssertEqual(L10n.replayYearPlayedTimes(1, formatted: "1"), "Played 1 time")
-        XCTAssertEqual(L10n.replayYearPlayedTimes(12, formatted: "12"), "Played 12 times")
-        XCTAssertEqual(L10n.replayYearSongsWord(1), "song")
-        XCTAssertEqual(L10n.replayYearSongsWord(5), "songs")
-        XCTAssertEqual(L10n.replayYearMute, "Mute the story")
-        XCTAssertEqual(L10n.replayYearUnmute, "Unmute the story")
+        XCTAssertEqual(tr(.replayYearOpen("2026")), "Open your Replay 2026")
+        XCTAssertEqual(tr(.replayYearBuilding), "Building your year…")
+        XCTAssertEqual(tr(.replayYearBusiestStart), "Your biggest day was")
+        XCTAssertEqual(tr(.replayYearClockStart), "You came alive around")
+        XCTAssertEqual(tr(.replayYearNightOwl), "Night Owl")
+        XCTAssertEqual(tr(.replayYearMinutesWord(count: 1)), "minute")
+        XCTAssertEqual(tr(.replayYearMinutesWord(count: 42)), "minutes")
+        XCTAssertEqual(tr(.replayYearPlayedTimes("1", count: 1)), "Played 1 time")
+        XCTAssertEqual(tr(.replayYearPlayedTimes("12", count: 12)), "Played 12 times")
+        XCTAssertEqual(tr(.replayYearSongsWord(count: 1)), "song")
+        XCTAssertEqual(tr(.replayYearSongsWord(count: 5)), "songs")
+        XCTAssertEqual(tr(.replayYearMute), "Mute the story")
+        XCTAssertEqual(tr(.replayYearUnmute), "Unmute the story")
     }
 
     func testDriveBackupStringsResolveInEnglish() {
         LanguageBundle.override = "en"
-        XCTAssertEqual(L10n.driveBackupTitle, "Google Drive backup")
-        XCTAssertEqual(L10n.driveBackupRowSubtitle, "Back up and sync Replay across your devices")
-        XCTAssertEqual(L10n.driveSyncNow, "Sync now")
-        XCTAssertEqual(L10n.driveConnect, "Connect Google Drive")
-        XCTAssertEqual(L10n.driveSignInAgain, "Sign in")
-        XCTAssertEqual(L10n.driveFrequencyDaily, "Daily")
-        XCTAssertEqual(L10n.driveFrequencyWeekly, "Weekly")
-        XCTAssertEqual(L10n.driveFrequencyMonthly, "Monthly")
-        XCTAssertEqual(L10n.driveOverCellular, "Sync over mobile data")
-        XCTAssertEqual(L10n.driveDevicesTitle, "Back up or restore as")
-        XCTAssertEqual(L10n.driveNewDevice, "Back up as a new device")
-        XCTAssertEqual(L10n.driveRestoreAction, "Restore")
-        XCTAssertEqual(L10n.driveRestoreConfirmTitle("Pixel 9"), "Restore as Pixel 9?")
-        XCTAssertEqual(L10n.driveSyncUploading(2, 5), "Uploading month 2 of 5")
-        XCTAssertEqual(L10n.driveSyncDownloading("iPad", 1, 3), "Downloading from iPad · 1 of 3")
+        XCTAssertEqual(tr(.driveBackupTitle), "Google Drive backup")
+        XCTAssertEqual(tr(.driveBackupRowSubtitle), "Back up and sync Replay across your devices")
+        XCTAssertEqual(tr(.driveSyncNow), "Sync now")
+        XCTAssertEqual(tr(.driveConnect), "Connect Google Drive")
+        XCTAssertEqual(tr(.driveSignInAgain), "Sign in")
+        XCTAssertEqual(tr(.driveFrequencyDaily), "Daily")
+        XCTAssertEqual(tr(.driveFrequencyWeekly), "Weekly")
+        XCTAssertEqual(tr(.driveFrequencyMonthly), "Monthly")
+        XCTAssertEqual(tr(.driveOverCellular), "Sync over mobile data")
+        XCTAssertEqual(tr(.driveDevicesTitle), "Back up or restore as")
+        XCTAssertEqual(tr(.driveNewDevice), "Back up as a new device")
+        XCTAssertEqual(tr(.driveRestoreAction), "Restore")
+        XCTAssertEqual(tr(.driveRestoreConfirmTitle("Pixel 9")), "Restore as Pixel 9?")
+        XCTAssertEqual(tr(.driveSyncUploading(Int32(2), Int32(5))), "Uploading month 2 of 5")
+        XCTAssertEqual(tr(.driveSyncDownloading("iPad", Int32(1), Int32(3))), "Downloading from iPad · 1 of 3")
     }
 
     func testFileImportAndExportStringsResolveInEnglish() {
         LanguageBundle.override = "en"
-        XCTAssertEqual(L10n.filterNonMusicAudio, "Filter non-music audio")
-        XCTAssertFalse(L10n.filterNonMusicAudioSubtitle.isEmpty)
+        XCTAssertEqual(tr(.filterNonMusicAudio), "Filter non-music audio")
+        XCTAssertFalse(tr(.filterNonMusicAudioSubtitle).isEmpty)
         XCTAssertEqual(DownloadsText.exportToFiles, "Export to Files")
         XCTAssertEqual(DownloadsText.exportUnavailable, "Unavailable")
         XCTAssertEqual(DownloadsText.importFromFiles, "Import from Files")
@@ -143,5 +150,10 @@ final class LocalizationTests: XCTestCase {
         XCTAssertEqual(
             DownloadsText.localRejectionMessage(.truncatedOrUnreadable(reason: "truncated")),
             "Can't be played on this device")
+        LanguageBundle.override = "de"
+        XCTAssertEqual(DownloadsText.exportToFiles, "In Dateien exportieren")
+        XCTAssertEqual(DownloadsText.importFromFiles, "Aus Dateien importieren")
+        LanguageBundle.override = "he"
+        XCTAssertEqual(DownloadsText.exportToFiles, "ייצא לקבצים")
     }
 }

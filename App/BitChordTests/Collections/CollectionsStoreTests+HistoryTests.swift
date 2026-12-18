@@ -39,10 +39,10 @@ final class HistoryTests: XCTestCase {
         service.isSignedIn = false
         let (store, _) = makeCollectionsStore(service)
         await store.loadHistory()
-        XCTAssertEqual(store.history.errorMessage, L10n.historySignInRequired)
+        XCTAssertEqual(store.history.errorMessage, tr(.historySignInRequired))
         service.isSignedIn = true
         await store.loadHistory()
-        XCTAssertEqual(store.history.errorMessage, L10n.historyEmpty)
+        XCTAssertEqual(store.history.errorMessage, tr(.historyEmpty))
     }
 
     func testFailedRemovalKeepsBothPlaysInPlaceAndCanBeRetried() async throws {
@@ -56,7 +56,7 @@ final class HistoryTests: XCTestCase {
         service.failWrites = true
         await store.removeFromHistory(rows[2].id)
         XCTAssertEqual(store.history.value?.map(\.id), rows.map(\.id))
-        XCTAssertEqual(notices, [L10n.removeFromHistoryFailed])
+        XCTAssertEqual(notices, [tr(.removeFromHistoryFailed)])
 
         service.failWrites = false
         await store.removeFromHistory(rows[2].id)
@@ -108,9 +108,9 @@ final class HistoryTests: XCTestCase {
             SongActionsSheet(song: row.song, historyEntryID: row.id), model: model, inNavigation: false,
             inScene: true, settle: 0.8)
         let control = await host.view.control(
-            identifier: "songActions.removeFromHistory", label: L10n.removeFromHistory)
+            identifier: "songActions.removeFromHistory", label: tr(.removeFromHistory))
         XCTAssertTrue(try XCTUnwrap(control).accessibilityActivate())
-        await waitUntil("the last play is removed") { store.history.errorMessage == L10n.historyEmpty }
+        await waitUntil("the last play is removed") { store.history.errorMessage == tr(.historyEmpty) }
         XCTAssertEqual(model.searchHistory.recent, [recent])
         XCTAssertEqual(store.replayCards, [card])
     }
@@ -149,19 +149,19 @@ final class SongActionsMenuTests: XCTestCase {
         }
 
         // Like: the player's rating, which the sheet shows in place.
-        try await tap("songActions.like", L10n.like)
+        try await tap("songActions.like", tr(.like))
         await waitUntil("the song is liked") { model.player.likeStatus(of: song) == .like }
         // Download.
-        try await tap("songActions.download", L10n.download)
+        try await tap("songActions.download", tr(.download))
         XCTAssertEqual(enqueued.first?.map(\.videoId), ["search1"])
         // Play next / add to queue go through the player's queue.
-        try await tap("songActions.playNext", L10n.playNext)
-        XCTAssertEqual(model.player.notice?.message, L10n.songWillPlayNext)
-        try await tap("songActions.addToQueue", L10n.addToQueue)
-        XCTAssertEqual(model.player.notice?.message, L10n.songAddedToQueue)
+        try await tap("songActions.playNext", tr(.playNext))
+        XCTAssertEqual(model.player.notice?.message, tr(.songWillPlayNext))
+        try await tap("songActions.addToQueue", tr(.addToQueue))
+        XCTAssertEqual(model.player.notice?.message, tr(.songAddedToQueue))
         // Open album / artist route to their pages.
-        try await tap("songActions.openAlbum", L10n.openAlbum)
-        try await tap("songActions.openArtist", L10n.openArtist)
+        try await tap("songActions.openAlbum", tr(.openAlbum))
+        try await tap("songActions.openArtist", tr(.openArtist))
         XCTAssertEqual(model.router.path(for: model.router.selectedTab).map(\.browseId), ["MPREb_ram", "UCartist"])
         // Share builds the track's link; the row is a ShareLink, which a test cannot tap.
         XCTAssertEqual(
@@ -194,9 +194,9 @@ final class SongActionsMenuTests: XCTestCase {
             XCTAssertTrue(row.accessibilityActivate(), "the \(label) row took no tap")
         }
 
-        try await tap("sleepTimer.afterThisSong", L10n.afterThisSong)
+        try await tap("sleepTimer.afterThisSong", tr(.afterThisSong))
         XCTAssertEqual(model.player.sleepTimer?.afterTrack, true)
-        try await tap("sleepTimer.off", L10n.turnOffTimer)
+        try await tap("sleepTimer.off", tr(.turnOffTimer))
         XCTAssertNil(model.player.sleepTimer)
     }
 
@@ -224,20 +224,20 @@ final class SongActionsMenuTests: XCTestCase {
         let online = CollectionsFixtures.song("online01", "Digital Love")
         let onlineHost = await host(
             SongActionsSheet(song: online), model: model, inNavigation: false, inScene: true, settle: 0.6)
-        let infoControl = await onlineHost.view.control(identifier: "songActions.songInfo", label: L10n.songInfo)
+        let infoControl = await onlineHost.view.control(identifier: "songActions.songInfo", label: tr(.songInfo))
         let infoButton = try XCTUnwrap(infoControl, "Song info row missing: \(onlineHost.view.renderedLabels)")
         XCTAssertTrue(infoButton.accessibilityActivate())
         await waitUntil("Song info panel is shown") {
             onlineHost.view.renderedLabels.contains { $0.contains("42") }
         }
-        XCTAssertTrue(onlineHost.view.renderedLabels.contains(L10n.songInfo))
+        XCTAssertTrue(onlineHost.view.renderedLabels.contains(tr(.songInfo)))
 
         var offline = CollectionsFixtures.song("offline01", "Local File")
         offline.localUri = "file:///tmp/local.m4a"
         let offlineHost = await host(
             SongActionsSheet(song: offline), model: model, inNavigation: false, inScene: true, settle: 0.6)
         XCTAssertFalse(offlineHost.view.renderedIdentifiers.contains("songActions.songInfo"))
-        XCTAssertFalse(offlineHost.view.renderedLabels.contains(L10n.songInfo))
+        XCTAssertFalse(offlineHost.view.renderedLabels.contains(tr(.songInfo)))
     }
 }
 
@@ -327,26 +327,26 @@ final class BrowseActionsMenuTests: XCTestCase {
         store.pageMenuContext = (CollectionsFixtures.albumId, CollectionsFixtures.albumSongs)
         let page = await host(
             BrowseActionsSheet(item: item), model: model, inNavigation: false, inScene: true, settle: 0.8)
-        let queueRow = await page.view.control(identifier: "browseActions.playNext", label: L10n.playNext)
+        let queueRow = await page.view.control(identifier: "browseActions.playNext", label: tr(.playNext))
         XCTAssertNotNil(queueRow, "the page's sheet drew no rows: \(page.view.renderedLabels)")
         func draws(_ host: UIHostingController<AnyView>, _ identifier: String, _ label: String) -> Bool {
             !host.view.accessibleControls(identifier: identifier, label: label).isEmpty
         }
         let openLabel = DetailText.openLabel(of: .album)
-        XCTAssertTrue(draws(page, "browseActions.downloadAll", L10n.downloadAll), "\(page.view.renderedLabels)")
-        XCTAssertFalse(draws(page, "browseActions.play", L10n.play), "the page has Play beside the menu already")
+        XCTAssertTrue(draws(page, "browseActions.downloadAll", tr(.downloadAll)), "\(page.view.renderedLabels)")
+        XCTAssertFalse(draws(page, "browseActions.play", tr(.play)), "the page has Play beside the menu already")
         XCTAssertFalse(
-            draws(page, "browseActions.shuffle", L10n.shuffle), "the page has Shuffle beside the menu already")
+            draws(page, "browseActions.shuffle", tr(.shuffle)), "the page has Shuffle beside the menu already")
         XCTAssertFalse(draws(page, "browseActions.open", openLabel), "the page is already open")
 
         let cardItem = BrowseItem(browseId: "VLPLx", title: "X", subtitle: "", thumbnailUrl: nil, type: .playlist)
         let card = await self.host(
             BrowseActionsSheet(item: cardItem), model: model, colorScheme: .light, inNavigation: false,
             inScene: true, settle: 0.8)
-        let cardQueueRow = await card.view.control(identifier: "browseActions.playNext", label: L10n.playNext)
+        let cardQueueRow = await card.view.control(identifier: "browseActions.playNext", label: tr(.playNext))
         XCTAssertNotNil(cardQueueRow, "the card's sheet drew no rows: \(card.view.renderedLabels)")
-        XCTAssertTrue(draws(card, "browseActions.play", L10n.play), "\(card.view.renderedLabels)")
-        XCTAssertTrue(draws(card, "browseActions.shuffle", L10n.shuffle), "\(card.view.renderedLabels)")
+        XCTAssertTrue(draws(card, "browseActions.play", tr(.play)), "\(card.view.renderedLabels)")
+        XCTAssertTrue(draws(card, "browseActions.shuffle", tr(.shuffle)), "\(card.view.renderedLabels)")
         XCTAssertTrue(
             draws(card, "browseActions.open", DetailText.openLabel(of: .playlist)), "\(card.view.renderedLabels)")
     }
@@ -367,12 +367,10 @@ final class DetailScrollTitleTests: XCTestCase {
         XCTAssertEqual(barTitle(), "", "the header shows the title at the top of the page")
         scroll.setContentOffset(CGPoint(x: 0, y: 1500), animated: false)
         host.view.layoutIfNeeded()
-        try await Task.sleep(for: .seconds(0.6))
-        XCTAssertEqual(barTitle(), title)
+        await waitUntil("bar title appears after scrolling") { barTitle() == title }
         scroll.setContentOffset(.zero, animated: false)
         host.view.layoutIfNeeded()
-        try await Task.sleep(for: .seconds(0.6))
-        XCTAssertEqual(barTitle(), "")
+        await waitUntil("bar title clears at top") { barTitle() == "" }
     }
 
     func testTheAlbumBarTakesTheTitleOnceTheHeaderScrollsAway() async throws {

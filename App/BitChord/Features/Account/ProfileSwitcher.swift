@@ -58,7 +58,7 @@ struct AccountProfileSelector: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                Text(L10n.switchAccount)
+                Text(tr(.switchAccount))
                     .font(AppTheme.Typeface.titleLarge)
                     .foregroundStyle(.primary)
                     .accessibilityAddTraits(.isHeader)
@@ -75,13 +75,13 @@ struct AccountProfileSelector: View {
                         }
                     }
                 }
-                SelectorAction(symbol: "plus", label: L10n.addAccount, action: onAddAccount)
+                SelectorAction(symbol: "plus", label: tr(.addAccount), action: onAddAccount)
                     .accessibilityIdentifier("profiles.addAccount")
-                SelectorAction(symbol: "person.2.badge.gearshape", label: L10n.manageAccounts) {
+                SelectorAction(symbol: "person.2.badge.gearshape", label: tr(.manageAccounts)) {
                     withAnimation(.snappy(duration: 0.2)) { managing.toggle() }
                 }
                 .accessibilityIdentifier("profiles.manage")
-                SelectorAction(symbol: AppSymbol.settings, label: L10n.settings, action: onOpenSettings)
+                SelectorAction(symbol: AppSymbol.settings, label: tr(.settings), action: onOpenSettings)
                     .accessibilityIdentifier("profiles.settings")
             }
             .padding(.bottom, 12)
@@ -96,13 +96,13 @@ enum ProfileSelectorText {
     static func accountHeading(_ account: GoogleAccountSession) -> String {
         if !account.email.trimmingCharacters(in: .whitespaces).isEmpty { return account.email }
         if !account.name.trimmingCharacters(in: .whitespaces).isEmpty { return account.name }
-        return L10n.accounts
+        return tr(.accounts)
     }
 
     /// A profile's second line: its handle, else whether it is the Personal or a Brand profile.
     static func profileSubtitle(_ profile: YouTubeProfile) -> String {
         if !profile.handle.trimmingCharacters(in: .whitespaces).isEmpty { return profile.handle }
-        return profile.isBrandAccount ? L10n.brandAccount : L10n.personal
+        return profile.isBrandAccount ? tr(.brandAccount) : tr(.personal)
     }
 }
 
@@ -134,7 +134,7 @@ private struct ProfileRow: View {
                         .accessibilityHidden(true)
                 }
                 if managing {
-                    Text(L10n.signOut)
+                    Text(tr(.signOut))
                         .foregroundStyle(.red)
                         .transition(.opacity)
                 }
@@ -146,7 +146,7 @@ private struct ProfileRow: View {
         }
         .buttonStyle(SelectorRowStyle())
         .accessibilityElement(children: .combine)
-        .accessibilityHint(managing ? L10n.signOut : (selected ? L10n.selectedAccount : L10n.switchAccount))
+        .accessibilityHint(managing ? tr(.signOut) : (selected ? tr(.selectedAccount) : tr(.switchAccount)))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("profiles.row")
     }
@@ -162,7 +162,7 @@ private struct SelectorAction: View {
         Button(action: action) {
             HStack(spacing: 16) {
                 Image(systemName: symbol)
-                    .font(.system(size: 18))
+                    .font(.body)
                     .frame(width: 24)
                     .accessibilityHidden(true)
                 Text(label)

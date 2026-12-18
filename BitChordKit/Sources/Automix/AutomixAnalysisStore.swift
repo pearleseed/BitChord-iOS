@@ -34,7 +34,7 @@ import os
 /// delete. Coordinates are seconds on the track's own timeline, identical across renditions of the
 /// same recording. Only fields the planner reads are stored, and the curves are rounded to
 /// milliseconds: they are the bulk of the payload and nothing downstream can tell the difference.
-public final class AutomixAnalysisStore: @unchecked Sendable {
+public final class AutomixAnalysisStore: Sendable {
     private static let logger = BitChordLogging.logger("Automix")
 
     /// Bump whenever a stored number starts being computed differently. Entries from an older
@@ -53,13 +53,17 @@ public final class AutomixAnalysisStore: @unchecked Sendable {
         return base.appendingPathComponent("smart_analysis", isDirectory: true)
     }
 
+    public static let databaseFileName = "analysis.sqlite3"
+    private static let maxKnownCacheEntries = 4_096
+
     public let directory: URL
     private let maxEntries: Int
-    private let lock = NSLock()
 
-    /// Track ids known to have no file, so a track analysed in neither this session nor a previous
-    /// one does not hit the filesystem on every tick. A write clears the entry.
-    private var known: [String: Bool] = [:]
+    /// Track ids known to have no entry, so a track analysed in neither this session nor a previous
+    /// one does not hit SQLite on every tick. Bounded and cleared on writes.
+    private let known = OSAllocatedUnfairLock(initialState: [String: Bool]())
+    private let databaseLock = OSAllocatedUnfairLock<SQLiteSyncDatabase?>(initialState: nil)
+    private let sequenceLock = OSAllocatedUnfairLock<Int64>(initialState: 0)
 
     public init(directory: URL = AutomixAnalysisStore.defaultDirectory) {
         self.directory = directory
@@ -71,38 +75,129 @@ public final class AutomixAnalysisStore: @unchecked Sendable {
         self.maxEntries = maxEntries
     }
 
+    private var databaseURL: URL {
+        directory.appendingPathComponent(Self.databaseFileName)
+    }
+
+    private func openDatabase(createIfMissing: Bool = true) -> SQLiteSyncDatabase? {
+        if let existing = databaseLock.withLock({ $0 }) { return existing }
+        if !createIfMissing && !FileManager.default.fileExists(atPath: databaseURL.path) {
+            return nil
+        }
+        let migration = """
+            CREATE TABLE IF NOT EXISTS track_analysis (
+                track_id TEXT PRIMARY KEY,
+                schema_version INTEGER NOT NULL,
+                payload BLOB NOT NULL,
+                updated_at REAL NOT NULL,
+                seq INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_track_analysis_lru
+                ON track_analysis(updated_at DESC, seq DESC);
+            """
+        guard let db = try? SQLiteSyncDatabase(url: databaseURL, excludeFromBackup: true, migrations: [migration])
+        else { return nil }
+        databaseLock.withLock { if $0 == nil { $0 = db } }
+        return databaseLock.withLock { $0 } ?? db
+    }
+
     /// Reads `trackId`'s stored analysis, or nil when there isn't one.
     public func load(_ trackId: String) -> TrackAnalysis? {
         if trackId.isBlank { return nil }
-        lock.lock()
-        let knownAbsent = known[trackId] == false
-        lock.unlock()
+        let knownAbsent = known.withLock { $0[trackId] == false }
         if knownAbsent { return nil }
 
-        let file = fileURL(for: trackId)
-        guard FileManager.default.fileExists(atPath: file.path) else {
+        // Check for a legacy per-track JSON file first so pre-SQLite entries migrate transparently
+        // on demand and unreadable/outdated files are discarded just as before.
+        let legacyFile = fileURL(for: trackId)
+        if FileManager.default.fileExists(atPath: legacyFile.path) {
+            do {
+                let stored = try JSONDecoder().decode(Stored.self, from: Data(contentsOf: legacyFile))
+                guard stored.version == Self.schemaVersion else {
+                    throw CocoaError(
+                        .fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: "schema \(stored.version)"])
+                }
+                let analysis = stored.toAnalysis(trackId: trackId)
+                let migratedURL = legacyFile.appendingPathExtension("migrated")
+                if let db = openDatabase(createIfMissing: true),
+                    let payload = try? JSONEncoder().encode(stored)
+                {
+                    let seq = nextSequence()
+                    let mtime =
+                        (try? legacyFile.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate?
+                            .timeIntervalSince1970) ?? Date().timeIntervalSince1970
+                    try? db.transaction { conn in
+                        try conn.execute(
+                            """
+                            INSERT OR REPLACE INTO track_analysis
+                                (track_id, schema_version, payload, updated_at, seq)
+                            VALUES (?, ?, ?, ?, ?)
+                            """,
+                            bindings: [
+                                .text(trackId),
+                                .integer(Int64(Self.schemaVersion)),
+                                .blob(payload),
+                                .real(mtime),
+                                .integer(seq)
+                            ]
+                        )
+                        try Self.pruneLocked(conn: conn, maxEntries: self.maxEntries)
+                    }
+                    if !FileManager.default.fileExists(atPath: migratedURL.path) {
+                        try? FileManager.default.moveItem(at: legacyFile, to: migratedURL)
+                    }
+                }
+                setKnown(trackId, true)
+                return analysis
+            } catch {
+                Self.logger.warning(
+                    """
+                    Discarding unreadable analysis for \(trackId, privacy: .private):\
+                     \(error.localizedDescription, privacy: .private)
+                    """
+                )
+                try? FileManager.default.removeItem(at: legacyFile)
+                setKnown(trackId, false)
+                return nil
+            }
+        }
+
+        guard let db = openDatabase(createIfMissing: false) else {
             setKnown(trackId, false)
             return nil
         }
+
+        let row: (Int, Data)? =
+            (try? db.query(
+                "SELECT schema_version, payload FROM track_analysis WHERE track_id = ? LIMIT 1",
+                bindings: [.text(trackId)]
+            ) { ($0.int(0), $0.data(1)) })?.first
+
+        guard let (version, data) = row else {
+            setKnown(trackId, false)
+            return nil
+        }
+
         do {
-            let stored = try JSONDecoder().decode(Stored.self, from: Data(contentsOf: file))
-            // An entry from an older build may hold numbers computed a different way, and a wrong
-            // beat grid is worse than none — so it is dropped and re-earned rather than migrated.
+            guard version == Self.schemaVersion else {
+                throw CocoaError(
+                    .fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: "schema \(version)"])
+            }
+            let stored = try JSONDecoder().decode(Stored.self, from: data)
             guard stored.version == Self.schemaVersion else {
                 throw CocoaError(
                     .fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: "schema \(stored.version)"])
             }
+            setKnown(trackId, true)
             return stored.toAnalysis(trackId: trackId)
         } catch {
-            // A half-written or outdated file is worth exactly nothing and costs a re-analysis to
-            // replace, so it goes rather than being returned as a partly-filled result.
             Self.logger.warning(
                 """
-                Discarding unreadable analysis for \(trackId, privacy: .public):\
-                 \(error.localizedDescription, privacy: .public)
+                Discarding unreadable analysis for \(trackId, privacy: .private):\
+                 \(error.localizedDescription, privacy: .private)
                 """
             )
-            try? FileManager.default.removeItem(at: file)
+            try? db.execute("DELETE FROM track_analysis WHERE track_id = ?", bindings: [.text(trackId)])
             setKnown(trackId, false)
             return nil
         }
@@ -113,47 +208,72 @@ public final class AutomixAnalysisStore: @unchecked Sendable {
     /// bytes rather than the track itself.
     public func save(_ trackId: String, _ analysis: TrackAnalysis) {
         if trackId.isBlank || !analysis.isUsable { return }
+        guard let db = openDatabase(createIfMissing: true) else { return }
         do {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             let data = try JSONEncoder().encode(Stored(analysis))
-            // Written aside and renamed, so a kill mid-write leaves the old entry rather than a
-            // truncated one.
-            try data.write(to: fileURL(for: trackId), options: .atomic)
+            let seq = nextSequence()
+            let now = Date().timeIntervalSince1970
+            try db.transaction { conn in
+                try conn.execute(
+                    """
+                    INSERT OR REPLACE INTO track_analysis
+                        (track_id, schema_version, payload, updated_at, seq)
+                    VALUES (?, ?, ?, ?, ?)
+                    """,
+                    bindings: [
+                        .text(trackId),
+                        .integer(Int64(Self.schemaVersion)),
+                        .blob(data),
+                        .real(now),
+                        .integer(seq)
+                    ]
+                )
+                try Self.pruneLocked(conn: conn, maxEntries: self.maxEntries)
+            }
             setKnown(trackId, true)
         } catch {
             Self.logger.warning(
                 """
-                Could not store analysis for \(trackId, privacy: .public):\
-                 \(error.localizedDescription, privacy: .public)
+                Could not store analysis for \(trackId, privacy: .private):\
+                 \(error.localizedDescription, privacy: .private)
                 """
             )
         }
-        prune()
     }
 
-    /// Keeps the directory under the entry cap, oldest first.
-    private func prune() {
-        let keys: [URLResourceKey] = [.contentModificationDateKey]
-        guard
-            let files = try? FileManager.default.contentsOfDirectory(
-                at: directory,
-                includingPropertiesForKeys: keys,
-                options: [.skipsHiddenFiles]
-            ), files.count > maxEntries
-        else { return }
-        let dated = files.map { file -> (URL, Date) in
-            let modified = (try? file.resourceValues(forKeys: Set(keys)).contentModificationDate) ?? .distantPast
-            return (file, modified)
+    private func nextSequence() -> Int64 {
+        sequenceLock.withLock { value in
+            value += 1
+            return value
         }
-        for (file, _) in dated.stableSorted(by: { $0.1 < $1.1 }).prefix(files.count - maxEntries) {
-            try? FileManager.default.removeItem(at: file)
+    }
+
+    /// Keeps SQLite analysis entries under the entry cap, oldest first.
+    private static func pruneLocked(conn: SQLiteConnection, maxEntries: Int) throws {
+        guard maxEntries > 0 else {
+            try conn.execute("DELETE FROM track_analysis")
+            return
         }
+        try conn.execute(
+            """
+            DELETE FROM track_analysis
+            WHERE track_id NOT IN (
+                SELECT track_id FROM track_analysis
+                ORDER BY updated_at DESC, seq DESC
+                LIMIT ?
+            )
+            """,
+            bindings: [.integer(Int64(maxEntries))]
+        )
     }
 
     private func setKnown(_ trackId: String, _ present: Bool) {
-        lock.lock()
-        known[trackId] = present
-        lock.unlock()
+        known.withLock { cache in
+            if cache.count >= Self.maxKnownCacheEntries, cache[trackId] == nil {
+                cache.removeAll(keepingCapacity: true)
+            }
+            cache[trackId] = present
+        }
     }
 
     /// Hashed rather than used raw: a track id is not guaranteed to be a legal filename. The same

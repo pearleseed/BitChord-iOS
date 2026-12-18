@@ -182,7 +182,8 @@ final class ListenTogetherWiringTests: XCTestCase {
 /// Blocks the calling thread: work that never checks for cancellation (a decode, an AVFoundation
 /// load). Synchronous so the async test can call it without Swift 6's sleep-in-async warning.
 func blockThread(seconds: TimeInterval) {
-    Thread.sleep(forTimeInterval: seconds)
+    let semaphore = DispatchSemaphore(value: 0)
+    _ = semaphore.wait(timeout: .now() + seconds)
 }
 
 // MARK: - Read-ahead

@@ -1,5 +1,6 @@
 import BitChordCore
 import Foundation
+import os
 
 // Ports data/sources/addon/AddonClient.kt.
 
@@ -32,19 +33,26 @@ public enum AddonError: LocalizedError, Hashable, Sendable {
 /// manifest and the answers shaped by it survive across tracks; everything goes through
 /// ``SharedCalls`` so a caller that gives up (the resolver races sources and cancels the losers)
 /// doesn't waste a request that already reached somebody's server.
-final class AddonClient: @unchecked Sendable {
+final class AddonClient: Sendable {
     /// Where this addon lives, with `/manifest.json` and trailing slashes off.
     let baseUrl: String
 
     private let session: URLSession
     private let environment: SourceEnvironment?
-    private var policy: AddonPolicy
-    private var selectedQuality: String?
-    private var persistedQualityOptions: [AddonQualityOption]
-    var currentMetadata: (policy: AddonPolicy, qualityOptions: [AddonQualityOption], quality: String?) {
-        quietLock.withLock { (policy, persistedQualityOptions, selectedQuality) }
+
+    private struct State: Sendable {
+        var policy: AddonPolicy
+        var selectedQuality: String?
+        var persistedQualityOptions: [AddonQualityOption]
+        var quietUntil: Date = .distantPast
+        /// The derived request parameters, per tier, with when they were derived.
+        var settingsMemo: [String: (at: Date, params: [(String, String)])] = [:]
     }
-    var currentPolicy: AddonPolicy { quietLock.withLock { policy } }
+
+    var currentMetadata: (policy: AddonPolicy, qualityOptions: [AddonQualityOption], quality: String?) {
+        state.withLock { ($0.policy, $0.persistedQualityOptions, $0.selectedQuality) }
+    }
+    var currentPolicy: AddonPolicy { state.withLock { $0.policy } }
 
     var restriction: AddonError? {
         let current = currentPolicy
@@ -55,23 +63,23 @@ final class AddonClient: @unchecked Sendable {
     }
 
     private func record(_ manifest: AddonManifest?) async {
-        let updated = quietLock.withLock {
-            () -> (policy: AddonPolicy, qualityOptions: [AddonQualityOption], quality: String?) in
+        let updated = state.withLock {
+            state -> (policy: AddonPolicy, qualityOptions: [AddonQualityOption], quality: String?) in
             if let manifest {
-                if !policy.accessDenied { policy = manifest.policy }
+                if !state.policy.accessDenied { state.policy = manifest.policy }
                 let nextOptions = manifest.qualityOptions
-                let nextQuality = selectedQuality.flatMap {
+                let nextQuality = state.selectedQuality.flatMap {
                     AddonQualityChoice.selection(saved: $0, offered: nextOptions.map(\.value))
                 }
-                if nextOptions != persistedQualityOptions || nextQuality != selectedQuality {
-                    settingsMemo.removeAll()
+                if nextOptions != state.persistedQualityOptions || nextQuality != state.selectedQuality {
+                    state.settingsMemo.removeAll()
                 }
-                persistedQualityOptions = nextOptions
-                selectedQuality = nextQuality
+                state.persistedQualityOptions = nextOptions
+                state.selectedQuality = nextQuality
             } else {
-                policy.accessDenied = true
+                state.policy.accessDenied = true
             }
-            return (policy, persistedQualityOptions, selectedQuality)
+            return (state.policy, state.persistedQualityOptions, state.selectedQuality)
         }
         await environment?.metadataChanged(updated.policy, updated.qualityOptions, updated.quality)
     }
@@ -84,10 +92,18 @@ final class AddonClient: @unchecked Sendable {
     /// When this addon may be spoken to again after a 429. Per instance, not per request: a 429 is
     /// a statement about the server, so a search drawing one holds back the stream lookup queued
     /// behind it too, and the addon gets the quiet it asked for.
-    let quietLock = NSLock()
-    var quietUntil: Date = .distantPast
-    /// The derived request parameters, per tier, with when they were derived. See `settings(for:)`.
-    var settingsMemo: [String: (at: Date, params: [(String, String)])] = [:]
+    func resetSettingsMemo() {
+        state.withLock { $0.settingsMemo.removeAll() }
+    }
+
+    func resetQuietState() {
+        state.withLock { state in
+            state.quietUntil = .distantPast
+            state.settingsMemo = [:]
+        }
+    }
+
+    private let state: OSAllocatedUnfairLock<State>
     /// Long enough to cover one resolve's burst of settings calls, short enough that a fresh
     /// manifest (new TTL) is picked up on the very next look.
     private static let settingsMemoLifetime: TimeInterval = 1
@@ -103,9 +119,13 @@ final class AddonClient: @unchecked Sendable {
     ) {
         baseUrl = Self.normalizeBase(rawBaseUrl)
         self.session = session
-        self.policy = policy
-        self.selectedQuality = quality?.nonBlank
-        self.persistedQualityOptions = qualityOptions
+        self.state = OSAllocatedUnfairLock(
+            initialState: State(
+                policy: policy,
+                selectedQuality: quality?.nonBlank,
+                persistedQualityOptions: qualityOptions
+            )
+        )
         self.environment = environment
         self.atmosWanted = atmosWanted
         let log: @Sendable (String) -> Void = { SourcesLog.d($0) }
@@ -267,7 +287,7 @@ extension AddonClient {
         // The derived parameters change only when the manifest does, and the manifest is fetched
         // once per TTL — so deriving them once per tier, briefly, is the same answer. A single
         // match asks several times (searches, streams, retries) and used to re-derive each time.
-        if let memo = quietLock.withLock({ settingsMemo[tier] }),
+        if let memo = state.withLock({ $0.settingsMemo[tier] }),
             Date().timeIntervalSince(memo.at) < Self.settingsMemoLifetime
         {
             return memo.params
@@ -287,13 +307,15 @@ extension AddonClient {
             set(key, value)
         }
         if tier.nonBlank != nil {
-            let (savedQuality, persistedOptions) = quietLock.withLock { (selectedQuality, persistedQualityOptions) }
+            let (savedQuality, persistedOptions) = state.withLock {
+                ($0.selectedQuality, $0.persistedQualityOptions)
+            }
             let options = fetchedManifest?.qualityOptions ?? persistedOptions
             set(
                 Self.qualityKey,
                 AddonQualityChoice.effectiveQuality(saved: savedQuality, offered: options, tierName: tier) ?? tier)
         }
-        quietLock.withLock { settingsMemo[tier] = (Date(), params) }
+        state.withLock { [params] in $0.settingsMemo[tier] = (Date(), params) }
         return params
     }
 
@@ -353,7 +375,7 @@ extension AddonClient {
     private func body(_ url: URL) async throws -> Data {
         var attempt = 0
         while true {
-            let wait = quietLock.withLock { quietUntil.timeIntervalSinceNow }
+            let wait = state.withLock { $0.quietUntil.timeIntervalSinceNow }
             if wait > 0 { try await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
 
             if let restriction { throw restriction }
@@ -383,7 +405,7 @@ extension AddonClient {
             case 429 where attempt < Self.maxRetries:
                 let header = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Retry-After")
                 let delay = Self.retryAfter(header, attempt: attempt)
-                quietLock.withLock { quietUntil = Date().addingTimeInterval(delay) }
+                state.withLock { $0.quietUntil = Date().addingTimeInterval(delay) }
                 attempt += 1
             case 429:
                 throw AddonError.unavailable("This addon is rate limiting BitChord")

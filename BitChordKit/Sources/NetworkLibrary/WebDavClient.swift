@@ -88,7 +88,9 @@ extension WebDavClient {
 
     public func listLibrary(_ credentials: WebDavCredentials, maxFiles: Int = 10_000) async throws -> Listing {
         let root = credentials.rootUrl
-        guard WebDavConfig.isConfigured(root) else { throw WebDavError("WebDAV is not configured") }
+        guard WebDavConfig.isConfigured(root), let rootURL = URL(string: root) else {
+            throw WebDavError("WebDAV is not configured")
+        }
         var foundAudio: [String: Entry] = [:]
         var foundImages: [String: Entry] = [:]
         var orderAudio: [String] = []
@@ -96,9 +98,10 @@ extension WebDavClient {
         var dirs = [root]
         var visited = Set<String>()
         while let dir = dirs.popLast(), foundAudio.count < maxFiles {
+            try Task.checkCancellation()
             guard visited.insert(dir.lowercased()).inserted else { continue }
             let entries = try await propfind(dirUrl: dir, credentials: credentials)
-            for entry in entries {
+            for entry in entries where Self.acceptsEntry(entry, rootURL: rootURL) {
                 if entry.isCollection {
                     if !visited.contains(entry.url.lowercased()) { dirs.append(entry.url) }
                 } else {
@@ -127,22 +130,50 @@ extension WebDavClient {
         try await listLibrary(credentials, maxFiles: maxFiles).audio
     }
 
+    private static func acceptsEntry(_ entry: Entry, rootURL: URL) -> Bool {
+        guard let entryURL = URL(string: entry.url) else { return true }
+        if !NetworkHostPolicy.sameOrigin(rootURL, entryURL) {
+            webdavLog.warning("Ignoring cross-origin WebDAV entry")
+            return false
+        }
+        return true
+    }
+
     public static func isImageFile(_ name: String) -> Bool {
         let ext = name.split(separator: ".").last.map { $0.lowercased() } ?? ""
         return ext == "jpg" || ext == "jpeg" || ext == "png" || ext == "webp"
     }
 
+    func authorizedRequest(
+        for url: URL,
+        method: String,
+        credentials: WebDavCredentials
+    ) throws -> URLRequest {
+        guard let rootURL = URL(string: credentials.rootUrl),
+            NetworkHostPolicy.sameOrigin(rootURL, url)
+        else {
+            throw WebDavError("Refusing cross-origin WebDAV request")
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        if credentials.authHeader != nil {
+            guard credentials.shouldAuthorize(requestHost: url.host ?? ""),
+                let auth = credentials.authHeader
+            else {
+                throw WebDavError("Refusing to send credentials to unauthorized host")
+            }
+            request.setValue(auth, forHTTPHeaderField: "Authorization")
+        }
+        return request
+    }
+
     private func propfindRequest(url: String, depth: String, credentials: WebDavCredentials) throws -> URLRequest {
         // A collection's href is the server's word, and the root is the user's typing.
         guard let target = URL(string: url) else { throw WebDavError("Bad URL: \(url)") }
-        var request = URLRequest(url: target)
-        request.httpMethod = "PROPFIND"
+        var request = try authorizedRequest(for: target, method: "PROPFIND", credentials: credentials)
         request.setValue(depth, forHTTPHeaderField: "Depth")
         request.setValue("application/xml; charset=utf-8", forHTTPHeaderField: "Content-Type")
         request.httpBody = Data(Self.propfindBody.utf8)
-        if let auth = credentials.authHeader {
-            request.setValue(auth, forHTTPHeaderField: "Authorization")
-        }
         return request
     }
 
@@ -165,11 +196,7 @@ extension WebDavClient {
     /// upload silently eats a file it was told not to touch.
     public func exists(fileUrl: String, credentials: WebDavCredentials) async throws -> Bool {
         guard let url = URL(string: fileUrl) else { throw WebDavError("Bad URL: \(fileUrl)") }
-        var request = URLRequest(url: url)
-        request.httpMethod = "HEAD"
-        if let auth = credentials.authHeader {
-            request.setValue(auth, forHTTPHeaderField: "Authorization")
-        }
+        let request = try authorizedRequest(for: url, method: "HEAD", credentials: credentials)
         let (_, response) = try await session.data(for: request)
         switch (response as? HTTPURLResponse)?.statusCode {
         case 200: return true
@@ -198,13 +225,9 @@ extension WebDavClient {
         onProgress: (@Sendable (Int64) -> Void)? = nil
     ) async throws -> PutResult {
         guard let url = URL(string: fileUrl) else { throw WebDavError("Bad URL: \(fileUrl)") }
-        var request = URLRequest(url: url)
-        request.httpMethod = "PUT"
+        var request = try authorizedRequest(for: url, method: "PUT", credentials: credentials)
         request.setValue(mimeType, forHTTPHeaderField: "Content-Type")
         if !overwrite { request.setValue("*", forHTTPHeaderField: "If-None-Match") }
-        if let auth = credentials.authHeader {
-            request.setValue(auth, forHTTPHeaderField: "Authorization")
-        }
         onProgress?(0)
         let (_, response) = try await session.upload(for: request, from: data)
         let code = (response as? HTTPURLResponse)?.statusCode ?? -1
@@ -231,13 +254,9 @@ extension WebDavClient {
         onProgress: (@Sendable (Int64) -> Void)? = nil
     ) async throws -> PutResult {
         guard let url = URL(string: targetUrl) else { throw WebDavError("Bad URL: \(targetUrl)") }
-        var request = URLRequest(url: url)
-        request.httpMethod = "PUT"
+        var request = try authorizedRequest(for: url, method: "PUT", credentials: credentials)
         request.setValue(mimeType, forHTTPHeaderField: "Content-Type")
         if !overwrite { request.setValue("*", forHTTPHeaderField: "If-None-Match") }
-        if let auth = credentials.authHeader {
-            request.setValue(auth, forHTTPHeaderField: "Authorization")
-        }
         let total =
             (try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? NSNumber)?.int64Value ?? -1
         onProgress?(0)
@@ -259,11 +278,7 @@ extension WebDavClient {
     /// error code; anything else out of 2xx is a real failure.
     public func ensureCollection(dirUrl: String, credentials: WebDavCredentials) async throws {
         guard let url = URL(string: dirUrl) else { throw WebDavError("Bad URL: \(dirUrl)") }
-        var request = URLRequest(url: url)
-        request.httpMethod = "MKCOL"
-        if let auth = credentials.authHeader {
-            request.setValue(auth, forHTTPHeaderField: "Authorization")
-        }
+        let request = try authorizedRequest(for: url, method: "MKCOL", credentials: credentials)
         let (_, response) = try await session.data(for: request)
         let code = (response as? HTTPURLResponse)?.statusCode ?? -1
         guard (200...299).contains(code) || code == 405 else {
@@ -283,7 +298,7 @@ extension WebDavClient {
         guard !xml.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
         let parser = MultistatusParser(dirUrl: dirUrl)
         guard parser.parse(Data(xml.utf8)) else {
-            webdavLog.error("PROPFIND XML did not parse for \(dirUrl, privacy: .public)")
+            webdavLog.error("PROPFIND XML did not parse for \(dirUrl, privacy: .private)")
             return []
         }
         return parser.entries

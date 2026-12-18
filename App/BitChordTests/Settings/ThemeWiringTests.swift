@@ -58,12 +58,11 @@ final class ThemeWiringTests: XCTestCase {
     private func settle(_ host: UIViewController, style: UIUserInterfaceStyle) async {
         var last = -1
         var steady = 0
-        for _ in 0..<40 {
-            try? await Task.sleep(for: .milliseconds(50))
+        await pollOnMain(timeout: 2, step: .milliseconds(50)) {
             let count = host.view.allSubviews.count
             steady = count == last && host.view.traitCollection.userInterfaceStyle == style ? steady + 1 : 0
             last = count
-            if steady >= 3 { return }
+            return steady >= 3
         }
     }
 

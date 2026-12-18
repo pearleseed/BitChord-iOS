@@ -1,4 +1,4 @@
-# Builds an unsigned Release IPA (scripts/make-ipa.sh) and attaches it to the run, for testers to
+# Builds an ad hoc signed Release IPA (scripts/make-ipa.sh) and attaches it to the run, for testers to
 # download and sideload (AltStore, SideStore, Sideloadly, …) without a Mac of their own.
 #
 # Manual only: run it from the Actions tab, on whichever branch you want an IPA from.

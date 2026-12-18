@@ -86,11 +86,11 @@ struct ReplayShareSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(L10n.shareMyReplay)
+            Text(tr(.shareMyReplay))
                 .font(.title.weight(.heavy))
                 .accessibilityAddTraits(.isHeader)
                 .padding(.bottom, 4)
-            Text(page == nil ? L10n.replayShareSummaryDescription : L10n.replayShareCardDescription)
+            Text(page == nil ? tr(.replayShareSummaryDescription) : tr(.replayShareCardDescription))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
 
@@ -99,7 +99,7 @@ struct ReplayShareSheet: View {
 
             HStack(spacing: 12) {
                 ShareActionButton(
-                    title: model.saved ? L10n.saved : L10n.save,
+                    title: model.saved ? tr(.saved) : tr(.save),
                     symbol: model.saved ? "checkmark" : "square.and.arrow.down",
                     accent: false, enabled: model.canSave
                 ) {
@@ -109,14 +109,14 @@ struct ReplayShareSheet: View {
                 if let poster = model.poster {
                     ShareLink(
                         item: Image(uiImage: poster),
-                        preview: SharePreview(L10n.shareYourReplay, image: Image(uiImage: poster))
+                        preview: SharePreview(tr(.shareYourReplay), image: Image(uiImage: poster))
                     ) {
-                        ShareActionLabel(title: L10n.share, symbol: "square.and.arrow.up", accent: true, enabled: true)
+                        ShareActionLabel(title: tr(.share), symbol: "square.and.arrow.up", accent: true, enabled: true)
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("replayShare.share")
                 } else {
-                    ShareActionButton(title: L10n.share, symbol: "square.and.arrow.up", accent: true, enabled: false) {}
+                    ShareActionButton(title: tr(.share), symbol: "square.and.arrow.up", accent: true, enabled: false) {}
                 }
             }
             .padding(.top, 22)
@@ -147,10 +147,10 @@ struct ReplayShareSheet: View {
                 Image(uiImage: poster)
                     .resizable()
                     .scaledToFit()
-                    .accessibilityLabel(L10n.yourReplay)
+                    .accessibilityLabel(tr(.yourReplay))
                     .accessibilityIdentifier("replayShare.poster")
             } else if model.failed {
-                Text(L10n.couldntDrawPicture)
+                Text(tr(.couldntDrawPicture))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -187,7 +187,7 @@ struct ShareActionLabel: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: symbol).font(.system(size: 17, weight: .semibold))
+            Image(systemName: symbol).font(.body.weight(.semibold))
             Text(title).font(.headline).lineLimit(1)
         }
         .foregroundStyle(accent ? Color.white : Color.primary)

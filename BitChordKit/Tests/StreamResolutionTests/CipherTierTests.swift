@@ -1,3 +1,4 @@
+import BitChordTestSupport
 import XCTest
 
 @testable import StreamResolution
@@ -138,15 +139,9 @@ final class PlayerScriptRuntimeTests: XCTestCase {
 final class StreamCipherSolverTests: XCTestCase {
     private var cacheDirectory: URL!
 
-    override func setUp() {
-        super.setUp()
-        cacheDirectory = FileManager.default.temporaryDirectory.appendingPathComponent(
-            "CipherTests-\(UUID().uuidString)")
-    }
-
-    override func tearDown() {
-        try? FileManager.default.removeItem(at: cacheDirectory)
-        super.tearDown()
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        cacheDirectory = try makeTemporaryDirectory()
     }
 
     private func server(table: StreamStubResponse? = nil, player: StreamStubResponse? = nil) -> StreamStubServer {

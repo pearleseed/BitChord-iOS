@@ -209,4 +209,20 @@ final class SpotifyLibraryClientTests: XCTestCase {
             XCTFail("Unexpected error: \(error)")
         }
     }
+
+    func testWebClientRejectsUnsafePlaylistIdsWithoutSendingRequests() async {
+        let stub = URLProtocolStub()
+        let client = SpotifyWebLibraryClient(session: stub.makeSession())
+        for badId in ["", "   ", "../me", "abc/tracks", "abc?fields=all", "abc#frag", "bad id"] {
+            do {
+                _ = try await client.fetchPlaylistTracks(playlistId: badId, accessToken: "tok")
+                XCTFail("Expected invalid playlistId failure for '\(badId)'")
+            } catch let error as SpotifyLibraryError {
+                XCTAssertEqual(error, .unparseableResponse)
+            } catch {
+                XCTFail("Unexpected error for '\(badId)': \(error)")
+            }
+        }
+        XCTAssertTrue(stub.requests.isEmpty)
+    }
 }

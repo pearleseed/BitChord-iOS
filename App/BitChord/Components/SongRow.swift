@@ -20,20 +20,37 @@ struct SongRow: View {
     @Environment(PlayerController.self) private var player
     @Environment(AppRouter.self) private var router
     @Environment(\.prefersReducedMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         let isCurrent = player.currentSong?.isSameTrackAs(song) == true
         HStack(spacing: 12) {
             leading(isCurrent: isCurrent)
             VStack(alignment: .leading, spacing: 2) {
-                ExplicitSongTitle(song: song, font: AppTheme.Typeface.title, color: isCurrent ? .accentColor : .primary)
-                Text(subtitle ?? song.artist)
-                    .font(AppTheme.Typeface.bodySmall)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                ExplicitSongTitle(
+                    song: song,
+                    font: AppTheme.Typeface.title,
+                    color: isCurrent ? .accentColor : .primary,
+                    lineLimit: dynamicTypeSize.isAccessibilitySize ? 2 : 1
+                )
+                HStack(spacing: 6) {
+                    Text(subtitle ?? song.artist)
+                        .font(AppTheme.Typeface.bodySmall)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                    if dynamicTypeSize.isAccessibilitySize,
+                        let duration = song.durationText, !duration.isEmpty, subtitle == nil
+                    {
+                        Text("• \(duration)")
+                            .font(AppTheme.Typeface.bodySmall.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let duration = song.durationText, !duration.isEmpty, subtitle == nil {
+            if !dynamicTypeSize.isAccessibilitySize,
+                let duration = song.durationText, !duration.isEmpty, subtitle == nil
+            {
                 Text(duration)
                     .font(AppTheme.Typeface.bodySmall.monospacedDigit())
                     .foregroundStyle(.secondary)
@@ -43,13 +60,13 @@ struct SongRow: View {
                 router.present(.songActions(song))
             } label: {
                 Image(systemName: AppSymbol.more)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(.secondary)
-                    .frame(width: 32, height: 40)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(L10n.more)
+            .accessibilityLabel(tr(.more))
         }
         .padding(.horizontal, AppTheme.gutter)
         .padding(.vertical, 6)
@@ -67,7 +84,7 @@ struct SongRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("songRow")
-        .accessibilityAction(named: Text(player.settings.swipeToPlayNext ? L10n.playNext : L10n.addToQueue)) {
+        .accessibilityAction(named: Text(player.settings.swipeToPlayNext ? tr(.playNext) : tr(.addToQueue))) {
             player.queueFromSwipe(song)
         }
     }
@@ -116,18 +133,19 @@ struct ExplicitSongTitle: View {
     let song: Song
     var font: Font = AppTheme.Typeface.title
     var color: Color = .primary
+    var lineLimit: Int = 1
 
     var body: some View {
         HStack(spacing: 4) {
             Text(song.title)
                 .font(font)
                 .foregroundStyle(color)
-                .lineLimit(1)
+                .lineLimit(lineLimit)
             if song.isExplicit == true {
                 Image(systemName: AppSymbol.explicit)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
-                    .accessibilityLabel("Explicit")
+                    .accessibilityLabel(Text(verbatim: "Explicit"))
             }
         }
     }
@@ -152,7 +170,7 @@ struct SwipeToQueue: ViewModifier {
                 .background(alignment: .leading) {
                     if offset > 4 {
                         Image(systemName: playNext ? AppSymbol.playNext : AppSymbol.addToQueue)
-                            .font(.system(size: 20, weight: .semibold))
+                            .font(.title3.weight(.semibold))
                             .foregroundStyle(armed ? Color.accentColor : .secondary)
                             .padding(.leading, AppTheme.gutter)
                             .scaleEffect(armed ? 1.15 : 1)

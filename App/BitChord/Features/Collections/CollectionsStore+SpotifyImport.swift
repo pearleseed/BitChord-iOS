@@ -48,7 +48,7 @@ extension CollectionsStore {
         guard !resolvedTitle.isEmpty else { return nil }
         let resolvedSubtitle =
             subtitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? L10n.songCountPlural(songs.count)
+            ? tr(.songCountPlural(songs.count))
             : subtitle
         guard
             let saved = service.saveImportedCataloguePlaylist(
@@ -61,7 +61,7 @@ extension CollectionsStore {
             )
         else { return nil }
         importedPlaylistsRevision += 1
-        notify(L10n.spotifyImportedNotice(saved.title, saved.tracks.count), AppSymbol.playlistAdd)
+        notify(tr(.spotifyImportedNotice(saved.title, saved.tracks.count)), AppSymbol.playlistAdd)
         return saved
     }
 
@@ -262,7 +262,7 @@ final class SpotifyImportModel {
         guard let current = preview else { return nil }
         let confirmed = current.confirmedSongs
         guard !confirmed.isEmpty else {
-            errorMessage = L10n.spotifyNoConfirmedTracks
+            errorMessage = tr(.spotifyNoConfirmedTracks)
             return nil
         }
         guard !isSaving, !Task.isCancelled else { return nil }
@@ -276,7 +276,7 @@ final class SpotifyImportModel {
         switch destination {
         case .local:
             guard let saved = store.saveImportedCataloguePlaylist(from: current, title: title) else {
-                errorMessage = L10n.spotifyImportFailed
+                errorMessage = tr(.spotifyImportFailed)
                 return nil
             }
             return .local(saved)
@@ -286,10 +286,10 @@ final class SpotifyImportModel {
                 let created = await store.createPlaylistWithResult(
                     title: title, privacy: newPlaylistPrivacy, songs: confirmed)
             else {
-                errorMessage = L10n.spotifyImportFailed
+                errorMessage = tr(.spotifyImportFailed)
                 return nil
             }
-            store.notify(L10n.spotifyImportedNotice(created.title, confirmed.count), AppSymbol.playlistAdd)
+            store.notify(tr(.spotifyImportedNotice(created.title, confirmed.count)), AppSymbol.playlistAdd)
             return .youtubeNew(created)
 
         case .existingYouTubePlaylist:
@@ -298,18 +298,18 @@ final class SpotifyImportModel {
                 store.editablePlaylist(target.browseId) != nil,
                 let counts = await store.addQueueSongs(confirmed, to: [target])
             else {
-                errorMessage = L10n.spotifyImportFailed
+                errorMessage = tr(.spotifyImportFailed)
                 return nil
             }
             if counts.added > 0 {
-                store.notify(L10n.spotifyImportedNotice(target.title, counts.added), AppSymbol.playlistAdd)
+                store.notify(tr(.spotifyImportedNotice(target.title, counts.added)), AppSymbol.playlistAdd)
                 return .youtubeExisting(target, counts)
             }
             if counts.failed > 0 {
-                errorMessage = L10n.spotifyImportFailed
+                errorMessage = tr(.spotifyImportFailed)
                 return nil
             }
-            store.notify(L10n.playlistSaveCounts(counts.added, counts.skipped, counts.failed), AppSymbol.playlistAdd)
+            store.notify(tr(.playlistSaveCounts(counts.added, counts.skipped, counts.failed)), AppSymbol.playlistAdd)
             return .youtubeExisting(target, counts)
         }
     }

@@ -17,7 +17,7 @@ struct SongDownloadRow: View {
     @Environment(AppModel.self) var model
 
     var body: some View {
-        let store = CollectionsStore.shared(for: model)
+        let store = model.collectionsStore
         let service = store.service
         switch service.downloadState(song.videoId) {
         case .queued:
@@ -26,7 +26,7 @@ struct SongDownloadRow: View {
             SheetActionRow(
                 symbol: "arrow.down.circle.dotted",
                 label: DownloadNotice.queuedRowLabel(waitingForWiFi: service.isWaitingForWiFi),
-                value: L10n.cancel, accent: accent,
+                value: tr(.cancel), accent: accent,
                 identifier: "songActions.download"
             ) {
                 service.cancelDownload(song.videoId)
@@ -34,7 +34,7 @@ struct SongDownloadRow: View {
         case .running(let fraction):
             // Indeterminate until the first response names a length: a stuck "0%" reads as broken.
             SheetActionRow(
-                symbol: "arrow.down.circle.dotted", label: L10n.downloadNotificationTitle,
+                symbol: "arrow.down.circle.dotted", label: tr(.downloadNotificationTitle),
                 value: fraction > 0 ? "\(Int(fraction * 100))%" : nil, tint: accent, accent: accent,
                 identifier: "songActions.download"
             ) {
@@ -42,7 +42,7 @@ struct SongDownloadRow: View {
             }
         case .failed(let reason):
             SheetActionRow(
-                symbol: "exclamationmark.circle", label: reason, value: L10n.retry, tint: .red, accent: .red,
+                symbol: "exclamationmark.circle", label: reason, value: tr(.retry), tint: .red, accent: .red,
                 identifier: "songActions.download"
             ) {
                 store.download(song)
@@ -50,7 +50,7 @@ struct SongDownloadRow: View {
         case nil:
             if service.isDownloaded(song.videoId) {
                 SheetActionRow(
-                    symbol: AppSymbol.downloaded, label: L10n.savedToDownloads, value: L10n.delete, tint: accent,
+                    symbol: AppSymbol.downloaded, label: tr(.savedToDownloads), value: tr(.delete), tint: accent,
                     accent: accent,
                     identifier: "songActions.download"
                 ) {
@@ -58,7 +58,7 @@ struct SongDownloadRow: View {
                 }
             } else if !isOffline {
                 SheetActionRow(
-                    symbol: AppSymbol.download, label: L10n.download, accent: accent, identifier: "songActions.download"
+                    symbol: AppSymbol.download, label: tr(.download), accent: accent, identifier: "songActions.download"
                 ) {
                     // Stays open: the row it turns into is the progress.
                     store.download(song)
@@ -82,15 +82,15 @@ struct SleepTimerPicker: View {
         let timer = player.sleepTimer
         VStack(spacing: 0) {
             TimelineView(.periodic(from: .now, by: 1)) { _ in
-                SheetPanelHeader(title: L10n.sleepTimer, subtitle: subtitle(timer), onBack: onBack)
+                SheetPanelHeader(title: tr(.sleepTimer), subtitle: subtitle(timer), onBack: onBack)
             }
             SheetDivider(color: divider)
-            Toggle(L10n.tr("sleep_timer_fade_out"), isOn: $settings.sleepTimerFadeOut)
+            Toggle(tr(.sleepTimerFadeOut), isOn: $settings.sleepTimerFadeOut)
                 .tint(accent)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 8)
                 .accessibilityIdentifier("sleepTimer.fade")
-            option(L10n.afterThisSong, selected: timer?.afterTrack == true) {
+            option(tr(.afterThisSong), selected: timer?.afterTrack == true) {
                 player.startSleepTimerAfterTrack()
             }
             ForEach(SleepTimerRequest.presetMinutes, id: \.self) { minutes in
@@ -98,7 +98,7 @@ struct SleepTimerPicker: View {
             }
             if timer != nil {
                 SheetActionRow(
-                    symbol: AppSymbol.close, label: L10n.turnOffTimer, accent: accent, identifier: "sleepTimer.off"
+                    symbol: AppSymbol.close, label: tr(.turnOffTimer), accent: accent, identifier: "sleepTimer.off"
                 ) {
                     player.cancelSleepTimer()
                     onBack()
@@ -112,13 +112,13 @@ struct SleepTimerPicker: View {
     func subtitle(_ timer: SleepTimerState?) -> String {
         if let remaining = player.sleepTimerRemaining {
             let seconds = Int(remaining.rounded(.up))
-            return L10n.pauseCountdown(String(format: "%d:%02d", seconds / 60, seconds % 60))
+            return tr(.pauseCountdown(String(format: "%d:%02d", seconds / 60, seconds % 60)))
         }
-        return timer?.afterTrack == true ? L10n.pauseAfterSong : L10n.pauseAfterAWhile
+        return timer?.afterTrack == true ? tr(.pauseAfterSong) : tr(.pauseAfterAWhile)
     }
 
     private func presetOption(_ minutes: Int, timer: SleepTimerState?) -> some View {
-        let label: String = minutes == 60 ? L10n.oneHour : L10n.minuteCount(minutes)
+        let label: String = minutes == 60 ? tr(.oneHour) : tr(.minuteCount(minutes))
         let selected: Bool = timer?.presetMinutes == minutes && timer?.afterTrack != true
         return option(label, selected: selected) { player.startSleepTimer(minutes: minutes) }
     }
@@ -134,9 +134,9 @@ struct SleepTimerPicker: View {
                 Spacer()
                 if selected {
                     Image(systemName: AppSymbol.check)
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.body.weight(.semibold))
                         .foregroundStyle(accent)
-                        .accessibilityLabel(L10n.running)
+                        .accessibilityLabel(tr(.running))
                 }
             }
             .padding(.horizontal, 22)

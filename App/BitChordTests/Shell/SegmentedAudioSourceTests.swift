@@ -8,6 +8,7 @@ import XCTest
 /// A playlist stream (an add-on's lossless or Atmos) played through the audio cache as one
 /// fragmented MP4: laid out from a kilobyte of each segment, each segment's audio fetched once,
 /// and the entry whole afterwards.
+@MainActor
 final class SegmentedAudioSourceTests: XCTestCase {
 
     static let initSegment =
@@ -144,15 +145,9 @@ extension SegmentedAudioSourceTests {
             AudioCacheKey(trackID: swapped.trackID, rendition: "hifi").rawValue, for: swapped.trackID,
             item: "\(swapped.trackID)#hifi")
 
-        var keptWhole = false
-        let deadline = ContinuousClock.now + .seconds(10)
-        while !keptWhole, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(50))
-            keptWhole = await cache.isFullyCached(kept)
-        }
+        let keptWhole = await waitForFullCache(cache, kept, timeout: 10)
         XCTAssertTrue(keptWhole, "the copy still playing is whole")
-        // Both waits ended together; give the swapped copy's fetch, were there one, time to show.
-        try await Task.sleep(for: .milliseconds(300))
+        await settleAsyncTasks(ticks: 16)
         let swappedBytes = await cache.cachedPrefixBytes(of: swapped)
         XCTAssertEqual(swappedBytes, 0, "the copy swapped out is left as it was")
         XCTAssertEqual(log.count, laidOut, "and nothing more of it is fetched")
@@ -182,12 +177,7 @@ extension SegmentedAudioSourceTests {
 
         factory.completeLater(playing, source: source, videoId: playing.trackID)
 
-        var whole = false
-        let deadline = ContinuousClock.now + .seconds(10)
-        while !whole, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(50))
-            whole = await cache.isFullyCached(playing)
-        }
+        let whole = await waitForFullCache(cache, playing, timeout: 10)
         XCTAssertTrue(whole, "the copy playing is whole")
     }
 

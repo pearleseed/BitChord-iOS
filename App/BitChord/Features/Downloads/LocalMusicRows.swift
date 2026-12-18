@@ -109,16 +109,21 @@ struct LocalMessageState: View {
 /// The now-playing glyph: GraphicEq while playing, PlayArrow while paused.
 private struct NowPlayingGlyph: View {
     let isPlaying: Bool
-    var size: CGFloat = 20
+    @ScaledMetric private var scaledSize: CGFloat
     @Environment(\.prefersReducedMotion) private var reduceMotion
+
+    init(isPlaying: Bool, size: CGFloat = 20) {
+        self.isPlaying = isPlaying
+        _scaledSize = ScaledMetric(wrappedValue: size * 0.8, relativeTo: .body)
+    }
 
     var body: some View {
         Image(systemName: isPlaying ? "waveform" : "play.fill")
-            .font(.system(size: size * 0.8, weight: .semibold))
+            .font(.system(size: scaledSize, weight: .semibold))
             .symbolEffect(.variableColor.iterative, isActive: isPlaying)
             .symbolEffectsRemoved(reduceMotion)
             .foregroundStyle(Color.accentColor)
-            .accessibilityLabel(L10n.nowPlaying)
+            .accessibilityLabel(tr(.nowPlaying))
     }
 }
 
@@ -178,8 +183,8 @@ struct LocalSongRow: View {
         .modifier(SwipeToQueue(enabled: true, playNext: settings.swipeToPlayNext, action: onSwipe))
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction(named: Text(L10n.more), onMore)
-        .accessibilityAction(named: Text(settings.swipeToPlayNext ? L10n.playNext : L10n.addToQueue), onSwipe)
+        .accessibilityAction(named: Text(tr(.more)), onMore)
+        .accessibilityAction(named: Text(settings.swipeToPlayNext ? tr(.playNext) : tr(.addToQueue)), onSwipe)
         .accessibilityIdentifier("songRow")
     }
 
@@ -213,15 +218,15 @@ struct LocalSongRow: View {
     private var trailing: some View {
         if isDownloaded {
             Image(systemName: "arrow.down.circle.fill")
-                .font(.system(size: 13))
+                .font(.footnote)
                 .foregroundStyle(Color.accentColor)
-                .accessibilityLabel(L10n.downloaded)
+                .accessibilityLabel(tr(.downloaded))
         }
         if selected {
             Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 18))
+                .font(.body)
                 .foregroundStyle(Color.accentColor)
-                .accessibilityLabel(L10n.selected)
+                .accessibilityLabel(tr(.selected))
         }
         if isCurrent, trackNumber == nil {
             NowPlayingGlyph(isPlaying: isPlaying)
@@ -236,13 +241,13 @@ struct LocalSongRow: View {
             onMore()
         } label: {
             Image(systemName: AppSymbol.more)
-                .font(.system(size: 16, weight: .semibold))
+                .font(.callout.weight(.semibold))
                 .foregroundStyle(.secondary)
-                .frame(width: 36, height: 44)
+                .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(L10n.more)
+        .accessibilityLabel(tr(.more))
     }
 }
 
@@ -268,7 +273,7 @@ struct LocalSongCard: View {
                 }
             ExplicitSongTitle(song: song, font: .callout.weight(.semibold))
                 .padding(.top, 8)
-            Text(song.artist.isEmpty ? L10n.unknownArtist : song.artist)
+            Text(song.artist.isEmpty ? tr(.unknownArtist) : song.artist)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)

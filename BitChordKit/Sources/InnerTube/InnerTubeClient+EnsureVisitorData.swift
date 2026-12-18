@@ -12,13 +12,33 @@ extension InnerTubeClient {
     ///   session around it is fine.
     public func ensureVisitorData(refresh: Bool = false) async -> String? {
         if !refresh, let visitorData { return visitorData }
-        do {
-            if let minted = try await fetchVisitorData(), refresh || !visitorDataIsSessionBound {
-                visitorData = minted
-                visitorDataIsSessionBound = false
+        let generation = identityGeneration
+        if refresh {
+            visitorFetch?.task.cancel()
+            visitorFetch = nil
+        }
+        let task: Task<String?, Never>
+        if let running = visitorFetch, running.generation == generation {
+            task = running.task
+        } else {
+            task = Task { [weak self] in
+                guard let self else { return nil }
+                do {
+                    return try await self.fetchVisitorData()
+                } catch is CancellationError {
+                    return nil
+                } catch {
+                    DebugLog.w(Self.log, "could not mint a visitor id: \(error.localizedDescription)")
+                    return nil
+                }
             }
-        } catch {
-            DebugLog.w(Self.log, "could not mint a visitor id: \(error.localizedDescription)")
+            visitorFetch = (generation, task)
+        }
+        let minted = await task.value
+        if let running = visitorFetch, running.task == task { visitorFetch = nil }
+        if let minted, generation == identityGeneration, refresh || !visitorDataIsSessionBound {
+            visitorData = minted
+            visitorDataIsSessionBound = false
         }
         return visitorData
     }
@@ -27,7 +47,8 @@ extension InnerTubeClient {
     /// fresh visitor id comes from without needing a page. It answers with an anti-hijacking prefix
     /// and then plain nested arrays, so the id is found by shape rather than by a path that would rot.
     private func fetchVisitorData() async throws -> String? {
-        var request = URLRequest(url: URL(string: "\(Self.youtubeOrigin)/sw.js_data")!)
+        guard let url = URL(string: "\(Self.youtubeOrigin)/sw.js_data") else { throw URLError(.badURL) }
+        var request = URLRequest(url: url)
         request.setValue(BitChordHTTP.UserAgent.chromeDesktop, forHTTPHeaderField: "User-Agent")
         let body = String(repairingUTF8: try await send(request, label: "sw.js_data").0)
         return try Self.visitorData(fromServiceWorkerData: body)
@@ -166,6 +187,22 @@ extension InnerTubeClient {
         recoverStaleVersion: Bool = false,
         expectedGeneration: Int? = nil
     ) async throws -> InnerTubeJSON {
+        try await postMusicWithUploads(
+            endpoint,
+            query: query,
+            body: extras,
+            recoverStaleVersion: recoverStaleVersion,
+            expectedGeneration: expectedGeneration
+        ).json
+    }
+
+    func postMusicWithUploads(
+        _ endpoint: String,
+        query: [URLQueryItem] = [],
+        body extras: InnerTubeJSONObject = InnerTubeJSONObject(),
+        recoverStaleVersion: Bool = false,
+        expectedGeneration: Int? = nil
+    ) async throws -> (json: InnerTubeJSON, uploads: PrivateUploadContext) {
         if cookie != nil { await ensureSessionScope() }
         // A profile can change while the signed-in shell is loading.
         if let expectedGeneration, expectedGeneration != identityGeneration { throw CancellationError() }
@@ -183,7 +220,7 @@ extension InnerTubeClient {
             if webRemixVersion != version {
                 updated = webRemixVersion
             } else if let shell = try? await fetchMusicShell(cookie: cookie) {
-                updated = ShellConfig.clientVersion.firstGroup(in: shell).nonBlank
+                updated = YouTubeShellScraper.parse(shell).clientVersion.nonBlank
             } else {
                 updated = nil
             }
@@ -203,7 +240,7 @@ extension InnerTubeClient {
         extras: InnerTubeJSONObject,
         clientVersion: String,
         language: String
-    ) async throws -> InnerTubeJSON {
+    ) async throws -> (json: InnerTubeJSON, uploads: PrivateUploadContext) {
         let generation = identityGeneration
         let session = scope
         let response = try await withRetry { () async throws -> InnerTubeJSON in
@@ -244,7 +281,8 @@ extension InnerTubeClient {
             visitorData = response.o("responseContext").s("visitorData")
         }
         guard identityGeneration == generation else { throw CancellationError() }
-        return uploads.tagging(response)
+        let context = uploads.recordAndContext(in: response)
+        return (response, context)
     }
 
     /// Like ``postMusic(_:query:body:)`` but deliberately without the session, so YouTube Music does

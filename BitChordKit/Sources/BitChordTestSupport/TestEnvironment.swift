@@ -1,5 +1,6 @@
 import BitChordCore
 import Foundation
+import os
 
 #if canImport(XCTest)
     import XCTest
@@ -7,16 +8,17 @@ import Foundation
 
 /// A `UserDefaults` suite of its own, emptied when released. Hand ``defaults`` to `AppSettings`,
 /// `SearchHistory` or anything else that takes an injectable suite.
-public final class EphemeralDefaults: @unchecked Sendable {
+public final class EphemeralDefaults: Sendable {
     public let suiteName: String
-    public let defaults: UserDefaults
+    private let defaultsBox: UncheckedSendableBox<UserDefaults>
+    public var defaults: UserDefaults { defaultsBox.value }
 
     public init(prefix: String = "BitChordTests") {
         suiteName = "\(prefix).\(UUID().uuidString)"
         guard let defaults = UserDefaults(suiteName: suiteName) else {
             preconditionFailure("UserDefaults refused suite \(suiteName)")
         }
-        self.defaults = defaults
+        self.defaultsBox = UncheckedSendableBox(defaults)
     }
 
     /// Deletes everything in the suite.
@@ -28,7 +30,7 @@ public final class EphemeralDefaults: @unchecked Sendable {
 }
 
 /// A fresh directory under the system temporary directory, deleted when released.
-public final class TemporaryDirectory: @unchecked Sendable {
+public final class TemporaryDirectory: Sendable {
     public let url: URL
 
     public init(prefix: String = "BitChordTests") throws {
@@ -98,22 +100,25 @@ public struct FixtureLoader: Sendable {
 }
 
 /// A ``NetworkStatusProviding`` you drive by hand.
-public final class FakeNetworkMonitor: NetworkStatusProviding, @unchecked Sendable {
-    private let lock = NSLock()
-    private var current: NetworkStatus
-    private var continuations: [UUID: AsyncStream<NetworkStatus>.Continuation] = [:]
-
-    public init(_ status: NetworkStatus = .wifi) {
-        current = status
+public final class FakeNetworkMonitor: NetworkStatusProviding, Sendable {
+    private struct State: Sendable {
+        var current: NetworkStatus
+        var continuations: [UUID: AsyncStream<NetworkStatus>.Continuation] = [:]
     }
 
-    public var status: NetworkStatus { lock.withLock { current } }
+    private let state: OSAllocatedUnfairLock<State>
+
+    public init(_ status: NetworkStatus = .wifi) {
+        state = OSAllocatedUnfairLock(initialState: State(current: status))
+    }
+
+    public var status: NetworkStatus { state.withLock { $0.current } }
 
     /// Changes the status and notifies every ``statusUpdates()`` stream.
     public func send(_ status: NetworkStatus) {
-        let listeners = lock.withLock {
-            current = status
-            return Array(continuations.values)
+        let listeners = state.withLock { state in
+            state.current = status
+            return Array(state.continuations.values)
         }
         for listener in listeners { listener.yield(status) }
     }
@@ -124,13 +129,13 @@ public final class FakeNetworkMonitor: NetworkStatusProviding, @unchecked Sendab
             // The first value goes out while the lock is still held: a `send` can only reach
             // this continuation after taking the same lock, so it can't yield a newer status
             // ahead of this snapshot and leave the stream ending on the stale one.
-            lock.withLock {
-                continuations[id] = continuation
-                continuation.yield(current)
+            state.withLock { state in
+                state.continuations[id] = continuation
+                continuation.yield(state.current)
             }
             continuation.onTermination = { [weak self] _ in
                 guard let self else { return }
-                _ = self.lock.withLock { self.continuations.removeValue(forKey: id) }
+                _ = self.state.withLock { $0.continuations.removeValue(forKey: id) }
             }
         }
     }

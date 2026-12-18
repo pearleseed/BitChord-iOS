@@ -17,6 +17,9 @@ struct ReplayStoryCard: View {
     /// Room the chrome takes above a card's content (it is drawn over the pager and pushes nothing).
     static let chromeHeight: CGFloat = 96
 
+    @ScaledMetric(relativeTo: .largeTitle) private var genreHeroSize: CGFloat = 60
+    @ScaledMetric(relativeTo: .title2) private var leadTitleSize: CGFloat = 26
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
@@ -37,13 +40,13 @@ struct ReplayStoryCard: View {
                 Spacer()
                 Button(action: onShare) {
                     Image(systemName: "square.and.arrow.up")
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(.body.weight(.semibold))
                         .foregroundStyle(.white)
                         .frame(width: 44, height: 44)
                         .background(Circle().fill(.white.opacity(0.18)))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(L10n.shareMyReplay)
+                .accessibilityLabel(tr(.shareMyReplay))
                 .accessibilityIdentifier("replay.stories.share")
             }
         }
@@ -62,7 +65,7 @@ struct ReplayStoryCard: View {
         Spacer(minLength: 8)
         ReplayCollage(summary: summary)
         Spacer(minLength: 8)
-        Text(L10n.replayPrivateCounting)
+        Text(tr(.replayPrivateCounting))
             .font(.subheadline)
             .foregroundStyle(.white.opacity(0.5))
     }
@@ -87,7 +90,7 @@ struct ReplayStoryCard: View {
                 cover(lead, size: 116, circular: circular, pixels: ArtworkSize.header, elevated: true)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(lead.title)
-                        .font(.system(size: 26, weight: .heavy))
+                        .font(.system(size: leadTitleSize, weight: .heavy))
                         .lineLimit(3)
                         .minimumScaleFactor(0.8)
                     if let subtitle = lead.subtitle {
@@ -131,7 +134,7 @@ struct ReplayStoryCard: View {
             ReplayHeadline(runs: headline)
             Spacer(minLength: 8)
             Text(lead.title)
-                .font(.system(size: 60, weight: .heavy))
+                .font(.system(size: genreHeroSize, weight: .heavy))
                 .lineLimit(2)
                 .minimumScaleFactor(0.5)
             Text(ReplayText.listening(lead.milliseconds))
@@ -190,7 +193,7 @@ struct ReplayStoryCard: View {
             .accessibilityElement(children: .combine)
         }
         Spacer(minLength: 8)
-        Text(L10n.tapShareForPicture)
+        Text(tr(.tapShareForPicture))
             .font(.body)
             .foregroundStyle(.white.opacity(0.55))
     }
@@ -219,7 +222,7 @@ struct ReplayHeadline: View {
         runs.reduce(Text(verbatim: "")) { text, run in
             text
                 + Text(verbatim: run.text)
-                .font(.system(size: 30, weight: run.bold ? .heavy : .semibold))
+                .font(.title.weight(run.bold ? .heavy : .semibold))
                 .foregroundColor(run.bold ? .white : .white.opacity(0.62))
         }
         .lineSpacing(3)

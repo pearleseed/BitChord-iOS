@@ -1,6 +1,7 @@
 import BitChordCore
 import CryptoKit
 import Foundation
+import os
 
 /// Disk cache for canvas clips — the looping video some releases publish alongside a track,
 /// played over the cover art in a looping `AVPlayerLayer` (Android: `CanvasCache` in
@@ -27,7 +28,7 @@ public final class CanvasClipCache: Sendable {
 
     private let directory: URL
     private let limitBytes: Int64
-    private let lock = NSLock()
+    private let lock = OSAllocatedUnfairLock<Void>()
 
     /// - Parameters:
     ///   - directory: where clips live; created on init. The app passes a
@@ -43,12 +44,14 @@ public final class CanvasClipCache: Sendable {
     /// The on-disk copy of `remoteURL`'s clip, or nil when it isn't cached yet.
     public func localFile(for remoteURL: URL) -> URL? {
         let file = fileURL(for: remoteURL)
-        guard FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) else { return nil }
-        // A hit is a use: keep the clip being looped out of the next eviction.
-        try? FileManager.default.setAttributes(
-            [.modificationDate: Date()],
-            ofItemAtPath: file.path(percentEncoded: false))
-        return file
+        return lock.withLock {
+            guard FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) else { return nil }
+            // A hit is a use: keep the clip being looped out of the next eviction.
+            try? FileManager.default.setAttributes(
+                [.modificationDate: Date()],
+                ofItemAtPath: file.path(percentEncoded: false))
+            return file
+        }
     }
 
     /// Whether `remoteURL`'s clip is already on disk.
@@ -62,13 +65,15 @@ public final class CanvasClipCache: Sendable {
     @discardableResult
     public func store(_ data: Data, for remoteURL: URL) -> URL? {
         let file = fileURL(for: remoteURL)
-        do {
-            try data.write(to: file, options: .atomic)
-            evictIfNeeded()
-            return file
-        } catch {
-            try? FileManager.default.removeItem(at: file)
-            return nil
+        return lock.withLock {
+            do {
+                try data.write(to: file, options: .atomic)
+                evictIfNeededLocked()
+                return file
+            } catch {
+                try? FileManager.default.removeItem(at: file)
+                return nil
+            }
         }
     }
 
@@ -80,14 +85,16 @@ public final class CanvasClipCache: Sendable {
     ) async -> URL {
         let candidates = artwork.playbackURLs
         guard let primary = candidates.first else {
-            return URL(string: "about:blank")!
+            return URL(string: "about:blank") ?? URL(fileURLWithPath: "/dev/null")
         }
         if primary.isCanvasHLS { return primary }
         if let cached = localFile(for: primary) { return cached }
         do {
-            let (data, response) = try await session.data(from: primary)
+            let (downloadedURL, response) = try await session.download(from: primary)
+            defer { try? FileManager.default.removeItem(at: downloadedURL) }
             let status = (response as? HTTPURLResponse)?.statusCode ?? -1
-            if status / 100 == 2, !data.isEmpty, let stored = store(data, for: primary) {
+            let fileSize = (try? downloadedURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            if status / 100 == 2, fileSize > 0, let stored = storeFile(at: downloadedURL, for: primary) {
                 return stored
             }
         } catch {
@@ -109,10 +116,12 @@ public final class CanvasClipCache: Sendable {
             if url.isCanvasHLS {
                 let key = url.appendingPathExtension("mp4")
                 if let cached = localFile(for: key) { return cached }
-                if let data = await HLSClipAssembler.assemble(from: url, session: session),
-                    let stored = store(data, for: key)
-                {
-                    return stored
+                let staging = directory.appending(path: ".\(UUID().uuidString).mp4")
+                if await HLSClipAssembler.assembleToFile(from: url, destination: staging, session: session) {
+                    if let stored = storeFile(at: staging, for: key) {
+                        return stored
+                    }
+                    try? FileManager.default.removeItem(at: staging)
                 }
             } else {
                 let served = await fetchClip(for: CanvasArtwork(url: url.absoluteString), session: session)
@@ -162,47 +171,64 @@ public final class CanvasClipCache: Sendable {
         return directory.appending(path: "\(name).\(suffix)")
     }
 
+    private func storeFile(at sourceURL: URL, for remoteURL: URL) -> URL? {
+        let file = fileURL(for: remoteURL)
+        return lock.withLock {
+            do {
+                try? FileManager.default.removeItem(at: file)
+                try FileManager.default.moveItem(at: sourceURL, to: file)
+                evictIfNeededLocked()
+                return file
+            } catch {
+                try? FileManager.default.removeItem(at: file)
+                return nil
+            }
+        }
+    }
+
     private func fileNames() -> [String] {
         (try? FileManager.default.contentsOfDirectory(atPath: directory.path(percentEncoded: false))) ?? []
     }
 
     private func fileSize(_ url: URL) -> Int64 {
         guard
-            let attributes = try? FileManager.default.attributesOfItem(
-                atPath: url.path(percentEncoded: false)),
-            let size = attributes[.size] as? NSNumber
+            let values = try? url.resourceValues(forKeys: [.fileSizeKey]),
+            let size = values.fileSize
         else { return 0 }
-        return size.int64Value
+        return Int64(size)
     }
 
     private func totalBytes() -> Int64 {
-        fileNames().reduce(0) { total, name in
-            total + fileSize(directory.appending(path: name))
+        enumeratedEntriesLocked().reduce(0) { $0 + $1.size }
+    }
+
+    private func evictIfNeededLocked() {
+        var entries = enumeratedEntriesLocked()
+        var total = entries.reduce(0) { $0 + $1.size }
+        guard total > limitBytes else { return }
+        entries.sort { $0.modified < $1.modified }
+        for entry in entries {
+            if total <= limitBytes { break }
+            if (try? FileManager.default.removeItem(at: entry.url)) != nil { total -= entry.size }
         }
     }
 
-    private func evictIfNeeded() {
-        lock.withLock {
-            guard totalBytes() > limitBytes else { return }
-            let files = fileNames().map { directory.appending(path: $0) }
-            let byAge = files.sorted {
-                modificationDate($0) ?? .distantPast < modificationDate($1) ?? .distantPast
-            }
-            var total = totalBytes()
-            for file in byAge {
-                if total <= limitBytes { break }
-                let size = fileSize(file)
-                if (try? FileManager.default.removeItem(at: file)) != nil { total -= size }
-            }
+    private func enumeratedEntriesLocked() -> [(url: URL, size: Int64, modified: Date)] {
+        let keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey]
+        let urls =
+            (try? FileManager.default.contentsOfDirectory(
+                at: directory,
+                includingPropertiesForKeys: keys,
+                options: [.skipsHiddenFiles]
+            )) ?? []
+        return urls.map { url in
+            let values = try? url.resourceValues(forKeys: Set(keys))
+            return (
+                url: url,
+                size: Int64(values?.fileSize ?? 0),
+                modified: values?.contentModificationDate ?? .distantPast
+            )
         }
-    }
-
-    private func modificationDate(_ url: URL) -> Date? {
-        guard
-            let attributes = try? FileManager.default.attributesOfItem(
-                atPath: url.path(percentEncoded: false))
-        else { return nil }
-        return attributes[.modificationDate] as? Date
     }
 }
 

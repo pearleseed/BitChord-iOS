@@ -1,11 +1,12 @@
 import BitChordCore
 import Foundation
+import os
 
 // Ports data/sources/module/ModuleManager.kt.
 
 /// Fetches a module index, downloads and loads module JS, and calls the module's exported search
 /// and stream functions. One per ``ModuleSource``, so loaded engines survive across calls.
-final class ModuleManager: @unchecked Sendable {
+final class ModuleManager: Sendable {
     struct LoadedModule: Sendable {
         let module: SpineModule
         let jsCode: String
@@ -22,8 +23,7 @@ final class ModuleManager: @unchecked Sendable {
 
     /// Downloaded sources by module id. The engine pool evicts on its own schedule; the source is
     /// what this really holds, so a revived engine costs an evaluation, not a download.
-    private let loadedLock = NSLock()
-    private var loadedModules: [String: LoadedModule] = [:]
+    private let loadedModules = OSAllocatedUnfairLock(initialState: [String: LoadedModule]())
 
     /// Parsed indexes by URL. Substituting one track asks for the index twice (search, then stream)
     /// and every track after asks again — measured at ~460 ms of a ~2.1 s substitution on Android,
@@ -52,7 +52,9 @@ final class ModuleManager: @unchecked Sendable {
             sourceUrl, describe: { "▶ fetchIndex(\(Self.redact(sourceUrl)))" },
             produce: { [session] in
                 do {
-                    guard let url = URL(string: sourceUrl) else { throw URLError(.badURL) }
+                    guard let url = URL(string: sourceUrl),
+                        url.scheme?.lowercased() == "https"
+                    else { throw URLError(.badURL) }
                     let (data, response) = try await session.data(from: url)
                     let status = (response as? HTTPURLResponse)?.statusCode ?? 200
                     guard (200..<300).contains(status) else {
@@ -83,7 +85,7 @@ final class ModuleManager: @unchecked Sendable {
     }
 
     private func loadModuleNow(_ module: SpineModule, indexBase: String) async -> Result<LoadedModule, Error> {
-        if let cached = loadedLock.withLock({ loadedModules[module.id] }) {
+        if let cached = loadedModules.withLock({ $0[module.id] }) {
             if await engines.isLoaded(module.id) {
                 SourcesLog.d("▶ loadModule(\(module.id)) — CACHE HIT")
                 return .success(cached)
@@ -92,13 +94,15 @@ final class ModuleManager: @unchecked Sendable {
                 try await engines.load(module.id, jsCode: cached.jsCode, fetchBase: cached.baseUrl)
                 return .success(cached)
             } catch {
-                _ = loadedLock.withLock { loadedModules.removeValue(forKey: module.id) }
+                _ = loadedModules.withLock { $0.removeValue(forKey: module.id) }
             }
         }
         SourcesLog.d("▶ loadModule(\(module.id)) download=\(module.download)")
         do {
             let downloadUrl = module.download.hasPrefix("http") ? module.download : "\(indexBase)/\(module.download)"
-            guard let url = URL(string: downloadUrl) else { throw URLError(.badURL) }
+            guard let url = URL(string: downloadUrl),
+                url.scheme?.lowercased() == "https"
+            else { throw URLError(.badURL) }
             let (data, response) = try await session.data(from: url)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 200
             guard (200..<300).contains(status) else {
@@ -110,7 +114,7 @@ final class ModuleManager: @unchecked Sendable {
             let baseUrl = downloadUrl.beforeLast("/")
             try await engines.load(module.id, jsCode: jsCode, fetchBase: baseUrl)
             let loaded = LoadedModule(module: module, jsCode: jsCode, baseUrl: baseUrl)
-            loadedLock.withLock { loadedModules[module.id] = loaded }
+            loadedModules.withLock { $0[module.id] = loaded }
             SourcesLog.d("  ✓ Loaded module \(module.id): \(jsCode.count) chars, baseUrl=\(Self.redact(baseUrl))")
             return .success(loaded)
         } catch {
@@ -201,7 +205,7 @@ final class ModuleManager: @unchecked Sendable {
     /// Everything held, dropped with the engines: reached when the source is edited or removed, and
     /// a cached answer afterwards would describe the old index.
     func unloadAll() async {
-        loadedLock.withLock { loadedModules.removeAll() }
+        loadedModules.withLock { $0.removeAll() }
         await loads.clear()
         await searches.clear()
         await streams.clear()

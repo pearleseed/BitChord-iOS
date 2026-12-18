@@ -20,7 +20,7 @@
                     let song = sample[index]
                     Text(song.videoId).accessibilityIdentifier("startup.id")
                     SongRow(song: song) {
-                        tapped = ProcessInfo.processInfo.systemUptime
+                        tapped = MonotonicClock.uptimeSeconds()
                         BrowseNavigator(app: model).playSearchHit(song)
                     }
                     if let elapsed {
@@ -42,7 +42,7 @@
                     let item = player.engine.currentItem,
                     PlaybackSourceFactory.baseItemID(item.id) == PlayerController.itemID(for: current)
                 else { return }
-                elapsed = ProcessInfo.processInfo.systemUptime - tapped
+                elapsed = MonotonicClock.uptimeSeconds() - tapped
             }
         }
 

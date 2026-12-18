@@ -13,9 +13,9 @@ extension PlaybackOrigin {
     /// "Played by …", "Playing … Radio", "Playing from …".
     var caption: String {
         switch self {
-        case .playedBy(let name): return L10n.playedBy(name)
-        case .radio(let name): return L10n.playingRadio(name)
-        case .playingFrom(let name): return L10n.playingFrom(name)
+        case .playedBy(let name): return tr(.playedBy(name))
+        case .radio(let name): return tr(.playingRadio(name))
+        case .playingFrom(let name): return tr(.playingFrom(name))
         }
     }
 }
@@ -39,7 +39,7 @@ struct PlayerTopStrip: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(L10n.close)
+            .accessibilityLabel(tr(.close))
             .accessibilityIdentifier("nowPlaying.close")
             if let caption, captionVisible {
                 Button(action: onCaption) {
@@ -137,7 +137,7 @@ struct PlayerCredits: View {
                     PlayerCircleGlyph(symbol: liked ? AppSymbol.heartFilled : AppSymbol.heart, active: liked)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(liked ? L10n.removeFromLiked : L10n.like)
+                .accessibilityLabel(liked ? tr(.removeFromLiked) : tr(.like))
                 .accessibilityIdentifier("nowPlaying.like")
             }
             PlayerMenuButton(model: model)
@@ -182,15 +182,15 @@ struct PlayerMenuEntry: Equatable {
 
     static func entry(showsRevertCue: Bool, lyricsShareVisible: Bool, picking: Bool) -> PlayerMenuEntry {
         if showsRevertCue {
-            return PlayerMenuEntry(action: .menu, symbol: "arrow.uturn.backward", label: L10n.more, haptic: .tap)
+            return PlayerMenuEntry(action: .menu, symbol: "arrow.uturn.backward", label: tr(.more), haptic: .tap)
         }
         guard lyricsShareVisible else {
-            return PlayerMenuEntry(action: .menu, symbol: AppSymbol.more, label: L10n.more, haptic: .tap)
+            return PlayerMenuEntry(action: .menu, symbol: AppSymbol.more, label: tr(.more), haptic: .tap)
         }
         if picking {
-            return PlayerMenuEntry(action: .cancelPick, symbol: "xmark", label: L10n.cancel, haptic: .select)
+            return PlayerMenuEntry(action: .cancelPick, symbol: "xmark", label: tr(.cancel), haptic: .select)
         }
-        return PlayerMenuEntry(action: .startPick, symbol: AppSymbol.share, label: L10n.share, haptic: .select)
+        return PlayerMenuEntry(action: .startPick, symbol: AppSymbol.share, label: tr(.share), haptic: .select)
     }
 }
 

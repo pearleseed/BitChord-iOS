@@ -1,6 +1,7 @@
 import BitChordCore
 import Foundation
 import XCTest
+import os
 
 @testable import StreamResolution
 
@@ -35,12 +36,13 @@ enum StreamFixture {
 }
 
 /// One canned answer.
-struct StreamStubResponse {
+struct StreamStubResponse: @unchecked Sendable {
     var status: Int = 200
     var headers: [String: String] = [:]
     var body = Data()
     /// Send the headers, then never the body: a stalled stream.
     var stallAfterHeaders = false
+    var delay: TimeInterval = 0
     var error: Error?
 
     static func json(_ data: Data, status: Int = 200) -> StreamStubResponse {
@@ -72,14 +74,17 @@ struct StreamStubRequest {
 final class StreamStubServer: @unchecked Sendable {
     private let lock = NSLock()
     private var recorded: [StreamStubRequest] = []
-    private var handler: (StreamStubRequest) -> StreamStubResponse
+    private var handler: @Sendable (StreamStubRequest) -> StreamStubResponse
     let token = UUID().uuidString
 
-    init(handler: @escaping (StreamStubRequest) -> StreamStubResponse = { _ in StreamStubResponse(status: 404) }) {
+    init(
+        handler: @escaping @Sendable (StreamStubRequest) -> StreamStubResponse = { _ in StreamStubResponse(status: 404)
+        }
+    ) {
         self.handler = handler
     }
 
-    func setHandler(_ handler: @escaping (StreamStubRequest) -> StreamStubResponse) {
+    func setHandler(_ handler: @escaping @Sendable (StreamStubRequest) -> StreamStubResponse) {
         lock.withLock { self.handler = handler }
     }
 
@@ -88,7 +93,7 @@ final class StreamStubServer: @unchecked Sendable {
     func requests(host: String) -> [StreamStubRequest] { requests.filter { $0.url.host == host } }
 
     func respond(to request: StreamStubRequest) -> StreamStubResponse {
-        let handler = lock.withLock { () -> (StreamStubRequest) -> StreamStubResponse in
+        let handler = lock.withLock { () -> @Sendable (StreamStubRequest) -> StreamStubResponse in
             recorded.append(request)
             return self.handler
         }
@@ -104,14 +109,14 @@ final class StreamStubServer: @unchecked Sendable {
     }()
 }
 
-final class StreamStubProtocol: URLProtocol {
+final class StreamStubProtocol: URLProtocol, @unchecked Sendable {
     static let tokenHeader = "X-Stream-Stub-Token"
-    private static let lock = NSLock()
-    private static var servers: [String: StreamStubServer] = [:]
-    private var stopped = false
+    private static let servers = OSAllocatedUnfairLock(initialState: [String: StreamStubServer]())
+    private let stoppedFlag = OSAllocatedUnfairLock(initialState: false)
+    private var stopped: Bool { stoppedFlag.withLock { $0 } }
 
     static func register(_ server: StreamStubServer) {
-        lock.withLock { servers[server.token] = server }
+        servers.withLock { $0[server.token] = server }
     }
 
     override static func canInit(with request: URLRequest) -> Bool { true }
@@ -119,33 +124,44 @@ final class StreamStubProtocol: URLProtocol {
 
     override func startLoading() {
         let token = request.value(forHTTPHeaderField: Self.tokenHeader) ?? ""
-        guard let server = Self.lock.withLock({ Self.servers[token] }) else {
+        guard let server = Self.servers.withLock({ $0[token] }) else {
             client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
             return
         }
         let recorded = StreamStubRequest(request: request, body: Self.body(of: request))
         let response = server.respond(to: recorded)
-        if let error = response.error {
-            client?.urlProtocol(self, didFailWithError: error)
-            return
+        let deliver: @Sendable () -> Void = { [weak self] in
+            guard let self, !self.stopped else { return }
+            if let error = response.error {
+                self.client?.urlProtocol(self, didFailWithError: error)
+                return
+            }
+            var headers = response.headers
+            headers["Content-Length"] = headers["Content-Length"] ?? String(response.body.count)
+            guard
+                let url = self.request.url,
+                let http = HTTPURLResponse(
+                    url: url, statusCode: response.status, httpVersion: "HTTP/1.1", headerFields: headers)
+            else { return }
+            self.client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)
+            if response.stallAfterHeaders { return }
+            // Delivered in slices so streaming readers see a stream, not one blob.
+            var offset = 0
+            while offset < response.body.count && !self.stopped {
+                let end = min(offset + 4096, response.body.count)
+                self.client?.urlProtocol(self, didLoad: response.body.subdata(in: offset..<end))
+                offset = end
+            }
+            self.client?.urlProtocolDidFinishLoading(self)
         }
-        var headers = response.headers
-        headers["Content-Length"] = headers["Content-Length"] ?? String(response.body.count)
-        let http = HTTPURLResponse(
-            url: request.url!, statusCode: response.status, httpVersion: "HTTP/1.1", headerFields: headers)!
-        client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)
-        if response.stallAfterHeaders { return }
-        // Delivered in slices so streaming readers see a stream, not one blob.
-        var offset = 0
-        while offset < response.body.count && !stopped {
-            let end = min(offset + 4096, response.body.count)
-            client?.urlProtocol(self, didLoad: response.body.subdata(in: offset..<end))
-            offset = end
+        if response.delay > 0 {
+            DispatchQueue.global().asyncAfter(deadline: .now() + response.delay, execute: deliver)
+        } else {
+            deliver()
         }
-        client?.urlProtocolDidFinishLoading(self)
     }
 
-    override func stopLoading() { stopped = true }
+    override func stopLoading() { stoppedFlag.withLock { $0 = true } }
 
     private static func body(of request: URLRequest) -> Data? {
         if let body = request.httpBody { return body }

@@ -406,7 +406,7 @@ final class HomeVisibilityTests: XCTestCase {
                 && hosted.view.renderedLabels.contains { $0.contains("Page Two Track") }
         }
         XCTAssertFalse(
-            hosted.view.renderedLabels.contains { $0.contains(L10n.homeNothingVisible) },
+            hosted.view.renderedLabels.contains { $0.contains(tr(.homeNothingVisible)) },
             "Unexpected empty message when continuation delivered visible shelves: \(hosted.view.renderedLabels)"
         )
         XCTAssertTrue(InnerTubeStub.requests.contains { $0 == "/youtubei/v1/browse " })

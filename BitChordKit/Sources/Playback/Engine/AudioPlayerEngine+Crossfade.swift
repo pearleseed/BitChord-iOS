@@ -30,10 +30,10 @@ extension AudioPlayerEngine: CrossfadeHost {
 
     func armIncoming(_ item: PlayableItem, cue: TimeInterval, rate: Float) {
         let deck = standby
-        armTask?.cancel()
+        tasks.arm?.cancel()
         deck.retire(rate: rate)
         deck.volume = 0
-        armTask = Task { [weak self] in
+        tasks.arm = Task { [weak self] in
             guard let self else { return }
             do {
                 let entry = try await self.makeEntry(for: item, on: deck, preciselyTimed: cue > 0.05)
@@ -76,7 +76,7 @@ extension AudioPlayerEngine: CrossfadeHost {
 
     func retire(_ deck: TransitionDeck) {
         guard let deck = deck as? PlaybackDeck else { return }
-        if deck === standby { armTask?.cancel() }
+        if deck === standby { tasks.arm?.cancel() }
         deck.retire(rate: rate)
     }
 

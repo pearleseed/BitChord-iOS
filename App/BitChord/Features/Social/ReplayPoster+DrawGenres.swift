@@ -10,7 +10,7 @@ extension ReplayPoster {
         let genres = replayGenreRows(for: summary, limit: posterGenres)
         guard !genres.isEmpty else { return }
         text(
-            L10n.topGenres.uppercased(with: ReplayText.locale), x: margin, baseline: top, font: label(28),
+            tr(.topGenres).uppercased(with: ReplayText.locale), x: margin, baseline: top, font: label(28),
             color: white(0xB3), tracking: 0.16)
         let font = body(32, bold: true)
         var originX = margin
@@ -28,7 +28,7 @@ extension ReplayPoster {
 
     static func drawFooter() {
         text(
-            L10n.countedOnDeviceWithBitchord, x: margin, baseline: height - 64, font: label(24), color: white(0x73),
+            tr(.countedOnDeviceWithBitchord), x: margin, baseline: height - 64, font: label(24), color: white(0x73),
             tracking: 0.08)
     }
 

@@ -13,14 +13,14 @@ struct ListenBrainzTokenAlert: View {
     var body: some View {
         FrostedAlertCard(onDismiss: onDismiss) {
             AlertBody {
-                AlertHeader(title: L10n.listenbrainzToken, message: L10n.listenbrainzTokenDescription)
+                AlertHeader(title: tr(.listenbrainzToken), message: tr(.listenbrainzTokenDescription))
                     .padding(.bottom, 14)
-                AlertTextField(placeholder: L10n.apiToken, text: $token, onSubmit: save)
+                AlertTextField(placeholder: tr(.apiToken), text: $token, onSubmit: save)
             }
             AlertRule()
-            AlertAction(label: L10n.save, emphasised: true, action: save)
+            AlertAction(label: tr(.save), emphasised: true, action: save)
             AlertRule()
-            AlertAction(label: L10n.cancel, action: onDismiss)
+            AlertAction(label: tr(.cancel), action: onDismiss)
         }
         .onAppear { token = settings.listenBrainzToken }
     }
@@ -53,16 +53,16 @@ struct LastfmLoginAlert: View {
         FrostedAlertCard(dismissible: !loading, onDismiss: onDismiss) {
             AlertBody {
                 AlertHeader(
-                    title: L10n.lastfmLogin, message: error ?? L10n.lastfmLoginDescription, isError: error != nil
+                    title: tr(.lastfmLogin), message: error ?? tr(.lastfmLoginDescription), isError: error != nil
                 )
                 .padding(.bottom, 14)
                 AlertTextField(
-                    placeholder: L10n.username, text: $username, enabled: !loading,
+                    placeholder: tr(.username), text: $username, enabled: !loading,
                     contentType: .username, submitLabel: .next
                 ) { focus = .password }
                 .focused($focus, equals: .username)
                 AlertTextField(
-                    placeholder: L10n.password, text: $password, isSecure: true, enabled: !loading,
+                    placeholder: tr(.password), text: $password, isSecure: true, enabled: !loading,
                     contentType: .password
                 ) { if canSubmit { submit() } }
                 .focused($focus, equals: .password)
@@ -70,9 +70,9 @@ struct LastfmLoginAlert: View {
             }
             AlertRule()
             AlertAction(
-                label: loading ? L10n.signingIn : L10n.signIn, emphasised: true, enabled: canSubmit, action: submit)
+                label: loading ? tr(.signingIn) : tr(.signIn), emphasised: true, enabled: canSubmit, action: submit)
             AlertRule()
-            AlertAction(label: L10n.cancel, enabled: !loading, action: onDismiss)
+            AlertAction(label: tr(.cancel), enabled: !loading, action: onDismiss)
         }
     }
 
@@ -112,17 +112,17 @@ struct DiscordTokenAlert: View {
         FrostedAlertCard(dismissible: !checking, onDismiss: onDismiss) {
             AlertBody {
                 AlertHeader(
-                    title: L10n.discordToken, message: error ?? L10n.discordTokenDescription, isError: error != nil
+                    title: tr(.discordToken), message: error ?? tr(.discordTokenDescription), isError: error != nil
                 )
                 .padding(.bottom, 14)
-                AlertTextField(placeholder: L10n.token, text: $token, isSecure: true, enabled: !checking) {
+                AlertTextField(placeholder: tr(.token), text: $token, isSecure: true, enabled: !checking) {
                     if canSave { save() }
                 }
             }
             AlertRule()
-            AlertAction(label: checking ? L10n.checking : L10n.save, emphasised: true, enabled: canSave, action: save)
+            AlertAction(label: checking ? tr(.checking) : tr(.save), emphasised: true, enabled: canSave, action: save)
             AlertRule()
-            AlertAction(label: L10n.cancel, enabled: !checking, action: onDismiss)
+            AlertAction(label: tr(.cancel), enabled: !checking, action: onDismiss)
         }
     }
 
@@ -133,7 +133,7 @@ struct DiscordTokenAlert: View {
             if await DiscordTokenCheck.verifyAndSave(token, settings: settings, fetchUser: fetchUser) {
                 onDismiss()
             } else {
-                error = L10n.discordTokenRejected
+                error = tr(.discordTokenRejected)
                 checking = false
             }
         }
@@ -179,9 +179,9 @@ struct TextValueAlert: View {
                 AlertTextField(placeholder: placeholder, text: $value) { save() }
             }
             AlertRule()
-            AlertAction(label: L10n.save, emphasised: true, action: save)
+            AlertAction(label: tr(.save), emphasised: true, action: save)
             AlertRule()
-            AlertAction(label: L10n.cancel, action: onDismiss)
+            AlertAction(label: tr(.cancel), action: onDismiss)
         }
         .onAppear { value = initial }
     }
@@ -217,7 +217,7 @@ struct ChoiceAlert<Option: Hashable>: View {
                 }
             }
             AlertRule()
-            AlertAction(label: L10n.cancel, action: onDismiss)
+            AlertAction(label: tr(.cancel), action: onDismiss)
         }
     }
 }

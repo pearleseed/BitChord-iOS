@@ -59,7 +59,7 @@ public final class WebViewPoTokenProvider: StreamPoTokenProvider {
             return nil
         } catch let error as StreamPoTokenError {
             if case .badWebView = error {
-                streamLog.error("PoToken web view unusable: \(error.localizedDescription, privacy: .public)")
+                streamLog.error("PoToken web view unusable: \(error.localizedDescription, privacy: .private)")
                 webViewBroken = true
                 return nil
             }
@@ -76,7 +76,7 @@ public final class WebViewPoTokenProvider: StreamPoTokenProvider {
                 try await self.instance(for: visitorData, forceRecreate: false)
             }
         } catch {
-            streamLog.warning("PoToken warm-up failed: \(error.localizedDescription, privacy: .public)")
+            streamLog.warning("PoToken warm-up failed: \(error.localizedDescription, privacy: .private)")
             if case StreamPoTokenError.badWebView = error { webViewBroken = true }
         }
     }
@@ -289,9 +289,20 @@ final class PoTokenWebSession: NSObject, WKNavigationDelegate {
             self.completeLoad(.failure(StreamPoTokenError.failed("BotGuard page load timed out")))
         }
         defer { watchdog.cancel() }
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            self.loadContinuation = continuation
-            self.webView.loadHTMLString(PoTokenPage.html, baseURL: URL(string: "https://www.youtube.com"))
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                if Task.isCancelled {
+                    continuation.resume(throwing: CancellationError())
+                    return
+                }
+                self.loadContinuation = continuation
+                self.webView.loadHTMLString(PoTokenPage.html, baseURL: URL(string: "https://www.youtube.com"))
+            }
+        } onCancel: {
+            Task { @MainActor in
+                self.webView.stopLoading()
+                self.completeLoad(.failure(CancellationError()))
+            }
         }
     }
 

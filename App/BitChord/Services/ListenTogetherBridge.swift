@@ -11,12 +11,15 @@ import PlaybackQueue
 ///
 /// Party edits arrive as programmatic queue edits (never refused, never reported back as the
 /// listener's own), so the party's broadcast and this queue can't echo each other.
-final class PartyPlaybackBridge: PartyPlayerBridge, @unchecked Sendable {
-    private weak var player: PlayerController?
+final class PartyPlaybackBridge: PartyPlayerBridge, Sendable {
+    private let playerRef: @MainActor @Sendable () -> PlayerController?
+
+    @MainActor
+    private var player: PlayerController? { playerRef() }
 
     @MainActor
     init(player: PlayerController) {
-        self.player = player
+        self.playerRef = { [weak player] in player }
     }
 
     func snapshot() async -> PartyPlayerSnapshot? {
@@ -109,14 +112,20 @@ final class PartyPlaybackBridge: PartyPlayerBridge, @unchecked Sendable {
 
 /// The personal queue put aside while in a party lives in PlaybackQueue's stash; the coordinator
 /// reaches it through the queue controller so the restart snapshot stays consistent.
-final class PartyQueueStashAdapter: PartyQueueStashing, @unchecked Sendable {
-    private weak var queue: PlaybackQueueController?
-    private weak var player: PlayerController?
+final class PartyQueueStashAdapter: PartyQueueStashing, Sendable {
+    private let queueRef: @MainActor @Sendable () -> PlaybackQueueController?
+    private let playerRef: @MainActor @Sendable () -> PlayerController?
+
+    @MainActor
+    private var queue: PlaybackQueueController? { queueRef() }
+
+    @MainActor
+    private var player: PlayerController? { playerRef() }
 
     @MainActor
     init(queue: PlaybackQueueController, player: PlayerController? = nil) {
-        self.queue = queue
-        self.player = player
+        self.queueRef = { [weak queue] in queue }
+        self.playerRef = { [weak player] in player }
     }
 
     func stash(songs: [Song], index: Int, positionMs: Int64, isPlaying: Bool) async {
@@ -154,7 +163,7 @@ struct PartyIdentityFromAccount: PartyIdentityProvider {
         return PartyIdentity(
             userId: key ?? store.deviceId,
             deviceId: store.deviceId,
-            displayName: displayName.isEmpty ? L10n.listenTogetherJamUnnamed : displayName,
+            displayName: displayName.isEmpty ? tr(.listenTogetherJamUnnamed) : displayName,
             avatarUrl: avatar
         )
     }

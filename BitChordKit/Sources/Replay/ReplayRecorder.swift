@@ -1,5 +1,6 @@
 import BitChordCore
 import Foundation
+import os
 
 // Ports data/stats/ListeningRecorder.kt: turns the player's ticking into the numbers
 // ReplayListeningStats keeps.
@@ -29,7 +30,7 @@ import Foundation
 // to call it listened to — the same half-or-four-minutes rule the scrobbler uses, so the two never
 // disagree about what a play is.
 
-public final class ReplayListeningRecorder: @unchecked Sendable {
+public final class ReplayListeningRecorder: Sendable {
     /// The most a single tick may contribute: a shade over the sampler's interval, so an ordinary
     /// tick that arrived late — a busy thread, a device coming out of doze — is still counted in
     /// full, while the unbounded gap across a pause is not.
@@ -41,19 +42,24 @@ public final class ReplayListeningRecorder: @unchecked Sendable {
     /// Six ticks — about half a minute of listening between disk writes.
     public static let flushEvery = 6
 
+    private struct State: Sendable {
+        var currentId: String?
+        var lastSampleAt: Int64 = 0
+        var playedThisTrack: Int64 = 0
+        var playCounted = false
+        var samplesSinceFlush = 0
+    }
+
     private let sink: any ReplayListeningSink
-    private let nowMillis: () -> Int64
-    private let lock = NSLock()
-    private var currentId: String?
-    private var lastSampleAt: Int64 = 0
-    private var playedThisTrack: Int64 = 0
-    private var playCounted = false
-    private var samplesSinceFlush = 0
+    private let nowMillis: @Sendable () -> Int64
+    private let state = OSAllocatedUnfairLock(initialState: State())
+    private let flushQueue = DispatchQueue(label: "com.music.bitchord.Replay.RecorderFlush", qos: .utility)
 
     /// - `sink`: where samples land (a `ReplayListeningStats`, or a spy in tests).
     /// - `nowMillis`: wall-clock milliseconds. Tests fix it for determinism.
     public init(
-        sink: any ReplayListeningSink, nowMillis: @escaping () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }
+        sink: any ReplayListeningSink,
+        nowMillis: @escaping @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }
     ) {
         self.sink = sink
         self.nowMillis = nowMillis
@@ -74,30 +80,36 @@ public final class ReplayListeningRecorder: @unchecked Sendable {
     /// until it does, and a track with neither simply has to clear the thirty-second floor.
     public func onSample(_ song: Song, durationMs: Int64) {
         let now = nowMillis()
-        lock.withLock {
-            if song.videoId != currentId {
+        let action: (step: Int64, counts: Bool, shouldFlush: Bool)? = state.withLock { state in
+            if song.videoId != state.currentId {
                 // A new track anchors the clock and contributes nothing yet — see the file note
                 // on undercounting.
-                currentId = song.videoId
-                lastSampleAt = now
-                playedThisTrack = 0
-                playCounted = false
-                return
+                state.currentId = song.videoId
+                state.lastSampleAt = now
+                state.playedThisTrack = 0
+                state.playCounted = false
+                return nil
             }
-            let step = min(max(now - lastSampleAt, 0), Self.maxStepMs)
-            lastSampleAt = now
-            if step <= 0 { return }
-            playedThisTrack += step
+            let step = min(max(now - state.lastSampleAt, 0), Self.maxStepMs)
+            state.lastSampleAt = now
+            if step <= 0 { return nil }
+            state.playedThisTrack += step
 
             let length = durationMs > 0 ? durationMs : Int64(song.durationMillis)
-            let counts = !playCounted && playedThisTrack >= Self.playThresholdMs(trackLengthMs: length)
-            if counts { playCounted = true }
+            let counts = !state.playCounted && state.playedThisTrack >= Self.playThresholdMs(trackLengthMs: length)
+            if counts { state.playCounted = true }
 
-            sink.replayRecord(
-                song, playedMs: step, countsAsPlay: counts, at: Date(timeIntervalSince1970: Double(now) / 1000))
-            samplesSinceFlush += 1
-            if samplesSinceFlush >= Self.flushEvery {
-                samplesSinceFlush = 0
+            state.samplesSinceFlush += 1
+            let shouldFlush = state.samplesSinceFlush >= Self.flushEvery
+            if shouldFlush { state.samplesSinceFlush = 0 }
+            return (step, counts, shouldFlush)
+        }
+        guard let action else { return }
+        sink.replayRecord(
+            song, playedMs: action.step, countsAsPlay: action.counts,
+            at: Date(timeIntervalSince1970: Double(now) / 1000))
+        if action.shouldFlush {
+            flushQueue.async { [sink] in
                 sink.replayFlush()
             }
         }
@@ -109,13 +121,19 @@ public final class ReplayListeningRecorder: @unchecked Sendable {
     /// without it, a player paused for an afternoon would hand `maxStepMs` of listening to
     /// whatever was on screen when it resumed.
     public func onStopped() {
-        lock.withLock {
-            currentId = nil
-            playedThisTrack = 0
-            playCounted = false
-            samplesSinceFlush = 0
+        state.withLock { state in
+            state.currentId = nil
+            state.playedThisTrack = 0
+            state.playCounted = false
+            state.samplesSinceFlush = 0
         }
-        sink.replayFlush()
+        flushQueue.async { [sink] in
+            sink.replayFlush()
+        }
+    }
+
+    public func flushBarrier() {
+        flushQueue.sync {}
     }
 }
 

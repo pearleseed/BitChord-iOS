@@ -31,7 +31,7 @@ struct AccountScreen: View {
                 .listRowInsets(EdgeInsets(top: 12, leading: 14, bottom: 12, trailing: 14))
             } header: {
                 // The page's own large title (Android's displayLarge heading above the card).
-                Text(L10n.accountIntegrations)
+                Text(tr(.accountIntegrations))
                     .font(AppTheme.Typeface.display)
                     // `Color(.label)`, not `.primary`: a List section header resolves `.primary` to its own dimmed
                     // level.
@@ -42,32 +42,32 @@ struct AccountScreen: View {
             }
 
             if identity.signedIn {
-                SettingsGroup(footer: L10n.accountProfilesHelp) {
+                SettingsGroup(footer: tr(.accountProfilesHelp)) {
                     SettingsRow(
-                        symbol: "person.2.circle", title: L10n.listenAs,
-                        subtitle: identity.channelName ?? L10n.defaultYoutubeProfile,
+                        symbol: "person.2.circle", title: tr(.listenAs),
+                        subtitle: identity.channelName ?? tr(.defaultYoutubeProfile),
                         action: switchChannel)
                 }
                 if let listener = model.accounts.listenerKey {
                     SettingsGroup {
                         SettingsToggleRow(
-                            symbol: "waveform", title: L10n.youtubePremiumAudio,
-                            subtitle: L10n.youtubePremiumAudioSubtitle,
+                            symbol: "waveform", title: tr(.youtubePremiumAudio),
+                            subtitle: tr(.youtubePremiumAudioSubtitle),
                             isOn: Binding(
                                 get: { settings.premiumAudioEnabled(for: listener) },
                                 set: { settings.setPremiumAudio($0, for: listener) }))
                     }
                 }
                 SettingsGroup {
-                    SettingsCenteredActionRow(label: L10n.signOut) {
+                    SettingsCenteredActionRow(label: tr(.signOut)) {
                         Task { await model.accounts.signOut() }
                     }
                 }
             }
 
-            SettingsGroup(header: L10n.richPresence, footer: L10n.richPresenceFooter) {
+            SettingsGroup(header: tr(.richPresence), footer: tr(.richPresenceFooter)) {
                 SettingsRow(
-                    symbol: AppSymbol.discord, title: L10n.discord,
+                    symbol: AppSymbol.discord, title: tr(.discord),
                     subtitle: AccountScrobbling.discordSubtitle(settings)
                 ) {
                     router.open(.discord)
@@ -81,17 +81,17 @@ struct AccountScreen: View {
             } else {
                 // Left in place rather than dropped (as on Android): a section that vanishes reads
                 // as a feature that never existed, and this one is coming back.
-                SettingsGroup(header: L10n.scrobbling, footer: L10n.scrobblingPausedFooter) {
+                SettingsGroup(header: tr(.scrobbling), footer: tr(.scrobblingPausedFooter)) {
                     SettingsRow(
-                        symbol: "cloud.fill", title: "ListenBrainz", subtitle: L10n.backInFutureVersion, enabled: false)
+                        symbol: "cloud.fill", title: "ListenBrainz", subtitle: tr(.backInFutureVersion), enabled: false)
                     SettingsRow(
-                        symbol: AppSymbol.history, title: "Last.fm", subtitle: L10n.backInFutureVersion, enabled: false)
+                        symbol: AppSymbol.history, title: "Last.fm", subtitle: tr(.backInFutureVersion), enabled: false)
                 }
             }
         }
         .settingsGroupList()
         .contentMargins(.bottom, 24, for: .scrollContent)
-        .navigationTitle(L10n.accountScrobbling)
+        .navigationTitle(tr(.accountScrobbling))
         .navigationBarTitleDisplayMode(.inline)
         .accountAlert($alert) { which in
             switch which {
@@ -119,35 +119,35 @@ struct AccountScreen: View {
         let spotify = model.spotifyLibrary
         let connectedSubtitle: String =
             if let name = spotify.profile?.displayName, !name.isEmpty {
-                L10n.spotifyConnectedAs(name)
+                tr(.spotifyConnectedAs(name))
             } else {
-                L10n.spotifyLibraryConnectedSubtitle
+                tr(.spotifyLibraryConnectedSubtitle)
             }
         let footer: String? = {
             if let error = spotify.authError { return error }
             if !spotify.isConnected && !spotify.isOAuthConfigured {
-                return L10n.spotifyOAuthUnavailableFooter
+                return tr(.spotifyOauthUnavailableFooter)
             }
             return nil
         }()
-        SettingsGroup(header: L10n.spotifyLibrary, footer: footer) {
+        SettingsGroup(header: tr(.spotifyLibrary), footer: footer) {
             if spotify.isConnected {
                 SettingsRow(
                     symbol: "music.note.list",
-                    title: L10n.spotifyBrowseLibrary,
+                    title: tr(.spotifyBrowseLibrary),
                     subtitle: connectedSubtitle
                 ) {
                     router.open(.spotifyLibrary())
                 }
-                SettingsCenteredActionRow(label: L10n.disconnectSpotify) {
+                SettingsCenteredActionRow(label: tr(.disconnectSpotify)) {
                     spotify.disconnect()
                 }
                 .accessibilityIdentifier("account.spotify.disconnect")
             } else if spotify.isOAuthConfigured {
                 SettingsRow(
                     symbol: "music.note.list",
-                    title: L10n.connectSpotify,
-                    subtitle: spotify.isAuthorizing ? L10n.spotifyConnecting : L10n.spotifyConnectSubtitle,
+                    title: tr(.connectSpotify),
+                    subtitle: spotify.isAuthorizing ? tr(.spotifyConnecting) : tr(.spotifyConnectSubtitle),
                     enabled: !spotify.isAuthorizing
                 ) {
                     Task { await spotify.connect() }
@@ -158,8 +158,8 @@ struct AccountScreen: View {
                 } label: {
                     SettingsRow(
                         symbol: "music.note.list",
-                        title: L10n.connectSpotify,
-                        subtitle: L10n.spotifyOAuthUnavailable,
+                        title: tr(.connectSpotify),
+                        subtitle: tr(.spotifyOauthUnavailable),
                         enabled: false
                     )
                 }
@@ -176,7 +176,7 @@ struct AccountScreen: View {
         @Bindable var settings = settings
         let lbConnected = AccountScrobbling.listenBrainzConnected(settings)
         let lastfmActive = AccountScrobbling.lastfmActive(settings)
-        SettingsGroup(header: L10n.scrobbling, footer: L10n.scrobblingFooter) {
+        SettingsGroup(header: tr(.scrobbling), footer: tr(.scrobblingFooter)) {
             AccountSwitchRow(
                 symbol: "cloud.fill", title: "ListenBrainz",
                 subtitle: AccountScrobbling.listenBrainzSubtitle(settings),
@@ -191,8 +191,8 @@ struct AccountScreen: View {
                 onTap: { present(.listenBrainzToken) })
             if lbConnected {
                 SettingsToggleRow(
-                    symbol: "waveform", title: L10n.scrobblePrimaryArtistOnly,
-                    subtitle: L10n.scrobblePrimaryArtistOnlySubtitle,
+                    symbol: "waveform", title: tr(.scrobblePrimaryArtistOnly),
+                    subtitle: tr(.scrobblePrimaryArtistOnlySubtitle),
                     isOn: $settings.listenBrainzPrimaryArtistOnly)
             }
             AccountSwitchRow(
@@ -211,38 +211,38 @@ struct AccountScreen: View {
                 })
             if lastfmActive {
                 SettingsToggleRow(
-                    symbol: "waveform", title: L10n.scrobbleTracks,
-                    subtitle: L10n.scrobbleTracksSubtitle, isOn: $settings.lastfmScrobbleEnabled)
+                    symbol: "waveform", title: tr(.scrobbleTracks),
+                    subtitle: tr(.scrobbleTracksSubtitle), isOn: $settings.lastfmScrobbleEnabled)
                 SettingsToggleRow(
-                    symbol: "waveform", title: L10n.scrobblePrimaryArtistOnly,
-                    subtitle: L10n.scrobblePrimaryArtistOnlySubtitle, isOn: $settings.lastfmPrimaryArtistOnly)
+                    symbol: "waveform", title: tr(.scrobblePrimaryArtistOnly),
+                    subtitle: tr(.scrobblePrimaryArtistOnlySubtitle), isOn: $settings.lastfmPrimaryArtistOnly)
                 SettingsToggleRow(
-                    symbol: "waveform", title: L10n.nowPlaying,
-                    subtitle: L10n.lastfmNowPlayingSubtitle, isOn: $settings.lastfmNowPlaying)
+                    symbol: "waveform", title: tr(.nowPlaying),
+                    subtitle: tr(.lastfmNowPlayingSubtitle), isOn: $settings.lastfmNowPlaying)
             }
         }
 
         if lastfmActive {
-            SettingsGroup(header: L10n.scrobbleTiming) {
+            SettingsGroup(header: tr(.scrobbleTiming)) {
                 SettingsSliderRow(
-                    symbol: "slider.horizontal.3", title: L10n.minSongDuration,
-                    subtitle: L10n.minSongDurationSubtitle,
+                    symbol: "slider.horizontal.3", title: tr(.minSongDuration),
+                    subtitle: tr(.minSongDurationSubtitle),
                     value: AccountScrobbling.secondsLabel(settings.scrobbleMinDuration),
                     sliderValue: Binding(
                         get: { Double(settings.scrobbleMinDuration) },
                         set: { settings.scrobbleMinDuration = Int($0.rounded()) }),
                     range: AccountScrobbling.minDurationRange, step: AccountScrobbling.minDurationStep)
                 SettingsSliderRow(
-                    symbol: "slider.horizontal.3", title: L10n.scrobbleDelay,
-                    subtitle: L10n.scrobbleDelaySubtitle,
+                    symbol: "slider.horizontal.3", title: tr(.scrobbleDelay),
+                    subtitle: tr(.scrobbleDelaySubtitle),
                     value: AccountScrobbling.percentLabel(settings.scrobbleDelayPercent),
                     sliderValue: Binding(
                         get: { Double(settings.scrobbleDelayPercent) },
                         set: { settings.scrobbleDelayPercent = Float($0) }),
                     range: AccountScrobbling.delayPercentRange, step: AccountScrobbling.delayPercentStep)
                 SettingsSliderRow(
-                    symbol: "slider.horizontal.3", title: L10n.maxDelay,
-                    subtitle: L10n.maxDelaySubtitle,
+                    symbol: "slider.horizontal.3", title: tr(.maxDelay),
+                    subtitle: tr(.maxDelaySubtitle),
                     value: AccountScrobbling.secondsLabel(settings.scrobbleDelaySeconds),
                     sliderValue: Binding(
                         get: { Double(settings.scrobbleDelaySeconds) },
@@ -279,14 +279,14 @@ struct AccountCard: View {
     /// The card's second line: the email, else what the card is for.
     static func subtitle(signedIn: Bool, account: Account?) -> String {
         account.map(\.email).flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
-            ?? (signedIn ? L10n.youtubeMusicAccount : L10n.tapToSignInGoogle)
+            ?? (signedIn ? tr(.youtubeMusicAccount) : tr(.tapToSignInGoogle))
     }
 
     var body: some View {
         let content = HStack(spacing: 14) {
             AccountAvatar(url: account?.thumbnailUrl, size: 52)
             VStack(alignment: .leading, spacing: 2) {
-                Text(account?.name ?? (signedIn ? L10n.signedIn : L10n.notSignedIn))
+                Text(account?.name ?? (signedIn ? tr(.signedIn) : tr(.notSignedIn)))
                     .font(AppTheme.Typeface.titleLarge)
                     .foregroundStyle(.primary)
                     .lineLimit(1)
@@ -322,6 +322,14 @@ struct AccountAvatar: View {
     let url: String?
     let size: CGFloat
     var placeholderSymbol = "person.fill"
+    @ScaledMetric private var scaledGlyph: CGFloat
+
+    init(url: String?, size: CGFloat, placeholderSymbol: String = "person.fill") {
+        self.url = url
+        self.size = size
+        self.placeholderSymbol = placeholderSymbol
+        _scaledGlyph = ScaledMetric(wrappedValue: size * 0.42, relativeTo: .body)
+    }
 
     var body: some View {
         Group {
@@ -331,7 +339,7 @@ struct AccountAvatar: View {
                 ZStack {
                     Color(.systemGray4)
                     Image(systemName: placeholderSymbol)
-                        .font(.system(size: size * 0.42))
+                        .font(.system(size: scaledGlyph))
                         .foregroundStyle(.secondary)
                 }
             }

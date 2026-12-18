@@ -139,7 +139,7 @@ extension KeyedDecodingContainer where Key == AnyCodingKey {
     }
 
     func json(_ key: String) -> JSONValue? {
-        (try? decodeIfPresent(JSONValue.self, forKey: AnyCodingKey(key))) ?? nil
+        try? decodeIfPresent(JSONValue.self, forKey: AnyCodingKey(key))
     }
 
     /// A list of decodable elements, dropping the ones that fail rather than the whole list.
@@ -151,7 +151,7 @@ extension KeyedDecodingContainer where Key == AnyCodingKey {
     }
 
     func lenientObject<Value: Decodable>(_ key: String, as type: Value.Type) -> Value? {
-        (try? decodeIfPresent(Value.self, forKey: AnyCodingKey(key))) ?? nil
+        try? decodeIfPresent(Value.self, forKey: AnyCodingKey(key))
     }
 }
 
@@ -196,13 +196,15 @@ extension String {
 }
 
 /// A compiled regular expression with the few operations the Kotlin code uses.
-struct Pattern: @unchecked Sendable {
-    let regex: NSRegularExpression
+struct Pattern: Sendable {
+    private let regexBox: UncheckedSendableBox<NSRegularExpression>
+    var regex: NSRegularExpression { regexBox.value }
 
     init(_ pattern: String, caseInsensitive: Bool = false) {
         // Every pattern here is a literal in this module; a typo is a programming error that the
         // tests catch on first run.
-        regex = compiledPattern(pattern: pattern, options: caseInsensitive ? [.caseInsensitive] : [])
+        regexBox = UncheckedSendableBox(
+            compiledPattern(pattern: pattern, options: caseInsensitive ? [.caseInsensitive] : []))
     }
 
     func firstMatch(in text: String) -> NSTextCheckingResult? {

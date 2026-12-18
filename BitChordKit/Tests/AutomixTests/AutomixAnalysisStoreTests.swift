@@ -87,11 +87,6 @@ final class AutomixAnalysisStoreTests: XCTestCase {
         let store = try makeStore(maxEntries: 3)
         for index in 0..<5 {
             store.save("track-\(index)", AnalysisFixtures.track(id: "track-\(index)"))
-            // Distinct modification times regardless of filesystem timestamp resolution.
-            try FileManager.default.setAttributes(
-                [.modificationDate: Date(timeIntervalSince1970: 1_000_000 + Double(index) * 10)],
-                ofItemAtPath: store.fileURL(for: "track-\(index)").path
-            )
         }
         let reopened = AutomixAnalysisStore(directory: store.directory)
         XCTAssertNil(reopened.load("track-0"))

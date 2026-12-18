@@ -1,3 +1,4 @@
+import BitChordTestSupport
 import XCTest
 
 @testable import Lyrics
@@ -22,10 +23,11 @@ final class LyricsCoverageTests: XCTestCase {
             if request.url?.host == "lyrics-api.binimum.org" { return .ok(search) }
             return request.url?.absoluteString == directURL ? .ok(document) : .status(404)
         }
-        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: directory) }
+        let directory = try makeTemporaryDirectory()
         let track = LyricsTrack(videoId: "4D7u5KF7SP8", title: "Get Lucky", artist: "Daft Punk", durationMs: 248_000)
-        func lookup(_ first: any LyricsProvider, _ second: [LyricLine]?) async -> LyricsResult? {
+        func lookup(_ first: any LyricsProvider, _ second: [LyricLine]?, ignoreCache: Bool = false) async
+            -> LyricsResult?
+        {
             var providers = [LyricsSource: any LyricsProvider]()
             for source in LyricsSource.allCases { providers[source] = FakeLyricsProvider(lines: nil) }
             providers[.biniLyrics] = first
@@ -36,7 +38,7 @@ final class LyricsCoverageTests: XCTestCase {
             var prefs = LyricsPreferences()
             prefs.enabledSources = [.biniLyrics, .betterLyrics]
             prefs.sourceOrder = [.biniLyrics, .betterLyrics]
-            return await repo.lyrics(for: track, preferences: prefs)
+            return await repo.lyrics(for: track, preferences: prefs, ignoreCache: ignoreCache)
         }
         let online = await lookup(BiniLyricsProvider(session: session), direct)
         XCTAssertEqual(online?.source, .biniLyrics)
@@ -51,7 +53,7 @@ final class LyricsCoverageTests: XCTestCase {
         enhanced[0].words[0].syllables = [.init(startMs: 1000, endMs: 1200, text: "new")]
         XCTAssertTrue(LyricsCoverage.addsCoverage(existing: wordSynced("new"), candidate: enhanced))
         XCTAssertFalse(LyricsCoverage.addsCoverage(existing: enhanced, candidate: wordSynced("new")))
-        let fallback = await lookup(FakeLyricsProvider(lines: nil), enhanced)
+        let fallback = await lookup(FakeLyricsProvider(lines: nil), enhanced, ignoreCache: true)
         XCTAssertEqual(fallback?.lines, enhanced)
         XCTAssertEqual(LyricsOffset.adjustedPosition(positionMs: 1300, offsetMs: 300), enhanced[0].timeMs)
     }

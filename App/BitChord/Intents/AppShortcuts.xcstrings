@@ -1,0 +1,111 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Play ${applicationName}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Spiele ${applicationName}" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Play ${applicationName}" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Reproduce ${applicationName}" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Lis ${applicationName}" } },
+        "he" : { "stringUnit" : { "state" : "translated", "value" : "נגן את ${applicationName}" } },
+        "hi" : { "stringUnit" : { "state" : "translated", "value" : "${applicationName} चलाएँ" } },
+        "id" : { "stringUnit" : { "state" : "translated", "value" : "Putar ${applicationName}" } },
+        "it" : { "stringUnit" : { "state" : "translated", "value" : "Riproduci ${applicationName}" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "${applicationName}を再生" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Odtwórz ${applicationName}" } },
+        "pt" : { "stringUnit" : { "state" : "translated", "value" : "Tocar ${applicationName}" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Включить ${applicationName}" } },
+        "th" : { "stringUnit" : { "state" : "translated", "value" : "เล่น ${applicationName}" } },
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "${applicationName} uygulamasını çal" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Phát ${applicationName}" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "播放 ${applicationName}" } }
+      }
+    },
+    "Play music in ${applicationName}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Musik in ${applicationName} spielen" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Play music in ${applicationName}" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Pon música en ${applicationName}" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Mets de la musique dans ${applicationName}" } },
+        "he" : { "stringUnit" : { "state" : "translated", "value" : "נגן מוזיקה ב-${applicationName}" } },
+        "hi" : { "stringUnit" : { "state" : "translated", "value" : "${applicationName} में संगीत चलाएँ" } },
+        "id" : { "stringUnit" : { "state" : "translated", "value" : "Putar musik di ${applicationName}" } },
+        "it" : { "stringUnit" : { "state" : "translated", "value" : "Metti musica in ${applicationName}" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "${applicationName}で音楽を再生" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Odtwórz muzykę w ${applicationName}" } },
+        "pt" : { "stringUnit" : { "state" : "translated", "value" : "Tocar música no ${applicationName}" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Включить музыку в ${applicationName}" } },
+        "th" : { "stringUnit" : { "state" : "translated", "value" : "เล่นเพลงใน ${applicationName}" } },
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "${applicationName} ile müzik çal" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Phát nhạc trong ${applicationName}" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "在 ${applicationName} 中播放音乐" } }
+      }
+    },
+    "Play something in ${applicationName}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Spiele etwas in ${applicationName}" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Play something in ${applicationName}" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Pon algo en ${applicationName}" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Mets quelque chose dans ${applicationName}" } },
+        "he" : { "stringUnit" : { "state" : "translated", "value" : "נגן משהו ב-${applicationName}" } },
+        "hi" : { "stringUnit" : { "state" : "translated", "value" : "${applicationName} में कुछ चलाएँ" } },
+        "id" : { "stringUnit" : { "state" : "translated", "value" : "Putar sesuatu di ${applicationName}" } },
+        "it" : { "stringUnit" : { "state" : "translated", "value" : "Metti qualcosa in ${applicationName}" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "${applicationName}で何か再生" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Odtwórz coś w ${applicationName}" } },
+        "pt" : { "stringUnit" : { "state" : "translated", "value" : "Tocar algo no ${applicationName}" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Включить что-нибудь в ${applicationName}" } },
+        "th" : { "stringUnit" : { "state" : "translated", "value" : "เล่นอะไรสักอย่างใน ${applicationName}" } },
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "${applicationName} ile bir şey çal" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Phát một bài trong ${applicationName}" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "在 ${applicationName} 中播放歌曲" } }
+      }
+    },
+    "Resume ${applicationName}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "${applicationName} fortsetzen" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Resume ${applicationName}" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Reanudar ${applicationName}" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Reprendre ${applicationName}" } },
+        "he" : { "stringUnit" : { "state" : "translated", "value" : "המשך את ${applicationName}" } },
+        "hi" : { "stringUnit" : { "state" : "translated", "value" : "${applicationName} फिर से शुरू करें" } },
+        "id" : { "stringUnit" : { "state" : "translated", "value" : "Lanjutkan ${applicationName}" } },
+        "it" : { "stringUnit" : { "state" : "translated", "value" : "Riprendi ${applicationName}" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "${applicationName}を再開" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Wznów ${applicationName}" } },
+        "pt" : { "stringUnit" : { "state" : "translated", "value" : "Retomar ${applicationName}" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Продолжить ${applicationName}" } },
+        "th" : { "stringUnit" : { "state" : "translated", "value" : "เล่น ${applicationName} ต่อ" } },
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "${applicationName} uygulamasını sürdür" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Tiếp tục phát ${applicationName}" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "继续播放 ${applicationName}" } }
+      }
+    },
+    "Search ${applicationName}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Suche in ${applicationName}" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Search ${applicationName}" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Buscar en ${applicationName}" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Rechercher dans ${applicationName}" } },
+        "he" : { "stringUnit" : { "state" : "translated", "value" : "חפש ב-${applicationName}" } },
+        "hi" : { "stringUnit" : { "state" : "translated", "value" : "${applicationName} में खोजें" } },
+        "id" : { "stringUnit" : { "state" : "translated", "value" : "Cari di ${applicationName}" } },
+        "it" : { "stringUnit" : { "state" : "translated", "value" : "Cerca in ${applicationName}" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "${applicationName}を検索" } },
+        "pl" : { "stringUnit" : { "state" : "translated", "value" : "Szukaj w ${applicationName}" } },
+        "pt" : { "stringUnit" : { "state" : "translated", "value" : "Buscar no ${applicationName}" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Искать в ${applicationName}" } },
+        "th" : { "stringUnit" : { "state" : "translated", "value" : "ค้นหาใน ${applicationName}" } },
+        "tr" : { "stringUnit" : { "state" : "translated", "value" : "${applicationName} içinde ara" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Tìm trong ${applicationName}" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "在 ${applicationName} 中搜索" } }
+      }
+    }
+  },
+  "version" : "1.0"
+}

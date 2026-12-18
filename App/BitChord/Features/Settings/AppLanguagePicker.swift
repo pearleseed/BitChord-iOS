@@ -4,10 +4,10 @@ import SwiftUI
 // Ports ui/components/AppLanguageDialog.kt: the in-app language list.
 
 /// One language the app ships: its `.lproj` identifier and its name in the current language.
-struct AppLanguage: Hashable, Identifiable {
+struct AppLanguage: Hashable, Identifiable, Sendable {
     /// The localization identifier (`LanguageBundle.supported`), e.g. "he", "zh-Hans".
     let code: String
-    let name: () -> String
+    let name: @Sendable () -> String
     var id: String { code }
 
     static func == (lhs: AppLanguage, rhs: AppLanguage) -> Bool { lhs.code == rhs.code }
@@ -16,22 +16,22 @@ struct AppLanguage: Hashable, Identifiable {
     /// Android's `SUPPORTED_LANGUAGES`, in its order. Android's "zh" is the Simplified Chinese
     /// catalog, `zh-Hans` on iOS.
     static let all: [AppLanguage] = [
-        AppLanguage(code: "en", name: { L10n.english }),
-        AppLanguage(code: "es", name: { L10n.spanish }),
-        AppLanguage(code: "fr", name: { L10n.french }),
-        AppLanguage(code: "de", name: { L10n.german }),
-        AppLanguage(code: "pl", name: { L10n.polish }),
-        AppLanguage(code: "pt", name: { L10n.portuguese }),
-        AppLanguage(code: "id", name: { L10n.indonesian }),
-        AppLanguage(code: "hi", name: { L10n.hindi }),
-        AppLanguage(code: "ja", name: { L10n.japanese }),
-        AppLanguage(code: "ru", name: { L10n.russian }),
-        AppLanguage(code: "zh-Hans", name: { L10n.chinese }),
-        AppLanguage(code: "he", name: { L10n.hebrew }),
-        AppLanguage(code: "it", name: { L10n.italian }),
-        AppLanguage(code: "tr", name: { L10n.turkish }),
-        AppLanguage(code: "th", name: { L10n.thai }),
-        AppLanguage(code: "vi", name: { L10n.vietnamese })
+        AppLanguage(code: "en", name: { tr(.english) }),
+        AppLanguage(code: "es", name: { tr(.spanish) }),
+        AppLanguage(code: "fr", name: { tr(.french) }),
+        AppLanguage(code: "de", name: { tr(.german) }),
+        AppLanguage(code: "pl", name: { tr(.polish) }),
+        AppLanguage(code: "pt", name: { tr(.portuguese) }),
+        AppLanguage(code: "id", name: { tr(.indonesian) }),
+        AppLanguage(code: "hi", name: { tr(.hindi) }),
+        AppLanguage(code: "ja", name: { tr(.japanese) }),
+        AppLanguage(code: "ru", name: { tr(.russian) }),
+        AppLanguage(code: "zh-Hans", name: { tr(.chinese) }),
+        AppLanguage(code: "he", name: { tr(.hebrew) }),
+        AppLanguage(code: "it", name: { tr(.italian) }),
+        AppLanguage(code: "tr", name: { tr(.turkish) }),
+        AppLanguage(code: "th", name: { tr(.thai) }),
+        AppLanguage(code: "vi", name: { tr(.vietnamese) })
     ]
 
     /// The language the UI is in now: the in-app choice, else the first of the system's preferred
@@ -100,16 +100,16 @@ struct AppLanguagePicker: View {
                         .accessibilityAddTraits(language == selected ? .isSelected : [])
                     }
                 } header: {
-                    Text(L10n.appLanguageDescription)
+                    Text(tr(.appLanguageDescription))
                         .textCase(nil)
                         .font(.footnote)
                 }
             }
-            .navigationTitle(L10n.appLanguage)
+            .navigationTitle(tr(.appLanguage))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.cancel) { dismiss() }
+                    Button(tr(.cancel)) { dismiss() }
                 }
             }
         }

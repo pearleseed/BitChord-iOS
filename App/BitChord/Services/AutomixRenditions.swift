@@ -3,6 +3,7 @@ import Automix
 import BitChordCore
 import CryptoKit
 import Foundation
+import os
 
 // Ports the Automix half of playback/AudioCache.kt (`renditionsOf`, `cacheKeyOf`,
 // `requestAnalysisHead`, `discardBadRendition`): the analyzer and the version aligner read the
@@ -25,7 +26,7 @@ import Foundation
 /// inode), and one whose entry was re-created points at a different inode than the cache's file.
 /// Both are deleted on the next refresh and by ``sweep()``, which also runs once at start, so an
 /// evicted track never keeps its bytes alive through the link.
-final class AudioCacheRenditions: AutomixRenditionProvider, @unchecked Sendable {
+final class AudioCacheRenditions: AutomixRenditionProvider, Sendable {
     /// How stale a track's snapshot may get before a read schedules a refresh.
     static let refreshInterval: TimeInterval = 0.75
     /// Bound on the per-track session maps, the same cap the other session maps use.
@@ -45,23 +46,26 @@ final class AudioCacheRenditions: AutomixRenditionProvider, @unchecked Sendable 
     private let playingKey: (@Sendable (String) -> String?)?
     private let now: @Sendable () -> Date
 
-    private struct Snapshot {
+    private struct Snapshot: Sendable {
         var renditions: [AutomixRendition]
         var takenAt: Date
         /// Insertion order, for evicting the oldest (two snapshots can share a `takenAt`).
         var order = 0
     }
 
-    private let lock = NSLock()
-    private var snapshots: [String: Snapshot] = [:]
-    private var refreshing: Set<String> = []
-    private var headsAsked: Set<String> = []
-    /// Link extension per cache file base: the index is read once per rendition, not per refresh.
-    private var extensions: [String: String] = [:]
-    /// The link file names each track currently owns, so pruning never lists the directory.
-    private var linksByTrack: [String: Set<String>] = [:]
-    private var snapshotOrder = 0
-    private var lastSweep = Date.distantPast
+    private struct State: Sendable {
+        var snapshots: [String: Snapshot] = [:]
+        var refreshing: Set<String> = []
+        var headsAsked: Set<String> = []
+        /// Link extension per cache file base: the index is read once per rendition, not per refresh.
+        var extensions: [String: String] = [:]
+        /// The link file names each track currently owns, so pruning never lists the directory.
+        var linksByTrack: [String: Set<String>] = [:]
+        var snapshotOrder = 0
+        var lastSweep = Date.distantPast
+    }
+
+    private let state = OSAllocatedUnfairLock(initialState: State())
 
     init(
         cache: AudioStreamCache,
@@ -90,14 +94,14 @@ final class AudioCacheRenditions: AutomixRenditionProvider, @unchecked Sendable 
 
     func renditions(of uri: URL) -> [AutomixRendition] {
         guard let trackID = Self.trackID(of: uri) else { return [] }
-        let (current, stale) = lock.withLock { () -> ([AutomixRendition], Bool) in
-            let snapshot = snapshots[trackID]
+        let (current, stale) = state.withLock { state -> ([AutomixRendition], Bool) in
+            let snapshot = state.snapshots[trackID]
             let stale = snapshot.map { now().timeIntervalSince($0.takenAt) > Self.refreshInterval } ?? true
-            if stale, refreshing.insert(trackID).inserted { return (snapshot?.renditions ?? [], true) }
+            if stale, state.refreshing.insert(trackID).inserted { return (snapshot?.renditions ?? [], true) }
             return (snapshot?.renditions ?? [], false)
         }
         if stale {
-            Task.detached(priority: .utility) { [self] in
+            Task(priority: .utility) { [self] in
                 _ = await refresh(trackID: trackID)
             }
         }
@@ -111,10 +115,10 @@ final class AudioCacheRenditions: AutomixRenditionProvider, @unchecked Sendable 
 
     func requestAnalysisHead(for uri: URL) {
         guard let trackID = Self.trackID(of: uri), let headSource else { return }
-        guard lock.withLock({ headsAsked.insert(trackID).inserted }) else { return }
+        guard state.withLock({ $0.headsAsked.insert(trackID).inserted }) else { return }
         guard let source = headSource(trackID) else { return }
         let cache = self.cache
-        Task.detached(priority: .utility) {
+        Task(priority: .utility) {
             await cache.requestAnalysisHead(for: .youtube(videoId: trackID), source: source)
         }
     }
@@ -124,12 +128,12 @@ final class AudioCacheRenditions: AutomixRenditionProvider, @unchecked Sendable 
         // The copy the player is reading is fine by definition: the decode that failed was of a
         // sibling. AudioCache applies the same rule; answering here keeps the protocol synchronous.
         if let playing = playingKey?(trackID), playing == key { return false }
-        lock.withLock {
-            snapshots[trackID]?.renditions.removeAll { $0.key == key }
-            headsAsked.remove(trackID)
+        state.withLock { state in
+            state.snapshots[trackID]?.renditions.removeAll { $0.key == key }
+            state.headsAsked.remove(trackID)
         }
         let cache = self.cache
-        Task.detached(priority: .utility) { [self] in
+        Task(priority: .utility) { [self] in
             _ = await cache.discardBadRendition(AudioCacheKey(rawValue: key), playing: nil)
             _ = await refresh(trackID: trackID)
         }
@@ -157,16 +161,16 @@ final class AudioCacheRenditions: AutomixRenditionProvider, @unchecked Sendable 
                 ))
         }
         removeLinks(ofTrack: trackID, keeping: kept)
-        lock.withLock {
+        state.withLock { [result] state in
             // Drop the oldest snapshot, never all of them: a track still being aligned keeps its own.
-            if snapshots[trackID] == nil, snapshots.count >= Self.maxRemembered,
-                let oldest = snapshots.min(by: { $0.value.order < $1.value.order })?.key
+            if state.snapshots[trackID] == nil, state.snapshots.count >= Self.maxRemembered,
+                let oldest = state.snapshots.min(by: { $0.value.order < $1.value.order })?.key
             {
-                snapshots[oldest] = nil
+                state.snapshots[oldest] = nil
             }
-            snapshotOrder += 1
-            snapshots[trackID] = Snapshot(renditions: result, takenAt: now(), order: snapshotOrder)
-            refreshing.remove(trackID)
+            state.snapshotOrder += 1
+            state.snapshots[trackID] = Snapshot(renditions: result, takenAt: now(), order: state.snapshotOrder)
+            state.refreshing.remove(trackID)
         }
         return result
     }
@@ -207,7 +211,7 @@ final class AudioCacheRenditions: AutomixRenditionProvider, @unchecked Sendable 
     private func removeLinks(ofTrack trackID: String, keeping kept: Set<String>) {
         // Only this track's links: the per-track ownership set costs O(track's links), not the
         // whole-directory listing the sweep does once at start.
-        let stale = lock.withLock { (linksByTrack[trackID] ?? []).subtracting(kept) }
+        let stale = state.withLock { ($0.linksByTrack[trackID] ?? []).subtracting(kept) }
         let manager = FileManager.default
         for name in stale {
             let url = linkDirectory.appending(path: name)
@@ -217,16 +221,16 @@ final class AudioCacheRenditions: AutomixRenditionProvider, @unchecked Sendable 
         }
         // Not capped: forgetting a track's names would leave its links (and their bytes) behind.
         // A track with no links left drops out, so this holds only tracks that still have links.
-        lock.withLock { linksByTrack[trackID] = kept.isEmpty ? nil : kept }
+        state.withLock { $0.linksByTrack[trackID] = kept.isEmpty ? nil : kept }
         sweepIfDue()
     }
 
     /// The whole-directory sweep, at most once per ``sweepInterval``.
     private func sweepIfDue() {
-        let due = lock.withLock {
+        let due = state.withLock { state in
             let time = now()
-            guard time.timeIntervalSince(lastSweep) >= Self.sweepInterval else { return false }
-            lastSweep = time
+            guard time.timeIntervalSince(state.lastSweep) >= Self.sweepInterval else { return false }
+            state.lastSweep = time
             return true
         }
         if due { sweep() }
@@ -235,11 +239,11 @@ final class AudioCacheRenditions: AutomixRenditionProvider, @unchecked Sendable 
     /// The extension AVFoundation should parse the rendition as, from the MIME type the cache's
     /// index recorded for it; m4a (YouTube's AAC) when it says nothing.
     private func fileExtension(forEntryBase base: String) -> String {
-        if let known = lock.withLock({ extensions[base] }) { return known }
+        if let known = state.withLock({ $0.extensions[base] }) { return known }
         let found = readExtension(forEntryBase: base)
-        lock.withLock {
-            if extensions.count >= Self.maxRemembered { extensions.removeAll() }
-            extensions[base] = found
+        state.withLock { state in
+            if state.extensions.count >= Self.maxRemembered { state.extensions.removeAll() }
+            state.extensions[base] = found
         }
         return found
     }

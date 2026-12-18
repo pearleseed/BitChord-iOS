@@ -162,31 +162,31 @@ enum ReplayYearPoster {
     private static func slideHeading(year: ReplayYear, slide: YearSlide) -> String {
         switch slide {
         case .opener:
-            return "\(L10n.replayYearOpenerStart) \(year.year) \(L10n.replayYearOpenerEnd)"
+            return "\(tr(.replayYearOpenerStart)) \(year.year) \(tr(.replayYearOpenerEnd))"
         case .minutes:
-            return L10n.replayYearMinutesStart
+            return tr(.replayYearMinutesStart)
         case .busiestDay:
-            return L10n.replayYearBusiestStart
+            return tr(.replayYearBusiestStart)
         case .clock:
-            return L10n.replayYearClockStart
+            return tr(.replayYearClockStart)
         case .genres:
-            return L10n.replayYearGenresStart
+            return tr(.replayYearGenresStart)
         case .artistReveal:
-            return L10n.replayYearArtistStart
+            return tr(.replayYearArtistStart)
         case .topArtists:
-            return L10n.replayYearTopArtists
+            return tr(.replayYearTopArtists)
         case .songReveal:
-            return L10n.replayYearSongStart
+            return tr(.replayYearSongStart)
         case .topSongs:
-            return L10n.replayYearTopSongs
+            return tr(.replayYearTopSongs)
         case .albums:
-            return L10n.replayYearAlbums
+            return tr(.replayYearAlbums)
         case .months:
-            return L10n.replayYearMonths
+            return tr(.replayYearMonths)
         case .discovery:
-            return L10n.replayYearDiscoveryStart
+            return tr(.replayYearDiscoveryStart)
         case .summary:
-            return L10n.replayYearSummaryTitle(String(year.year))
+            return tr(.replayYearSummaryTitle(String(year.year)))
         }
     }
 
@@ -194,17 +194,17 @@ enum ReplayYearPoster {
         let summary = year.summary
         switch slide {
         case .opener:
-            return [L10n.replayYearOpenerDetail]
+            return [tr(.replayYearOpenerDetail)]
         case .minutes:
             let mins = ReplayYearText.minutesNumber(summary.totalMs)
-            let word = L10n.replayYearMinutesWord(Int(max(0, summary.minutes)))
+            let word = tr(.replayYearMinutesWord(count: Int(max(0, summary.minutes))))
             let line = ReplayYearText.daysOrHoursLine(summary.totalMs)
             return ["\(mins) \(word)", "\(line.prefix) \(line.value) \(line.suffix)"]
         case .busiestDay:
             var out: [String] = []
             if let day = summary.busiestDay { out.append(ReplayText.day(day)) }
-            out.append(L10n.replayYearBusiestMinutes(ReplayYearText.minutesNumber(summary.busiestDayMs)))
-            if let song = year.busiestDaySong { out.append(L10n.replayYearBusiestSong(song.title)) }
+            out.append(tr(.replayYearBusiestMinutes(ReplayYearText.minutesNumber(summary.busiestDayMs))))
+            if let song = year.busiestDaySong { out.append(tr(.replayYearBusiestSong(song.title))) }
             return out
         case .clock:
             let peak = summary.peakHour.map(ReplayText.hour) ?? ""
@@ -214,7 +214,7 @@ enum ReplayYearPoster {
             return summary.genres.prefix(5).enumerated().map { "#\($0.offset + 1) \($0.element.title)" }
         case .artistReveal:
             guard let top = summary.artists.first else { return [] }
-            return [top.title, L10n.replayYearMinutesTogether(ReplayYearText.minutesNumber(top.milliseconds))]
+            return [top.title, tr(.replayYearMinutesTogether(ReplayYearText.minutesNumber(top.milliseconds)))]
         case .topArtists:
             return summary.artists.prefix(5).enumerated().map { "\($0.offset + 1). \($0.element.title)" }
         case .songReveal:
@@ -222,7 +222,7 @@ enum ReplayYearPoster {
             return [
                 top.song.title,
                 top.song.artist,
-                L10n.replayYearPlayedTimes(top.plays, formatted: replayGrouped(Int64(top.plays)))
+                tr(.replayYearPlayedTimes(replayGrouped(Int64(top.plays)), count: top.plays))
             ]
         case .topSongs:
             return summary.songs.dropFirst().prefix(4).enumerated().map {
@@ -236,27 +236,27 @@ enum ReplayYearPoster {
             }
         case .discovery:
             var lines = [
-                "\(replayGrouped(Int64(summary.distinctSongs))) \(L10n.replayYearSongsWord(summary.distinctSongs))",
-                "\(replayGrouped(Int64(summary.distinctArtists))) \(L10n.replayYearArtistsWord(summary.distinctArtists))"
+                "\(replayGrouped(Int64(summary.distinctSongs))) \(tr(.replayYearSongsWord(count: summary.distinctSongs)))",
+                "\(replayGrouped(Int64(summary.distinctArtists))) \(tr(.replayYearArtistsWord(count: summary.distinctArtists)))"
             ]
             if summary.distinctAlbums > 0 {
                 lines.append(
-                    "\(replayGrouped(Int64(summary.distinctAlbums))) \(L10n.replayYearAlbumsWord(summary.distinctAlbums))"
+                    "\(replayGrouped(Int64(summary.distinctAlbums))) \(tr(.replayYearAlbumsWord(count: summary.distinctAlbums)))"
                 )
             }
             return lines
         case .summary:
             var lines: [String] = []
             lines.append(
-                "\(L10n.replayYearSummaryMinutes): \(ReplayYearText.minutesNumber(summary.totalMs))")
+                "\(tr(.replayYearSummaryMinutes)): \(ReplayYearText.minutesNumber(summary.totalMs))")
             if !summary.artists.isEmpty {
                 lines.append(
-                    "\(L10n.replayYearSummaryArtists): "
+                    "\(tr(.replayYearSummaryArtists)): "
                         + summary.artists.prefix(3).map(\.title).joined(separator: ", "))
             }
             if !summary.songs.isEmpty {
                 lines.append(
-                    "\(L10n.replayYearSummarySongs): "
+                    "\(tr(.replayYearSummarySongs)): "
                         + summary.songs.prefix(3).map(\.song.title).joined(separator: ", "))
             }
             return lines
@@ -285,12 +285,12 @@ struct ReplayYearShareSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(L10n.shareMyReplay)
+            Text(tr(.shareMyReplay))
                 .font(.title.weight(.heavy))
                 .accessibilityAddTraits(.isHeader)
                 .padding(.bottom, 4)
             Text(
-                slide == nil || slide == .summary ? L10n.replayShareSummaryDescription : L10n.replayShareCardDescription
+                slide == nil || slide == .summary ? tr(.replayShareSummaryDescription) : tr(.replayShareCardDescription)
             )
             .font(.subheadline)
             .foregroundStyle(.secondary)
@@ -300,7 +300,7 @@ struct ReplayYearShareSheet: View {
 
             HStack(spacing: 12) {
                 ShareActionButton(
-                    title: model.saved ? L10n.saved : L10n.save,
+                    title: model.saved ? tr(.saved) : tr(.save),
                     symbol: model.saved ? "checkmark" : "square.and.arrow.down",
                     accent: false,
                     enabled: model.canSave
@@ -311,14 +311,14 @@ struct ReplayYearShareSheet: View {
                 if let poster = model.poster {
                     ShareLink(
                         item: Image(uiImage: poster),
-                        preview: SharePreview(L10n.shareYourReplay, image: Image(uiImage: poster))
+                        preview: SharePreview(tr(.shareYourReplay), image: Image(uiImage: poster))
                     ) {
-                        ShareActionLabel(title: L10n.share, symbol: "square.and.arrow.up", accent: true, enabled: true)
+                        ShareActionLabel(title: tr(.share), symbol: "square.and.arrow.up", accent: true, enabled: true)
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("replayYearShare.share")
                 } else {
-                    ShareActionButton(title: L10n.share, symbol: "square.and.arrow.up", accent: true, enabled: false) {}
+                    ShareActionButton(title: tr(.share), symbol: "square.and.arrow.up", accent: true, enabled: false) {}
                 }
             }
             .padding(.top, 22)
@@ -341,10 +341,10 @@ struct ReplayYearShareSheet: View {
                         Image(uiImage: poster)
                             .resizable()
                             .scaledToFit()
-                            .accessibilityLabel(L10n.yourReplay)
+                            .accessibilityLabel(tr(.yourReplay))
                             .accessibilityIdentifier("replayYearShare.poster")
                     } else if model.failed {
-                        Text(L10n.couldntDrawPicture)
+                        Text(tr(.couldntDrawPicture))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)

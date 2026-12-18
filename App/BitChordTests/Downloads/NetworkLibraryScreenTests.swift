@@ -23,7 +23,7 @@ final class NetworkLibraryScreenTests: XCTestCase {
         let pool = SmbConnectionPool(credentials: nas, factory: MemorySmbFactory(share: share))
         let repository = SmbRepository(credentials: nas, client: SmbClient(credentials: nas, pool: pool))
         let state = await NetworkListing.state(
-            isConfigured: repository.isConfigured, emptyMessage: L10n.smbEmpty,
+            isConfigured: repository.isConfigured, emptyMessage: tr(.smbEmpty),
             songs: { await repository.getSongs() },
             probe: { try await repository.testConnection() })
         let songs = try XCTUnwrap(state.value, "\(state)")
@@ -44,27 +44,27 @@ final class NetworkLibraryScreenTests: XCTestCase {
             credentials: nas, factory: MemorySmbFactory(failure: SmbError.transport("Access denied")))
         let repository = SmbRepository(credentials: nas, client: SmbClient(credentials: nas, pool: pool))
         let state = await NetworkListing.state(
-            isConfigured: true, emptyMessage: L10n.smbEmpty,
+            isConfigured: true, emptyMessage: tr(.smbEmpty),
             songs: { await repository.getSongs() },
             probe: { try await repository.testConnection() })
         guard case .error(let message) = state else { return XCTFail("\(state)") }
-        XCTAssertNotEqual(message, L10n.smbEmpty)
+        XCTAssertNotEqual(message, tr(.smbEmpty))
         XCTAssertTrue(message.contains("Access denied"), message)
 
         let unconfigured = await NetworkListing.state(
-            isConfigured: false, emptyMessage: L10n.webdavEmpty,
+            isConfigured: false, emptyMessage: tr(.webdavEmpty),
             songs: {
                 XCTFail("not listed")
                 return []
             }, probe: {})
         guard case .error(let empty) = unconfigured else { return XCTFail("\(unconfigured)") }
-        XCTAssertEqual(empty, L10n.webdavEmpty)
+        XCTAssertEqual(empty, tr(.webdavEmpty))
 
         let reachableButEmpty = await NetworkListing.state(
-            isConfigured: true, emptyMessage: L10n.webdavEmpty,
+            isConfigured: true, emptyMessage: tr(.webdavEmpty),
             songs: { [] }, probe: {})
         guard case .error(let emptyServer) = reachableButEmpty else { return XCTFail("\(reachableButEmpty)") }
-        XCTAssertEqual(emptyServer, L10n.webdavEmpty)
+        XCTAssertEqual(emptyServer, tr(.webdavEmpty))
     }
 
     /// Render smoke test: the WebDAV page lists the server's tracks under the same tabs, and an
@@ -98,7 +98,7 @@ final class NetworkLibraryScreenTests: XCTestCase {
         let songs = [DownloadsFixtures.song("a", "One"), DownloadsFixtures.song("b", "Two")]
 
         let upload = Task { await context.upload(songs) }
-        for _ in 0..<50 where context.conflict == nil { try await Task.sleep(for: .milliseconds(20)) }
+        await waitUntil("the batch waits on the clash") { context.conflict != nil }
         let conflict = try XCTUnwrap(context.conflict, "the batch waits on the clash")
         XCTAssertEqual(conflict.fileName, "One.m4a")
         XCTAssertEqual(conflict.remaining, 1, "so the prompt offers Apply to all")
@@ -114,7 +114,7 @@ final class NetworkLibraryScreenTests: XCTestCase {
         await upload.value
         XCTAssertNil(context.conflict)
         XCTAssertEqual(service.uploaded.map { $0.map(\.videoId) }, [["a", "b"]])
-        XCTAssertEqual(model.player.notice?.message, L10n.webdavUploadSummary(2, 0, 0))
+        XCTAssertEqual(model.player.notice?.message, tr(.webdavUploadSummary(2, 0, 0)))
         XCTAssertEqual(context.webDAVRevision, 1, "an open WebDAV page lists again")
     }
 
@@ -126,15 +126,15 @@ final class NetworkLibraryScreenTests: XCTestCase {
         let (_, context) = makeDownloadsTestModel(self, service: service)
 
         let first = Task { await context.upload([DownloadsFixtures.song("a", "One")]) }
-        for _ in 0..<50 where context.conflict == nil { try await Task.sleep(for: .milliseconds(20)) }
+        await waitUntil("first upload hits clash") { context.conflict != nil }
         XCTAssertEqual(context.conflict?.fileName, "One.m4a")
         let second = Task { await context.upload([DownloadsFixtures.song("b", "Two")]) }
-        try await Task.sleep(for: .milliseconds(100))
+        await settleAsyncTasks()
         XCTAssertEqual(context.conflict?.fileName, "One.m4a", "the first clash is still the one asked about")
 
         context.resolveConflict(.overwrite)
         await first.value
-        for _ in 0..<50 where context.conflict?.fileName != "Two.m4a" { try await Task.sleep(for: .milliseconds(20)) }
+        await waitUntil("second upload hits clash") { context.conflict?.fileName == "Two.m4a" }
         XCTAssertEqual(context.conflict?.fileName, "Two.m4a")
         context.resolveConflict(.overwrite)
         await second.value

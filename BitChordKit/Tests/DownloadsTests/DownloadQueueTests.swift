@@ -232,26 +232,27 @@ extension DownloadTransferTests {
     /// A failure, and the steps that led to it, are filed against the track in the shareable
     /// in-app log ("Copy log"), so a user can send why their device failed.
     func testAFailureAndItsPathLandInTheShareableTrackLog() async throws {
-        let body = pattern(3_000)
-        let harness = DownloadHarness(root: try makeTemporaryDirectory(), chunkBytes: 1_000)
-        TrackLog.shared.clear()
-        harness.serveYouTube(body)
-        harness.stub.register(host: youTubeHost) { request in
-            if request.value(forHTTPHeaderField: "Range") != "bytes=0-999" { return .status(403) }
-            return try rangeResponder(body)(request)
-        }
-        harness.manager.enqueue(song("f"))
-        await harness.manager.waitUntilIdle()
+        try await TrackLog.$current.withValue(TrackLog(writesDiagnosticLog: false)) {
+            let body = pattern(3_000)
+            let harness = DownloadHarness(root: try makeTemporaryDirectory(), chunkBytes: 1_000)
+            harness.serveYouTube(body)
+            harness.stub.register(host: youTubeHost) { request in
+                if request.value(forHTTPHeaderField: "Range") != "bytes=0-999" { return .status(403) }
+                return try rangeResponder(body)(request)
+            }
+            harness.manager.enqueue(song("f"))
+            await harness.manager.waitUntilIdle()
 
-        XCTAssertEqual(harness.manager.active["f"], .failed(reason: "Download refused after 1000B (HTTP 403)"))
-        let lines = TrackLog.shared.heldLines.filter { $0.track == "f" }.map(\.text)
-        XCTAssertTrue(
-            lines.contains { $0.contains("downloading f") && $0.contains(".m4a") },
-            "the chosen route is in the log: \(lines)")
-        XCTAssertTrue(lines.contains { $0.contains("HTTP 403") }, "the refused range is in the log: \(lines)")
-        XCTAssertTrue(
-            lines.contains { $0.contains("download failed for f") && $0.contains("HTTP 403") },
-            "the failure itself is in the log: \(lines)")
+            XCTAssertEqual(harness.manager.active["f"], .failed(reason: "Download refused after 1000B (HTTP 403)"))
+            let lines = TrackLog.shared.heldLines.filter { $0.track == "f" }.map(\.text)
+            XCTAssertTrue(
+                lines.contains { $0.contains("downloading f") && $0.contains(".m4a") },
+                "the chosen route is in the log: \(lines)")
+            XCTAssertTrue(lines.contains { $0.contains("HTTP 403") }, "the refused range is in the log: \(lines)")
+            XCTAssertTrue(
+                lines.contains { $0.contains("download failed for f") && $0.contains("HTTP 403") },
+                "the failure itself is in the log: \(lines)")
+        }
     }
 
     /// Resolving again can land on another format; splicing it onto the first would be a file of
@@ -323,7 +324,7 @@ extension DownloadTransferTests {
         }
         for id in ["w1", "w2", "w3"] { harness.manager.enqueue(song(id)) }
         await waitUntil("two running") { runningCount() == 2 }
-        try await Task.sleep(for: .milliseconds(150))
+        for _ in 0..<8 { await Task.yield() }
         XCTAssertEqual(runningCount(), 2)
         XCTAssertEqual(harness.manager.active["w3"], .queued)
         XCTAssertEqual(Set(harness.resolver.songs.map(\.videoId)), ["w1", "w2"], "the third isn't even looked up yet")

@@ -7,6 +7,7 @@ import XCTest
 /// -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:BitChordUITests/PlaylistsVerifyTests`.
 /// Launched with `-collectionsDemo`: the account is signed in and every write succeeds without
 /// being sent, while playlists and pages come from the live YouTube Music.
+@MainActor
 final class PlaylistsVerifyTests: XCTestCase {
     /// The Android 1.8 picker (PlaylistPickerSheet.kt, commit 21c5831c): rows tick instead of
     /// closing the sheet, the button counts the ticks, and one notice sums up the batch.

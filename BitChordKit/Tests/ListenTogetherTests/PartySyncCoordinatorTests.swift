@@ -5,12 +5,34 @@ import XCTest
 
 /// A scriptable player for sync tests: holds a queue and transport, records every command.
 final class FakePartyBridge: PartyPlayerBridge, @unchecked Sendable {
+    struct LoadedCall {
+        let tracks: [PartyTrack]
+        let index: Int
+        let positionMs: Int64
+        let startPlaying: Bool
+    }
+
     let lock = NSLock()
     private var _snapshot: PartyPlayerSnapshot?
-    var commands: [String] = []
-    var loaded: [(tracks: [PartyTrack], index: Int, positionMs: Int64, startPlaying: Bool)] = []
+    private var _commands: [String] = []
+    private var _loaded: [LoadedCall] = []
     /// False makes a load change nothing and report so, as a bridge whose player is gone would.
-    var appliesLoads = true
+    private var _appliesLoads = true
+
+    var commands: [String] {
+        get { lock.withLock { _commands } }
+        set { lock.withLock { _commands = newValue } }
+    }
+
+    var loaded: [LoadedCall] {
+        get { lock.withLock { _loaded } }
+        set { lock.withLock { _loaded = newValue } }
+    }
+
+    var appliesLoads: Bool {
+        get { lock.withLock { _appliesLoads } }
+        set { lock.withLock { _appliesLoads = newValue } }
+    }
 
     init(snapshot: PartyPlayerSnapshot? = nil) {
         _snapshot = snapshot
@@ -25,9 +47,9 @@ final class FakePartyBridge: PartyPlayerBridge, @unchecked Sendable {
 
     func load(tracks: [PartyTrack], index: Int, positionMs: Int64, startPlaying: Bool) async -> Bool {
         lock.withLock {
-            commands.append("load")
-            guard appliesLoads else { return false }
-            loaded.append((tracks, index, positionMs, startPlaying))
+            _commands.append("load")
+            guard _appliesLoads else { return false }
+            _loaded.append(LoadedCall(tracks: tracks, index: index, positionMs: positionMs, startPlaying: startPlaying))
             _snapshot = PartyPlayerSnapshot(
                 songs: tracks.map(PartyTrackMapping.toSong),
                 currentIndex: index, positionMs: positionMs,
@@ -38,48 +60,48 @@ final class FakePartyBridge: PartyPlayerBridge, @unchecked Sendable {
 
     func play() async {
         lock.withLock {
-            commands.append("play")
+            _commands.append("play")
             _snapshot?.isPlaying = true
         }
     }
 
     func pause() async {
         lock.withLock {
-            commands.append("pause")
+            _commands.append("pause")
             _snapshot?.isPlaying = false
         }
     }
 
     func seek(to positionMs: Int64) async {
         lock.withLock {
-            commands.append("seek:\(positionMs)")
+            _commands.append("seek:\(positionMs)")
             _snapshot?.positionMs = positionMs
         }
     }
 
     func setUpcoming(_ tracks: [PartyTrack]) async {
-        lock.withLock { commands.append("setUpcoming:\(tracks.count)") }
+        lock.withLock { _commands.append("setUpcoming:\(tracks.count)") }
         guard var snap = current, snap.songs.indices.contains(snap.currentIndex) else { return }
         snap.songs = Array(snap.songs[...snap.currentIndex]) + tracks.map(PartyTrackMapping.toSong)
         current = snap
     }
 
     func appendUpcoming(_ tracks: [PartyTrack]) async {
-        lock.withLock { commands.append("appendUpcoming:\(tracks.count)") }
+        lock.withLock { _commands.append("appendUpcoming:\(tracks.count)") }
         guard var snap = current else { return }
         snap.songs += tracks.map(PartyTrackMapping.toSong)
         current = snap
     }
 
     func trimUpcoming(toCount: Int) async {
-        lock.withLock { commands.append("trimUpcoming:\(toCount)") }
+        lock.withLock { _commands.append("trimUpcoming:\(toCount)") }
         guard var snap = current, snap.songs.indices.contains(snap.currentIndex) else { return }
         snap.songs = Array(snap.songs[..<(snap.currentIndex + 1 + toCount)])
         current = snap
     }
 
     func moveUpcoming(from: Int, to destination: Int) async {
-        lock.withLock { commands.append("moveUpcoming:\(from)->\(destination)") }
+        lock.withLock { _commands.append("moveUpcoming:\(from)->\(destination)") }
     }
 }
 

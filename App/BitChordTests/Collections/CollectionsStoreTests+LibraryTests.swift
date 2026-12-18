@@ -38,7 +38,7 @@ final class LibraryTests: XCTestCase {
         let liked = try XCTUnwrap(page.shelves[0].items.first { $0.title == "Liked Music" })
         XCTAssertEqual(liked.shelfBrowseItem?.type, .playlist)
         XCTAssertNil(page.likedContinuation, "the continuation is consumed, never kept as page state")
-        try await Task.sleep(for: .milliseconds(100))
+        await waitUntil("liked continuation synced") { service.calls.contains("syncLiked:liked-more") }
         XCTAssertTrue(service.calls.contains("syncLiked:liked-more"))
 
         // Shown again with nothing changed: no second fetch.
@@ -201,7 +201,7 @@ final class LibraryTests: XCTestCase {
     func testAnEmptyLibrarySaysSo() async {
         let (store, _) = makeCollectionsStore()
         await store.loadLibrary()
-        XCTAssertEqual(store.library.errorMessage, L10n.libraryEmpty)
+        XCTAssertEqual(store.library.errorMessage, tr(.libraryEmpty))
     }
 
     func testTheLibraryRendersSignedInAndSignedOut() async {
@@ -234,7 +234,7 @@ final class LibraryTests: XCTestCase {
             inScene: true, settle: 0.8)
         await waitUntil("the shelf's cards are on screen") { host.view.renderedLabels.contains { $0.contains("Mine") } }
         let labels = host.view.renderedLabels
-        let create = labels.firstIndex { $0.contains(L10n.newPlaylist) }
+        let create = labels.firstIndex { $0.contains(tr(.newPlaylist)) }
         let mine = labels.firstIndex { $0.contains("Mine") }
         let liked = labels.firstIndex { $0.contains("Liked Music") }
         XCTAssertNotNil(create, "the New playlist tile is kept: \(labels)")

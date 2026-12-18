@@ -1,23 +1,43 @@
 import BitChordCore
 import BitChordTestSupport
-import XCTest
+import Foundation
+import Testing
 
 @testable import Replay
 
-final class BackupRestorePolicyTests: XCTestCase {
-    func testCancelBeforeReplace() {
-        XCTAssertEqual(BackupRestorePolicy.mayReplace(validated: true, confirmed: false), false)
+@Suite("Backup Restore Policy")
+struct BackupRestorePolicyTests {
+    @Test(
+        "mayReplace requires both validation and confirmation",
+        arguments: [
+            (true, false, false),
+            (false, true, false),
+            (false, false, false),
+            (true, true, true)
+        ]
+    )
+    func mayReplaceMatrix(validated: Bool, confirmed: Bool, expected: Bool) {
+        #expect(BackupRestorePolicy.mayReplace(validated: validated, confirmed: confirmed) == expected)
     }
 
-    func testUnvalidatedOrCorruptArchiveCannotReplaceEvenWhenConfirmed() {
-        XCTAssertEqual(BackupRestorePolicy.mayReplace(validated: false, confirmed: true), false)
-        XCTAssertEqual(BackupRestorePolicy.mayReplace(validated: false, confirmed: false), false)
-        XCTAssertEqual(BackupRestorePolicy.mayReplace(validated: true, confirmed: true), true)
-    }
+    @Test(
+        "Corrupt or unsupported archives fail restore without mutating local state",
+        arguments: [
+            Data("not json at all".utf8),
+            Data("{}".utf8),
+            Data(#"{"app":"otherapp","version":1,"versionName":"1.0"}"#.utf8),
+            Data(#"{"app":"bitchord","version":99,"versionName":"9.9","exportedAt":"2026-08-14T10:00:00Z"}"#.utf8),
+            Data([0x1f, 0x8b, 0x08, 0x00, 0xff, 0xff])
+        ]
+    )
+    @MainActor
+    func corruptArchiveCannotReplaceLocalState(payload: Data) throws {
+        let dir = try TemporaryDirectory(prefix: "BackupPolicyCorrupt")
+        defer { dir.remove() }
+        let ephemeral = EphemeralDefaults(prefix: "BackupPolicyCorrupt")
+        defer { ephemeral.removeAll() }
 
-    func testCorruptArchiveCannotReplaceLocalState() async throws {
-        let dir = try makeTemporaryDirectory()
-        let stats = ReplayListeningStats(store: JSONFileStore(directory: dir), calendar: replayUTCCalendar())
+        let stats = ReplayListeningStats(store: JSONFileStore(directory: dir.url), calendar: replayUTCCalendar())
         try stats.importAll([
             ReplayStoredBucket(
                 month: "2026-08",
@@ -26,53 +46,45 @@ final class BackupRestorePolicyTests: XCTestCase {
             )
         ])
 
-        let (beforeExport, beforePrefs) = try await MainActor.run { () -> (Data, [String: SettingValue]) in
-            let defaults = self.makeEphemeralDefaults()
-            let settings = AppSettings(defaults: defaults, credentials: InMemoryCredentialStore())
-            settings.crossfadeSeconds = 5
-            settings.themeMode = .light
-            let exported = try ReplayBackup.encode(
-                versionName: "1.0",
-                exportedAt: "2026-08-14T10:00:00Z",
-                settings: settings.exportPrefs(),
-                listening: stats.exportAll()
+        let settings = AppSettings(defaults: ephemeral.defaults, credentials: InMemoryCredentialStore())
+        settings.crossfadeSeconds = 5
+        settings.themeMode = .light
+        let beforeExport = try ReplayBackup.encode(
+            versionName: "1.0",
+            exportedAt: "2026-08-14T10:00:00Z",
+            settings: settings.exportPrefs(),
+            listening: stats.exportAll()
+        )
+        let beforeStats = stats.exportAll()
+        let beforePrefs = settings.exportPrefs()
+
+        #expect(throws: Error.self) {
+            try BackupRestorePolicy.restoreManualBackup(
+                from: payload,
+                stats: stats,
+                settings: settings,
+                applyListening: { _ in Issue.record("applyListening should not run for invalid archive") },
+                applySettings: { _ in Issue.record("applySettings should not run for invalid archive") }
             )
-            // Corrupt JSON, foreign app, newer schema, and empty JSON must all fail without mutating local state.
-            let badPayloads = [
-                Data("not json at all".utf8),
-                Data("{}".utf8),
-                Data(#"{"app":"otherapp","version":1,"versionName":"1.0"}"#.utf8),
-                Data(#"{"app":"bitchord","version":99,"versionName":"9.9","exportedAt":"2026-08-14T10:00:00Z"}"#.utf8),
-                Data([0x1f, 0x8b, 0x08, 0x00, 0xff, 0xff]) // truncated gzip garbage
-            ]
-            for bad in badPayloads {
-                XCTAssertThrowsError(
-                    try BackupRestorePolicy.restoreManualBackup(
-                        from: bad,
-                        confirmed: true,
-                        stats: stats,
-                        settings: settings
-                    )
-                )
-            }
-            let afterExport = try ReplayBackup.encode(
-                versionName: "1.0",
-                exportedAt: "2026-08-14T10:00:00Z",
-                settings: settings.exportPrefs(),
-                listening: stats.exportAll()
-            )
-            XCTAssertEqual(afterExport, exported)
-            XCTAssertEqual(settings.crossfadeSeconds, 5)
-            XCTAssertEqual(settings.themeMode, .light)
-            return (exported, settings.exportPrefs())
         }
-        XCTAssertFalse(beforeExport.isEmpty)
-        XCTAssertEqual(beforePrefs["crossfade_seconds"], .int(5))
+
+        #expect(stats.exportAll() == beforeStats)
+        #expect(settings.exportPrefs() == beforePrefs)
+        #expect(settings.crossfadeSeconds == 5)
+        #expect(settings.themeMode == .light)
+        #expect(!beforeExport.isEmpty)
+        #expect(beforePrefs["crossfade_seconds"] == .int(5))
     }
 
-    func testCancelledManualRestoreLeavesExportedContentsIdentical() async throws {
-        let dir = try makeTemporaryDirectory()
-        let stats = ReplayListeningStats(store: JSONFileStore(directory: dir), calendar: replayUTCCalendar())
+    @Test("Cancelled manual restore leaves exported contents identical")
+    @MainActor
+    func cancelledManualRestoreLeavesExportedContentsIdentical() throws {
+        let dir = try TemporaryDirectory(prefix: "BackupPolicyCancel")
+        defer { dir.remove() }
+        let ephemeral = EphemeralDefaults(prefix: "BackupPolicyCancel")
+        defer { ephemeral.removeAll() }
+
+        let stats = ReplayListeningStats(store: JSONFileStore(directory: dir.url), calendar: replayUTCCalendar())
         try stats.importAll([
             ReplayStoredBucket(
                 month: "2026-08",
@@ -94,57 +106,51 @@ final class BackupRestorePolicyTests: XCTestCase {
             ]
         )
 
-        try await MainActor.run {
-            let defaults = self.makeEphemeralDefaults()
-            let settings = AppSettings(defaults: defaults, credentials: InMemoryCredentialStore())
-            settings.crossfadeSeconds = 3
-            settings.themeMode = .light
+        let settings = AppSettings(defaults: ephemeral.defaults, credentials: InMemoryCredentialStore())
+        settings.crossfadeSeconds = 3
+        settings.themeMode = .light
 
-            let before = try ReplayBackup.encode(
-                versionName: "1.0",
-                exportedAt: "2026-08-14T10:00:00Z",
-                settings: settings.exportPrefs(),
-                listening: stats.exportAll()
-            )
+        let before = try ReplayBackup.encode(
+            versionName: "1.0",
+            exportedAt: "2026-08-14T10:00:00Z",
+            settings: settings.exportPrefs(),
+            listening: stats.exportAll()
+        )
 
-            XCTAssertThrowsError(
-                try BackupRestorePolicy.restoreManualBackup(
-                    from: incoming,
-                    confirmed: false,
-                    stats: stats,
-                    settings: settings
-                )
-            ) { error in
-                XCTAssertEqual(error as? BackupRestoreError, .notConfirmed)
-            }
-
-            let after = try ReplayBackup.encode(
-                versionName: "1.0",
-                exportedAt: "2026-08-14T10:00:00Z",
-                settings: settings.exportPrefs(),
-                listening: stats.exportAll()
-            )
-            XCTAssertEqual(after, before)
-            XCTAssertEqual(settings.crossfadeSeconds, 3)
-            XCTAssertEqual(settings.themeMode, .light)
-            XCTAssertEqual(stats.exportAll().map(\.month), ["2026-08"])
+        #expect(throws: BackupRestoreError.notConfirmed) {
+            try BackupRestorePolicy.restoreManualBackup(
+                from: incoming, confirmed: false, stats: stats, settings: settings)
         }
+
+        let after = try ReplayBackup.encode(
+            versionName: "1.0",
+            exportedAt: "2026-08-14T10:00:00Z",
+            settings: settings.exportPrefs(),
+            listening: stats.exportAll()
+        )
+        #expect(after == before)
+        #expect(settings.crossfadeSeconds == 3)
+        #expect(settings.themeMode == .light)
+        #expect(stats.exportAll().map(\.month) == ["2026-08"])
     }
 
-    func testStagedRollbackRecoversStatsAndSettingsWhenApplyFailsMidWay() async throws {
-        enum SimulatedFailure: Error, Equatable { case diskFull }
+    private struct SeededState {
+        let stats: ReplayListeningStats
+        let ephemeral: EphemeralDefaults
+        let settings: AppSettings
+        let incoming: Data
+    }
 
-        let dir = try makeTemporaryDirectory()
+    @MainActor
+    private func seedStatsAndSettings(in dir: URL) throws -> SeededState {
         let stats = ReplayListeningStats(store: JSONFileStore(directory: dir), calendar: replayUTCCalendar())
-        let originalBuckets = [
+        try stats.importAll([
             ReplayStoredBucket(
                 month: "2026-08",
                 tracks: [ReplayTrackEntry(id: "orig", title: "Keep Me", artist: "Band", ms: 120_000, plays: 3)],
                 days: [2: 120_000]
             )
-        ]
-        try stats.importAll(originalBuckets)
-
+        ])
         let incoming = try ReplayBackup.encode(
             versionName: "2.1",
             exportedAt: "2026-09-01T00:00:00Z",
@@ -157,74 +163,101 @@ final class BackupRestorePolicyTests: XCTestCase {
                 )
             ]
         )
-
-        try await MainActor.run {
-            let defaults = self.makeEphemeralDefaults()
-            let settings = AppSettings(defaults: defaults, credentials: InMemoryCredentialStore())
-            settings.crossfadeSeconds = 4
-            settings.themeMode = .light
-
-            // Case 1: Listening applies first, then settings apply throws -> stats must roll back.
-            XCTAssertThrowsError(
-                try BackupRestorePolicy.restoreManualBackup(
-                    from: incoming,
-                    confirmed: true,
-                    stats: stats,
-                    settings: settings,
-                    applySettings: { _ in throw SimulatedFailure.diskFull }
-                )
-            ) { error in
-                XCTAssertEqual(error as? SimulatedFailure, .diskFull)
-            }
-            XCTAssertEqual(stats.exportAll().map(\.month), ["2026-08"])
-            XCTAssertEqual(stats.exportAll().first?.tracks.first?.id, "orig")
-            XCTAssertEqual(settings.crossfadeSeconds, 4)
-            XCTAssertEqual(settings.themeMode, .light)
-
-            // Case 2: Listening apply throws partway after mutating stats -> stats and settings stay rolled back.
-            XCTAssertThrowsError(
-                try BackupRestorePolicy.restoreManualBackup(
-                    from: incoming,
-                    confirmed: true,
-                    stats: stats,
-                    settings: settings,
-                    applyListening: { incomingBuckets in
-                        try stats.importAll(incomingBuckets)
-                        throw SimulatedFailure.diskFull
-                    }
-                )
-            ) { error in
-                XCTAssertEqual(error as? SimulatedFailure, .diskFull)
-            }
-            XCTAssertEqual(stats.exportAll().map(\.month), ["2026-08"])
-            XCTAssertEqual(stats.exportAll().first?.tracks.first?.id, "orig")
-            XCTAssertEqual(settings.crossfadeSeconds, 4)
-            XCTAssertEqual(settings.themeMode, .light)
-        }
+        let ephemeral = EphemeralDefaults(prefix: "BackupPolicyRollback")
+        let settings = AppSettings(defaults: ephemeral.defaults, credentials: InMemoryCredentialStore())
+        settings.crossfadeSeconds = 4
+        settings.themeMode = .light
+        return SeededState(stats: stats, ephemeral: ephemeral, settings: settings, incoming: incoming)
     }
 
-    func testManualBackupExcludesAllCredentialKeysIncludingGoogleDriveToken() async throws {
-        let dir = try makeTemporaryDirectory()
-        let stats = ReplayListeningStats(store: JSONFileStore(directory: dir), calendar: replayUTCCalendar())
-        try await MainActor.run {
-            let defaults = self.makeEphemeralDefaults()
-            let settings = AppSettings(defaults: defaults, credentials: InMemoryCredentialStore())
-            settings.googleDriveToken = "drive-refresh-secret-token"
-            settings.lastfmSessionKey = "lastfm-secret"
-            settings.discordToken = "discord-secret"
-            settings.crossfadeSeconds = 6
+    @Test("Staged rollback recovers stats and settings when apply fails mid-way")
+    @MainActor
+    func stagedRollbackRecoversStatsAndSettingsWhenApplyFailsMidWay() throws {
+        enum SimulatedFailure: Error, Equatable { case diskFull }
 
-            let data = try ReplayBackup.encode(
-                versionName: "1.0",
-                exportedAt: "2026-08-14T10:00:00Z",
-                settings: settings.exportPrefs(),
-                listening: stats.exportAll()
+        let dir = try TemporaryDirectory(prefix: "BackupPolicyRollback")
+        defer { dir.remove() }
+        let seeded = try seedStatsAndSettings(in: dir.url)
+        defer { seeded.ephemeral.removeAll() }
+        let stats = seeded.stats
+        let settings = seeded.settings
+        let incoming = seeded.incoming
+
+        #expect(throws: SimulatedFailure.diskFull) {
+            try BackupRestorePolicy.restoreManualBackup(
+                from: incoming,
+                confirmed: true,
+                stats: stats,
+                settings: settings,
+                applySettings: { _ in throw SimulatedFailure.diskFull }
             )
-            let text = String(decoding: data, as: UTF8.self)
-            XCTAssertFalse(text.contains("drive-refresh-secret-token"))
-            XCTAssertFalse(text.contains("google_drive_token"))
-            XCTAssertFalse(text.contains("lastfm-secret"))
-            XCTAssertFalse(text.contains("discord-secret"))
+        }
+        #expect(stats.exportAll().map(\.month) == ["2026-08"])
+        #expect(stats.exportAll().first?.tracks.first?.id == "orig")
+        #expect(settings.crossfadeSeconds == 4 && settings.themeMode == .light)
+
+        #expect(throws: SimulatedFailure.diskFull) {
+            try BackupRestorePolicy.restoreManualBackup(
+                from: incoming,
+                confirmed: true,
+                stats: stats,
+                settings: settings,
+                applyListening: { incomingBuckets in
+                    try stats.importAll(incomingBuckets)
+                    throw SimulatedFailure.diskFull
+                }
+            )
+        }
+        #expect(stats.exportAll().map(\.month) == ["2026-08"])
+        #expect(stats.exportAll().first?.tracks.first?.id == "orig")
+        #expect(settings.crossfadeSeconds == 4 && settings.themeMode == .light)
+    }
+
+    @Test("Manual backup excludes all credential keys including Google Drive token")
+    @MainActor
+    func manualBackupExcludesAllCredentialKeysIncludingGoogleDriveToken() throws {
+        let dir = try TemporaryDirectory(prefix: "BackupPolicyCreds")
+        defer { dir.remove() }
+        let ephemeral = EphemeralDefaults(prefix: "BackupPolicyCreds")
+        defer { ephemeral.removeAll() }
+
+        let stats = ReplayListeningStats(store: JSONFileStore(directory: dir.url), calendar: replayUTCCalendar())
+        let settings = AppSettings(defaults: ephemeral.defaults, credentials: InMemoryCredentialStore())
+        settings.googleDriveToken = "drive-refresh-secret-token"
+        settings.lastfmSessionKey = "lastfm-secret"
+        settings.discordToken = "discord-secret"
+        settings.crossfadeSeconds = 6
+
+        let data = try ReplayBackup.encode(
+            versionName: "1.0",
+            exportedAt: "2026-08-14T10:00:00Z",
+            settings: settings.exportPrefs(),
+            listening: stats.exportAll()
+        )
+        let text = String(decoding: data, as: UTF8.self)
+        #expect(!text.contains("drive-refresh-secret-token"))
+        #expect(!text.contains("google_drive_token"))
+        #expect(!text.contains("lastfm-secret"))
+        #expect(!text.contains("discord-secret"))
+    }
+
+    @Test("Oversized backup import is rejected before decode or mutation")
+    @MainActor
+    func oversizedBackupImportIsRejectedBeforeDecodeOrMutation() throws {
+        try BackupRestorePolicy.validateImportSize(BackupRestorePolicy.maximumImportBytes)
+        let overLimit = BackupRestorePolicy.maximumImportBytes + 1
+        let oversized = Data(repeating: 0x7b, count: overLimit)
+        let dir = try TemporaryDirectory(prefix: "BackupPolicySize")
+        defer { dir.remove() }
+        let ephemeral = EphemeralDefaults(prefix: "BackupPolicySize")
+        defer { ephemeral.removeAll() }
+
+        let stats = ReplayListeningStats(store: JSONFileStore(directory: dir.url), calendar: replayUTCCalendar())
+        let settings = AppSettings(defaults: ephemeral.defaults, credentials: InMemoryCredentialStore())
+        #expect(
+            throws: BackupRestoreError.fileTooLarge(bytes: overLimit, limit: BackupRestorePolicy.maximumImportBytes)
+        ) {
+            try BackupRestorePolicy.restoreManualBackup(from: oversized, stats: stats, settings: settings)
         }
     }
 }

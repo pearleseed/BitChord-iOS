@@ -1,6 +1,7 @@
 import AVFoundation
 import BitChordCore
 import Foundation
+import os
 
 // Evaluates additional audio formats (Android's playback/dsd/{DsdExtractor,DsdDecoders}.kt and
 // download/WebmTagger.kt) against Apple's native AVFoundation runtime before widening any import,
@@ -255,26 +256,25 @@ public enum FormatEligibility {
 
     // MARK: - Pre-Queue & Pre-Import Validation
 
-    private struct PreflightCacheKey: Hashable {
+    private struct PreflightCacheKey: Hashable, Sendable {
         let path: String
         let size: Int64
         let modificationTime: TimeInterval?
         let fileNumber: UInt64?
     }
 
-    private final class PreflightCache: @unchecked Sendable {
-        private let lock = NSLock()
-        private var entries: [PreflightCacheKey: Rejection?] = [:]
+    private final class PreflightCache: Sendable {
+        private let entries = OSAllocatedUnfairLock(initialState: [PreflightCacheKey: Rejection?]())
         private static let capacity = 512
 
         func value(for key: PreflightCacheKey) -> Rejection?? {
-            lock.withLock { entries[key] }
+            entries.withLock { $0[key] }
         }
 
         func store(_ value: Rejection?, for key: PreflightCacheKey) {
-            lock.withLock {
-                if entries.count >= Self.capacity { entries.removeAll(keepingCapacity: true) }
-                entries[key] = value
+            entries.withLock { state in
+                if state.count >= Self.capacity { state.removeAll(keepingCapacity: true) }
+                state[key] = value
             }
         }
     }

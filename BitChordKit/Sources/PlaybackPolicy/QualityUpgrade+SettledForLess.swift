@@ -26,13 +26,13 @@ extension QualityUpgrade {
         playing: StreamFormat? = nil,
         servedBy: String? = nil
     ) -> Bool {
-        let refused = lock.withLock { state.refused.contains(mediaId) }
+        let refused = withState { $0.refused.contains(mediaId) }
         let invalid = target.title.trimmingCharacters(in: .whitespaces).isEmpty || target.isVideo
         if invalid || refused || !search.hasUpgradeSource(excluding: servedBy) {
             inFlight?.cancel()
             return false
         }
-        let displaced = lock.withLock {
+        let displaced = withState { state in
             state.pending.updateValue(
                 Pending(target: target, inFlight: inFlight, playing: playing, servedBy: servedBy), forKey: mediaId)
         }
@@ -51,14 +51,14 @@ extension QualityUpgrade {
     /// Whether `mediaId` is worth a second look — and hasn't already had one.
     public func isPending(_ mediaId: String?) -> Bool {
         guard let mediaId else { return false }
-        return lock.withLock { state.pending[mediaId] != nil }
+        return withState { $0.pending[mediaId] != nil }
     }
 
     /// Stops offering `mediaId` any further upgrades this session — its last one is what broke it.
     /// The search that produced it is deterministic: asked again, the same catalogue returns the
     /// same dead URL. Called from the recovery path.
     public func refuseUpgrades(_ mediaId: String) {
-        _ = lock.withLock { state.refused.insert(mediaId) }
+        _ = withState { $0.refused.insert(mediaId) }
         TrackLog.d(Self.logCategory, "\(mediaId) broke on its upgrade; no more swaps for it", about: mediaId)
     }
 
@@ -70,7 +70,7 @@ extension QualityUpgrade {
         guard let uri, PlaybackURI.queryValue(PlaybackURI.videoIdParameter, in: uri) != nil,
             PlaybackURI.queryValue(PlaybackURI.musicVideoParameter, in: uri) != "1"
         else { return false }
-        let blocked: Bool = lock.withLock {
+        let blocked: Bool = withState { state in
             // Already upgraded: this *is* the better copy. Except when the listener asked by hand,
             // where the marker is on a *reverted* item and "this is the copy that was chosen" is the
             // very thing being overruled.
@@ -119,22 +119,22 @@ extension QualityUpgrade {
         // couldStillUpgrade off an adopted track for exactly as long as the question is open, and
         // marking it answered before it was asked is what made a skip permanent.
         if NerdStats.isLosslessMime(playingMime) {
-            _ = lock.withLock { state.asked.insert(mediaId) }
+            _ = withState { $0.asked.insert(mediaId) }
             // The codec is named because this line is a dead end, and without it a correct verdict
             // can't be told from one reached on the previous track's format.
-            TrackLog.d(
-                Self.logCategory,
+            trackLog.log(
+                .debug, Self.logCategory,
                 "'\(target.title)' is already playing \(playingMime ?? "") from cache; no second look needed",
                 about: mediaId
             )
             return false
         }
         if target.title.trimmingCharacters(in: .whitespaces).isEmpty {
-            _ = lock.withLock { state.asked.insert(mediaId) }
+            _ = withState { $0.asked.insert(mediaId) }
             return false
         }
-        lock.withLock {
-            state.pending[mediaId] = Pending(target: target, inFlight: nil, playing: playing, servedBy: nil)
+        withState {
+            $0.pending[mediaId] = Pending(target: target, inFlight: nil, playing: playing, servedBy: nil)
         }
         nerdStats.onLosslessRaceStart(mediaId)
         TrackLog.d(
@@ -166,7 +166,7 @@ extension QualityUpgrade {
     /// - Returns: the better stream, or nil — in which case, unless cancelled, this track is not
     ///   asked about again this play.
     public func lookAgain(_ mediaId: String, playingDurationSec: Int?) async -> ResolvedStream? {
-        guard let waiting = lock.withLock({ state.pending[mediaId] }) else { return nil }
+        guard let waiting = withState({ $0.pending[mediaId] }) else { return nil }
         func complete(with stream: ResolvedStream?, target: Target) -> ResolvedStream? {
             answered(mediaId, generation: waiting.generation, with: stream, target: target)
         }
@@ -193,7 +193,7 @@ extension QualityUpgrade {
         // track, and cutting into a track already playing is a stricter question. Measured on
         // Android: a 189-second cut swapped into a 163-second song.
         if let lookup = waiting.inFlight {
-            let late = await awaitUnlessCancelled(lookup)
+            let late: ResolvedStream? = await awaitUnlessCancelled(lookup)
             if Task.isCancelled { return notAnswered(mediaId, generation: waiting.generation) }
             if let late, search.isEligibleUpgrade(late), Self.worthSwapping(late.format, over: playing),
                 Self.sameRecording(candidateSec: late.durationSeconds, playingSec: effectiveSec)
@@ -256,7 +256,7 @@ extension QualityUpgrade {
             guard needsLosslessFollowUp(stream.format) else { return nil }
             return Pending(target: target, inFlight: nil, playing: stream.format, servedBy: stream.sourceConfigId)
         }
-        let recorded = lock.withLock {
+        let recorded = withState { state in
             guard state.pending[mediaId]?.generation == generation else { return false }
             state.pending[mediaId] = nil
             state.asked.insert(mediaId)
@@ -271,13 +271,13 @@ extension QualityUpgrade {
     /// The search was cancelled on its way to an answer: the track is left exactly as it was found,
     /// still pending, and only the badge goes out.
     private func notAnswered(_ mediaId: String, generation: UUID) -> ResolvedStream? {
-        if lock.withLock({ state.pending[mediaId]?.generation == generation }) { nerdStats.onLosslessRaceEnd(mediaId) }
+        if withState({ $0.pending[mediaId]?.generation == generation }) { nerdStats.onLosslessRaceEnd(mediaId) }
         return nil
     }
 
     /// Finishes an unsuccessful upgrade for the current play. A replay can try again.
     public func settleUnavailable(_ mediaId: String) {
-        let lookup = lock.withLock {
+        let lookup = withState { state in
             state.asked.insert(mediaId)
             state.followUps[mediaId] = nil
             state.shelved[mediaId] = nil
@@ -302,7 +302,7 @@ extension QualityUpgrade {
     /// - Parameter rendition: the item's marker, via ``cacheTag(_:)`` — nil for an ordinary entry.
     public func onPlaybackStarted(_ mediaId: String, rendition: String?) {
         guard rendition == nil else { return }
-        _ = lock.withLock { state.asked.remove(mediaId) }
+        _ = withState { $0.asked.remove(mediaId) }
     }
 
     /// Whether `mediaId` is *known* to be playing YouTube's own copy, so the player menu should

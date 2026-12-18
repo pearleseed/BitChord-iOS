@@ -196,5 +196,21 @@ final class WebLoginTests: XCTestCase {
             XCTAssertEqual(YouTubeWebLogin.cookieHeader(from: installed), "SID=1; SAPISID=saved")
             XCTAssertTrue(installed.contains { $0.name == "token" })
         }
+
+        func testAuthAllowlistRestrictsLoginWebViewHosts() {
+            XCTAssertTrue(YouTubeWebLogin.isAllowedAuthURL(YouTubeWebLogin.loginURL, isMainFrame: true))
+            XCTAssertTrue(YouTubeWebLogin.isAllowedAuthURL(YouTubeWebLogin.musicURL, isMainFrame: true))
+            XCTAssertTrue(YouTubeWebLogin.isAllowedAuthURL(URL(string: "https://www.youtube.com/")!, isMainFrame: true))
+            XCTAssertTrue(YouTubeWebLogin.isAllowedAuthURL(URL(string: "about:blank")!, isMainFrame: true))
+            XCTAssertTrue(
+                YouTubeWebLogin.isAllowedAuthURL(URL(string: "https://ssl.gstatic.com/foo.js")!, isMainFrame: false))
+
+            XCTAssertFalse(
+                YouTubeWebLogin.isAllowedAuthURL(URL(string: "http://music.youtube.com/")!, isMainFrame: true))
+            XCTAssertFalse(
+                YouTubeWebLogin.isAllowedAuthURL(URL(string: "https://google.com.evil.com/")!, isMainFrame: true))
+            XCTAssertFalse(YouTubeWebLogin.isAllowedAuthURL(URL(string: "https://evil.example/")!, isMainFrame: false))
+            XCTAssertFalse(YouTubeWebLogin.isAllowedAuthURL(URL(string: "javascript:alert(1)")!, isMainFrame: true))
+        }
     #endif
 }

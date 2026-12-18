@@ -8,7 +8,7 @@ final class WebDavRepositoryTests: XCTestCase {
     /// The stub must outlive the repository: sessions find their stub
     /// through a weak registry, so a helper-local stub would deallocate on
     /// return and every request would miss.
-    private func repository(xmlByPath: @escaping (String) -> String) -> (WebDavRepository, URLProtocolStub) {
+    private func repository(xmlByPath: @escaping @Sendable (String) -> String) -> (WebDavRepository, URLProtocolStub) {
         let stub = URLProtocolStub()
         stub.register(host: "cloud.example.com", method: "PROPFIND") { request in
             .text(xmlByPath(request.url?.path(percentEncoded: false) ?? ""), status: 207)

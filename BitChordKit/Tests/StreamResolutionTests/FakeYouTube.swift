@@ -66,10 +66,9 @@ final class FakeYouTube: @unchecked Sendable {
         }
         if url.path == "/youtubei/v1/player" {
             let delay = lock.withLock { playerDelay }
-            if delay > 0 { Thread.sleep(forTimeInterval: delay) }
             let context = request.jsonBody?["context"] as? [String: Any]
             let client = (context?["client"] as? [String: Any])?["clientName"] as? String ?? ""
-            return lock.withLock { () -> StreamStubResponse in
+            var response = lock.withLock { () -> StreamStubResponse in
                 guard var queue = answers[client], !queue.isEmpty else {
                     return .json(Data(#"{"playabilityStatus":{"status":"UNPLAYABLE","reason":"not modelled"}}"#.utf8))
                 }
@@ -78,6 +77,8 @@ final class FakeYouTube: @unchecked Sendable {
                 answers[client] = queue
                 return next
             }
+            response.delay = delay
+            return response
         }
         switch (url.host, url.path) {
         case ("music.youtube.com", "/"): return shell

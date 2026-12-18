@@ -109,7 +109,7 @@ extension QualityUpgradeWiringTests {
                 let offset = position - (ContinuousClock.now - start) / .seconds(1)
                 if swapped { after.append(offset) } else { before.append(offset) }
             }
-            try await Task.sleep(for: .milliseconds(5))
+            await Task.yield()
         }
 
         func median(_ values: [Double]) -> Double { values.sorted()[values.count / 2] }
@@ -132,10 +132,11 @@ extension QualityUpgradeWiringTests {
         let harness = PlayerHarness(test: self, cache: cache, session: FileRangeProtocol.session())
         let search = FakeUpgradeSearch()
         search.delay = .seconds(1)
+        let proof = SyncSignal()
         _ = controller(
             harness, search: search,
             prove: { _, _, _ in
-                try? await Task.sleep(for: .seconds(5))
+                try? await proof.wait()
                 return 30
             })
         let song = try harness.song("gaplessSwap1", seconds: 30, format: .wav)
@@ -152,6 +153,11 @@ extension QualityUpgradeWiringTests {
 
         harness.player.play([song], startAt: 0)
         await waitUntil("playing") { harness.engine.isPlaying }
+        await waitUntil("original audio is advancing during proof") {
+            guard case .proving? = harness.player.qualityUpgrade?.phase else { return false }
+            return harness.engine.position > 0
+        }
+        proof.signal()
         // Sampled every 10 ms until the better copy is the one playing: the longest the engine wasn't.
         var longest: Duration = .zero
         var silentSince: ContinuousClock.Instant?

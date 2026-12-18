@@ -77,6 +77,7 @@ public struct SmbClient: Sendable {
             var stack = [credentials.basePath]
             var visited = Set<String>()
             while let dir = stack.popLast(), audio.count < maxFiles {
+                try Task.checkCancellation()
                 guard visited.insert(dir.lowercased()).inserted else { continue }
                 let children = try await session.listDirectory(dir)
                 for child in children {

@@ -49,11 +49,19 @@ final class LoudnessFactsTests: XCTestCase {
     }
 
     func testFiguresOutliveTheProcess() throws {
-        let suite = "LoudnessFactsTests"
+        let tempDir = makeTemporaryDirectory(self)
+        let fileURL = tempDir.appending(path: "stream_facts.json")
+        let suite = "LoudnessFactsTests-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-        StreamFactsBook(defaults: defaults).noteLoudness(-2.5, forTrack: "relaunchTr1")
-        XCTAssertEqual(StreamFactsBook(defaults: defaults).trackLoudness("relaunchTr1"), -2.5)
+        defaults.set(["legacy1": -1.5], forKey: StreamFactsBook.tracksKey)
+
+        let writer = StreamFactsBook(defaults: defaults, fileURL: fileURL)
+        XCTAssertEqual(writer.trackLoudness("legacy1"), -1.5)
+        XCTAssertNil(defaults.object(forKey: StreamFactsBook.tracksKey), "legacy UserDefaults key must be removed")
+        writer.noteLoudness(-2.5, forTrack: "relaunchTr1")
+        writer.flushPersistence()
+
+        XCTAssertEqual(StreamFactsBook(defaults: defaults, fileURL: fileURL).trackLoudness("relaunchTr1"), -2.5)
     }
 
     func testAFullBookForgetsOneFigureNotAll() {

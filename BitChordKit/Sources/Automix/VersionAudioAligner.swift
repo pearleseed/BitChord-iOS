@@ -53,7 +53,7 @@ public struct VersionAlignmentTrack: Sendable, Equatable {
 /// Feature "Switch between song and music video". Offsets are cached per pair (both directions),
 /// so a second switch is instantaneous. ``status`` walks fetching → measuring → aligned/failed so
 /// stats for nerds can say which happened and what the shift came out as.
-public final class VersionAudioAligner: @unchecked Sendable {
+public final class VersionAudioAligner: Sendable {
     static let logger = BitChordLogging.logger("Automix")
 
     /// Envelope hop: 100 frames per second.
@@ -74,12 +74,15 @@ public final class VersionAudioAligner: @unchecked Sendable {
     /// The app-wide instance. Wire ``renditions`` once Playback's cache exists.
     public static let shared = VersionAudioAligner()
 
-    let lock = NSLock()
-    var offsetCache: [String: Int64] = [:]
-    var currentStatus: AlignmentStatus?
-    var observers: [UUID: AsyncStream<AlignmentStatus?>.Continuation] = [:]
-    var attempt: Int64 = 0
-    var renditionProvider: AutomixRenditionProvider?
+    struct State: Sendable {
+        var offsetCache: [String: Int64] = [:]
+        var currentStatus: AlignmentStatus?
+        var observers: [UUID: AsyncStream<AlignmentStatus?>.Continuation] = [:]
+        var attempt: Int64 = 0
+        var renditionProvider: AutomixRenditionProvider?
+    }
+
+    let state: OSAllocatedUnfairLock<State>
     let session: URLSession
     let remoteHeadPatch: (@Sendable (inout Data) -> Void)?
 
@@ -92,7 +95,7 @@ public final class VersionAudioAligner: @unchecked Sendable {
         session: URLSession = BitChordHTTP.session,
         remoteHeadPatch: (@Sendable (inout Data) -> Void)? = nil
     ) {
-        self.renditionProvider = renditions
+        self.state = OSAllocatedUnfairLock(initialState: State(renditionProvider: renditions))
         self.session = session
         self.remoteHeadPatch = remoteHeadPatch
     }

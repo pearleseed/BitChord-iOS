@@ -33,7 +33,7 @@ struct SpotifyLibraryScreen: View {
     }
 
     private var session: SpotifyLibrarySession { model.spotifyLibrary }
-    private var store: CollectionsStore { CollectionsStore.shared(for: model) }
+    private var store: CollectionsStore { model.collectionsStore }
 
     var body: some View {
         Group {
@@ -48,7 +48,7 @@ struct SpotifyLibraryScreen: View {
         .toolbar {
             if session.isConnected {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button(L10n.disconnectSpotify, role: .destructive) {
+                    Button(tr(.disconnectSpotify), role: .destructive) {
                         selectedPlaylist = nil
                         session.disconnect()
                     }
@@ -78,7 +78,7 @@ struct SpotifyLibraryScreen: View {
         if let selectedPlaylist, selectedTab == .playlists {
             return selectedPlaylist.title
         }
-        return L10n.spotifyLibrary
+        return tr(.spotifyLibrary)
     }
 
     private var disconnectedState: some View {
@@ -86,8 +86,8 @@ struct SpotifyLibraryScreen: View {
             VStack(spacing: 16) {
                 if session.isOAuthConfigured {
                     MessageState(
-                        message: L10n.spotifyConnectSubtitle,
-                        actionLabel: session.isAuthorizing ? L10n.spotifyConnecting : L10n.connectSpotify
+                        message: tr(.spotifyConnectSubtitle),
+                        actionLabel: session.isAuthorizing ? tr(.spotifyConnecting) : tr(.connectSpotify)
                     ) {
                         Task { await session.connect() }
                     }
@@ -98,7 +98,7 @@ struct SpotifyLibraryScreen: View {
                             .padding(.horizontal, CollectionsMetrics.gutter)
                     }
                 } else {
-                    MessageState(message: L10n.spotifyOAuthUnavailableFooter)
+                    MessageState(message: tr(.spotifyOauthUnavailableFooter))
                 }
             }
             .padding(.top, 24)
@@ -109,8 +109,8 @@ struct SpotifyLibraryScreen: View {
     private var connectedContent: some View {
         VStack(spacing: 0) {
             Picker("", selection: $selectedTab) {
-                Text(L10n.spotifyLikedSongs).tag(Tab.likedSongs)
-                Text(L10n.spotifyPlaylists).tag(Tab.playlists)
+                Text(tr(.spotifyLikedSongs)).tag(Tab.likedSongs)
+                Text(tr(.spotifyPlaylists)).tag(Tab.playlists)
             }
             .pickerStyle(.segmented)
             .padding(.horizontal, CollectionsMetrics.gutter)
@@ -128,11 +128,11 @@ struct SpotifyLibraryScreen: View {
             if selectedTab == .likedSongs {
                 trackCollectionView(
                     collectionID: SpotifyLibrarySession.likedSongsCollectionID,
-                    title: L10n.spotifyLikedSongs,
+                    title: tr(.spotifyLikedSongs),
                     subtitle: session.profile?.displayName ?? "",
                     thumbnailUrl: nil,
                     sourceURL: nil,
-                    emptyMessage: L10n.spotifyNoLikedSongs
+                    emptyMessage: tr(.spotifyNoLikedSongs)
                 ) { reset in
                     await session.loadLikedSongs(reset: reset)
                 }
@@ -144,7 +144,7 @@ struct SpotifyLibraryScreen: View {
                     subtitle: playlist.ownerName,
                     thumbnailUrl: playlist.thumbnailUrl,
                     sourceURL: playlist.sourceURL,
-                    emptyMessage: L10n.noTracksHere
+                    emptyMessage: tr(.noTracksHere)
                 ) { reset in
                     await session.loadPlaylistTracks(playlist, reset: reset)
                 }
@@ -164,7 +164,7 @@ struct SpotifyLibraryScreen: View {
             Button {
                 selectedPlaylist = nil
             } label: {
-                Label(L10n.spotifyPlaylists, systemImage: "chevron.left")
+                Label(tr(.spotifyPlaylists), systemImage: "chevron.left")
                     .font(CollectionsType.titleSmall)
             }
             .accessibilityIdentifier("spotifyLibrary.backToPlaylists")
@@ -180,11 +180,11 @@ struct SpotifyLibraryScreen: View {
                 if session.isLoadingPlaylists, session.playlists.isEmpty {
                     ListSkeleton()
                 } else if let error = session.playlistsError, session.playlists.isEmpty {
-                    MessageState(message: error, actionLabel: L10n.retry) {
+                    MessageState(message: error, actionLabel: tr(.retry)) {
                         Task { await session.loadPlaylists(reset: true) }
                     }
                 } else if session.playlists.isEmpty {
-                    MessageState(message: L10n.spotifyNoPlaylists)
+                    MessageState(message: tr(.spotifyNoPlaylists))
                 } else {
                     ForEach(session.playlists) { playlist in
                         Button {
@@ -200,7 +200,7 @@ struct SpotifyLibraryScreen: View {
                                         .lineLimit(1)
                                     let detail = [
                                         playlist.ownerName.isEmpty ? nil : playlist.ownerName,
-                                        playlist.trackCount.map { L10n.songCountPlural($0) }
+                                        playlist.trackCount.map { tr(.songCountPlural($0)) }
                                     ]
                                     .compactMap { $0 }
                                     .joined(separator: " · ")
@@ -230,7 +230,7 @@ struct SpotifyLibraryScreen: View {
                         } label: {
                             HStack {
                                 if session.isLoadingPlaylists { ProgressView() }
-                                Text(L10n.spotifyLoadMore)
+                                Text(tr(.spotifyLoadMore))
                                     .font(CollectionsType.titleSmall)
                             }
                             .frame(maxWidth: .infinity)
@@ -272,13 +272,13 @@ struct SpotifyLibraryScreen: View {
                 if isLoading, rows.isEmpty {
                     VStack(spacing: 12) {
                         ProgressView()
-                        Text(L10n.spotifyLoadingTracks)
+                        Text(tr(.spotifyLoadingTracks))
                             .font(CollectionsType.bodySmall)
                             .foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, minHeight: 180)
                 } else if let error, rows.isEmpty {
-                    MessageState(message: error, actionLabel: L10n.retry) {
+                    MessageState(message: error, actionLabel: tr(.retry)) {
                         Task { await load(true) }
                     }
                 } else if rows.isEmpty {
@@ -319,7 +319,7 @@ struct SpotifyLibraryScreen: View {
                         } label: {
                             HStack(spacing: 8) {
                                 if isLoading { ProgressView() }
-                                Text(L10n.spotifyLoadMore)
+                                Text(tr(.spotifyLoadMore))
                                     .font(CollectionsType.titleSmall)
                             }
                             .frame(maxWidth: .infinity)
@@ -349,7 +349,7 @@ struct SpotifyLibraryScreen: View {
         unavailableCount: Int
     ) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(L10n.spotifyTracksSummary(playableCount, ambiguousCount, unavailableCount))
+            Text(tr(.spotifyTracksSummary(playableCount, ambiguousCount, unavailableCount)))
                 .font(CollectionsType.label)
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("spotifyLibrary.summary")
@@ -363,7 +363,7 @@ struct SpotifyLibraryScreen: View {
                         source: QueueSource(title: title, type: .browse, id: collectionID)
                     )
                 } label: {
-                    Label(L10n.spotifyPlayMatched, systemImage: "play.fill")
+                    Label(tr(.spotifyPlayMatched), systemImage: "play.fill")
                         .font(CollectionsType.titleSmall)
                 }
                 .buttonStyle(.borderedProminent)
@@ -374,17 +374,17 @@ struct SpotifyLibraryScreen: View {
                     saveNotice = nil
                     if let saved = store.saveImportedPlaylist(
                         title: title,
-                        subtitle: subtitle.isEmpty ? L10n.songCountPlural(confirmed.count) : subtitle,
+                        subtitle: subtitle.isEmpty ? tr(.songCountPlural(confirmed.count)) : subtitle,
                         sourceURL: sourceURL?.absoluteString,
                         sourcePlaylistId: collectionID == SpotifyLibrarySession.likedSongsCollectionID
                             ? nil : collectionID,
                         thumbnailUrl: thumbnailUrl ?? confirmed.first?.thumbnailUrl,
                         songs: confirmed
                     ) {
-                        saveNotice = L10n.spotifyImportedNotice(saved.title, saved.tracks.count)
+                        saveNotice = tr(.spotifyImportedNotice(saved.title, saved.tracks.count))
                     }
                 } label: {
-                    Label(L10n.spotifySaveImportedPlaylist, systemImage: "square.and.arrow.down")
+                    Label(tr(.spotifySaveImportedPlaylist), systemImage: "square.and.arrow.down")
                         .font(CollectionsType.titleSmall)
                 }
                 .buttonStyle(.bordered)
@@ -407,7 +407,7 @@ struct SpotifyLibraryScreen: View {
             VStack(alignment: .leading, spacing: 4) {
                 rowHeader(
                     row.track,
-                    badge: L10n.spotifyUnavailableOnSource,
+                    badge: tr(.spotifyUnavailableOnSource),
                     badgeColor: .red
                 )
             }
@@ -424,7 +424,7 @@ struct SpotifyLibraryScreen: View {
                         session.toggleMatchedRow(id: row.id, in: collectionID)
                     } label: {
                         Image(systemName: included ? "checkmark.circle.fill" : "circle")
-                            .font(.system(size: 20))
+                            .font(.title3)
                             .foregroundStyle(included ? Color.accentColor : Color.secondary)
                             .padding(.top, 2)
                     }
@@ -442,7 +442,7 @@ struct SpotifyLibraryScreen: View {
                         VStack(alignment: .leading, spacing: 3) {
                             rowHeader(
                                 row.track,
-                                badge: included ? L10n.spotifyMatchConfirmed : L10n.spotifyMatchSkipped,
+                                badge: included ? tr(.spotifyMatchConfirmed) : tr(.spotifyMatchSkipped),
                                 badgeColor: included ? .green : .secondary
                             )
                             Text(songDescription(song))
@@ -465,7 +465,7 @@ struct SpotifyLibraryScreen: View {
                     rowHeader(
                         row.track,
                         badge: row.matched.selectedSong == nil
-                            ? L10n.spotifyChooseMatch : L10n.spotifyMatchConfirmed,
+                            ? tr(.spotifyChooseMatch) : tr(.spotifyMatchConfirmed),
                         badgeColor: row.matched.selectedSong == nil ? .orange : .green
                     )
                     ForEach(Array(candidates.enumerated()), id: \.element.videoId) { candidateIndex, candidate in
@@ -520,7 +520,7 @@ struct SpotifyLibraryScreen: View {
     private func rowHeader(_ track: SpotifyTrack, badge: String, badgeColor: Color) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
-                Text("\(track.position + 1). \(track.title)")
+                Text(verbatim: "\(track.position + 1). \(track.title)")
                     .font(CollectionsType.title)
                     .foregroundStyle(.primary)
                     .lineLimit(1)
@@ -554,10 +554,10 @@ struct SpotifyLibraryScreen: View {
 
     private func unmatchedLabel(_ reason: SpotifyUnmatchedReason) -> String {
         switch reason {
-        case .noResults: return L10n.spotifyUnmatchedNoResults
-        case .lowConfidence: return L10n.spotifyUnmatchedLowConfidence
-        case .timedOut: return L10n.spotifyUnmatchedTimedOut
-        case .lookupFailed: return L10n.spotifyUnmatchedFailed
+        case .noResults: return tr(.spotifyUnmatchedNoResults)
+        case .lowConfidence: return tr(.spotifyUnmatchedLowConfidence)
+        case .timedOut: return tr(.spotifyUnmatchedTimedOut)
+        case .lookupFailed: return tr(.spotifyUnmatchedFailed)
         }
     }
 

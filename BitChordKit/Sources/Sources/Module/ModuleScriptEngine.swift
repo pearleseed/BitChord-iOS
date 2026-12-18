@@ -18,58 +18,86 @@ import JavaScriptCore
 /// One JavaScript interpreter with a module's script evaluated into it. Used by one caller at a
 /// time (see ``ModuleScriptPool``): a call parks state in the VM between its start and its answer,
 /// and modules keep session state in top-level variables that must survive from search to stream.
+///
+/// SAFETY: `JSContext` access is serialized onto `jsQueue`; `lastError` uses `LockedBox`.
 final class ModuleScriptEngine: @unchecked Sendable {
     let context: JSContext
+    let jsQueue: DispatchQueue
     let lastError = LockedBox<String?>(nil)
 
     /// Evaluates the polyfills and `jsCode`; throws when the module's own initialisation throws.
     init(jsCode: String, fetchBase: String, session: URLSession) throws {
-        guard let context = JSContext(virtualMachine: JSVirtualMachine()) else {
-            throw ModuleScriptError.engine("could not create a JavaScript context")
+        let queue = DispatchQueue(label: "com.music.bitchord.sources.js")
+        self.jsQueue = queue
+        var created: JSContext?
+        var initFailure: Error?
+        let errorBox = LockedBox<String?>(nil)
+        queue.sync {
+            guard let context = JSContext(virtualMachine: JSVirtualMachine()) else {
+                initFailure = ModuleScriptError.engine("could not create a JavaScript context")
+                return
+            }
+            context.exceptionHandler = { _, exception in
+                errorBox.value = exception?.toString()
+            }
+            Self.bindConsole(context)
+            Self.bindNative(context, jsQueue: queue, fetchBase: fetchBase, session: session)
+            context.evaluateScript(Self.webShims)
+            context.evaluateScript(Self.polyfills)
+            if let failure = errorBox.take() {
+                initFailure = ModuleScriptError.engine("polyfills failed: \(failure)")
+                return
+            }
+            let code = Self.preprocess(jsCode)
+            context.evaluateScript(Self.moduleBootstrapScript(code: code))
+            if let failure = errorBox.take() {
+                initFailure = ModuleScriptError.engine("Module init error: \(failure)")
+                return
+            }
+            if let initError = context.objectForKeyedSubscript("__spine_iife_error"), !initError.isNull,
+                !initError.isUndefined
+            {
+                initFailure = ModuleScriptError.engine("Module init error: \(initError.toString() ?? "unknown")")
+                return
+            }
+            let keys = context.evaluateScript("Object.keys(__spine_mod).join(', ')")?.toString() ?? ""
+            SourcesLog.d("  Module exports: [\(keys)]")
+            created = context
         }
-        self.context = context
-        let lastError = lastError
-        context.exceptionHandler = { _, exception in
-            lastError.value = exception?.toString()
+        if let initFailure { throw initFailure }
+        guard let created else { throw ModuleScriptError.engine("could not create a JavaScript context") }
+        self.context = created
+        let sharedError = lastError
+        jsQueue.sync {
+            created.exceptionHandler = { _, exception in
+                sharedError.value = exception?.toString()
+            }
         }
-        Self.bindConsole(context)
-        Self.bindNative(context, fetchBase: fetchBase, session: session)
-        context.evaluateScript(Self.webShims)
-        context.evaluateScript(Self.polyfills)
-        if let failure = lastError.take() { throw ModuleScriptError.engine("polyfills failed: \(failure)") }
+    }
 
-        let code = Self.preprocess(jsCode)
-        context.evaluateScript(
-            """
-            var __spine_iife_error = null;
-            var __spine_mod = (function() {
-                try {
-                    var module = { exports: {} };
-                    var exports = module.exports;
-                    var self = {};
-                    \(code)
-                    ;
-                    if (module.exports && (module.exports.searchTracks || module.exports.getTrackStreamUrl)) {
-                        return module.exports;
-                    }
-                    var found = {};
-                    if (typeof searchTracks === 'function') found.searchTracks = searchTracks;
-                    if (typeof getTrackStreamUrl === 'function') found.getTrackStreamUrl = getTrackStreamUrl;
-                    return found;
-                } catch (e) {
-                    __spine_iife_error = e && e.message ? e.message : String(e);
-                    return {};
+    private static func moduleBootstrapScript(code: String) -> String {
+        """
+        var __spine_iife_error = null;
+        var __spine_mod = (function() {
+            try {
+                var module = { exports: {} };
+                var exports = module.exports;
+                var self = {};
+                \(code)
+                ;
+                if (module.exports && (module.exports.searchTracks || module.exports.getTrackStreamUrl)) {
+                    return module.exports;
                 }
-            })();
-            """)
-        if let failure = lastError.take() { throw ModuleScriptError.engine("Module init error: \(failure)") }
-        if let initError = context.objectForKeyedSubscript("__spine_iife_error"), !initError.isNull,
-            !initError.isUndefined
-        {
-            throw ModuleScriptError.engine("Module init error: \(initError.toString() ?? "unknown")")
-        }
-        let keys = context.evaluateScript("Object.keys(__spine_mod).join(', ')")?.toString() ?? ""
-        SourcesLog.d("  Module exports: [\(keys)]")
+                var found = {};
+                if (typeof searchTracks === 'function') found.searchTracks = searchTracks;
+                if (typeof getTrackStreamUrl === 'function') found.getTrackStreamUrl = getTrackStreamUrl;
+                return found;
+            } catch (e) {
+                __spine_iife_error = e && e.message ? e.message : String(e);
+                return {};
+            }
+        })();
+        """
     }
 
     // MARK: Scripts

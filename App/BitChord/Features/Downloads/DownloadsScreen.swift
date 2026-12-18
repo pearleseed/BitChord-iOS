@@ -179,11 +179,11 @@ struct WebDavConflictPrompt: View {
     var body: some View {
         VStack(spacing: 0) {
             VStack(spacing: 4) {
-                Text(L10n.webdavConflictTitle(fileName))
+                Text(tr(.webdavConflictTitle(fileName)))
                     .font(.headline)
                     .multilineTextAlignment(.center)
                     .accessibilityAddTraits(.isHeader)
-                Text(L10n.webdavConflictMessage)
+                Text(tr(.webdavConflictMessage))
                     .font(.footnote)
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
@@ -192,14 +192,14 @@ struct WebDavConflictPrompt: View {
             .padding(.top, 24)
             .padding(.bottom, 14)
             Divider()
-            choice(L10n.webdavKeepBoth, emphasised: true, identifier: "webdav.keepBoth") { onChoose(.keepBoth) }
+            choice(tr(.webdavKeepBoth), emphasised: true, identifier: "webdav.keepBoth") { onChoose(.keepBoth) }
             Divider()
-            choice(L10n.webdavOverwrite, identifier: "webdav.overwrite") { onChoose(.overwrite) }
+            choice(tr(.webdavOverwrite), identifier: "webdav.overwrite") { onChoose(.overwrite) }
             Divider()
-            choice(L10n.webdavSkip, identifier: "webdav.skip") { onChoose(.skip) }
+            choice(tr(.webdavSkip), identifier: "webdav.skip") { onChoose(.skip) }
             if showApplyToAll {
                 Divider()
-                Toggle(L10n.webdavApplyToAll, isOn: $applyToAll)
+                Toggle(tr(.webdavApplyToAll), isOn: $applyToAll)
                     .padding(.horizontal, 20)
                     .padding(.vertical, 10)
                     .accessibilityIdentifier("webdav.applyToAll")

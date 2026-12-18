@@ -1,6 +1,7 @@
 import BitChordCore
 import BitChordTestSupport
 import XCTest
+import os
 
 @testable import Replay
 
@@ -119,14 +120,13 @@ final class ReplayArtistFactsTests: XCTestCase {
     }
 
     func testAnArtistWithAPictureButNoPageIsLookedUpAgainAfterTheRetryInterval() async throws {
-        final class Clock { var now: Int64 = 1_000 }
-        let clock = Clock()
+        let nowMillis = OSAllocatedUnfairLock(initialState: Int64(1_000))
         let dir = try makeTemporaryDirectory()
-        let facts = ReplayArtistFacts(store: JSONFileStore(directory: dir), nowMillis: { clock.now })
+        let facts = ReplayArtistFacts(store: JSONFileStore(directory: dir), nowMillis: { nowMillis.withLock { $0 } })
         facts.cardProvider = { name in ReplayArtistCard(title: name, imageUrl: "https://example.test/f.jpg") }
         facts.noticed("Half Known")
         await facts.resolvePending()
-        clock.now += Int64(ReplayArtistFacts.retryIntervalDays + 1) * 86_400_000
+        nowMillis.withLock { $0 += Int64(ReplayArtistFacts.retryIntervalDays + 1) * 86_400_000 }
         facts.cardProvider = { name in
             ReplayArtistCard(title: name, imageUrl: "https://example.test/f.jpg", browseId: "UCpage")
         }

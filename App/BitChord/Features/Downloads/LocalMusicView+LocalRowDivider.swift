@@ -45,13 +45,13 @@ struct DrillDownHeader: View {
             HStack {
                 Button(action: onBack) {
                     Image(systemName: "arrow.backward")
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(.body.weight(.semibold))
                         .foregroundStyle(.primary)
                         .frame(width: 44, height: 44)
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(L10n.back)
+                .accessibilityLabel(tr(.back))
                 .accessibilityIdentifier("downloads.drillDown.back")
                 Spacer()
                 if let playlistActions {
@@ -59,41 +59,41 @@ struct DrillDownHeader: View {
                         Menu {
                             if playlistActions.hasSongs {
                                 Button(
-                                    L10n.playNext, systemImage: AppSymbol.playNext, action: playlistActions.onPlayNext
+                                    tr(.playNext), systemImage: AppSymbol.playNext, action: playlistActions.onPlayNext
                                 )
                                 Button(
-                                    L10n.addToQueue, systemImage: AppSymbol.addToQueue,
+                                    tr(.addToQueue), systemImage: AppSymbol.addToQueue,
                                     action: playlistActions.onAddToQueue
                                 )
                             }
                             if playlistActions.canEdit {
                                 if playlistActions.hasSongs { Divider() }
-                                Button(L10n.rename, systemImage: "pencil", action: playlistActions.onRename)
+                                Button(tr(.rename), systemImage: "pencil", action: playlistActions.onRename)
                                 Button(
-                                    L10n.deletePlaylist, systemImage: "trash", role: .destructive,
+                                    tr(.deletePlaylist), systemImage: "trash", role: .destructive,
                                     action: playlistActions.onDelete
                                 )
                             }
                         } label: {
                             Image(systemName: AppSymbol.more)
-                                .font(.system(size: 18, weight: .semibold))
+                                .font(.body.weight(.semibold))
                                 .foregroundStyle(.secondary)
                                 .frame(width: 44, height: 44)
                                 .contentShape(Circle())
                         }
-                        .accessibilityLabel(L10n.more)
+                        .accessibilityLabel(tr(.more))
                         .accessibilityIdentifier("downloads.drillDown.more")
                     }
                 } else {
                     Button(action: onMore) {
                         Image(systemName: AppSymbol.more)
-                            .font(.system(size: 18, weight: .semibold))
+                            .font(.body.weight(.semibold))
                             .foregroundStyle(.secondary)
                             .frame(width: 44, height: 44)
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(L10n.more)
+                    .accessibilityLabel(tr(.more))
                     .accessibilityIdentifier("downloads.drillDown.more")
                 }
             }
@@ -108,12 +108,12 @@ struct DrillDownHeader: View {
                                 startPoint: .topLeading, endPoint: .bottomTrailing)
                         )
                     Image(systemName: "heart.fill")
-                        .font(.system(size: 56))
+                        .font(.largeTitle)
                         .foregroundStyle(.white)
                 } else {
                     RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.secondary.opacity(0.18))
                     Image(systemName: placeholderSymbol)
-                        .font(.system(size: 56))
+                        .font(.largeTitle)
                         .foregroundStyle(.secondary)
                     if let artwork = drill.artworkUrl {
                         ArtworkImage(artwork, pixels: ArtworkSize.card, cornerRadius: 16)
@@ -143,8 +143,8 @@ struct DrillDownHeader: View {
 
     /// "Artist · 12 tracks" for an artist, "12 tracks" for an album or playlist.
     var subtitle: String {
-        let count = L10n.trackCountPlural(drill.songs.count)
-        return drill.kind == .artist ? L10n.artist + " · " + count : count
+        let count = tr(.trackCountPlural(drill.songs.count))
+        return drill.kind == .artist ? tr(.artist) + " · " + count : count
     }
 }
 
@@ -157,7 +157,7 @@ struct DrillDownActions: View {
         HStack(spacing: 10) {
             Button(action: onShuffle) {
                 Image(systemName: AppSymbol.shuffle)
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(.primary)
                     .frame(width: 50, height: 50)
                     .modifier(
@@ -165,10 +165,10 @@ struct DrillDownActions: View {
                     )
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(L10n.shuffle)
+            .accessibilityLabel(tr(.shuffle))
             .accessibilityIdentifier("downloads.drillDown.shuffle")
             Button(action: onPlay) {
-                Label(L10n.play, systemImage: AppSymbol.play)
+                Label(tr(.play), systemImage: AppSymbol.play)
                     .font(.callout.weight(.semibold))
                     .foregroundStyle(.primary)
                     .padding(.horizontal, 32)

@@ -194,15 +194,18 @@ final class LyricFrameClock {
 }
 
 /// Holds the clock weakly, so the display link (which retains its target) can't keep it alive.
+@MainActor
 private final class LyricDisplayLinkTarget {
     weak var clock: LyricFrameClock?
 
     init(_ clock: LyricFrameClock) { self.clock = clock }
 
-    @objc func step(_ link: CADisplayLink) {
-        MainActor.assumeIsolated {
-            guard let clock else { return link.invalidate() }
+    @objc nonisolated func step(_ link: CADisplayLink) {
+        let shouldInvalidate = MainActor.assumeIsolated {
+            guard let clock else { return true }
             clock.advance()
+            return false
         }
+        if shouldInvalidate { link.invalidate() }
     }
 }

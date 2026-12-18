@@ -15,12 +15,10 @@ final class WebDavUploadsTests: XCTestCase {
     override func setUpWithError() throws {
         try super.setUpWithError()
         stub = URLProtocolStub()
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        directory = try makeTemporaryDirectory()
     }
 
     override func tearDown() {
-        try? FileManager.default.removeItem(at: directory)
         stub = nil
         super.tearDown()
     }

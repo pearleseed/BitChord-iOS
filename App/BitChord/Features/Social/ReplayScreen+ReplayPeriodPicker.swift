@@ -52,7 +52,7 @@ struct ReplayActionRow: View {
         Button(action: action) {
             HStack(spacing: 12) {
                 Image(systemName: symbol)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.callout.weight(.semibold))
                     .frame(width: 18)
                 Text(title)
                     .font(.headline)
@@ -137,22 +137,22 @@ struct ReplayHabits: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(L10n.listeningShape)
+            Text(tr(.listeningShape))
                 .font(.title.weight(.heavy))
                 .foregroundStyle(ink)
                 .padding(.top, 8)
                 .padding(.bottom, 14)
                 .accessibilityAddTraits(.isHeader)
             HStack(spacing: 10) {
-                tile(L10n.songs, summary.distinctSongs)
-                tile(L10n.artists, summary.distinctArtists)
-                tile(L10n.albums, summary.distinctAlbums)
+                tile(tr(.songs), summary.distinctSongs)
+                tile(tr(.artists), summary.distinctArtists)
+                tile(tr(.albums), summary.distinctAlbums)
             }
             if let peak = summary.peakHour {
-                note(L10n.listenMostAround(ReplayText.hour(peak))).padding(.top, 10)
+                note(tr(.listenMostAround(ReplayText.hour(peak)))).padding(.top, 10)
             }
             if let day = summary.busiestDay {
-                note(L10n.biggestDayNote(ReplayText.day(day), ReplayText.listening(summary.busiestDayMs))).padding(
+                note(tr(.biggestDayNote(ReplayText.day(day), ReplayText.listening(summary.busiestDayMs)))).padding(
                     .top, 6)
             }
         }
@@ -191,13 +191,13 @@ struct ReplayEmptyState: View {
     var body: some View {
         VStack(spacing: 0) {
             Image(systemName: AppSymbol.clock)
-                .font(.system(size: 44))
+                .font(.largeTitle)
                 .foregroundStyle(ink.opacity(0.4))
-            Text(L10n.notEnoughListening)
+            Text(tr(.notEnoughListening))
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(ink)
                 .padding(.top, 16)
-            Text(period == .thisMonth ? L10n.notEnoughThisMonth : L10n.replayEmptyDescription)
+            Text(period == .thisMonth ? tr(.notEnoughThisMonth) : tr(.replayEmptyDescription))
                 .font(.subheadline)
                 .foregroundStyle(ink.opacity(0.6))
                 .padding(.top, 8)

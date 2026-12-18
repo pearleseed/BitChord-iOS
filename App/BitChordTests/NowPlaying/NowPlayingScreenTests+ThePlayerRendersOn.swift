@@ -39,7 +39,7 @@ extension NowPlayingScreenTests {
         app.router.nowPlaying.open()
         AppSettings.shared.lastPlayerScreen = .main
         let host = hostInScene(NowPlayingScreen().nowPlayingEnvironment(app: app, harness: harness), test: self)
-        try await Task.sleep(for: .milliseconds(300))
+        await settleAsyncTasks(ticks: 16)
 
         app.router.present(.lyricsOffset)
         await waitUntil("the player took the request") { app.router.sheet == nil }
@@ -85,7 +85,7 @@ extension NowPlayingScreenTests {
                     midway = windowFrame(window, "np-close-midway")
                 }
             }
-            try await Task.sleep(for: .milliseconds(8))
+            await Task.yield()
         }
 
         XCTAssertNil(host.presentedViewController, "the player never went")
@@ -114,7 +114,7 @@ extension NowPlayingScreenTests {
         let cover = try XCTUnwrap(host.presentedViewController)
         var handle: NSObject?
         await waitUntil("the handle is drawn") {
-            handle = cover.view.accessibilityElement(labeled: L10n.close)
+            handle = cover.view.accessibilityElement(labeled: tr(.close))
             return handle != nil
         }
         return try XCTUnwrap(handle)
@@ -141,7 +141,7 @@ extension NowPlayingScreenTests {
         let lines = [LyricLine(timeMs: 10_000, text: "first"), LyricLine(timeMs: 20_000, text: "second")]
         XCTAssertTrue(
             PlayerLyricLine.isInstrumental(lines, positionMs: 4_000, offsetMs: 0), "before the first sung line")
-        XCTAssertEqual(PlayerLyricLine.text(lines, positionMs: 4_000, offsetMs: 0), L10n.instrumental)
+        XCTAssertEqual(PlayerLyricLine.text(lines, positionMs: 4_000, offsetMs: 0), tr(.instrumental))
         XCTAssertFalse(PlayerLyricLine.isInstrumental(lines, positionMs: 12_000, offsetMs: 0))
         XCTAssertEqual(PlayerLyricLine.text(lines, positionMs: 12_000, offsetMs: 0), "first")
     }
@@ -154,7 +154,7 @@ extension NowPlayingScreenTests {
             LyricLine(timeMs: 20_000, text: "second")
         ]
         XCTAssertTrue(PlayerLyricLine.isInstrumental(lines, positionMs: 16_000, offsetMs: 0))
-        XCTAssertEqual(PlayerLyricLine.text(lines, positionMs: 16_000, offsetMs: 0), L10n.instrumental)
+        XCTAssertEqual(PlayerLyricLine.text(lines, positionMs: 16_000, offsetMs: 0), tr(.instrumental))
         XCTAssertFalse(PlayerLyricLine.isInstrumental(lines, positionMs: 21_000, offsetMs: 0))
         XCTAssertEqual(PlayerLyricLine.text(lines, positionMs: 21_000, offsetMs: 0), "second")
     }

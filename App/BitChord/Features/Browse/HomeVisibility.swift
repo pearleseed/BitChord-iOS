@@ -190,9 +190,9 @@ enum MixesGroup: String, CaseIterable, Identifiable, Hashable, Sendable {
 
     var title: String {
         switch self {
-        case .named: return L10n.mixesNamed
-        case .personal: return L10n.mixesPersonal
-        case .mood: return L10n.mixesMood
+        case .named: return tr(.mixesNamed)
+        case .personal: return tr(.mixesPersonal)
+        case .mood: return tr(.mixesMood)
         }
     }
 }

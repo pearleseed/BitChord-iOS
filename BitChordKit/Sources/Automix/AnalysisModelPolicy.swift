@@ -182,7 +182,7 @@ public enum AnalysisModelError: Error, Sendable, Equatable {
 /// and startup cleanup of interrupted staging artifacts.
 ///
 /// Bundled `.mlmodelc` resources remain untouched; this store owns only its injected storage root.
-public final class AnalysisModelStore: @unchecked Sendable {
+public final class AnalysisModelStore: Sendable {
     private static let logger = BitChordLogging.logger("Automix")
 
     public let storageDirectory: URL
@@ -190,9 +190,9 @@ public final class AnalysisModelStore: @unchecked Sendable {
     public var stagingDirectory: URL { storageDirectory.appendingPathComponent("staging", isDirectory: true) }
 
     private let isIdle: @Sendable () -> Bool
-    private let fileManager: FileManager
-    private let lock = NSLock()
-    private var states: [AnalysisModelAsset: AnalysisModelState] = [:]
+    private let fileManagerBox: UncheckedSendableBox<FileManager>
+    private var fileManager: FileManager { fileManagerBox.value }
+    private let states = OSAllocatedUnfairLock(initialState: [AnalysisModelAsset: AnalysisModelState]())
 
     public init(
         storageDirectory: URL,
@@ -201,11 +201,11 @@ public final class AnalysisModelStore: @unchecked Sendable {
     ) {
         self.storageDirectory = storageDirectory
         self.isIdle = isIdle
-        self.fileManager = fileManager
+        self.fileManagerBox = UncheckedSendableBox(fileManager)
     }
 
     public func state(for asset: AnalysisModelAsset) -> AnalysisModelState {
-        withLock { states[asset] ?? .idle }
+        states.withLock { $0[asset] ?? .idle }
     }
 
     /// Destination path for an installed model bundle (may not exist yet).
@@ -227,8 +227,8 @@ public final class AnalysisModelStore: @unchecked Sendable {
             } catch {
                 Self.logger.warning(
                     """
-                    Failed to remove stale staging item \(entry.lastPathComponent, privacy: .public):\
-                     \(error.localizedDescription, privacy: .public)
+                    Failed to remove stale staging item \(entry.lastPathComponent, privacy: .private):\
+                     \(error.localizedDescription, privacy: .private)
                     """
                 )
             }
@@ -254,7 +254,7 @@ public final class AnalysisModelStore: @unchecked Sendable {
                 return candidate
             }
             Self.logger.warning(
-                "Installed model \(descriptor.asset.bundleName, privacy: .public) failed digest check; refusing load")
+                "Installed model \(descriptor.asset.bundleName, privacy: .private) failed digest check; refusing load")
         }
         return fallbackBundled ? descriptor.asset.bundledURL : nil
     }
@@ -331,8 +331,8 @@ public final class AnalysisModelStore: @unchecked Sendable {
                 lastError = error
                 Self.logger.warning(
                     """
-                    Model \(descriptor.asset.bundleName, privacy: .public) staging attempt \(attempt)/\(attempts)\
-                     failed: \(String(describing: error), privacy: .public)
+                    Model \(descriptor.asset.bundleName, privacy: .private) staging attempt \(attempt)/\(attempts)\
+                     failed: \(String(describing: error), privacy: .private)
                     """
                 )
             }
@@ -380,12 +380,6 @@ public final class AnalysisModelStore: @unchecked Sendable {
     }
 
     private func setState(_ state: AnalysisModelState, for asset: AnalysisModelAsset) {
-        withLock { states[asset] = state }
-    }
-
-    private func withLock<T>(_ body: () -> T) -> T {
-        lock.lock()
-        defer { lock.unlock() }
-        return body()
+        states.withLock { $0[asset] = state }
     }
 }

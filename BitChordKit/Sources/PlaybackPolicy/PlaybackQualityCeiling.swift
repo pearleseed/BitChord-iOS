@@ -1,6 +1,7 @@
 import BitChordCore
 import Foundation
 import Observation
+import os
 
 // Ports the per-network quality ceiling: AppSettings.effectiveAudioQuality + meteredConnection and
 // SourceResolver.requestForNow, as one value the player's threads can read without the main actor.
@@ -20,13 +21,16 @@ import Observation
 ///
 /// With "Low" on cellular, the request is YouTube-only and capped at 64 kbps, which is what the
 /// stats line then measures ("… · 48 kbps" to "… · 64 kbps" depending on the rung YouTube offers).
-public final class PlaybackQualityCeiling: Observable, @unchecked Sendable {
+public final class PlaybackQualityCeiling: Observable, Sendable {
+    private struct State: Sendable {
+        var wifi: AudioQuality
+        var cellular: AudioQuality
+        var directSource: DirectSourceStream
+        var inParty = false
+    }
+
     private let network: NetworkStatusProviding
-    private let lock = NSLock()
-    private var wifi: AudioQuality
-    private var cellular: AudioQuality
-    private var directSource: DirectSourceStream
-    private var inParty = false
+    private let state: OSAllocatedUnfairLock<State>
     private let registrar = ObservationRegistrar()
 
     /// - Parameters:
@@ -38,9 +42,8 @@ public final class PlaybackQualityCeiling: Observable, @unchecked Sendable {
         directSource: DirectSourceStream = .off
     ) {
         self.network = network
-        self.wifi = wifi
-        self.cellular = cellular
-        self.directSource = directSource
+        self.state = OSAllocatedUnfairLock(
+            initialState: State(wifi: wifi, cellular: cellular, directSource: directSource))
     }
 
     /// A ceiling that tracks `settings` for as long as it lives.
@@ -63,7 +66,8 @@ public final class PlaybackQualityCeiling: Observable, @unchecked Sendable {
     /// is read live (observe the monitor itself for connection changes).
     public var effectiveQuality: AudioQuality {
         registrar.access(self, keyPath: \.effectiveQuality)
-        return Self.quality(on: network.status, wifi: lock.withLock { wifi }, cellular: lock.withLock { cellular })
+        let (wifi, cellular) = state.withLock { ($0.wifi, $0.cellular) }
+        return Self.quality(on: network.status, wifi: wifi, cellular: cellular)
     }
 
     /// Whether the cellular ceiling is the one in force.
@@ -79,13 +83,13 @@ public final class PlaybackQualityCeiling: Observable, @unchecked Sendable {
     /// `DirectSourceGate.isActive`): a party seeks every member to the host's position and expects
     /// the track to be there, and a start held for the sources would leave this phone behind.
     public var currentRequest: StreamRequest {
-        let (directSource, inParty) = lock.withLock { (directSource, inParty) }
+        let (directSource, inParty) = state.withLock { ($0.directSource, $0.inParty) }
         return .playback(effectiveQuality, directSource: inParty ? .off : directSource)
     }
 
     /// Whether this device is in a Listen Together party; the app keeps it in step.
     public func setInParty(_ inParty: Bool) {
-        lock.withLock { self.inParty = inParty }
+        state.withLock { $0.inParty = inParty }
     }
 
     /// The ceiling on `status` given the two settings — the rule itself, for callers holding their
@@ -96,10 +100,10 @@ public final class PlaybackQualityCeiling: Observable, @unchecked Sendable {
 
     /// Replaces both ceilings.
     public func setCeilings(wifi: AudioQuality, cellular: AudioQuality) {
-        let changed: Bool = lock.withLock {
-            guard self.wifi != wifi || self.cellular != cellular else { return false }
-            self.wifi = wifi
-            self.cellular = cellular
+        let changed: Bool = state.withLock { state in
+            guard state.wifi != wifi || state.cellular != cellular else { return false }
+            state.wifi = wifi
+            state.cellular = cellular
             return true
         }
         if changed {
@@ -113,7 +117,8 @@ public final class PlaybackQualityCeiling: Observable, @unchecked Sendable {
     public func follow(_ settings: AppSettings) {
         withObservationTracking {
             setCeilings(wifi: settings.audioQualityWifi, cellular: settings.audioQualityCellular)
-            lock.withLock { directSource = settings.directSourceStream }
+            let directSource = settings.directSourceStream
+            state.withLock { $0.directSource = directSource }
         } onChange: { [weak self, weak settings] in
             // onChange fires before the new value is stored; read it once the write has landed.
             Task { @MainActor in

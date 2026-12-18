@@ -34,7 +34,7 @@ struct PartyMembersDrawer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(L10n.listenTogether)
+            Text(tr(.listenTogether))
                 .font(.title3.weight(.bold))
                 .foregroundStyle(.white)
                 .accessibilityAddTraits(.isHeader)
@@ -60,10 +60,10 @@ struct PartyMembersDrawer: View {
 
     /// The line under a member's name: Host / You, else Away, else Host.
     static func subtitle(for member: PartyMember, isYou: Bool) -> String? {
-        if isYou && member.isHost { return L10n.listenTogetherHost }
-        if isYou { return L10n.listenTogetherYou }
-        if !member.connected { return L10n.listenTogetherAway }
-        if member.isHost { return L10n.listenTogetherHost }
+        if isYou && member.isHost { return tr(.listenTogetherHost) }
+        if isYou { return tr(.listenTogetherYou) }
+        if !member.connected { return tr(.listenTogetherAway) }
+        if member.isHost { return tr(.listenTogetherHost) }
         return nil
     }
 }
@@ -109,16 +109,16 @@ private struct ManageRow: View {
         Button(action: action) {
             HStack(spacing: 13) {
                 Image(systemName: AppSymbol.settings)
-                    .font(.system(size: 18))
+                    .font(.body)
                     .foregroundStyle(.white.opacity(0.7))
                     .frame(width: 40, height: 40)
                     .background(Circle().fill(.white.opacity(0.08)))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(L10n.listenTogetherManage)
+                    Text(tr(.listenTogetherManage))
                         .foregroundStyle(.white.opacity(0.85))
                         .lineLimit(1)
                     if let code {
-                        Text(L10n.listenTogetherInParty(code))
+                        Text(tr(.listenTogetherInParty(code)))
                             .font(.caption.weight(.medium))
                             .foregroundStyle(.white.opacity(0.55))
                             .lineLimit(1)

@@ -53,7 +53,7 @@ public enum ReplaySyncPlanner {
             available
             .filter { month in
                 guard let heldMd5 = held[month] else { return true }
-                return Optional(heldMd5) != (remoteMd5[month] ?? nil)
+                return Optional(heldMd5) != remoteMd5[month].flatMap { $0 }
             }
             .sorted()
         let drop = Set(held.keys).subtracting(available).sorted()
@@ -76,16 +76,15 @@ public enum ReplaySyncPlanner {
 /// Each device owns and writes only its own partition (`replay-<deviceId>-<month>.json.gz` +
 /// `device-<deviceId>.json.gz`) from `ReplayListeningStats.exportAll()`. Every other device's
 /// partition is downloaded into `PeerListeningStore` and merged only when Replay is read.
-@MainActor
-public final class ReplaySyncEngine {
+public actor ReplaySyncEngine {
     private let api: any DriveAPIClient
     private let stats: ReplayListeningStats
     private let peers: PeerListeningStore
     private let appSettings: AppSettings
     public let syncedDirectory: URL
-    private let reloadSearchHistory: () -> Void
-    private let clock: () -> Date
-    private let deviceNameProvider: () -> String
+    private let reloadSearchHistory: @MainActor @Sendable () -> Void
+    private let clock: @MainActor @Sendable () -> Date
+    private let deviceNameProvider: @MainActor @Sendable () -> String
     private let versionName: String
 
     public init(
@@ -94,9 +93,9 @@ public final class ReplaySyncEngine {
         peers: PeerListeningStore,
         appSettings: AppSettings,
         syncedDirectory: URL = ReplaySyncEngine.standardSyncedDirectory(),
-        reloadSearchHistory: @escaping () -> Void = {},
-        clock: @escaping () -> Date = { Date() },
-        deviceNameProvider: @escaping () -> String = { "iPhone" },
+        reloadSearchHistory: @escaping @MainActor @Sendable () -> Void = {},
+        clock: @escaping @MainActor @Sendable () -> Date = { Date() },
+        deviceNameProvider: @escaping @MainActor @Sendable () -> String = { "iPhone" },
         versionName: String = "1.0"
     ) {
         self.api = api
@@ -127,7 +126,7 @@ public final class ReplaySyncEngine {
         identity: DeviceIdentity,
         push: Bool,
         onStep: @escaping @Sendable (DriveSyncStep) -> Void,
-        onFork: ((_ identity: DeviceIdentity, _ forkedTo: String) -> Void)? = nil
+        onFork: (@MainActor @Sendable (_ identity: DeviceIdentity, _ forkedTo: String) -> Void)? = nil
     ) async throws -> DriveSyncReport {
         onStep(.preparing)
         var me = identity
@@ -164,17 +163,24 @@ public final class ReplaySyncEngine {
                 try replaceLocalStatsWithRollback(unsynced)
                 clearSynced()
                 let trimmed = me.deviceName.trimmingCharacters(in: .whitespacesAndNewlines)
-                let baseName = trimmed.isEmpty ? defaultDeviceName() : trimmed
+                let fallbackName = await defaultDeviceName()
+                let baseName = trimmed.isEmpty ? fallbackName : trimmed
                 let forkedName = "\(baseName) (2)"
                 me.deviceId = UUID().uuidString
                 me.deviceName = forkedName
                 me.adoptedManifestAt = nil
                 forkedTo = forkedName
-                onFork?(me, forkedName)
+                if let onFork {
+                    await MainActor.run {
+                        onFork(me, forkedName)
+                    }
+                }
             }
         }
 
-        let myId = me.deviceId!
+        guard let myId = me.deviceId else {
+            throw DriveAPIError.deviceMissing
+        }
         var uploaded = 0
 
         if push {
@@ -233,15 +239,18 @@ public final class ReplaySyncEngine {
             // Manifest written last so peers never read a month list ahead of its month files.
             onStep(.uploading(done: plan.upload.count, total: plan.upload.count))
             let trimmedName = me.deviceName.trimmingCharacters(in: .whitespacesAndNewlines)
+            let resolvedName = trimmedName.isEmpty ? await defaultDeviceName() : trimmedName
+            let exportedSettings = await appSettings.exportPrefs()
+            let updatedAt = await currentMillis()
             let manifest = DeviceManifest(
                 schema: DeviceManifest.currentSchema,
                 deviceId: myId,
-                name: trimmedName.isEmpty ? defaultDeviceName() : trimmedName,
+                name: resolvedName,
                 ownerInstall: me.installId,
-                updatedAt: currentMillis(),
+                updatedAt: updatedAt,
                 versionName: versionName,
                 months: hashes,
-                settings: appSettings.exportPrefs()
+                settings: exportedSettings
             )
             let manifestBytes = try DriveBackupWire.encodeManifest(manifest)
             let written = try await api.put(
@@ -287,8 +296,8 @@ public final class ReplaySyncEngine {
         device: RemoteDevice,
         keepLocal: Bool,
         confirmed: Bool = true,
-        applyListening: (([ReplayStoredBucket]) throws -> Void)? = nil,
-        applySettings: (([String: SettingValue]) throws -> Void)? = nil,
+        applyListening: (@MainActor @Sendable ([ReplayStoredBucket]) throws -> Void)? = nil,
+        applySettings: (@MainActor @Sendable ([String: SettingValue]) throws -> Void)? = nil,
         onStep: @escaping @Sendable (DriveSyncStep) -> Void
     ) async throws -> (identity: DeviceIdentity, summary: ReplayBackupFile.Summary) {
         guard BackupRestorePolicy.mayReplace(validated: true, confirmed: confirmed) else {
@@ -308,7 +317,9 @@ public final class ReplaySyncEngine {
         for (index, month) in months.enumerated() {
             try Task.checkCancellation()
             onStep(.downloading(device: manifest.name, done: index, total: months.count))
-            let file = monthFiles[month]!
+            guard let file = monthFiles[month] else {
+                throw DriveAPIError.corruptArchive
+            }
             let compressed = try await api.download(accessToken: token, id: file.id, expectedBytes: file.sizeBytes)
             let bucket = try DriveBackupWire.decodeBucket(compressed)
             guard bucket.month == month else {
@@ -339,7 +350,7 @@ public final class ReplaySyncEngine {
             }
         }
 
-        try BackupRestorePolicy.applyWithRollback(
+        try await BackupRestorePolicy.applyWithRollback(
             validated: true,
             confirmed: confirmed,
             listening: combined,
@@ -520,12 +531,14 @@ public final class ReplaySyncEngine {
         }
     }
 
-    private func defaultDeviceName() -> String {
-        let trimmed = deviceNameProvider().trimmingCharacters(in: .whitespacesAndNewlines)
+    private func defaultDeviceName() async -> String {
+        let raw = await MainActor.run { deviceNameProvider() }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? "iPhone" : String(trimmed.prefix(60))
     }
 
-    private func currentMillis() -> Int64 {
-        Int64((clock().timeIntervalSince1970 * 1_000).rounded())
+    private func currentMillis() async -> Int64 {
+        let date = await MainActor.run { clock() }
+        return Int64((date.timeIntervalSince1970 * 1_000).rounded())
     }
 }

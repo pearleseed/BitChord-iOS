@@ -19,7 +19,7 @@ extension AudioPlayerEngine {
     /// The least time ahead a synchronized start is scheduled in; with less, the copy starts plainly.
     static let swapSyncMargin: TimeInterval = 0.1
 
-    public var isSwappingRendition: Bool { swapTask != nil }
+    public var isSwappingRendition: Bool { tasks.swap != nil }
 
     /// Moves the current track onto `item`, another copy of the same recording on the same
     /// timeline (a quality upgrade, a revert to YouTube's own), with no gap in the audio.
@@ -56,11 +56,11 @@ extension AudioPlayerEngine {
         let generation = swapGeneration
         let deck = standby
         let request = SwapRequest(replacing: replacing, whenReady: whenReady, didCommit: didCommit)
-        swapTask = Task { [weak self] in
+        tasks.swap = Task { [weak self] in
             await self?.performSwap(to: item, on: deck, request: request, generation: generation)
         }
         if whenReady != nil {
-            swapDeadlineTask = Task { [weak self] in
+            tasks.swapDeadline = Task { [weak self] in
                 guard (try? await Task.sleep(for: Self.swapDeadline)) != nil,
                     let self, self.swapGeneration == generation
                 else { return }
@@ -84,9 +84,9 @@ extension AudioPlayerEngine {
         let started = ContinuousClock.now
         let crossed = await crossOver(to: item, on: deck, request: request)
         guard !Task.isCancelled, swapGeneration == generation else { return }
-        swapTask = nil
-        swapDeadlineTask?.cancel()
-        swapDeadlineTask = nil
+        tasks.swap = nil
+        tasks.swapDeadline?.cancel()
+        tasks.swapDeadline = nil
         let elapsed = TrackLog.ms(since: started)
         if crossed {
             let how = lastSwap == nil ? "while paused" : "with no gap"
@@ -109,11 +109,8 @@ extension AudioPlayerEngine {
     /// Drops a swap in flight (for a new one, a load, a stop): the standby deck it held is emptied
     /// and the session deck back at full volume, whatever point the crossover had reached.
     func cancelSwap() {
-        guard let task = swapTask else { return }
-        task.cancel()
-        swapTask = nil
-        swapDeadlineTask?.cancel()
-        swapDeadlineTask = nil
+        guard tasks.swap != nil else { return }
+        tasks.cancelSwap()
         standby.retire(rate: rate)
         active.volume = 1
     }

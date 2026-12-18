@@ -68,10 +68,10 @@ struct TranslationLanguageSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             VStack(spacing: 4) {
-                Text(L10n.translationLanguage)
+                Text(tr(.translationLanguage))
                     .font(.headline)
                     .accessibilityAddTraits(.isHeader)
-                Text(L10n.translationLanguageDescription)
+                Text(tr(.translationLanguageDescription))
                     .font(.footnote)
             }
             .multilineTextAlignment(.center)
@@ -85,7 +85,7 @@ struct TranslationLanguageSheet: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
-                TextField(L10n.searchLanguages, text: $query)
+                TextField(tr(.searchLanguages), text: $query)
                     .font(.subheadline)
                     .focused($searchFocused)
                     .textInputAutocapitalization(.never)
@@ -101,8 +101,8 @@ struct TranslationLanguageSheet: View {
             List {
                 if TranslationLanguageChoices.showsAppDefault(query: query) {
                     choiceRow(
-                        label: L10n.translationLanguageAppDefault,
-                        detail: L10n.translationLanguageSubtitle,
+                        label: tr(.translationLanguageAppDefault),
+                        detail: tr(.translationLanguageSubtitle),
                         selected: settings.translationLanguage.trimmingCharacters(in: .whitespaces).isEmpty,
                         id: "appDefault"
                     ) { choose("") }
@@ -117,7 +117,7 @@ struct TranslationLanguageSheet: View {
                     ) { choose(row.language.code) }
                 }
                 if shown.isEmpty {
-                    Text(L10n.noLanguagesMatch)
+                    Text(tr(.noLanguagesMatch))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity)
@@ -133,7 +133,7 @@ struct TranslationLanguageSheet: View {
 
             // Pinned under the list: on a list this long the way out has to stay put.
             Divider()
-            AlertActionRow(label: L10n.done, emphasised: true) { dismiss() }
+            AlertActionRow(label: tr(.done), emphasised: true) { dismiss() }
                 .accessibilityIdentifier("translationLanguage.done")
         }
         .presentationDetents([.large])

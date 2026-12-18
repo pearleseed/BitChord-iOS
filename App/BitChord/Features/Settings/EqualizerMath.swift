@@ -88,23 +88,23 @@ enum EqualizerMath {
 extension EqualizerPreset {
     var settingsLabel: String {
         switch self {
-        case .flat: return L10n.eqPresetFlat
-        case .acoustic: return L10n.eqPresetAcoustic
-        case .bassBoost: return L10n.eqPresetBassBoost
-        case .bassCut: return L10n.eqPresetBassCut
-        case .vocal: return L10n.eqPresetVocal
-        case .trebleBoost: return L10n.eqPresetTrebleBoost
-        case .trebleCut: return L10n.eqPresetTrebleCut
-        case .loudness: return L10n.eqPresetLoudness
-        case .spokenWord: return L10n.eqPresetSpokenWord
-        case .electronic: return L10n.eqPresetElectronic
-        case .rock: return L10n.eqPresetRock
-        case .hipHop: return L10n.eqPresetHipHop
-        case .jazz: return L10n.eqPresetJazz
-        case .classical: return L10n.eqPresetClassical
-        case .smallSpeakers: return L10n.eqPresetSmallSpeakers
-        case .lateNight: return L10n.eqPresetLateNight
-        case .custom: return L10n.eqPresetCustom
+        case .flat: return tr(.eqPresetFlat)
+        case .acoustic: return tr(.eqPresetAcoustic)
+        case .bassBoost: return tr(.eqPresetBassBoost)
+        case .bassCut: return tr(.eqPresetBassCut)
+        case .vocal: return tr(.eqPresetVocal)
+        case .trebleBoost: return tr(.eqPresetTrebleBoost)
+        case .trebleCut: return tr(.eqPresetTrebleCut)
+        case .loudness: return tr(.eqPresetLoudness)
+        case .spokenWord: return tr(.eqPresetSpokenWord)
+        case .electronic: return tr(.eqPresetElectronic)
+        case .rock: return tr(.eqPresetRock)
+        case .hipHop: return tr(.eqPresetHipHop)
+        case .jazz: return tr(.eqPresetJazz)
+        case .classical: return tr(.eqPresetClassical)
+        case .smallSpeakers: return tr(.eqPresetSmallSpeakers)
+        case .lateNight: return tr(.eqPresetLateNight)
+        case .custom: return tr(.eqPresetCustom)
         }
     }
 }
@@ -112,8 +112,8 @@ extension EqualizerPreset {
 extension EqualizerMode {
     var settingsLabel: String {
         switch self {
-        case .dynamic: return L10n.equalizerDynamic
-        case .manual: return L10n.equalizerManual
+        case .dynamic: return tr(.equalizerDynamic)
+        case .manual: return tr(.equalizerManual)
         }
     }
 }

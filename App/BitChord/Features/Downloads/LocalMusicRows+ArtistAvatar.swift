@@ -8,13 +8,18 @@ import SwiftUI
 /// A round avatar with the person glyph behind whatever cover the artist's first track has.
 private struct ArtistAvatar: View {
     let song: Song?
-    var glyphSize: CGFloat
+    @ScaledMetric private var scaledGlyph: CGFloat
+
+    init(song: Song?, glyphSize: CGFloat) {
+        self.song = song
+        _scaledGlyph = ScaledMetric(wrappedValue: glyphSize, relativeTo: .body)
+    }
 
     var body: some View {
         ZStack {
             Circle().fill(Color.accentColor.opacity(0.18))
             Image(systemName: "person.fill")
-                .font(.system(size: glyphSize))
+                .font(.system(size: scaledGlyph))
                 .foregroundStyle(Color.accentColor)
             if song?.thumbnailUrl != nil {
                 LocalArtwork(song: song, pixels: ArtworkSize.card, cornerRadius: 0)
@@ -39,13 +44,13 @@ struct LocalArtistRow: View {
                 Text(artist.name)
                     .font(.callout.weight(.semibold))
                     .lineLimit(1)
-                Text(L10n.songCountPlural(artist.songs.count))
+                Text(tr(.songCountPlural(artist.songs.count)))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Image(systemName: "play.fill")
-                .font(.system(size: 14))
+                .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
         }
@@ -72,7 +77,7 @@ struct LocalArtistCard: View {
                 .font(.callout.weight(.semibold))
                 .lineLimit(1)
                 .padding(.top, 8)
-            Text(L10n.songCountPlural(artist.songs.count))
+            Text(tr(.songCountPlural(artist.songs.count)))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
@@ -92,8 +97,8 @@ struct LocalArtistCard: View {
 /// playlist's tracks are off forty different releases, so the first one's artist is not a credit
 /// for it — the kind of thing it is says more, and is true.
 func albumCredit(_ album: LocalAlbumGroup) -> String {
-    let count = L10n.songCountPlural(album.songs.count)
-    if album.playlist { return L10n.playlist + " · " + count }
+    let count = tr(.songCountPlural(album.songs.count))
+    if album.playlist { return tr(.playlist) + " · " + count }
     if !album.artist.isEmpty, album.artist != album.title { return album.artist + " · " + count }
     return count
 }
@@ -103,15 +108,22 @@ func albumCredit(_ album: LocalAlbumGroup) -> String {
 struct CollectionArtwork: View {
     let album: LocalAlbumGroup
     var cornerRadius: CGFloat = 8
-    var glyphSize: CGFloat = 26
+    @ScaledMetric private var scaledGlyph: CGFloat
     var pixels = ArtworkSize.row
+
+    init(album: LocalAlbumGroup, cornerRadius: CGFloat = 8, glyphSize: CGFloat = 26, pixels: Int = ArtworkSize.row) {
+        self.album = album
+        self.cornerRadius = cornerRadius
+        _scaledGlyph = ScaledMetric(wrappedValue: glyphSize, relativeTo: .body)
+        self.pixels = pixels
+    }
 
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                 .fill(Color.secondary.opacity(0.18))
             Image(systemName: album.playlist ? "music.note.list" : "square.stack.fill")
-                .font(.system(size: glyphSize))
+                .font(.system(size: scaledGlyph))
                 .foregroundStyle(.secondary)
             if let cover = album.thumbnailUrl {
                 ArtworkImage(cover, pixels: pixels, cornerRadius: cornerRadius)
@@ -150,9 +162,9 @@ struct LocalAlbumRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Image(systemName: selected ? "checkmark.circle.fill" : "play.fill")
-                .font(.system(size: selected ? 18 : 14))
+                .font(selected ? .body : .subheadline)
                 .foregroundStyle(selected ? Color.accentColor : .secondary)
-                .accessibilityLabel(selected ? L10n.selected : "")
+                .accessibilityLabel(selected ? tr(.selected) : "")
                 .accessibilityHidden(!selected)
         }
         .padding(.horizontal, AppTheme.gutter)
@@ -205,8 +217,22 @@ struct LocalPlaylistArtwork: View {
     let isFavorites: Bool
     let artworkUrl: String?
     var cornerRadius: CGFloat = 8
-    var glyphSize: CGFloat = 22
+    @ScaledMetric private var scaledGlyph: CGFloat
     var pixels = ArtworkSize.row
+
+    init(
+        isFavorites: Bool,
+        artworkUrl: String?,
+        cornerRadius: CGFloat = 8,
+        glyphSize: CGFloat = 22,
+        pixels: Int = ArtworkSize.row
+    ) {
+        self.isFavorites = isFavorites
+        self.artworkUrl = artworkUrl
+        self.cornerRadius = cornerRadius
+        _scaledGlyph = ScaledMetric(wrappedValue: glyphSize, relativeTo: .body)
+        self.pixels = pixels
+    }
 
     var body: some View {
         ZStack {
@@ -218,13 +244,13 @@ struct LocalPlaylistArtwork: View {
                             startPoint: .topLeading, endPoint: .bottomTrailing)
                     )
                 Image(systemName: "heart.fill")
-                    .font(.system(size: glyphSize, weight: .semibold))
+                    .font(.system(size: scaledGlyph, weight: .semibold))
                     .foregroundStyle(.white)
             } else {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .fill(Color.secondary.opacity(0.18))
                 Image(systemName: "music.note.list")
-                    .font(.system(size: glyphSize))
+                    .font(.system(size: scaledGlyph))
                     .foregroundStyle(.secondary)
                 if let artworkUrl {
                     ArtworkImage(artworkUrl, pixels: pixels, cornerRadius: cornerRadius)
@@ -244,7 +270,7 @@ struct LocalPlaylistRow: View {
     let onRename: (() -> Void)?
     let onDelete: (() -> Void)?
 
-    private var title: String { playlist.isFavorites ? L10n.localFavorites : playlist.title }
+    private var title: String { playlist.isFavorites ? tr(.localFavorites) : playlist.title }
 
     var body: some View {
         HStack(spacing: 14) {
@@ -257,7 +283,7 @@ struct LocalPlaylistRow: View {
                 Text(title)
                     .font(.callout.weight(.semibold))
                     .lineLimit(1)
-                Text(L10n.songCountPlural(songs.count))
+                Text(tr(.songCountPlural(songs.count)))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -265,26 +291,26 @@ struct LocalPlaylistRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             Menu {
                 if !songs.isEmpty {
-                    Button(L10n.play, systemImage: AppSymbol.play, action: onPlay)
-                    Button(L10n.shuffle, systemImage: AppSymbol.shuffle, action: onShuffle)
+                    Button(tr(.play), systemImage: AppSymbol.play, action: onPlay)
+                    Button(tr(.shuffle), systemImage: AppSymbol.shuffle, action: onShuffle)
                 }
                 if !playlist.isFavorites {
                     if !songs.isEmpty { Divider() }
                     if let onRename {
-                        Button(L10n.rename, systemImage: "pencil", action: onRename)
+                        Button(tr(.rename), systemImage: "pencil", action: onRename)
                     }
                     if let onDelete {
-                        Button(L10n.deletePlaylist, systemImage: "trash", role: .destructive, action: onDelete)
+                        Button(tr(.deletePlaylist), systemImage: "trash", role: .destructive, action: onDelete)
                     }
                 }
             } label: {
                 Image(systemName: AppSymbol.more)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.callout.weight(.semibold))
                     .foregroundStyle(.secondary)
-                    .frame(width: 36, height: 44)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
-            .accessibilityLabel(L10n.more)
+            .accessibilityLabel(tr(.more))
             .accessibilityIdentifier(
                 playlist.isFavorites ? "localPlaylist.more.favorites" : "localPlaylist.more.\(playlist.id)")
         }
@@ -306,7 +332,7 @@ struct LocalPlaylistCard: View {
     let onRename: (() -> Void)?
     let onDelete: (() -> Void)?
 
-    private var title: String { playlist.isFavorites ? L10n.localFavorites : playlist.title }
+    private var title: String { playlist.isFavorites ? tr(.localFavorites) : playlist.title }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -322,7 +348,7 @@ struct LocalPlaylistCard: View {
                 .font(.callout.weight(.semibold))
                 .lineLimit(1)
                 .padding(.top, 8)
-            Text(L10n.songCountPlural(songs.count))
+            Text(tr(.songCountPlural(songs.count)))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
@@ -332,15 +358,15 @@ struct LocalPlaylistCard: View {
         .onTapGesture(perform: onTap)
         .contextMenu {
             if !songs.isEmpty {
-                Button(L10n.play, systemImage: AppSymbol.play, action: onPlay)
-                Button(L10n.shuffle, systemImage: AppSymbol.shuffle, action: onShuffle)
+                Button(tr(.play), systemImage: AppSymbol.play, action: onPlay)
+                Button(tr(.shuffle), systemImage: AppSymbol.shuffle, action: onShuffle)
             }
             if !playlist.isFavorites {
                 if let onRename {
-                    Button(L10n.rename, systemImage: "pencil", action: onRename)
+                    Button(tr(.rename), systemImage: "pencil", action: onRename)
                 }
                 if let onDelete {
-                    Button(L10n.deletePlaylist, systemImage: "trash", role: .destructive, action: onDelete)
+                    Button(tr(.deletePlaylist), systemImage: "trash", role: .destructive, action: onDelete)
                 }
             }
         }

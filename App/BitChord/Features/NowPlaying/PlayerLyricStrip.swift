@@ -52,10 +52,10 @@ struct PlayerLyricStrip: View {
             } else {
                 // Plain lyrics and lyrics credited on the full panel use this as the way in.
                 LyricStripRow(instrumental: true, onOpen: onOpen) {
-                    Text(L10n.openLyrics)
+                    Text(tr(.openLyrics))
                         .truncationMode(.tail)
                 }
-                .accessibilityLabel(L10n.openLyrics)
+                .accessibilityLabel(tr(.openLyrics))
             }
         } else if session.isChecked {
             LyricsUnavailableLine(trackKey: player.currentSong?.videoId ?? "")
@@ -89,7 +89,7 @@ struct LyricStripRow<Words: View>: View {
             HStack(spacing: 0) {
                 if instrumental {
                     Image(systemName: AppSymbol.musicNote)
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.subheadline.weight(.semibold))
                         .frame(width: LyricStripMetrics.noteSize, height: LyricStripMetrics.noteSize)
                         .accessibilityHidden(true)
                     Spacer().frame(width: LyricStripMetrics.spacing)
@@ -98,7 +98,7 @@ struct LyricStripRow<Words: View>: View {
                     .layoutPriority(1)
                 Spacer().frame(width: LyricStripMetrics.spacing)
                 Image(systemName: AppSymbol.chevronRight)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.caption.weight(.semibold))
                     .frame(width: LyricStripMetrics.chevronSize, height: LyricStripMetrics.chevronSize)
                     .foregroundStyle(.white.opacity(0.5))
                     .flipsForRightToLeftLayoutDirection(true)
@@ -110,7 +110,7 @@ struct LyricStripRow<Words: View>: View {
         }
         .buttonStyle(LyricStripPressStyle())
         .clipShape(RoundedRectangle(cornerRadius: LyricStripMetrics.cornerRadius))
-        .accessibilityHint(L10n.openLyrics)
+        .accessibilityHint(tr(.openLyrics))
     }
 }
 
@@ -177,7 +177,7 @@ struct LyricStripItem: Equatable {
         self.index = index
         line = lines.indices.contains(index) ? lines[index] : nil
         let instrumental = line?.isGap ?? true
-        text = instrumental ? L10n.instrumental : (line?.text ?? "")
+        text = instrumental ? tr(.instrumental) : (line?.text ?? "")
     }
 }
 

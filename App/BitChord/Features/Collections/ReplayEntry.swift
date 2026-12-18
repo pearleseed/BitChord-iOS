@@ -49,18 +49,18 @@ private struct ReplayBanner: View {
         Button(action: action) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(L10n.yourReplay)
+                    Text(tr(.yourReplay))
                         .font(CollectionsType.titleLarge)
                         .foregroundStyle(.white)
-                    Text(L10n.replaySubtitle)
+                    Text(tr(.replaySubtitle))
                         .font(CollectionsType.bodySmall)
-                        .foregroundStyle(.white.opacity(0.82))
-                        .lineLimit(2)
+                        .foregroundStyle(.white)
+                        .fixedSize(horizontal: false, vertical: true)
                         .multilineTextAlignment(.leading)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: AppSymbol.chevronRight)
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.subheadline.weight(.bold))
                     .foregroundStyle(.white.opacity(0.85))
                     .flipsForRightToLeftLayoutDirection(true)
                     .accessibilityHidden(true)
@@ -69,10 +69,9 @@ private struct ReplayBanner: View {
             .background {
                 ZStack {
                     ReplayBannerMesh()
-                    // Light, and running the other way from the mesh's own scrim: just enough under
-                    // the words at the leading end, almost nothing over the colour at the trailing end.
+                    // Maintain contrast under the whole caption as it wraps across the moving mesh.
                     LinearGradient(
-                        colors: [.black.opacity(0.34), .black.opacity(0.12), .clear],
+                        colors: [.black.opacity(0.64), .black.opacity(0.56)],
                         startPoint: .leading, endPoint: .trailing)
                 }
             }

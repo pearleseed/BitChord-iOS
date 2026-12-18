@@ -3,6 +3,7 @@ import XCTest
 
 /// End-to-end flows against the real app. Part of the BitChordE2E test plan, not the default
 /// gate: they need the network and a live YouTube Music.
+@MainActor
 final class LaunchUITests: XCTestCase {
     func testAppLaunches() {
         let app = XCUIApplication()

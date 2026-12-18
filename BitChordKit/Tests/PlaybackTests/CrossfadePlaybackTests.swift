@@ -39,7 +39,7 @@ final class CrossfadePlaybackTests: EngineTestCase {
                     rateA: first.player.rate,
                     rateB: second.player.rate
                 ))
-            try? await Task.sleep(for: .milliseconds(10))
+            await pause(for: 0.01)
         }
         return samples
     }
@@ -180,8 +180,18 @@ final class CrossfadePlaybackTests: EngineTestCase {
         let testHarness = harness(queue: [first, second])
         testHarness.engine.crossfadeDuration = 2.5
         testHarness.engine.load(first, playWhenReady: true)
-        await waitUntil("fading", timeout: 8) { testHarness.engine.crossfade.phase == .fading }
-        await pause(for: 0.4)
+        // Pause during real overlap, even when starting the incoming decoder takes longer than usual.
+        guard
+            await waitUntil(
+                "both decks audible", timeout: 8,
+                {
+                    let firstDeck = testHarness.engine.deck(.deckA)
+                    let secondDeck = testHarness.engine.deck(.deckB)
+                    return testHarness.engine.crossfade.phase == .fading
+                        && firstDeck.isPlaying && secondDeck.isPlaying
+                        && firstDeck.volume > 0.05 && secondDeck.volume > 0.05
+                })
+        else { return }
         testHarness.engine.pause()
         await waitUntil("both decks stopped") {
             !testHarness.engine.deck(.deckA).isPlaying && !testHarness.engine.deck(.deckB).isPlaying

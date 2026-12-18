@@ -4,15 +4,15 @@ extension EmbeddedArt {
 
     // MARK: - MP4/M4A
 
-    static func mp4(_ reader: Reader) -> Picture? {
+    static func mp4(_ reader: Reader) async -> Picture? {
         let cursor = Cursor(reader)
-        guard let moov = findBox(cursor, from: 0, until: reader.size, want: ["moov"], depth: 0),
-            let udta = findBox(cursor, from: moov.start, until: moov.end, want: ["udta"], depth: 1),
-            let meta = findBox(cursor, from: udta.start, until: udta.end, want: ["meta"], depth: 2),
+        guard let moov = await findBox(cursor, from: 0, until: reader.size, want: ["moov"], depth: 0),
+            let udta = await findBox(cursor, from: moov.start, until: moov.end, want: ["udta"], depth: 1),
+            let meta = await findBox(cursor, from: udta.start, until: udta.end, want: ["meta"], depth: 2),
             // meta is a full box: 4 version/flags bytes before its children.
-            let ilst = findBox(cursor, from: meta.start + 4, until: meta.end, want: ["ilst"], depth: 3)
+            let ilst = await findBox(cursor, from: meta.start + 4, until: meta.end, want: ["ilst"], depth: 3)
         else { return nil }
-        return covrData(cursor, from: ilst.start, until: ilst.end)
+        return await covrData(cursor, from: ilst.start, until: ilst.end)
     }
 
     private struct Box {
@@ -20,15 +20,17 @@ extension EmbeddedArt {
         var end: Int64
     }
 
-    private static func boxHeader(_ cursor: Cursor, at offset: Int64) -> (type: String, start: Int64, end: Int64)? {
+    private static func boxHeader(_ cursor: Cursor, at offset: Int64) async -> (
+        type: String, start: Int64, end: Int64
+    )? {
         cursor.seek(offset)
-        let head = cursor.bytes(8)
+        let head = await cursor.bytes(8)
         guard head.count >= 8 else { return nil }
         var size = Int64(u32(head, at: 0))
         let type = decode(head, 4..<8)
         var headerLen: Int64 = 8
         if size == 1 {
-            let ext = cursor.bytes(8)
+            let ext = await cursor.bytes(8)
             guard ext.count >= 8 else { return nil }
             size = u64(ext, at: 0)
             headerLen = 16
@@ -41,12 +43,14 @@ extension EmbeddedArt {
         return (type, offset + headerLen, offset + size)
     }
 
-    private static func findBox(_ cursor: Cursor, from: Int64, until: Int64, want: Set<String>, depth: Int) -> Box? {
+    private static func findBox(_ cursor: Cursor, from: Int64, until: Int64, want: Set<String>, depth: Int) async
+        -> Box?
+    {
         guard depth <= 8, from < until else { return nil }
         var offset = from
         var walked: Int64 = 0
         while offset + 8 <= until, walked < Int64(maxWalkBytes) {
-            guard let (type, payloadStart, payloadEnd) = boxHeader(cursor, at: offset) else { return nil }
+            guard let (type, payloadStart, payloadEnd) = await boxHeader(cursor, at: offset) else { return nil }
             if want.contains(type) { return Box(start: payloadStart, end: payloadEnd) }
             walked += payloadEnd - offset
             offset = payloadEnd
@@ -54,12 +58,12 @@ extension EmbeddedArt {
         return nil
     }
 
-    private static func covrData(_ cursor: Cursor, from: Int64, until: Int64) -> Picture? {
-        guard let covr = findBox(cursor, from: from, until: until, want: ["covr"], depth: 4),
-            let data = findBox(cursor, from: covr.start, until: covr.end, want: ["data"], depth: 5)
+    private static func covrData(_ cursor: Cursor, from: Int64, until: Int64) async -> Picture? {
+        guard let covr = await findBox(cursor, from: from, until: until, want: ["covr"], depth: 4),
+            let data = await findBox(cursor, from: covr.start, until: covr.end, want: ["data"], depth: 5)
         else { return nil }
         cursor.seek(data.start)
-        let head = cursor.bytes(8)
+        let head = await cursor.bytes(8)
         guard head.count >= 8 else { return nil }
         let kind = u32(head, at: 0)
         let mime: String?
@@ -71,14 +75,14 @@ extension EmbeddedArt {
         }
         let length = Int(data.end - data.start - 8)
         guard length > 0, length <= maxPictureBytes else { return nil }
-        let bytes = cursor.bytes(length)
+        let bytes = await cursor.bytes(length)
         guard bytes.count == length else { return nil }
         return picture(Data(bytes), mime: mime)
     }
 
     // MARK: - Ogg Vorbis / Opus
 
-    static func ogg(_ reader: Reader) -> Picture? {
+    static func ogg(_ reader: Reader) async -> Picture? {
         let cursor = Cursor(reader)
         var pages = 0
         var packet: [UInt8] = []
@@ -86,17 +90,17 @@ extension EmbeddedArt {
         while pages < 64 {
             pages += 1
             cursor.seek(offset)
-            let head = cursor.bytes(27)
+            let head = await cursor.bytes(27)
             guard head.count >= 27,
                 head[0] == ascii("O"), head[1] == ascii("g"),
                 head[2] == ascii("g"), head[3] == ascii("S")
             else { return nil }
             let continued = head[5] & 0x01 != 0
             let segCount = Int(head[26])
-            let table = cursor.bytes(segCount)
+            let table = await cursor.bytes(segCount)
             guard table.count >= segCount else { return nil }
             let bodyLen = table.reduce(0) { $0 + Int($1) }
-            let body = cursor.bytes(bodyLen)
+            let body = await cursor.bytes(bodyLen)
             guard body.count >= bodyLen else { return nil }
             packet = continued ? packet + body : body
             offset = cursor.position

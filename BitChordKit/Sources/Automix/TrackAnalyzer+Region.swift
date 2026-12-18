@@ -192,7 +192,7 @@ extension TrackAnalyzer {
 
 /// A single-consumer queue of async jobs: Android's single-threaded executor, for work that has
 /// to await (asset loading) between its synchronous stages.
-final class AutomixSerialJobs: @unchecked Sendable {
+final class AutomixSerialJobs: Sendable {
     typealias Job = @Sendable () async -> Void
 
     /// A drain marker is not work: it resolves whether or not the queue was closed, or a caller
@@ -202,23 +202,8 @@ final class AutomixSerialJobs: @unchecked Sendable {
         case marker(CheckedContinuation<Void, Never>)
     }
 
-    private final class Closed: @unchecked Sendable {
-        private let lock = NSLock()
-        private var value = false
-        var isSet: Bool {
-            lock.lock()
-            defer { lock.unlock() }
-            return value
-        }
-        func set() {
-            lock.lock()
-            value = true
-            lock.unlock()
-        }
-    }
-
     private let continuation: AsyncStream<Item>.Continuation
-    private let closed = Closed()
+    private let closed = OSAllocatedUnfairLock(initialState: false)
 
     init() {
         let (stream, continuation) = AsyncStream<Item>.makeStream()
@@ -227,7 +212,7 @@ final class AutomixSerialJobs: @unchecked Sendable {
         Task.detached(priority: .utility) {
             for await item in stream {
                 switch item {
-                case .work(let job): if !closed.isSet { await job() }
+                case .work(let job): if !closed.withLock({ $0 }) { await job() }
                 case .marker(let done): done.resume()
                 }
             }
@@ -249,7 +234,7 @@ final class AutomixSerialJobs: @unchecked Sendable {
     /// Drops everything not yet started. A job already running is not interrupted; it stops at
     /// its own next check.
     func close() {
-        closed.set()
+        closed.withLock { $0 = true }
         continuation.finish()
     }
 

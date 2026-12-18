@@ -32,7 +32,7 @@ final class DiscordPresenceStaleCallbackTests: XCTestCase {
         await gateway.ready(on: 0)
         await pushA.value
         await pushB.value
-        try await Task.sleep(nanoseconds: 100_000_000)
+        for _ in 0..<4 { await Task.yield() }
 
         let sentPresences = await gateway.sentPresences(on: 0)
         XCTAssertEqual(sentPresences.map { $0.activities?.first??.details }, ["Track B"])
@@ -53,7 +53,7 @@ final class DiscordPresenceStaleCallbackTests: XCTestCase {
         try await gateway.waitForOp(.identify, on: 0)
         await gateway.ready(on: 0)
         await pushA.value
-        try await Task.sleep(nanoseconds: 100_000_000)
+        for _ in 0..<4 { await Task.yield() }
 
         let sentPresences = await gateway.sentPresences(on: 0)
         XCTAssertFalse(
@@ -68,7 +68,8 @@ final class DiscordPresenceStaleCallbackTests: XCTestCase {
         let gateway = StaleCallbackGateway()
         let socket = makeSocket(gateway)
 
-        let pushA = Task { await socket.sendActivity(makePresence(title: "Track A")) }
+        let presenceA = makePresence(title: "Track A")
+        let pushA = Task { await socket.sendActivity(presenceA) }
         await gateway.hello(on: 0)
         try await gateway.waitForOp(.identify, on: 0)
 
@@ -117,7 +118,7 @@ final class DiscordPresenceStaleCallbackTests: XCTestCase {
         // Now resolve A's suspended artwork fetch without cancelling taskA.
         artworkGate.completeRequest(at: 0, assetPath: "123/art-a")
         await taskA.value
-        try await Task.sleep(nanoseconds: 100_000_000)
+        for _ in 0..<4 { await Task.yield() }
 
         let titles = await gateway.sentPresences(on: 0).compactMap { $0.activities?.first??.details }
         XCTAssertEqual(titles, ["Track B"], "stale Track A must not overwrite Track B when its artwork resolves")
@@ -179,7 +180,7 @@ final class DiscordPresenceStaleCallbackTests: XCTestCase {
         await gateway.hello(on: 1)
         try await gateway.waitForOp(.resume, on: 1)
         await gateway.resumed(on: 1)
-        try await Task.sleep(nanoseconds: 50_000_000)
+        for _ in 0..<8 { await Task.yield() }
 
         let sentBeforeArtwork = await gateway.sentPresences(on: 1)
         XCTAssertTrue(
@@ -234,18 +235,14 @@ final class DiscordPresenceStaleCallbackTests: XCTestCase {
 
     private func waitUntil(
         _ what: String,
-        timeout: TimeInterval = 5,
+        timeout: Duration = .seconds(5),
         file: StaticString = #filePath,
         line: UInt = #line,
-        _ condition: () async -> Bool
+        _ condition: @escaping @Sendable () async -> Bool
     ) async throws {
-        let deadline = Date().addingTimeInterval(timeout)
-        while !(await condition()) {
-            if Date() > deadline {
-                XCTFail("timed out waiting for \(what)", file: file, line: line)
-                throw CancellationError()
-            }
-            try await Task.sleep(nanoseconds: 10_000_000)
+        guard await eventually(timeout: timeout, condition) else {
+            XCTFail("timed out waiting for \(what)", file: file, line: line)
+            throw CancellationError()
         }
     }
 
@@ -262,7 +259,7 @@ final class DiscordPresenceStaleCallbackTests: XCTestCase {
                 staleGraceNanoseconds: 60_000_000_000
             ),
             makeTransport: { url in await gateway.dial(url) },
-            backoffSleep: { ns in try? await Task.sleep(nanoseconds: ns) }
+            backoffSleep: { _ in await Task.yield() }
         )
     }
 
@@ -286,14 +283,14 @@ private actor StaleCallbackGateway {
     }
 
     func waitForConnection(_ index: Int, file: StaticString = #filePath, line: UInt = #line) async throws {
-        let deadline = Date().addingTimeInterval(5)
-        while transports.count <= index {
-            if Date() > deadline {
-                XCTFail("timed out waiting for connection \(index)", file: file, line: line)
-                throw CancellationError()
-            }
-            try await Task.sleep(nanoseconds: 10_000_000)
+        guard await eventually(timeout: .seconds(5), { await self.hasConnection(index) }) else {
+            XCTFail("timed out waiting for connection \(index)", file: file, line: line)
+            throw CancellationError()
         }
+    }
+
+    private func hasConnection(_ index: Int) -> Bool {
+        transports.count > index
     }
 
     func hello(on index: Int, file: StaticString = #filePath, line: UInt = #line) async {
@@ -322,13 +319,9 @@ private actor StaleCallbackGateway {
     {
         try await waitForConnection(index, file: file, line: line)
         let transport = transports[index]
-        let deadline = Date().addingTimeInterval(5)
-        while !(await transport.sentOps().contains(op)) {
-            if Date() > deadline {
-                XCTFail("timed out waiting for op \(op) on \(index)", file: file, line: line)
-                throw CancellationError()
-            }
-            try await Task.sleep(nanoseconds: 10_000_000)
+        guard await eventually(timeout: .seconds(5), { await transport.sentOps().contains(op) }) else {
+            XCTFail("timed out waiting for op \(op) on \(index)", file: file, line: line)
+            throw CancellationError()
         }
     }
 
@@ -422,13 +415,9 @@ private final class SuspendedArtworkProtocol: URLProtocol, @unchecked Sendable {
         }
 
         func waitForRequests(count: Int, file: StaticString = #filePath, line: UInt = #line) async throws {
-            let deadline = Date().addingTimeInterval(5)
-            while lock.withLock({ pending.count }) < count {
-                if Date() > deadline {
-                    XCTFail("timed out waiting for \(count) artwork requests", file: file, line: line)
-                    throw CancellationError()
-                }
-                try await Task.sleep(nanoseconds: 10_000_000)
+            guard await eventually(timeout: .seconds(5), { self.lock.withLock { self.pending.count >= count } }) else {
+                XCTFail("timed out waiting for \(count) artwork requests", file: file, line: line)
+                throw CancellationError()
             }
         }
 

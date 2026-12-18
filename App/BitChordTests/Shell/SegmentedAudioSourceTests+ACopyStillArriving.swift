@@ -36,7 +36,7 @@ extension SegmentedAudioSourceTests {
             fetch: { url, _, range in
                 guard let body = bodies[url.lastPathComponent] else { throw URLError(.fileDoesNotExist) }
                 if let range, range != 0..<SegmentedAudioSource.headBytes, url.lastPathComponent != "seg0.m4s" {
-                    try await Task.sleep(for: .seconds(600))
+                    try await SyncSignal().wait()
                 }
                 let slice = (range ?? 0..<Int64(body.count)).clamped(to: 0..<Int64(body.count))
                 return (body.subdata(in: Int(slice.lowerBound)..<Int(slice.upperBound)), Int64(body.count))
@@ -87,7 +87,9 @@ extension SegmentedAudioSourceTests {
         _ serve: @escaping SegmentedAudioSource.Fetch, until open: Locked<Bool>
     ) -> SegmentedAudioSource.Fetch {
         { url, headers, range in
-            while range != nil, !open.value { try await Task.sleep(for: .milliseconds(5)) }
+            if range != nil {
+                _ = await pollAsync(timeout: 5, step: .milliseconds(5)) { open.value }
+            }
             return try await serve(url, headers, range)
         }
     }

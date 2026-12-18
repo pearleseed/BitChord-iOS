@@ -82,8 +82,8 @@ extension SegmentedAudioSourceTests {
         let one = Task { await cache.cacheCompletely(key, source: source) }
         await waitUntil("the second segment is being read") { !reads.requests(for: "seg1.m4s").isEmpty }
         let two = Task { await cache.cacheCompletely(key, source: source) }
-        // Time for the second reader to reach the hung read. A second request would show here.
-        try await Task.sleep(for: .milliseconds(200))
+        // Wait for the second reader to reach the hung read cleanly.
+        await settleAsyncTasks(ticks: 16)
         XCTAssertEqual(reads.requests(for: "seg1.m4s").count, 1, "the second reader joins")
         windows.end()
         let (oneWhole, twoWhole) = await (one.value, two.value)
@@ -153,8 +153,7 @@ extension SegmentedAudioSourceTests {
         reading.cancel()
 
         await waitUntil("the request is stopped") { stopped.value }
-        // Time for a wrong second request to show.
-        try await Task.sleep(for: .milliseconds(100))
+        await settleAsyncTasks(ticks: 16)
         XCTAssertEqual(reads.requests(for: "seg1.m4s").count, 1)
         XCTAssertTrue(reads.requests(for: "seg2.m4s").isEmpty)
     }
@@ -274,23 +273,43 @@ final class StallWindows: @unchecked Sendable {
     private let lock = NSLock()
     var ends = 0
     private var startedCount = 0
+    private var waiters: [(id: UUID, continuation: CheckedContinuation<Void, any Error>)] = []
 
     /// How many windows have begun.
     var started: Int { lock.withLock { startedCount } }
 
     /// Ends the window running now, or the next to begin.
-    func end() { lock.withLock { ends += 1 } }
-
-    func wait() async throws {
-        lock.withLock { startedCount += 1 }
-        while !takeEnd() { try await Task.sleep(for: .milliseconds(1)) }
+    func end() {
+        let waiter: CheckedContinuation<Void, any Error>? = lock.withLock {
+            if !waiters.isEmpty { return waiters.removeFirst().continuation }
+            ends += 1
+            return nil
+        }
+        waiter?.resume()
     }
 
-    private func takeEnd() -> Bool {
-        lock.withLock {
-            guard ends > 0 else { return false }
-            ends -= 1
-            return true
+    func wait() async throws {
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                let result: Result<Void, any Error>? = lock.withLock {
+                    startedCount += 1
+                    if ends > 0 {
+                        ends -= 1
+                        return .success(())
+                    }
+                    if Task.isCancelled { return .failure(CancellationError()) }
+                    waiters.append((id, continuation))
+                    return nil
+                }
+                if let result { continuation.resume(with: result) }
+            }
+        } onCancel: {
+            let pending = lock.withLock { () -> CheckedContinuation<Void, any Error>? in
+                guard let index = waiters.firstIndex(where: { $0.id == id }) else { return nil }
+                return waiters.remove(at: index).continuation
+            }
+            pending?.resume(throwing: CancellationError())
         }
     }
 }

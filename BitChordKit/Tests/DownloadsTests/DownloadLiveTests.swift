@@ -80,7 +80,7 @@ import XCTest
             )
 
             manager.enqueue(track)
-            let finished = await withTimeout(seconds: 240) {
+            let finished = await withDeadline(.seconds(240)) {
                 await manager.waitUntilIdle()
                 return true
             }

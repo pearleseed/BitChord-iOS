@@ -1,59 +1,84 @@
 import AVFoundation
+import AudioDSP
+import AudioDSPAtomics
 import MediaToolbox
-import os
 
-/// One deck's processor, shared by every tap on that deck, with the bookkeeping that serialises
-/// preparation onto the render thread.
+/// One deck's processor, shared by every tap on that deck, with lock-free bookkeeping that
+/// serialises preparation onto the render thread.
 ///
 /// AVFoundation prepares a queued item's tap while the current item is still rendering (that is how
 /// the gapless advance is seamless), so a processor prepared from the tap's own prepare callback
-/// would be re-initialised under the item still playing. Instead each tap prepares the processor
-/// from its first process call, when it is the one rendering.
+/// would be re-initialised under the item still playing. Instead each tap claims the processor
+/// lock-free on its first process call, when it is the one rendering.
+///
+/// SAFETY: Shared cross-thread state (`ownerID`, `ownerFormatWord`) uses C11 atomics via `AtomicWord`.
 final class DeckProcessorBinding: @unchecked Sendable {
     let processor: PlaybackAudioProcessor?
-    private var lock = os_unfair_lock()
-    private var owner: ObjectIdentifier?
-    private var ownerFormat: AudioTapFormat?
+    // MediaToolbox can tear down a tap on a different thread from the render
+    // callback. Never wait on the render thread. A contended buffer passes through.
+    private let busy = AtomicWord(0)
+    private let ownerID = AtomicWord(-1) // -1 idle, 0 pending reset, positive tap ID
+    private let ownerFormatWord = AtomicWord(0)
 
     init(processor: PlaybackAudioProcessor?) {
         self.processor = processor
     }
 
     /// Returns true when `context` has just taken the processor over (so it must prepare and begin).
-    func claim(by context: TapContext, format: AudioTapFormat) -> Bool {
-        os_unfair_lock_lock(&lock)
-        defer { os_unfair_lock_unlock(&lock) }
-        let id = ObjectIdentifier(context)
-        if owner == id, ownerFormat == format { return false }
-        owner = id
-        ownerFormat = format
+    @inline(__always)
+    func claim(by context: TapContext, formatWord: Int64) -> Bool {
+        if ownerID.load() == context.tapID, ownerFormatWord.load() == formatWord {
+            return false
+        }
+        ownerID.store(context.tapID)
+        ownerFormatWord.store(formatWord)
         return true
     }
 
-    func release(by context: TapContext) -> Bool {
-        os_unfair_lock_lock(&lock)
-        defer { os_unfair_lock_unlock(&lock) }
-        guard owner == ObjectIdentifier(context) else { return false }
-        owner = nil
-        ownerFormat = nil
-        return true
+    func enter() -> Bool {
+        busy.compareExchange(expected: 0, desired: 1)
+    }
+
+    func leave() {
+        busy.store(0)
+        if ownerID.load() == 0 { resetIfReleased() }
+    }
+
+    func release(by context: TapContext) {
+        guard ownerID.compareExchange(expected: context.tapID, desired: 0) else { return }
+        resetIfReleased()
+    }
+
+    private func resetIfReleased() {
+        // A busy render checks for pending teardown after giving up the processor.
+        // Never reset a successor that has already taken ownership.
+        guard enter() else { return }
+        defer { busy.store(0) }
+        if ownerID.compareExchange(expected: 0, desired: -1) { processor?.reset() }
     }
 }
 
 /// Everything one item's tap needs, retained by the tap for its lifetime.
+///
+/// SAFETY: Shared mutable state uses `AtomicWord`. AudioTap publishes the initialized
+/// context before MediaToolbox can invoke a callback on another thread.
 final class TapContext: @unchecked Sendable {
+    private static let nextTapID = AtomicWord(1)
+
+    let tapID: Int64
     let item: PlayableItem
     let loudnessDb: Double?
     let binding: DeckProcessorBinding
     let silence: LiveSilenceDetector
 
-    private var lock = os_unfair_lock()
-    private var format: AudioTapFormat?
-    private var maximumFrames = 0
-    private var framesProcessed = 0
-    private var nextStart: Double?
+    private let formatWord = AtomicWord(0)
+    private let maxFramesWord = AtomicWord(0)
+    private let framesProcessedWord = AtomicWord(0)
+    private let preparedLoudnessWord = AtomicWord(Int64(bitPattern: Double.nan.bitPattern))
+    private let nextStartWord = AtomicWord(Int64(bitPattern: Double.nan.bitPattern))
 
     init(item: PlayableItem, loudnessDb: Double?, binding: DeckProcessorBinding, silence: LiveSilenceDetector) {
+        self.tapID = Self.nextTapID.fetchAdd(1)
         self.item = item
         self.loudnessDb = loudnessDb
         self.binding = binding
@@ -62,51 +87,42 @@ final class TapContext: @unchecked Sendable {
 
     /// Frames that have passed through this tap, for tests and diagnostics.
     var processedFrameCount: Int {
-        os_unfair_lock_lock(&lock)
-        defer { os_unfair_lock_unlock(&lock) }
-        return framesProcessed
+        Int(framesProcessedWord.load())
     }
 
     var currentFormat: AudioTapFormat? {
-        os_unfair_lock_lock(&lock)
-        defer { os_unfair_lock_unlock(&lock) }
-        return format
+        Self.unpackFormat(formatWord.load())
     }
 
-    fileprivate func prepare(maxFrames: Int, asbd: AudioStreamBasicDescription) {
-        os_unfair_lock_lock(&lock)
-        format = AudioTapFormat(asbd)
-        maximumFrames = maxFrames
-        nextStart = nil
-        os_unfair_lock_unlock(&lock)
+    func prepare(maxFrames: Int, asbd: AudioStreamBasicDescription) {
+        let format = AudioTapFormat(asbd)
+        formatWord.store(Self.packFormat(format))
+        maxFramesWord.store(Int64(maxFrames))
+        nextStartWord.store(Int64(bitPattern: Double.nan.bitPattern))
+        let resolved = binding.processor?.resolveLoudness(for: item, loudnessDb: loudnessDb) ?? loudnessDb
+        preparedLoudnessWord.store(Int64(bitPattern: (resolved ?? .nan).bitPattern))
     }
 
-    fileprivate func unprepare() {
-        if binding.release(by: self) { binding.processor?.reset() }
+    func unprepare() {
+        binding.release(by: self)
     }
 
-    fileprivate func process(
+    func process(
         _ list: UnsafeMutablePointer<AudioBufferList>, frames: Int, range: CMTimeRange, endOfStream: Bool
     ) {
         guard frames > 0 else { return }
-        os_unfair_lock_lock(&lock)
-        let format = self.format
-        let maxFrames = maximumFrames
-        // The first buffers after a prepare or a seek can carry an invalid range; carry the clock
-        // on from the previous buffer rather than dropping the measurement.
+        let packedFormat = formatWord.load()
+        let format = Self.unpackFormat(packedFormat)
+        let maxFrames = Int(maxFramesWord.load())
         let start: Double
-        // A start more than a second before the item's beginning is not a place in the item: the
-        // first buffers of a deck primed with `preroll(atRate:)` have been seen to carry times
-        // hundreds of seconds negative. Treated like a missing time.
         let reported =
             range.start.isValid && range.start.isNumeric && range.start.seconds.isFinite && range.start.seconds > -1
         if reported {
             start = range.start.seconds
         } else {
-            start = nextStart ?? 0
+            let previous = Double(bitPattern: UInt64(bitPattern: nextStartWord.load()))
+            start = previous.isFinite ? previous : 0
         }
-        // The source time this buffer covers: the range's own duration when it has one, since at a
-        // speed other than 1× the frames are output frames and span `frames × rate` of the item.
         let sampleRate = format?.sampleRate ?? 44_100
         let span: Double
         if reported, range.duration.isValid, range.duration.isNumeric, range.duration.seconds > 0 {
@@ -114,16 +130,17 @@ final class TapContext: @unchecked Sendable {
         } else {
             span = Double(frames) / sampleRate
         }
-        nextStart = start + span
-        framesProcessed += frames
-        os_unfair_lock_unlock(&lock)
+        nextStartWord.store(Int64(bitPattern: (start + span).bitPattern))
+        framesProcessedWord.fetchAdd(Int64(frames))
 
         guard let format else { return }
         let buffers = UnsafeMutableAudioBufferListPointer(list)
-        if format.isFloat, let processor = binding.processor {
-            if binding.claim(by: self, format: format) {
+        if format.isFloat, let processor = binding.processor, binding.enter() {
+            defer { binding.leave() }
+            if binding.claim(by: self, formatWord: packedFormat) {
                 processor.prepare(format: format, maximumFrames: max(maxFrames, frames))
-                processor.beginItem(item, loudnessDb: loudnessDb)
+                let rawLoudness = Double(bitPattern: UInt64(bitPattern: preparedLoudnessWord.load()))
+                processor.beginItem(item, loudnessDb: rawLoudness.isFinite ? rawLoudness : nil)
             }
             let timing = AudioTapTiming(
                 sourceFramePosition: reported ? Int64((start * format.sampleRate).rounded()) : nil,
@@ -133,23 +150,45 @@ final class TapContext: @unchecked Sendable {
         }
         silence.feed(buffers, frameCount: frames, format: format, sourceStart: start, sourceEnd: start + span)
     }
+
+    private static func packFormat(_ format: AudioTapFormat) -> Int64 {
+        let rateBits = UInt64(Float(format.sampleRate).bitPattern)
+        let channels = UInt64(UInt16(clamping: max(format.channelCount, 0))) << 32
+        let bits = UInt64(UInt8(clamping: max(format.bitsPerChannel, 0))) << 48
+        let floatBit: UInt64 = format.isFloat ? (1 << 56) : 0
+        let nonInterleavedBit: UInt64 = format.isNonInterleaved ? (1 << 57) : 0
+        let validBit: UInt64 = 1 << 58
+        return Int64(bitPattern: rateBits | channels | bits | floatBit | nonInterleavedBit | validBit)
+    }
+
+    private static func unpackFormat(_ word: Int64) -> AudioTapFormat? {
+        let raw = UInt64(bitPattern: word)
+        guard (raw & (1 << 58)) != 0 else { return nil }
+        let sampleRate = Double(Float(bitPattern: UInt32(truncatingIfNeeded: raw)))
+        let channelCount = Int((raw >> 32) & 0xFFFF)
+        let bitsPerChannel = Int((raw >> 48) & 0xFF)
+        let isFloat = (raw & (1 << 56)) != 0
+        let isNonInterleaved = (raw & (1 << 57)) != 0
+        return AudioTapFormat(
+            sampleRate: sampleRate,
+            channelCount: channelCount,
+            isFloat: isFloat,
+            isNonInterleaved: isNonInterleaved,
+            bitsPerChannel: bitsPerChannel
+        )
+    }
 }
 
 enum AudioTap {
-    /// A tap calling into `context`, or nil if the system refused one — playback then simply runs
-    /// unprocessed.
-    ///
-    /// Post-effects, like AudioDSP's own tap. The engine puts no volume ramps on the audio mix (a
-    /// crossfade moves `AVPlayer.volume`, which applies after any tap, so the processor and the
-    /// silence detector always see the track at full level), so the placement changes nothing
-    /// audible — but measured on a Mac, a pre-effects tap delays the moment a started player is
-    /// heard by about 0.45 s against 0.25 s for a post-effects one, and that delay is exactly what a
-    /// crossfade has to start early to hide.
     static func make(context: TapContext) -> MTAudioProcessingTap? {
         let retained = Unmanaged.passRetained(context)
+        guard let storage = bitchord_context_publish(retained.toOpaque()) else {
+            retained.release()
+            return nil
+        }
         var callbacks = MTAudioProcessingTapCallbacks(
             version: kMTAudioProcessingTapCallbacksVersion_0,
-            clientInfo: retained.toOpaque(),
+            clientInfo: storage,
             init: tapInit,
             finalize: tapFinalize,
             prepare: tapPrepare,
@@ -160,13 +199,13 @@ enum AudioTap {
         let status = MTAudioProcessingTapCreate(
             kCFAllocatorDefault, &callbacks, kMTAudioProcessingTapCreationFlag_PostEffects, &tap)
         guard status == noErr, let tap else {
+            bitchord_context_destroy(storage)
             retained.release()
             return nil
         }
         return tap
     }
 
-    /// An audio mix carrying a tap on `track`.
     static func audioMix(for track: AVAssetTrack, context: TapContext) -> AVAudioMix? {
         guard let tap = make(context: context) else { return nil }
         let parameters = AVMutableAudioMixInputParameters(track: track)
@@ -178,7 +217,15 @@ enum AudioTap {
 }
 
 private func context(of tap: MTAudioProcessingTap) -> TapContext {
-    Unmanaged<TapContext>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue()
+    retainedContext(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue()
+}
+
+private func retainedContext(_ storage: UnsafeMutableRawPointer) -> Unmanaged<TapContext> {
+    // The slot is immutable after publication and lives until the final callback.
+    guard let pointer = bitchord_context_acquire(storage) else {
+        preconditionFailure("Missing audio tap context")
+    }
+    return Unmanaged<TapContext>.fromOpaque(pointer)
 }
 
 private let tapInit: MTAudioProcessingTapInitCallback = { _, clientInfo, storageOut in
@@ -186,7 +233,9 @@ private let tapInit: MTAudioProcessingTapInitCallback = { _, clientInfo, storage
 }
 
 private let tapFinalize: MTAudioProcessingTapFinalizeCallback = { tap in
-    Unmanaged<TapContext>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).release()
+    let storage = MTAudioProcessingTapGetStorage(tap)
+    retainedContext(storage).release()
+    bitchord_context_destroy(storage)
 }
 
 private let tapPrepare: MTAudioProcessingTapPrepareCallback = { tap, maxFrames, format in

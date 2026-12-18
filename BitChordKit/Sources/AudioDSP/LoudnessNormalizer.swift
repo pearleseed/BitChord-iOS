@@ -1,5 +1,5 @@
+import Accelerate
 import Foundation
-import os
 
 /// What the audio pipeline readout shows for loudness normalization.
 ///
@@ -27,29 +27,8 @@ public struct LoudnessReadout: Equatable, Sendable {
 /// figure for it (`playerConfig.audioConfig.loudnessDb`, resolved alongside the
 /// stream).
 ///
-/// ## What Android does, and what this ports
-///
-/// `PlaybackService.setupLoudnessEnhancer` turns the figure into a target gain
-/// of `(-loudnessDb × 100).roundToInt()` millibels held to -1500...+300, and
-/// hands it to the platform `LoudnessEnhancer` effect on the audio session —
-/// or switches the effect off when the setting is off or no figure is known.
-/// `gainMillibels(forLoudnessDb:)` is that computation exactly.
-///
-/// `LoudnessEnhancer` is more than a multiply. AOSP's implementation
-/// (`EffectLoudnessEnhancer.cpp`, `dynamic_range_compression.cpp`) applies the
-/// gain on the input of a feed-forward compressor — knee at -8 dBFS for every
-/// gain BitChord can ask for, 7:1 ratio, 1 ms attack, 15 ms release, stereo
-/// linked — and hard-limits at ±32767/32768. This stage ports that compressor
-/// sample for sample, including its fast-log approximation, so a track lands
-/// at the level it lands at on Android. The compressor is reset whenever a
-/// gain is applied, as `setTargetGain` resets it there.
-///
-/// Android runs the effect on the whole session, after its per-player DSP; the
-/// iOS chain runs it last for the same reason, but per player item, so during a
-/// crossfade each side keeps its own track's gain rather than sharing one.
-///
-/// Mono and multichannel streams are linked across every channel, which is
-/// what the stereo compressor does for two.
+/// SAFETY: Control/render hand-off uses C11 atomics (`AtomicWord`) and `preCounter`/`postCounter`
+/// wait-free snapshot validation; `render` is owned exclusively by the audio render thread.
 public final class LoudnessNormalizer: FloatAudioProcessor, @unchecked Sendable {
 
     /// Bounds on the target gain, in millibels (Android's `MIN/MAX_LOUDNESS_GAIN_MB`).
@@ -58,12 +37,6 @@ public final class LoudnessNormalizer: FloatAudioProcessor, @unchecked Sendable 
 
     /// How long to wait before looking a track's figure up once more, when it
     /// had not resolved yet at the start of the track (Android's `LOUDNESS_RETRY_MS`).
-    ///
-    /// Android retries once, and only if the figure is still missing and the
-    /// track is still current, so it neither overwrites a value that already
-    /// arrived nor reaches into a track the listener has since moved past. The
-    /// substitute lookup that wins the race for a JioSaavn or add-on track is
-    /// often quicker than the YouTube walk running alongside it.
     public static let retryDelay: TimeInterval = 6
 
     /// The target gain for a track whose YouTube loudness figure is [loudnessDb],
@@ -73,8 +46,6 @@ public final class LoudnessNormalizer: FloatAudioProcessor, @unchecked Sendable 
     /// nil for NaN or infinite input, which Android would have thrown on.
     public static func gainMillibels(forLoudnessDb loudnessDb: Double) -> Int? {
         guard loudnessDb.isFinite else { return nil }
-        // Pre-clamped only so an absurd figure can't overflow the rounding; any
-        // value this far out lands on a bound either way.
         let scaled = min(max(-loudnessDb * 100.0, -1e9), 1e9)
         let rounded = JavaRounding.round(scaled)
         return Int(min(max(rounded, Int64(minGainMillibels)), Int64(maxGainMillibels)))
@@ -91,98 +62,21 @@ public final class LoudnessNormalizer: FloatAudioProcessor, @unchecked Sendable 
         return LoudnessReadout(gainDb: Float(gain) / 100, loudnessDb: Float(loudnessDb))
     }
 
-    // ---- Settings side -----------------------------------------------------
+    // ---- Settings side (lock-free) -----------------------------------------
 
-    private struct Settings {
-        var isEnabled = true
-        var adjustmentMillibels = 0
-        var loudnessDb: Double?
-        var generation: Int64 = 0
-    }
+    /// Bit 0 = `isEnabled`, bits 1..32 = `Int32(adjustmentMillibels)`.
+    private let modeWord = AtomicWord(LoudnessNormalizer.packMode(isEnabled: true, adjustmentMillibels: 0))
+    /// `Double.bitPattern` as `Int64`; `.nan` means unknown/nil.
+    private let trackLoudnessWord = AtomicWord(Int64(bitPattern: Double.nan.bitPattern))
+    private let preCounter = AtomicWord(0)
+    private let postCounter = AtomicWord(0)
 
-    private let settings = OSAllocatedUnfairLock(initialState: Settings())
-
-    /// Packed: bits 0...31 millibels, bit 32 active, bits 33...62 generation, bit 63 boosted preset.
-    private let published = AtomicWord(0)
-
-    /// Android turns normalization on by default.
-    public init() {
-        render = .allocate(capacity: 1)
-        render.initialize(to: RenderState())
-    }
-
-    deinit {
-        render.deallocate()
-    }
-
-    /// The loudness normalization setting. Returns the new readout.
-    @discardableResult
-    public func setEnabled(_ enabled: Bool) -> LoudnessReadout {
-        update { $0.isEnabled = enabled }
-    }
-
-    @discardableResult
-    public func setMode(enabled: Bool, adjustmentMillibels: Int) -> LoudnessReadout {
-        update {
-            $0.isEnabled = enabled
-            $0.adjustmentMillibels = adjustmentMillibels
-        }
-    }
-
-    /// The current track's YouTube loudness figure, or nil while it is unknown.
-    /// Call it at every track change, as Android does, and again when a
-    /// late-resolving figure arrives. Returns the new readout.
-    @discardableResult
-    public func setTrackLoudness(_ loudnessDb: Double?) -> LoudnessReadout {
-        update { $0.loudnessDb = loudnessDb }
-    }
-
-    /// Both at once.
-    @discardableResult
-    public func apply(enabled: Bool, loudnessDb: Double?) -> LoudnessReadout {
-        update {
-            $0.isEnabled = enabled
-            $0.loudnessDb = loudnessDb
-        }
-    }
-
-    /// What the readout should show right now.
-    public var readout: LoudnessReadout {
-        settings.withLock {
-            Self.readout(
-                enabled: $0.isEnabled, loudnessDb: $0.loudnessDb,
-                adjustmentMillibels: $0.adjustmentMillibels)
-        }
-    }
-
-    /// Whether normalization is altering samples: switched on, with a figure known.
-    public var isActive: Bool {
-        readout.isActive
-    }
-
-    private func update(_ change: @Sendable (inout Settings) -> Void) -> LoudnessReadout {
-        settings.withLock { state in
-            change(&state)
-            state.generation += 1
-            let readout = Self.readout(
-                enabled: state.isEnabled, loudnessDb: state.loudnessDb,
-                adjustmentMillibels: state.adjustmentMillibels)
-            let millibels = Int32(((readout.gainDb ?? 0) * 100).rounded())
-            let active: Int64 = readout.isActive ? 1 : 0
-            let boost = state.adjustmentMillibels > 0 ? Int64.min : 0
-            let word =
-                boost | (state.generation & 0x3FFF_FFFF) << 33 | active << 32 | Int64(UInt32(bitPattern: millibels))
-            published.store(word)
-            return readout
-        }
-    }
-
-    // ---- Audio side --------------------------------------------------------
+    private static let scratchCapacity = 4_096
 
     private struct RenderState {
         var sampleRate: Float = 0
         var channelCount = 0
-        var seenWord: Int64 = 0
+        var seenGen: Int64 = -1
         var isActive = false
         var inputAmplitude: Float = 1
         var targetAmplitude: Float = 1
@@ -190,6 +84,10 @@ public final class LoudnessNormalizer: FloatAudioProcessor, @unchecked Sendable 
         var rampFrames = 0
         var peakLimit = LoudnessCompressor.fixedPointLimit
         var compressor = LoudnessCompressor()
+        var scratchL: UnsafeMutablePointer<Float>
+        var scratchR: UnsafeMutablePointer<Float>
+        var scratchPeak: UnsafeMutablePointer<Float>
+        var scratchGain: UnsafeMutablePointer<Float>
 
         mutating func nextInputAmplitude() -> Float {
             if rampFrames > 0 {
@@ -202,16 +100,138 @@ public final class LoudnessNormalizer: FloatAudioProcessor, @unchecked Sendable 
 
     private let render: UnsafeMutablePointer<RenderState>
 
+    /// Android turns normalization on by default.
+    public init() {
+        let cap = Self.scratchCapacity
+        render = .allocate(capacity: 1)
+        let state = RenderState(
+            scratchL: .allocate(capacity: cap),
+            scratchR: .allocate(capacity: cap),
+            scratchPeak: .allocate(capacity: cap),
+            scratchGain: .allocate(capacity: cap)
+        )
+        state.scratchL.initialize(repeating: 0, count: cap)
+        state.scratchR.initialize(repeating: 0, count: cap)
+        state.scratchPeak.initialize(repeating: 0, count: cap)
+        state.scratchGain.initialize(repeating: 0, count: cap)
+        render.initialize(to: state)
+    }
+
+    deinit {
+        render.pointee.scratchL.deallocate()
+        render.pointee.scratchR.deallocate()
+        render.pointee.scratchPeak.deallocate()
+        render.pointee.scratchGain.deallocate()
+        render.deallocate()
+    }
+
+    @inline(__always)
+    private static func packMode(isEnabled: Bool, adjustmentMillibels: Int) -> Int64 {
+        let clamped = Int32(min(max(adjustmentMillibels, -300), 300))
+        let adjBits = Int64(UInt32(bitPattern: clamped)) << 1
+        return (isEnabled ? 1 : 0) | adjBits
+    }
+
+    @inline(__always)
+    private static func unpackMode(_ word: Int64) -> (isEnabled: Bool, adjustmentMillibels: Int) {
+        let enabled = (word & 1) == 1
+        let adjustment = Int(Int32(truncatingIfNeeded: UInt64(bitPattern: word) >> 1))
+        return (enabled, adjustment)
+    }
+
+    @inline(__always)
+    private static func packLoudness(_ loudnessDb: Double?) -> Int64 {
+        let value = loudnessDb ?? .nan
+        return Int64(bitPattern: value.bitPattern)
+    }
+
+    @inline(__always)
+    private static func unpackLoudness(_ word: Int64) -> Double? {
+        let value = Double(bitPattern: UInt64(bitPattern: word))
+        return value.isFinite ? value : nil
+    }
+
+    /// The loudness normalization setting. Returns the new readout.
+    @discardableResult
+    public func setEnabled(_ enabled: Bool) -> LoudnessReadout {
+        preCounter.fetchAdd(1)
+        while true {
+            let current = modeWord.load()
+            let (_, adjustment) = Self.unpackMode(current)
+            let desired = Self.packMode(isEnabled: enabled, adjustmentMillibels: adjustment)
+            if modeWord.compareExchange(expected: current, desired: desired) { break }
+        }
+        postCounter.fetchAdd(1)
+        return readout
+    }
+
+    @discardableResult
+    public func setMode(enabled: Bool, adjustmentMillibels: Int) -> LoudnessReadout {
+        preCounter.fetchAdd(1)
+        modeWord.store(Self.packMode(isEnabled: enabled, adjustmentMillibels: adjustmentMillibels))
+        postCounter.fetchAdd(1)
+        return readout
+    }
+
+    /// The current track's YouTube loudness figure, or nil while it is unknown.
+    @discardableResult
+    public func setTrackLoudness(_ loudnessDb: Double?) -> LoudnessReadout {
+        preCounter.fetchAdd(1)
+        trackLoudnessWord.store(Self.packLoudness(loudnessDb))
+        postCounter.fetchAdd(1)
+        return readout
+    }
+
+    /// Both at once.
+    @discardableResult
+    public func apply(enabled: Bool, loudnessDb: Double?) -> LoudnessReadout {
+        preCounter.fetchAdd(1)
+        while true {
+            let current = modeWord.load()
+            let (_, adjustment) = Self.unpackMode(current)
+            let desired = Self.packMode(isEnabled: enabled, adjustmentMillibels: adjustment)
+            if modeWord.compareExchange(expected: current, desired: desired) { break }
+        }
+        trackLoudnessWord.store(Self.packLoudness(loudnessDb))
+        postCounter.fetchAdd(1)
+        return readout
+    }
+
+    /// What the readout should show right now.
+    public var readout: LoudnessReadout {
+        while true {
+            let post = postCounter.load()
+            let mode = modeWord.load()
+            let rawLoudness = trackLoudnessWord.load()
+            if preCounter.load() == post {
+                let (enabled, adjustment) = Self.unpackMode(mode)
+                return Self.readout(
+                    enabled: enabled,
+                    loudnessDb: Self.unpackLoudness(rawLoudness),
+                    adjustmentMillibels: adjustment)
+            }
+        }
+    }
+
+    /// Whether normalization is altering samples: switched on, with a figure known.
+    public var isActive: Bool {
+        readout.isActive
+    }
+
+    // ---- Audio side --------------------------------------------------------
+
     public func configure(sampleRate: Double, channelCount: Int) {
         render.pointee.sampleRate = Float(sampleRate)
         render.pointee.channelCount = channelCount
-        adopt(published.load(), ramp: false)
+        syncFromControl(ramp: false)
     }
 
     public func process(_ channels: DSPChannels) {
         let renderState = render
-        let word = published.load()
-        if word != renderState.pointee.seenWord { adopt(word, ramp: true) }
+        let post = postCounter.load()
+        if post != renderState.pointee.seenGen {
+            syncFromControl(ramp: true)
+        }
         let frameCount = channels.frameCount
         let channelCount = channels.channelCount
         guard renderState.pointee.isActive, frameCount > 0, renderState.pointee.sampleRate > 0,
@@ -225,19 +245,61 @@ public final class LoudnessNormalizer: FloatAudioProcessor, @unchecked Sendable 
         if channelCount == 2 {
             let left = channels.base(of: 0)
             let right = channels.base(of: 1)
-            var frame = 0
-            while frame < frameCount {
-                let index = frame * stride
-                let inputAmplitude = renderState.pointee.nextInputAmplitude()
-                let gain = compressor.gain(
-                    forPeak: max(
-                        abs(left[index] * inputAmplitude),
-                        abs(right[index] * inputAmplitude)))
-                left[index] =
-                    LoudnessCompressor.limit(left[index] * inputAmplitude * gain, to: peakLimit) * inverseScale
-                right[index] =
-                    LoudnessCompressor.limit(right[index] * inputAmplitude * gain, to: peakLimit) * inverseScale
-                frame += 1
+            if renderState.pointee.rampFrames == 0 {
+                let scratchL = renderState.pointee.scratchL
+                let scratchR = renderState.pointee.scratchR
+                let scratchPeak = renderState.pointee.scratchPeak
+                let scratchGain = renderState.pointee.scratchGain
+                let vStride = vDSP_Stride(stride)
+                var amp = renderState.pointee.inputAmplitude
+                var negLimit = -peakLimit
+                var posLimit = peakLimit
+                var invScale = inverseScale
+                var offset = 0
+                var remaining = frameCount
+                while remaining > 0 {
+                    let chunk = min(remaining, Self.scratchCapacity)
+                    let count = vDSP_Length(chunk)
+                    let lPtr = left + offset * stride
+                    let rPtr = right + offset * stride
+
+                    vDSP_vsmul(lPtr, vStride, &amp, scratchL, 1, count)
+                    vDSP_vsmul(rPtr, vStride, &amp, scratchR, 1, count)
+                    vDSP_vabs(scratchL, 1, scratchPeak, 1, count)
+                    vDSP_vabs(scratchR, 1, scratchGain, 1, count)
+                    vDSP_vmax(scratchPeak, 1, scratchGain, 1, scratchPeak, 1, count)
+
+                    var frame = 0
+                    while frame < chunk {
+                        scratchGain[frame] = compressor.gain(forPeak: scratchPeak[frame])
+                        frame += 1
+                    }
+
+                    vDSP_vmul(scratchL, 1, scratchGain, 1, scratchL, 1, count)
+                    vDSP_vmul(scratchR, 1, scratchGain, 1, scratchR, 1, count)
+                    vDSP_vclip(scratchL, 1, &negLimit, &posLimit, scratchL, 1, count)
+                    vDSP_vclip(scratchR, 1, &negLimit, &posLimit, scratchR, 1, count)
+                    vDSP_vsmul(scratchL, 1, &invScale, lPtr, vStride, count)
+                    vDSP_vsmul(scratchR, 1, &invScale, rPtr, vStride, count)
+
+                    offset += chunk
+                    remaining -= chunk
+                }
+            } else {
+                var frame = 0
+                while frame < frameCount {
+                    let index = frame * stride
+                    let inputAmplitude = renderState.pointee.nextInputAmplitude()
+                    let gain = compressor.gain(
+                        forPeak: max(
+                            abs(left[index] * inputAmplitude),
+                            abs(right[index] * inputAmplitude)))
+                    left[index] =
+                        LoudnessCompressor.limit(left[index] * inputAmplitude * gain, to: peakLimit) * inverseScale
+                    right[index] =
+                        LoudnessCompressor.limit(right[index] * inputAmplitude * gain, to: peakLimit) * inverseScale
+                    frame += 1
+                }
             }
         } else {
             var frame = 0
@@ -271,22 +333,48 @@ public final class LoudnessNormalizer: FloatAudioProcessor, @unchecked Sendable 
         render.pointee.sampleRate = 0
         render.pointee.channelCount = 0
         render.pointee.isActive = false
-        render.pointee.seenWord = 0
+        render.pointee.seenGen = -1
     }
 
-    /// Takes a newly published setting: `LE_reset` on Android, which re-arms the
-    /// compressor with the new target.
-    private func adopt(_ word: Int64, ramp: Bool) {
+    private func syncFromControl(ramp: Bool) {
+        let post = postCounter.load()
+        let mode = modeWord.load()
+        let rawLoudness = trackLoudnessWord.load()
+        guard preCounter.load() == post else {
+            // A concurrent writer is mid-update; wait for the next block when `!ramp` isn't needed,
+            // or read once cleanly during non-RT configure.
+            if !ramp {
+                while true {
+                    let retryPost = postCounter.load()
+                    let retryMode = modeWord.load()
+                    let retryLoudness = trackLoudnessWord.load()
+                    if preCounter.load() == retryPost {
+                        adopt(mode: retryMode, rawLoudness: retryLoudness, gen: retryPost, ramp: false)
+                        return
+                    }
+                }
+            }
+            return
+        }
+        adopt(mode: mode, rawLoudness: rawLoudness, gen: post, ramp: ramp)
+    }
+
+    private func adopt(mode: Int64, rawLoudness: Int64, gen: Int64, ramp: Bool) {
         let renderState = render
+        let (enabled, adjustment) = Self.unpackMode(mode)
+        let currentReadout = Self.readout(
+            enabled: enabled,
+            loudnessDb: Self.unpackLoudness(rawLoudness),
+            adjustmentMillibels: adjustment)
+        let millibels = Int32(((currentReadout.gainDb ?? 0) * 100).rounded())
         let wasActive = renderState.pointee.isActive
-        renderState.pointee.seenWord = word
-        renderState.pointee.isActive = (word >> 32) & 1 == 1
-        let millibels = Int32(truncatingIfNeeded: word)
+        renderState.pointee.seenGen = gen
+        renderState.pointee.isActive = currentReadout.isActive
         // `pow(10, mB / 2000.0f)`: millibels to a linear amplitude.
         let targetAmplitude = Float(pow(10.0, Double(Float(millibels) / 2000)))
         renderState.pointee.targetAmplitude = targetAmplitude * LoudnessCompressor.scale
         renderState.pointee.peakLimit =
-            word < 0 ? 0.8912509 * LoudnessCompressor.scale : LoudnessCompressor.fixedPointLimit
+            adjustment > 0 ? 0.8912509 * LoudnessCompressor.scale : LoudnessCompressor.fixedPointLimit
         if ramp, wasActive, renderState.pointee.isActive, renderState.pointee.sampleRate > 0 {
             renderState.pointee.rampFrames = max(1, Int(renderState.pointee.sampleRate * 0.01))
             renderState.pointee.gainStep =

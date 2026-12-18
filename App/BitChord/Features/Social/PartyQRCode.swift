@@ -36,7 +36,7 @@ struct PartyQRCode: View {
                 withAnimation(.easeIn(duration: 0.2)) { matrix = made }
             }
             .accessibilityElement()
-            .accessibilityLabel(L10n.listenTogetherScanQr)
+            .accessibilityLabel(tr(.listenTogetherScanQr))
             .accessibilityIdentifier("partyQRCode")
     }
 }

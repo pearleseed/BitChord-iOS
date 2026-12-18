@@ -215,9 +215,9 @@ extension PlayerController {
         noteUserPlaybackCommand()
         let result = await queue.startRadio(from: song)
         switch result {
-        case .started(let name): notice = QueueNotice(message: L10n.radioStarted(name), symbol: AppSymbol.radio)
-        case .failed: notice = QueueNotice(message: L10n.couldntLoadTracks, symbol: AppSymbol.error)
-        case .refusedByHost: notice = QueueNotice(message: L10n.listenTogetherHostOnlyNotice, symbol: nil)
+        case .started(let name): notice = QueueNotice(message: tr(.radioStarted(name)), symbol: AppSymbol.radio)
+        case .failed: notice = QueueNotice(message: tr(.couldntLoadTracks), symbol: AppSymbol.error)
+        case .refusedByHost: notice = QueueNotice(message: tr(.listenTogetherHostOnlyNotice), symbol: nil)
         case .superseded, .unavailable: break
         }
         return result
@@ -369,7 +369,7 @@ extension PlayerController {
 
     func seek(to seconds: TimeInterval) {
         guard !controlsLocked else {
-            notice = QueueNotice(message: L10n.listenTogetherHostOnlyNotice, symbol: nil)
+            notice = QueueNotice(message: tr(.listenTogetherHostOnlyNotice), symbol: nil)
             return
         }
         noteUserPlaybackCommand()

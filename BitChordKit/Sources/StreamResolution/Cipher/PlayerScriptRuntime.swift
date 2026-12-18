@@ -1,5 +1,6 @@
 import Foundation
 import JavaScriptCore
+import os
 
 /// YouTube's player script, running in JavaScriptCore with the two functions this module needs
 /// exported from inside it.
@@ -18,9 +19,12 @@ import JavaScriptCore
 /// can change with a player rotation (every few days). `StreamCipherSolver` self-tests every
 /// runtime it builds and the resolver probes every URL, so a break costs this tier, not
 /// playback — the direct-URL clients ahead of it in the catalog are unaffected.
-final class PlayerScriptRuntime {
+///
+/// SAFETY: All JSContext/JSValue evaluation and exception state are serialized under `lock`.
+final class PlayerScriptRuntime: @unchecked Sendable {
     let hash: String
     let config: PlayerScriptConfig
+    private let lock = OSAllocatedUnfairLock<Void>()
     private let context: JSContext
     private let sigFunction: JSValue
     private let nFunction: JSValue
@@ -77,25 +81,29 @@ final class PlayerScriptRuntime {
 
     /// The obfuscated `s` value (already URL-decoded) turned into the real signature.
     func decipherSignature(_ scrambled: String) throws -> String {
-        lastException = nil
-        let result = sigFunction.call(withArguments: [scrambled])
-        if let lastException { throw RuntimeError.callFailed(lastException) }
-        guard let result, result.isString, let text = result.toString(), !text.isEmpty else {
-            throw RuntimeError.callFailed("signature function returned no string")
+        try lock.withLock {
+            lastException = nil
+            let result = sigFunction.call(withArguments: [scrambled])
+            if let lastException { throw RuntimeError.callFailed(lastException) }
+            guard let result, result.isString, let text = result.toString(), !text.isEmpty else {
+                throw RuntimeError.callFailed("signature function returned no string")
+            }
+            return text
         }
-        return text
     }
 
     /// The throttling parameter `n` transformed as the player would; the input back unchanged
     /// means the transform did not run.
     func transformN(_ value: String) throws -> String {
-        lastException = nil
-        let result = nFunction.call(withArguments: [value])
-        if let lastException { throw RuntimeError.callFailed(lastException) }
-        guard let result, result.isString, let text = result.toString() else {
-            throw RuntimeError.callFailed("n transform returned no string")
+        try lock.withLock {
+            lastException = nil
+            let result = nFunction.call(withArguments: [value])
+            if let lastException { throw RuntimeError.callFailed(lastException) }
+            guard let result, result.isString, let text = result.toString() else {
+                throw RuntimeError.callFailed("n transform returned no string")
+            }
+            return text
         }
-        return text
     }
 
     private func selfTest() throws {

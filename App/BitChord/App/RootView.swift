@@ -34,21 +34,7 @@ struct AppShell: View {
     var body: some View {
         @Bindable var firstLaunch = model.firstLaunch
         RootTabView()
-            .id(model.languageRevision)
-            .environment(model)
-            .environment(model.router)
-            .environment(model.player)
-            .environment(model.settings)
-            .environment(\.reduceAppAnimation, model.settings.reduceAnimation)
-            .environment(model.likeState)
-            .environment(model.searchHistory)
-            // Theme.kt: System follows the device; Light and Dark force it on every screen,
-            // presented sheets included.
-            .preferredColorScheme(model.settings.themeMode.colorScheme)
-            .fontDesign(model.settings.appFont.fontDesign)
-            // The in-app language (LanguageBundle): number formats and right-to-left mirroring.
-            .environment(\.locale, LanguageBundle.locale)
-            .environment(\.layoutDirection, LanguageBundle.layoutDirection)
+            .modifier(AppEnvironmentModifier(model: model))
             .onOpenURL { url in model.open(url) }
             .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
                 if let url = activity.webpageURL { model.open(url) }
@@ -59,18 +45,82 @@ struct AppShell: View {
             .task { model.start() }
             .fullScreenCover(isPresented: $firstLaunch.isPresented) {
                 OnboardingView(coordinator: model.firstLaunch)
-                    .environment(model)
-                    .environment(model.router)
-                    .environment(model.settings)
-                    .preferredColorScheme(model.settings.themeMode.colorScheme)
-                    .fontDesign(model.settings.appFont.fontDesign)
-                    .environment(\.locale, LanguageBundle.locale)
-                    .environment(\.layoutDirection, LanguageBundle.layoutDirection)
+                    .modifier(AppEnvironmentModifier(model: model))
                     .onOpenURL { url in model.open(url) }
                     .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
                         if let url = activity.webpageURL { model.open(url) }
                     }
             }
+    }
+}
+
+/// Injects the shared app environment values once for the root shell, onboarding cover, and
+/// Catalyst-presented sheets/covers.
+struct AppEnvironmentModifier: ViewModifier {
+    let model: AppModel
+    let router: AppRouter
+    let player: PlayerController
+    let settings: AppSettings
+    let likeState: LikeState
+    let searchHistory: SearchHistory
+    let locale: Locale
+    let layoutDirection: LayoutDirection
+    let languageRevision: Int
+    var themed = true
+
+    init(model: AppModel, themed: Bool = true) {
+        self.model = model
+        self.router = model.router
+        self.player = model.player
+        self.settings = model.settings
+        self.likeState = model.likeState
+        self.searchHistory = model.searchHistory
+        self.locale = LanguageBundle.locale
+        self.layoutDirection = LanguageBundle.layoutDirection
+        self.languageRevision = model.languageRevision
+        self.themed = themed
+    }
+
+    init(
+        model: AppModel,
+        router: AppRouter,
+        player: PlayerController,
+        settings: AppSettings,
+        likeState: LikeState,
+        searchHistory: SearchHistory,
+        locale: Locale,
+        layoutDirection: LayoutDirection,
+        languageRevision: Int = 0,
+        themed: Bool = true
+    ) {
+        self.model = model
+        self.router = router
+        self.player = player
+        self.settings = settings
+        self.likeState = likeState
+        self.searchHistory = searchHistory
+        self.locale = locale
+        self.layoutDirection = layoutDirection
+        self.languageRevision = languageRevision
+        self.themed = themed
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .environment(model)
+            .environment(router)
+            .environment(player)
+            .environment(settings)
+            .environment(\.reduceAppAnimation, settings.reduceAnimation)
+            .environment(likeState)
+            .environment(searchHistory)
+            // Theme.kt: System follows the device; Light and Dark force it on every screen,
+            // presented sheets included.
+            .preferredColorScheme(themed ? settings.themeMode.colorScheme : nil)
+            .fontDesign(settings.appFont.fontDesign)
+            // The in-app language (LanguageBundle): number formats and right-to-left mirroring.
+            .environment(\.locale, locale)
+            .environment(\.layoutDirection, layoutDirection)
     }
 }
 

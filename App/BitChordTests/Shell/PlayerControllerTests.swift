@@ -26,7 +26,7 @@ final class PlayerControllerWiringTests: XCTestCase {
         XCTAssertEqual(
             harness.resolver.requestedIds.first, first.videoId, "the stream is resolved through the app's resolver")
         let start = harness.player.position
-        try await Task.sleep(for: .seconds(1))
+        await waitUntil("the position advances") { harness.player.position > start + 0.5 }
         XCTAssertGreaterThan(harness.player.position, start + 0.5, "the position advances")
         XCTAssertEqual(harness.player.pipelineStatus, .playing)
         await waitUntil("the engine asks what follows") { harness.engine.upcomingItem?.song?.videoId == second.videoId }
@@ -50,20 +50,22 @@ final class PlayerControllerWiringTests: XCTestCase {
     /// lines used to be filed under its item id (queue slot plus video id), which the paste never
     /// looks up, so a slow start left no timing in the log at all.
     func testTheTrackLogTimesResolutionAndFirstAudio() async throws {
-        let harness = PlayerHarness(test: self)
-        let song = try harness.song(String(UUID().uuidString.prefix(11)))
+        try await TrackLog.$current.withValue(TrackLog(writesDiagnosticLog: false)) {
+            let harness = PlayerHarness(test: self)
+            let song = try harness.song(String(UUID().uuidString.prefix(11)))
 
-        harness.player.play([song], startAt: 0)
-        await waitUntil("the engine plays") { harness.engine.isPlaying }
+            harness.player.play([song], startAt: 0)
+            await waitUntil("the engine plays") { harness.engine.isPlaying }
 
-        // The playing flag can precede readyToPlay, which gates the first-audio log.
-        // Match this play only, even on repeated runs in the same process.
-        await waitUntil("this track logs first audio") {
-            TrackLog.shared.heldLines.contains { $0.track == song.videoId && $0.text.contains("first audio for ") }
+            // The playing flag can precede readyToPlay, which gates the first-audio log.
+            // Match this play only, even on repeated runs in the same process.
+            await waitUntil("this track logs first audio") {
+                TrackLog.shared.heldLines.contains { $0.track == song.videoId && $0.text.contains("first audio for ") }
+            }
+            let pasted = TrackLog.shared.forTrack(song)
+            XCTAssertTrue(pasted.contains("resolved '\(song.title)' in "), pasted)
+            XCTAssertTrue(pasted.contains("first audio for "), pasted)
         }
-        let pasted = TrackLog.shared.forTrack(song)
-        XCTAssertTrue(pasted.contains("resolved '\(song.title)' in "), pasted)
-        XCTAssertTrue(pasted.contains("first audio for "), pasted)
     }
 
     /// Offline, a track's retries run out and it is parked with nothing on the deck. Once the
@@ -122,13 +124,13 @@ final class PlayerControllerWiringTests: XCTestCase {
 
         harness.player.play(songs, startAt: 3)
 
-        let deadline = Date().addingTimeInterval(10)
+        _ = await pollAsync(timeout: 10, step: .milliseconds(50)) {
+            let firstEmpty = await cache.cachedRanges(of: keys[0]).isEmpty
+            let secondEmpty = await cache.cachedRanges(of: keys[1]).isEmpty
+            return firstEmpty && secondEmpty
+        }
         var held: [Bool] = []
-        repeat {
-            try await Task.sleep(for: .milliseconds(100))
-            held = []
-            for key in keys { held.append(!(await cache.cachedRanges(of: key)).isEmpty) }
-        } while held.prefix(2).contains(true) && Date() < deadline
+        for key in keys { held.append(!(await cache.cachedRanges(of: key)).isEmpty) }
         XCTAssertEqual(
             held, [false, false, true, true, true, true, true, true],
             "the two tracks behind the one before lose theirs; the rest of the window keeps them")
@@ -222,7 +224,7 @@ final class PlayerControllerWiringTests: XCTestCase {
 
         XCTAssertFalse(harness.player.next())
         XCTAssertEqual(harness.player.currentIndex, 0)
-        XCTAssertEqual(harness.player.notice?.message, L10n.listenTogetherHostOnlyNotice)
+        XCTAssertEqual(harness.player.notice?.message, tr(.listenTogetherHostOnlyNotice))
     }
 }
 

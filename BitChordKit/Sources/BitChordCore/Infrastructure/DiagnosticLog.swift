@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// The log file on the device: every ``TrackLog`` line and every ``DebugLog`` line, at all four
 /// levels and in release builds too, appended to `Library/Application Support/Logs/bitchord.log`.
@@ -16,10 +17,22 @@ import Foundation
 /// so a crash loses nothing the queue had reached (at most the last moments still waiting in it).
 /// When the file passes ``maxFileBytes`` it becomes `bitchord.1.log` (replacing any older one), so
 /// the disk holds at most about twice that.
+///
+/// SAFETY: `isEnabled` uses `lock`; `handle`, `size`, and `formatter` are confined to serial `queue`.
 public final class DiagnosticLog: @unchecked Sendable {
+    private static let sharedLock = OSAllocatedUnfairLock(
+        initialState: DiagnosticLog(directory: DiagnosticLog.standardDirectory))
+
+    /// Task-scoped override so parallel tests can isolate `DiagnosticLog.shared` without mutating
+    /// process-global state.
+    @TaskLocal public static var current: DiagnosticLog?
+
     /// The sink ``TrackLog`` and ``DebugLog`` write to. Replaceable only so tests can point it at a
     /// temporary directory.
-    public internal(set) static var shared = DiagnosticLog(directory: DiagnosticLog.standardDirectory)
+    public internal(set) static var shared: DiagnosticLog {
+        get { current ?? sharedLock.withLock { $0 } }
+        set { sharedLock.withLock { $0 = newValue } }
+    }
 
     public static let fileName = "bitchord.log"
     public static let rotatedFileName = "bitchord.1.log"
@@ -44,8 +57,7 @@ public final class DiagnosticLog: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.music.bitchord.diagnostic-log", qos: .utility)
     private let now: @Sendable () -> Date
     private let timeZone: TimeZone
-    private let lock = NSLock()
-    private var enabled = true
+    private let lock = OSAllocatedUnfairLock(initialState: true)
 
     // Touched only on `queue`.
     private var handle: FileHandle?
@@ -72,12 +84,12 @@ public final class DiagnosticLog: @unchecked Sendable {
         self.now = now
     }
 
-    public var isEnabled: Bool { lock.withLock { enabled } }
+    public var isEnabled: Bool { lock.withLock { $0 } }
 
     /// Turns the file on or off. Off stops writing and deletes both files; on writes `header` first
     /// (the build, the device and the time zone, which a log pulled later has to say for itself).
     public func setEnabled(_ isEnabled: Bool, header: String? = nil) {
-        lock.withLock { enabled = isEnabled }
+        lock.withLock { $0 = isEnabled }
         if !isEnabled {
             queue.async { [self] in
                 closeFile()
@@ -93,6 +105,7 @@ public final class DiagnosticLog: @unchecked Sendable {
         guard isEnabled else { return }
         let timestamp = now()
         queue.async { [self] in
+            guard isEnabled else { return }
             append(
                 Self.format(
                     at: timestamp, formatter: formatter, level: level, category: category,
@@ -163,6 +176,11 @@ public final class DiagnosticLog: @unchecked Sendable {
             if !manager.fileExists(atPath: fileURL.path) {
                 guard manager.createFile(atPath: fileURL.path, contents: nil) else { return }
             }
+            #if os(iOS)
+                try? manager.setAttributes(
+                    [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+                    ofItemAtPath: fileURL.path)
+            #endif
             Self.excludeFromBackup(directory)
             Self.excludeFromBackup(fileURL)
             let opened = try FileHandle(forWritingTo: fileURL)

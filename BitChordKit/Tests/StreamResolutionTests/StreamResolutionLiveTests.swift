@@ -1,5 +1,6 @@
 import AVFoundation
 import BitChordCore
+import BitChordTestSupport
 import XCTest
 
 @testable import StreamResolution
@@ -11,15 +12,9 @@ import XCTest
 final class StreamResolutionLiveTests: XCTestCase {
     private var cacheDirectory: URL!
 
-    override func setUp() {
-        super.setUp()
-        cacheDirectory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("StreamResolutionLiveTests-\(UUID().uuidString)", isDirectory: true)
-    }
-
-    override func tearDown() {
-        try? FileManager.default.removeItem(at: cacheDirectory)
-        super.tearDown()
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        cacheDirectory = try makeTemporaryDirectory()
     }
 
     private func makeResolver(
@@ -73,7 +68,9 @@ final class StreamResolutionLiveTests: XCTestCase {
         return ids
     }
 
-    private func fetchRange(_ stream: ResolvedYouTubeStream, _ range: ClosedRange<Int64>) async throws -> (Int, Data) {
+    private static func fetchRange(
+        _ stream: ResolvedYouTubeStream, _ range: ClosedRange<Int64>
+    ) async throws -> (Int, Data) {
         var request = URLRequest(url: stream.url)
         for (name, value) in stream.mediaHeaders { request.setValue(value, forHTTPHeaderField: name) }
         request.setValue("bytes=\(range.lowerBound)-\(range.upperBound)", forHTTPHeaderField: "Range")
@@ -82,16 +79,16 @@ final class StreamResolutionLiveTests: XCTestCase {
     }
 
     /// The whole-file check the orchestrator's 64 KB probe missed: the last 64 KB must be served too.
-    private func assertWholeFileServed(
+    private static func assertWholeFileServed(
         _ stream: ResolvedYouTubeStream, file: StaticString = #filePath, line: UInt = #line
     ) async throws {
-        let (status, head) = try await fetchRange(stream, 0...65_535)
+        let (status, head) = try await Self.fetchRange(stream, 0...65_535)
         XCTAssertEqual(status, 206, "\(stream.videoId) head", file: file, line: line)
         XCTAssertEqual(
             String(repairingUTF8: head.prefix(8).suffix(4)), "ftyp", "\(stream.videoId) is not MP4",
             file: file, line: line)
         if let length = stream.contentLength, length > 200_000 {
-            let (tailStatus, tail) = try await fetchRange(stream, (length - 65_536)...(length - 1))
+            let (tailStatus, tail) = try await Self.fetchRange(stream, (length - 65_536)...(length - 1))
             XCTAssertEqual(tailStatus, 206, "\(stream.videoId) tail refused", file: file, line: line)
             XCTAssertEqual(tail.count, 65_536, file: file, line: line)
         }
@@ -114,7 +111,7 @@ final class StreamResolutionLiveTests: XCTestCase {
             // The probe already passed inside resolve; this repeats it from outside.
             let verdict = await StreamURLProbe(session: .shared).probe(stream.url, headers: stream.mediaHeaders)
             XCTAssertEqual(verdict, .reachable, id)
-            try await assertWholeFileServed(stream)
+            try await Self.assertWholeFileServed(stream)
             print(
                 """
                 LIVE resolved \(id) via \(stream.profileId) itag \(stream.itag) \(stream.kbps)kbps\
@@ -160,7 +157,7 @@ final class StreamResolutionLiveTests: XCTestCase {
             while Int64(file.count) < length {
                 let start = Int64(file.count)
                 let end = min(start + stream.rangeChunkBytes, length) - 1
-                let (status, chunk) = try await fetchRange(stream, start...end)
+                let (status, chunk) = try await Self.fetchRange(stream, start...end)
                 XCTAssertEqual(status, 206)
                 file.append(chunk)
             }
@@ -188,7 +185,7 @@ final class StreamResolutionLiveTests: XCTestCase {
             let stream = try await resolver.resolve("dQw4w9WgXcQ")
             XCTAssertEqual(stream.profileId, profile.id)
             XCTAssertNotEqual(stream.url.streamQueryValue("n"), nil)
-            try await assertWholeFileServed(stream)
+            try await Self.assertWholeFileServed(stream)
             print("LIVE cipher tier \(profile.id): itag \(stream.itag) OK")
         }
     }
@@ -219,7 +216,7 @@ final class StreamResolutionLiveTests: XCTestCase {
             configuration: configuration, visitorData: visitor, cipher: cipher, poTokens: provider)
         let stream = try await resolver.resolve("dQw4w9WgXcQ")
         XCTAssertNotNil(stream.url.streamQueryValue("pot"))
-        try await assertWholeFileServed(stream)
+        try await Self.assertWholeFileServed(stream)
         await provider.close()
     }
 
@@ -240,7 +237,7 @@ final class StreamResolutionLiveTests: XCTestCase {
         }
         let stream = found.resolved
         let length = try XCTUnwrap(stream.contentLength)
-        let (lateStatus, _) = try await fetchRange(stream, (length - 65_536)...(length - 1))
+        let (lateStatus, _) = try await Self.fetchRange(stream, (length - 65_536)...(length - 1))
         let verdict = await StreamURLProbe(session: .shared).probe(stream.url, headers: stream.mediaHeaders)
         print("LIVE ANDROID_VR late range HTTP \(lateStatus), probe \(verdict)")
         XCTAssertEqual(verdict == .reachable, lateStatus == 206)

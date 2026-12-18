@@ -1,6 +1,7 @@
 import AudioToolbox
 import BitChordCore
 import Foundation
+import os
 
 // Ports data/sources/DeviceCodecs.kt. Android asks Media3/MediaCodecList for an E-AC-3 (JOC)
 // decoder because that decoder ships with the vendor image; on Apple platforms the equivalent
@@ -21,12 +22,15 @@ import Foundation
 ///
 /// Passthrough to an AV receiver is not considered, for the same reason Android leaves it out: it
 /// changes with the audio route and cannot be cached.
-public final class DeviceCodecs: @unchecked Sendable {
+public final class DeviceCodecs: Sendable {
     public static let shared = DeviceCodecs()
 
-    private let lock = NSLock()
-    private var probed: Bool?
-    private var forced: Bool?
+    private struct State: Sendable {
+        var probed: Bool?
+        var forced: Bool?
+    }
+
+    private let state = OSAllocatedUnfairLock(initialState: State())
     private let probe: @Sendable () -> Bool
 
     /// `probe` answers the decoder question; the default asks AudioToolbox.
@@ -44,17 +48,17 @@ public final class DeviceCodecs: @unchecked Sendable {
 
     /// Overrides the probe until `force(nil)`.
     public func force(_ value: Bool?) {
-        lock.withLock { forced = value }
+        state.withLock { $0.forced = value }
     }
 
     /// Whether an E-AC-3 (JOC) stream would find a decoder here. Asked once and cached: the codec
     /// list cannot change while the app runs.
     public var playsDolbyAtmos: Bool {
-        lock.withLock {
-            if let forced { return forced }
-            if let probed { return probed }
+        state.withLock { state in
+            if let forced = state.forced { return forced }
+            if let probed = state.probed { return probed }
             let answer = probe()
-            probed = answer
+            state.probed = answer
             return answer
         }
     }

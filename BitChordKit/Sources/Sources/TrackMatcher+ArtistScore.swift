@@ -30,13 +30,7 @@ extension TrackMatcher {
     }
 
     static func sameArtist(_ first: [String], _ second: [String]) -> Bool {
-        runOf(first, second) || runOf(second, first)
-    }
-
-    /// Whether `outer` contains `inner` as a run of whole words.
-    private static func runOf(_ outer: [String], _ inner: [String]) -> Bool {
-        guard !inner.isEmpty, inner.count <= outer.count else { return false }
-        return (0...(outer.count - inner.count)).contains { Array(outer[$0..<($0 + inner.count)]) == inner }
+        TrackMatchScoring.sameArtistName(first, second)
     }
 
     // MARK: Duration, album, explicit

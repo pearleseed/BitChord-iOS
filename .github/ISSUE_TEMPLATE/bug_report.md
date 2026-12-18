@@ -10,7 +10,7 @@ labels: bug
 For example: iPhone 15, iOS 18.1.
 
 **App version**
-The version shown at the bottom of Settings, for example 1.0.2.
+Include the version and build from Settings, for example 1.2 (13), and the installation method.
 
 **Steps to reproduce**
 1.

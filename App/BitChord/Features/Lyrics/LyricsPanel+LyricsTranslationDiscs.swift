@@ -79,7 +79,7 @@ struct LyricsTranslationDisc: View {
                         .tint(.white.opacity(tint))
                 } else {
                     Image(systemName: kind.symbol)
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.callout.weight(.semibold))
                         .foregroundStyle(.white.opacity(tint))
                 }
             }
@@ -95,7 +95,7 @@ struct LyricsTranslationDisc: View {
     }
 
     var label: String {
-        if showing { return L10n.showOriginalLyrics }
-        return kind == .translate ? L10n.translateLyrics : L10n.romanizeLyrics
+        if showing { return tr(.showOriginalLyrics) }
+        return kind == .translate ? tr(.translateLyrics) : tr(.romanizeLyrics)
     }
 }

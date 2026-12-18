@@ -28,7 +28,7 @@ struct SourcesScreen: View {
             model: model, metered: metered, editing: $editing, editingLibrary: $editingLibrary,
             confirmJioSaavn: $confirmJioSaavn, tester: { kind, values in try await app.testRemoteLibrary(kind, values) }
         )
-        .navigationTitle(L10n.source)
+        .navigationTitle(tr(.source))
         .navigationBarTitleDisplayMode(.large)
         .onAppear { if self.model == nil { self.model = model } }
         .task {
@@ -51,11 +51,11 @@ struct SourcesScreen: View {
                 kind.save(values, to: settings)
             }
         }
-        .alert(L10n.enableJiosaavn, isPresented: $confirmJioSaavn) {
-            Button(L10n.enableAnyway) { model.confirmJioSaavn() }
-            Button(L10n.cancel, role: .cancel) {}
+        .alert(tr(.enableJiosaavn), isPresented: $confirmJioSaavn) {
+            Button(tr(.enableAnyway)) { model.confirmJioSaavn() }
+            Button(tr(.cancel), role: .cancel) {}
         } message: {
-            Text(L10n.jiosaavnMismatchWarning)
+            Text(tr(.jiosaavnMismatchWarning))
         }
     }
 }
@@ -77,7 +77,7 @@ struct SourcesList: View {
         let addons = model.addons
         let fixed = model.fixed
         List {
-            SettingsGroup(header: L10n.sourcesOrderHeader, footer: model.footer(ceiling: ceiling)) {
+            SettingsGroup(header: tr(.sourcesOrderHeader), footer: model.footer(ceiling: ceiling)) {
                 // One continuously numbered list: the numbers say what order the sources are tried
                 // in, and restarting the count under a second heading would break the one thing
                 // this screen is for.
@@ -102,12 +102,12 @@ struct SourcesList: View {
             RemoteLibrarySection(kind: .webDAV, tester: tester) { editingLibrary = .webDAV }
             RemoteLibrarySection(kind: .smb, tester: tester) { editingLibrary = .smb }
 
-            SettingsGroup(header: L10n.sourceMatching, footer: L10n.upgradeLengthSlackFooter) {
+            SettingsGroup(header: tr(.sourceMatching), footer: tr(.upgradeLengthSlackFooter)) {
                 SettingsSliderRow(
                     symbol: "slider.horizontal.3",
-                    title: L10n.upgradeLengthSlack,
-                    subtitle: L10n.upgradeLengthSlackSubtitle,
-                    value: L10n.secondsShort(settings.upgradeLengthSlackSeconds),
+                    title: tr(.upgradeLengthSlack),
+                    subtitle: tr(.upgradeLengthSlackSubtitle),
+                    value: tr(.secondsShort(settings.upgradeLengthSlackSeconds)),
                     sliderValue: Binding(
                         get: { Double(settings.upgradeLengthSlackSeconds) },
                         set: { settings.upgradeLengthSlackSeconds = Int($0.rounded()) }),
@@ -122,13 +122,13 @@ struct SourcesList: View {
         // Dragging a row only works in edit mode, which also draws the grips.
         .environment(\.editMode, .constant(.active))
         .alert(
-            L10n.removeSource,
+            tr(.removeSource),
             isPresented: Binding(
                 get: { removing != nil }, set: { if !$0 { removing = nil } }
             ), presenting: removing
         ) { config in
-            Button(L10n.removeSource, role: .destructive) { model.remove(config) }
-            Button(L10n.cancel, role: .cancel) {}
+            Button(tr(.removeSource), role: .destructive) { model.remove(config) }
+            Button(tr(.cancel), role: .cancel) {}
         } message: { config in
             Text(config.displayName)
         }
@@ -170,7 +170,7 @@ private struct SourceRow: View {
         let large = typeSize.isAccessibilitySize
         HStack(spacing: 0) {
             HStack(spacing: 0) {
-                Text("\(position)")
+                Text(verbatim: "\(position)")
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
                     .frame(width: 18, alignment: .leading)
@@ -204,14 +204,14 @@ private struct SourceRow: View {
                     .labelsHidden()
                     .tint(Color.accentColor)
             } else {
-                Text(L10n.alwaysOn)
+                Text(tr(.alwaysOn))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
             if let onRemove {
                 Menu {
                     Button(role: .destructive, action: onRemove) {
-                        Label(L10n.removeSource, systemImage: "trash")
+                        Label(tr(.removeSource), systemImage: "trash")
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
@@ -247,13 +247,13 @@ private struct AddSourceRow: View {
             HStack(spacing: 0) {
                 Spacer().frame(width: 24)
                 Image(systemName: "plus")
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(Color.accentColor)
                     .frame(width: SettingsMetrics.iconSize)
                 Spacer().frame(width: SettingsMetrics.iconGap)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(L10n.addAddon).foregroundStyle(Color.accentColor)
-                    Text(L10n.addAddonDetail)
+                    Text(tr(.addAddon)).foregroundStyle(Color.accentColor)
+                    Text(tr(.addAddonDetail))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
@@ -284,7 +284,7 @@ private struct RemoteLibrarySection: View {
             SettingsRow(symbol: kind.symbol, title: kind.title, subtitle: kind.summary(settings), action: onEdit)
             if kind.isConfigured(settings) {
                 SettingsRow(
-                    symbol: "server.rack", title: testing ? L10n.testing : (testResult ?? L10n.test),
+                    symbol: "server.rack", title: testing ? tr(.testing) : (testResult ?? tr(.test)),
                     subtitle: kind.listSubtitle
                 ) {
                     guard !testing else { return }

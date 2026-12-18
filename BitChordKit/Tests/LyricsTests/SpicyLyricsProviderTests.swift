@@ -1,3 +1,4 @@
+import BitChordTestSupport
 import Foundation
 import XCTest
 
@@ -157,8 +158,7 @@ final class SpicyLyricsProviderTests: XCTestCase {
     }
 
     func testRestrictedLyricsAreNeverStoredOrFetchedForExport() async throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: directory) }
+        let directory = try makeTemporaryDirectory()
         let store = LyricsDiskStore(directory: directory)
         let source = FakeLyricsProvider(lines: lineSynced("restricted"))
         let fallback = FakeLyricsProvider(lines: lineSynced("transferable"))
@@ -167,9 +167,11 @@ final class SpicyLyricsProviderTests: XCTestCase {
             enabledSources: [.spicyLyrics, .lrcLib], sourceOrder: [.spicyLyrics, .lrcLib])
         let result = await repository.lyrics(for: track, preferences: preferences)
         XCTAssertEqual(result?.source, .spicyLyrics)
-        XCTAssertNil(store.load(track.videoId))
-        store.save(try XCTUnwrap(result), for: track.videoId)
-        XCTAssertNil(store.load(track.videoId))
+        let savedAfterFetch = await store.load(track.videoId)
+        XCTAssertNil(savedAfterFetch)
+        await store.save(try XCTUnwrap(result), for: track.videoId)
+        let savedAfterExplicitSave = await store.load(track.videoId)
+        XCTAssertNil(savedAfterExplicitSave)
 
         let exported = await repository.lyricsForExport(for: track, preferences: preferences)
         XCTAssertEqual(exported?.source, .lrcLib)

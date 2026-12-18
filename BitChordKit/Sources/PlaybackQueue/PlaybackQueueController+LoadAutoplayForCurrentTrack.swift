@@ -21,7 +21,7 @@ extension PlaybackQueueController {
                 )
             else { return }
         }
-        if settings.dontRepeatSuggestions { sessionSongHistory.append(current) }
+        if settings.dontRepeatSuggestions { appendSessionHistory([current]) }
         let queued = state.upcoming.filter(\.fromAutoplay).count
         let needed = AutoplayLoader.maxQueuedAutoplay - queued
         guard needed > 0, autoplaySeed != current.videoId else { return }
@@ -70,7 +70,7 @@ extension PlaybackQueueController {
                 } else {
                     appendItems(resolved)
                 }
-                if settings.dontRepeatSuggestions { sessionSongHistory += resolved }
+                if settings.dontRepeatSuggestions { appendSessionHistory(resolved) }
                 return
             }
 
@@ -87,6 +87,15 @@ extension PlaybackQueueController {
                 return
             }
             remaining = AutoplayLoader.maxQueuedAutoplay
+        }
+    }
+
+    private func appendSessionHistory(_ songs: [Song]) {
+        guard !songs.isEmpty else { return }
+        sessionSongHistory.append(contentsOf: songs)
+        let cap = 1_000
+        if sessionSongHistory.count > cap {
+            sessionSongHistory.removeFirst(sessionSongHistory.count - cap)
         }
     }
 

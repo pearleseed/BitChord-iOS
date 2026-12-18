@@ -1,4 +1,5 @@
 import AVFoundation
+import BitChordCore
 import Lyrics
 import UIKit
 
@@ -128,11 +129,12 @@ final class LyricsMovie: Identifiable, Sendable {
         else { throw Failure.unavailable }
         export.outputURL = url
         export.outputFileType = .mp4
+        let box = UncheckedSendableBox(export)
         await withTaskCancellationHandler {
-            await export.export()
+            await box.value.export()
         } onCancel: {
-            export.cancelExport()
+            box.value.cancelExport()
         }
-        guard export.status == .completed else { throw Failure.encoding }
+        guard box.value.status == .completed else { throw Failure.encoding }
     }
 }

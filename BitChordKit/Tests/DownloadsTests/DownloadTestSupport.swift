@@ -104,7 +104,7 @@ enum TestAudio {
         }
         writer.startSession(atSourceTime: .zero)
         while let sample = output.copyNextSampleBuffer() {
-            while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
+            while !input.isReadyForMoreMediaData { await Task.yield() }
             input.append(sample)
         }
         input.markAsFinished()
@@ -288,13 +288,9 @@ extension XCTestCase {
     func waitUntil(
         _ description: String = "condition", timeout: TimeInterval = 10, _ condition: @escaping @MainActor () -> Bool
     ) async {
-        let deadline = Date().addingTimeInterval(timeout)
-        while !condition() {
-            if Date() > deadline {
-                XCTFail("timed out waiting for \(description)")
-                return
-            }
-            try? await Task.sleep(for: .milliseconds(10))
+        let matched = await eventuallyOnMain(timeout: .seconds(timeout), condition)
+        if !matched {
+            XCTFail("timed out waiting for \(description)")
         }
     }
 }

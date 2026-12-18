@@ -88,7 +88,7 @@ struct LandscapePlayer: View {
             }
             .buttonStyle(.plain)
             .padding(.top, 2)
-            .accessibilityLabel(L10n.close)
+            .accessibilityLabel(tr(.close))
             .accessibilityIdentifier("nowPlaying.close")
             .dockFade()
 
@@ -164,7 +164,7 @@ struct LandscapePlayer: View {
                             Haptics.shared.play(.skipPrevious)
                             player.previous()
                         case .blocked:
-                            player.notice = QueueNotice(message: L10n.listenTogetherHostOnlyNotice, symbol: nil)
+                            player.notice = QueueNotice(message: tr(.listenTogetherHostOnlyNotice), symbol: nil)
                         case .none:
                             break
                         }

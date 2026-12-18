@@ -1,4 +1,6 @@
+import BitChordCore
 import Foundation
+import os
 
 /// This device's offset from the party server's clock.
 ///
@@ -21,88 +23,86 @@ import Foundation
 /// averaging folds that error in instead of discarding it. A short burst of pings on
 /// connect therefore converges faster than a long series would.
 ///
-/// The local half of every sample is a monotonic clock (`ProcessInfo.systemUptime`), not
+/// The local half of every sample is a monotonic clock (`ContinuousClock`), not
 /// the wall clock. The wall clock is stepped — by the network operator, by the user
 /// setting the time, by a DST change — and any step lands directly in the offset and moves
 /// this device's playhead relative to everyone else's. The monotonic clock counts since
 /// boot through deep sleep, which is exactly the timeline a playhead should be measured
 /// against. (Ports `ServerClock` in `data/listentogether/ServerClock.kt`; Android reads
 /// `SystemClock.elapsedRealtime`, the same monotonic timeline.)
-public final class PartyServerClock: @unchecked Sendable {
-    private struct Sample {
+public final class PartyServerClock: Sendable {
+    private struct Sample: Sendable {
         var offsetMs: Int64
         var roundTripMs: Int64
         var takenAtMs: Int64
     }
 
-    private let lock = NSLock()
-    private var samples: [Sample] = []
-    private let monotonicMs: () -> Int64
+    private struct State: Sendable {
+        var samples: [Sample] = []
+        var offsetMs: Int64?
+        var roundTripMs: Int64 = 0
+    }
 
-    private var _offsetMs: Int64?
-    private var _roundTripMs: Int64 = 0
+    private let state = OSAllocatedUnfairLock(initialState: State())
+    private let monotonicBox: UncheckedSendableBox<() -> Int64>
 
     /// - Parameter monotonicMs: the local monotonic timeline samples are measured on.
     ///   Defaults to the boot-relative clock; tests inject a manual clock.
     public init(monotonicMs: @escaping () -> Int64 = PartyServerClock.systemMonotonicMs) {
-        self.monotonicMs = monotonicMs
+        self.monotonicBox = UncheckedSendableBox(monotonicMs)
     }
 
     public static func systemMonotonicMs() -> Int64 {
-        Int64(ProcessInfo.processInfo.systemUptime * 1_000)
+        MonotonicClock.uptimeMilliseconds()
     }
 
     public var offsetMs: Int64? {
-        lock.withLock { _offsetMs }
+        state.withLock { $0.offsetMs }
     }
 
     public var roundTripMs: Int64 {
-        lock.withLock { _roundTripMs }
+        state.withLock { $0.roundTripMs }
     }
 
     /// True once at least one round trip has completed.
     public var isSynced: Bool { offsetMs != nil }
 
     public func record(sentAtLocalMs: Int64, serverMs: Int64, receivedAtLocalMs: Int64) {
-        lock.withLock {
+        state.withLock { state in
             let roundTrip = max(0, receivedAtLocalMs - sentAtLocalMs)
             let midpoint = sentAtLocalMs + roundTrip / 2
-            samples.append(Sample(offsetMs: serverMs - midpoint, roundTripMs: roundTrip, takenAtMs: receivedAtLocalMs))
-            while samples.count > Self.window { samples.removeFirst() }
+            state.samples.append(
+                Sample(offsetMs: serverMs - midpoint, roundTripMs: roundTrip, takenAtMs: receivedAtLocalMs))
+            while state.samples.count > Self.window { state.samples.removeFirst() }
 
             // Stale samples are dropped before choosing, or one lucky round trip early in a
             // session would pin the offset for the whole of it — and clocks do drift, on a
             // phone by milliseconds per minute.
             let cutoff = receivedAtLocalMs - Self.sampleTTLMs
-            let usable = samples.filter { $0.takenAtMs >= cutoff }
-            let pool = usable.isEmpty ? samples : usable
+            let usable = state.samples.filter { $0.takenAtMs >= cutoff }
+            let pool = usable.isEmpty ? state.samples : usable
             let best = pool.min(by: { $0.roundTripMs < $1.roundTripMs })!
-            _offsetMs = best.offsetMs
-            _roundTripMs = best.roundTripMs
+            state.offsetMs = best.offsetMs
+            state.roundTripMs = best.roundTripMs
         }
     }
 
     /// The server's clock, read from here. Null until the first pong lands.
     public func serverNowMs() -> Int64? {
-        lock.withLock { _offsetMs.map { monotonicMs() + $0 } }
+        state.withLock { state in
+            let reader = monotonicBox.value
+            return state.offsetMs.map { reader() + $0 }
+        }
     }
 
     public func reset() {
-        lock.withLock {
-            samples.removeAll()
-            _offsetMs = nil
-            _roundTripMs = 0
+        state.withLock { state in
+            state.samples.removeAll()
+            state.offsetMs = nil
+            state.roundTripMs = 0
         }
     }
 
     private static let window = 12
     private static let sampleTTLMs: Int64 = 120_000
-}
-
-extension NSLock {
-    fileprivate func withLock<T>(_ body: () throws -> T) rethrows -> T {
-        lock()
-        defer { unlock() }
-        return try body()
-    }
 }

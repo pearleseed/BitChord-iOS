@@ -19,17 +19,17 @@ enum DiscordPresenceStatus: String, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .online: return L10n.statusOnline
-        case .idle: return L10n.statusIdle
-        case .dnd: return L10n.statusDnd
+        case .online: return tr(.statusOnline)
+        case .idle: return tr(.statusIdle)
+        case .dnd: return tr(.statusDnd)
         }
     }
 
     var detail: String {
         switch self {
-        case .online: return L10n.statusOnlineDetail
-        case .idle: return L10n.statusIdleDetail
-        case .dnd: return L10n.statusDndDetail
+        case .online: return tr(.statusOnlineDetail)
+        case .idle: return tr(.statusIdleDetail)
+        case .dnd: return tr(.statusDndDetail)
         }
     }
 }
@@ -48,19 +48,19 @@ enum DiscordActivityKind: String, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .listening: return L10n.activityListening
-        case .playing: return L10n.activityPlaying
-        case .watching: return L10n.activityWatching
-        case .competing: return L10n.activityCompeting
+        case .listening: return tr(.activityListening)
+        case .playing: return tr(.activityPlaying)
+        case .watching: return tr(.activityWatching)
+        case .competing: return tr(.activityCompeting)
         }
     }
 
     var verb: String {
         switch self {
-        case .listening: return L10n.verbListening
-        case .playing: return L10n.verbPlaying
-        case .watching: return L10n.verbWatching
-        case .competing: return L10n.verbCompeting
+        case .listening: return tr(.verbListening)
+        case .playing: return tr(.verbPlaying)
+        case .watching: return tr(.verbWatching)
+        case .competing: return tr(.verbCompeting)
         }
     }
 }
@@ -71,7 +71,7 @@ enum DiscordCard {
     /// The app's own name, minus a development build's suffix (Android `appName()`; DiscordRPC uses
     /// the same).
     static var appName: String {
-        let name = L10n.appName
+        let name = tr(.appName)
         return name.hasSuffix(" Dev") ? String(name.dropLast(4)) : name
     }
 
@@ -90,13 +90,13 @@ enum DiscordCard {
 
     /// The account card's two lines.
     static func accountTitle(_ settings: AppSettings) -> String {
-        guard connected(settings) else { return L10n.notConnected }
-        return settings.discordName.isEmpty ? L10n.connected : settings.discordName
+        guard connected(settings) else { return tr(.notConnected) }
+        return settings.discordName.isEmpty ? tr(.connected) : settings.discordName
     }
 
     static func accountSubtitle(_ settings: AppSettings) -> String {
         if !settings.discordUsername.isEmpty { return "@\(settings.discordUsername)" }
-        return connected(settings) ? L10n.discordAccount : L10n.tapToSignInDiscord
+        return connected(settings) ? tr(.discordAccount) : tr(.tapToSignInDiscord)
     }
 
     /// The preview's small caps heading: "LISTENING TO BITCHORD".
@@ -164,6 +164,20 @@ enum DiscordLogin {
     /// an account that never signed in.
     static let maxTokenAttempts = 12
     static let tokenRetry: Duration = .milliseconds(500)
+
+    static func isAllowedAuthURL(_ url: URL?, isMainFrame: Bool = true) -> Bool {
+        guard let url else { return false }
+        if url.absoluteString == "about:blank" { return true }
+        guard url.scheme?.lowercased() == "https",
+            let host = url.host()?.lowercased(), !host.isEmpty
+        else { return false }
+        let mainHosts = ["discord.com"]
+        let subframeHosts = mainHosts + ["discordapp.com", "hcaptcha.com", "challenges.cloudflare.com", "gstatic.com"]
+        let allowed = isMainFrame ? mainHosts : subframeHosts
+        return allowed.contains { domain in
+            host == domain || host.hasSuffix(".\(domain)")
+        }
+    }
 
     static func isSignedIn(_ url: URL?) -> Bool {
         guard let text = url?.absoluteString else { return false }

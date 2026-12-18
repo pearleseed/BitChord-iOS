@@ -30,13 +30,18 @@ final class PrivateUploadIndexTests: XCTestCase {
         }
         let rows = [row("private1", menu), row("public1"), row("private2", type), row("  ", menu)]
         let json = try InnerTubeJSON.parse("[" + rows.joined(separator: ",") + "]")
-        let songs = InnerTubeParser.collectSongsDeep(index.tagging(json))
+        let firstContext = index.recordAndContext(in: json)
+        let songs = InnerTubeParser.collectSongsDeep(json, uploads: firstContext)
         XCTAssertEqual(songs.map(\.videoId), ["private1", "public1", "private2"])
         XCTAssertEqual(songs.map(\.privateUploadOwner), [index.owner, nil, index.owner])
         XCTAssertNotNil(index.owner)
         XCTAssertTrue(index.contains(videoID: "private1", account: "A"))
         let repeated = try InnerTubeJSON.parse(row("private1"))
-        XCTAssertEqual(InnerTubeParser.collectSongsDeep(index.tagging(repeated)).first?.privateUploadOwner, index.owner)
+        let repeatedContext = index.recordAndContext(in: repeated)
+        XCTAssertEqual(
+            InnerTubeParser.collectSongsDeep(repeated, uploads: repeatedContext).first?.privateUploadOwner,
+            index.owner
+        )
         XCTAssertEqual(try JSONDecoder().decode([Song].self, from: JSONEncoder().encode(songs)), songs)
     }
 }

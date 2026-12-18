@@ -7,9 +7,11 @@ extension SpotifyCanvasTests {
 
     // MARK: - Pathfinder `canvas` query
 
-    private final class Counter: @unchecked Sendable {
+    fileprivate final class Counter: @unchecked Sendable {
         private let lock = NSLock()
         private var value = 0
+        var count: Int { lock.withLock { value } }
+
         func next() -> Int {
             lock.withLock {
                 value += 1
@@ -41,20 +43,20 @@ extension SpotifyCanvasTests {
                 """)
         }
         stub.register(host: "api-partner.spotify.com", path: "/pathfinder/v1/query") { _ in
-            .text(self.pathfinderBody(name: "Blinding Lights", artist: "The Weeknd"))
+            .text(Self.pathfinderBody(name: "Blinding Lights", artist: "The Weeknd"))
         }
         stub.register(host: "api-partner.spotify.com", path: Self.canvasPath, canvasAnswer)
         stub.register(host: "spclient.wg.spotify.com", path: "/canvaz-cache/v0/canvases") { _ in
-            .data(self.canvazResponse(url: Self.canvazClip, trackURI: "spotify:track:0VjIjW4GlUZAMYd2vXMi3b"))
+            .data(Self.canvazResponse(url: Self.canvazClip, trackURI: "spotify:track:0VjIjW4GlUZAMYd2vXMi3b"))
         }
     }
 
-    private func canvasBody(url: String?) -> String {
+    private static func canvasBody(url: String?) -> String {
         let urlField = url.map { "\"\($0)\"" } ?? "null"
         return "{\"data\":{\"trackUnion\":{\"canvas\":{\"type\":\"VIDEO\",\"fileId\":\"f1\",\"url\":\(urlField)}}}}"
     }
 
-    private func sentHash(_ request: URLRequest) -> String? {
+    private static func sentHash(_ request: URLRequest) -> String? {
         guard let body = request.httpBody,
             let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
             let persisted = (json["extensions"] as? [String: Any])?["persistedQuery"] as? [String: Any]
@@ -64,7 +66,7 @@ extension SpotifyCanvasTests {
 
     func testPathfinderCanvasIsUsedAndCanvazIsNotAsked() async throws {
         let stub = URLProtocolStub()
-        registerCanvasQuery(stub) { _ in .text(self.canvasBody(url: Self.pathfinderClip)) }
+        registerCanvasQuery(stub) { _ in .text(Self.canvasBody(url: Self.pathfinderClip)) }
         let (canvas, _) = self.canvas(stub, harvester: harvester())
 
         let found = await canvas.search(title: "Blinding Lights", artist: "The Weeknd", album: "After Hours")
@@ -78,7 +80,7 @@ extension SpotifyCanvasTests {
 
     func testNoPlayableCanvasFromPathfinderStillTriesCanvaz() async throws {
         let stub = URLProtocolStub()
-        registerCanvasQuery(stub) { _ in .text(self.canvasBody(url: nil)) }
+        registerCanvasQuery(stub) { _ in .text(Self.canvasBody(url: nil)) }
         let (canvas, _) = self.canvas(stub, harvester: harvester())
 
         let found = await canvas.search(title: "Blinding Lights", artist: "The Weeknd", album: "After Hours")
@@ -106,8 +108,8 @@ extension SpotifyCanvasTests {
                 scriptFetches.next() == 1 ? "var a=1;" : "x(\"canvas\",\"query\",\"\(Self.newHash)\",null)"
             },
             canvasAnswer: { request in
-                self.sentHash(request) == Self.newHash
-                    ? .text(self.canvasBody(url: Self.pathfinderClip))
+                Self.sentHash(request) == Self.newHash
+                    ? .text(Self.canvasBody(url: Self.pathfinderClip))
                     : .text("{\"errors\":[{\"message\":\"PersistedQueryNotFound\"}]}")
             })
         let (canvas, _) = self.canvas(stub, harvester: harvester())
@@ -115,7 +117,7 @@ extension SpotifyCanvasTests {
         let found = await canvas.search(title: "Blinding Lights", artist: "The Weeknd", album: "After Hours")
         XCTAssertEqual(try XCTUnwrap(found).url, Self.pathfinderClip)
         XCTAssertEqual(
-            stub.requests(toPath: Self.canvasPath).map(sentHash),
+            stub.requests(toPath: Self.canvasPath).map(Self.sentHash),
             [SpotifyCanvasQuery.knownCanvasHash, Self.newHash])
         XCTAssertTrue(stub.requests(toPath: "/canvaz-cache/v0/canvases").isEmpty)
     }
@@ -181,17 +183,20 @@ extension SpotifyCanvasTests {
 
     func testACookieChangedMidHarvestGetsItsOwnToken() async throws {
         let cookie = LockedCookie("first")
+        let echo = EchoHarvester()
         let tokens = CanvasSpotifyTokenStore(
-            session: URLProtocolStub().makeSession(), cookie: { cookie.value }, harvester: EchoHarvester())
+            session: URLProtocolStub().makeSession(), cookie: { cookie.value }, harvester: echo)
         async let first = tokens.accessToken()
-        try await Task.sleep(for: .milliseconds(50))
+        try await echo.started.wait()
         cookie.value = "second"
         let second = await tokens.accessToken()
+        await echo.finish.signal()
         let firstToken = await first
         XCTAssertEqual(firstToken, "first")
         XCTAssertEqual(second, "second", "a new cookie never joins the old cookie's harvest")
         let later = await tokens.accessToken()
         XCTAssertEqual(later, "second")
+        XCTAssertEqual(echo.calls.count, 2, "the late first result must not displace the second token")
     }
 
     // MARK: - Protobuf codec
@@ -206,7 +211,7 @@ extension SpotifyCanvasTests {
 
     func testCanvasResponseDecodesTheRightTrack() {
         let uri = "spotify:track:0VjIjW4GlUZAMYd2vXMi3b"
-        let bytes = canvazResponse(url: "https://example.com/a.cnvs.mp4", trackURI: uri)
+        let bytes = Self.canvazResponse(url: "https://example.com/a.cnvs.mp4", trackURI: uri)
         let hits = SpotifyCanvas.decodeCanvasResponse(bytes)
         XCTAssertEqual(hits.count, 1)
         XCTAssertEqual(hits[0].url, "https://example.com/a.cnvs.mp4")
@@ -300,8 +305,20 @@ private final class LockedCookie: @unchecked Sendable {
 
 /// Mints a token named after the cookie it was given, slowly enough for lookups to overlap.
 private struct EchoHarvester: CanvasSpotifyTokenHarvester {
+    let calls = SpotifyCanvasTests.Counter()
+    let started = AsyncSignal()
+    let finish = AsyncSignal()
+
     func harvest(spDcCookie: String) async -> CanvasHarvestedToken? {
-        try? await Task.sleep(for: .milliseconds(300))
+        _ = calls.next()
+        if spDcCookie == "first" {
+            await started.signal()
+            do {
+                try await finish.wait()
+            } catch {
+                return nil
+            }
+        }
         return CanvasHarvestedToken(token: spDcCookie, expiresAt: .distantFuture)
     }
 }

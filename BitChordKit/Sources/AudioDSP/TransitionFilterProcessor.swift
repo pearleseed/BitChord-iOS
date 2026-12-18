@@ -15,6 +15,8 @@ import Foundation
 /// `setCutoffs` sets targets; the processor glides its cutoffs towards them
 /// geometrically (so a sweep sounds even across octaves) every `glideFrames`
 /// frames. Safe to call from any thread, as often as a transition ticks.
+///
+/// SAFETY: Control/render hand-off uses lock-free `AtomicWord`; `render` state is owned by the audio thread.
 public final class TransitionFilterProcessor: FloatAudioProcessor, @unchecked Sendable {
 
     /// A low-pass at or above this is doing nothing audible, so it counts as off.
@@ -26,6 +28,8 @@ public final class TransitionFilterProcessor: FloatAudioProcessor, @unchecked Se
     /// Nothing musical wants the low end lifted above this, and a typo shouldn't be able to.
     public static let maxHighPassHz: Float = 2_000
 
+    private static let preallocatedChannelCapacity = 8
+
     private struct RenderState {
         var sampleRate: Float = 0
         var channelCount = 0
@@ -34,6 +38,7 @@ public final class TransitionFilterProcessor: FloatAudioProcessor, @unchecked Se
         /// Two integrator states per second-order section, per channel.
         var lowState: UnsafeMutablePointer<Float>?
         var highState: UnsafeMutablePointer<Float>?
+        var stateCapacity = 0
         var stateCount = 0
         /// What was last published to `current`, so the audio thread only writes on change.
         var publishedCurrent: Int64 = 0
@@ -59,6 +64,12 @@ public final class TransitionFilterProcessor: FloatAudioProcessor, @unchecked Se
         let stages = Self.stages
         render = .allocate(capacity: 1)
         var initial = RenderState()
+        let initialStateCap = Self.preallocatedChannelCapacity * stages * 2
+        initial.lowState = .allocate(capacity: initialStateCap)
+        initial.highState = .allocate(capacity: initialStateCap)
+        initial.lowState?.initialize(repeating: 0, count: initialStateCap)
+        initial.highState?.initialize(repeating: 0, count: initialStateCap)
+        initial.stateCapacity = initialStateCap
         initial.publishedCurrent = FloatPair.pack(Self.openHz, Self.offHz)
         render.initialize(to: initial)
         coefficients = .allocate(capacity: stages * 7)
@@ -119,13 +130,14 @@ public final class TransitionFilterProcessor: FloatAudioProcessor, @unchecked Se
         renderState.pointee.sampleRate = Float(sampleRate)
         renderState.pointee.channelCount = max(channelCount, 0)
         let required = renderState.pointee.channelCount * Self.stages * 2
-        if renderState.pointee.stateCount != required {
+        if required > renderState.pointee.stateCapacity {
             renderState.pointee.lowState?.deallocate()
             renderState.pointee.highState?.deallocate()
-            renderState.pointee.lowState = required > 0 ? .allocate(capacity: required) : nil
-            renderState.pointee.highState = required > 0 ? .allocate(capacity: required) : nil
-            renderState.pointee.stateCount = required
+            renderState.pointee.lowState = .allocate(capacity: required)
+            renderState.pointee.highState = .allocate(capacity: required)
+            renderState.pointee.stateCapacity = required
         }
+        renderState.pointee.stateCount = required
         renderState.pointee.lowState?.initialize(repeating: 0, count: required)
         renderState.pointee.highState?.initialize(repeating: 0, count: required)
         snapToTarget()
@@ -221,10 +233,10 @@ public final class TransitionFilterProcessor: FloatAudioProcessor, @unchecked Se
     public func reset() {
         target.store(FloatPair.pack(Self.openHz, Self.offHz))
         let renderState = render
-        renderState.pointee.lowState?.deallocate()
-        renderState.pointee.highState?.deallocate()
-        renderState.pointee.lowState = nil
-        renderState.pointee.highState = nil
+        if renderState.pointee.stateCount > 0 {
+            renderState.pointee.lowState?.update(repeating: 0, count: renderState.pointee.stateCount)
+            renderState.pointee.highState?.update(repeating: 0, count: renderState.pointee.stateCount)
+        }
         renderState.pointee.stateCount = 0
         renderState.pointee.channelCount = 0
         renderState.pointee.sampleRate = 0

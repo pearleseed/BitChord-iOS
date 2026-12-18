@@ -13,7 +13,7 @@ import os
 /// loudness figure: the resolved stream's `loudnessDb` would otherwise never reach the tap. The
 /// source factory records it here as each stream resolves (before AVFoundation has a single
 /// frame), and the processor falls back to it when the engine hands it nil.
-final class StreamFactsBook: @unchecked Sendable {
+final class StreamFactsBook: Sendable {
     private let lock = OSAllocatedUnfairLock(initialState: [String: Facts]())
 
     struct Facts: Hashable, Sendable {
@@ -31,44 +31,115 @@ final class StreamFactsBook: @unchecked Sendable {
     }
 
     func loudness(for itemID: String) -> Double? {
-        lock.withLockIfAvailable { $0[itemID]?.loudnessDb } ?? nil
+        lock.withLockIfAvailable { $0[itemID]?.loudnessDb }.flatMap { $0 }
     }
 
     /// YouTube's figure per video id, whichever copy plays: an add-on's FLAC carries none of its
-    /// own, and a track replayed from disk after a relaunch resolves nothing. Kept on disk.
+    /// own, and a track replayed from disk after a relaunch resolves nothing. Persisted in
+    /// `Application Support/BitChord/stream_facts.json` (`excludedFromBackup = true`) rather than
+    /// `UserDefaults.standard` to avoid bloating the defaults plist.
     private let tracks: OSAllocatedUnfairLock<[String: Double]>
-    private let defaults: UserDefaults?
+    private let fileURL: URL?
+    private let defaultsBox: UncheckedSendableBox<UserDefaults>?
+    private let persistQueue = DispatchQueue(label: "com.music.bitchord.StreamFactsBook", qos: .utility)
+    private let pendingPersist = OSAllocatedUnfairLock(initialState: false)
     static let tracksKey = "loudness_db_by_track"
+    static let fileName = "stream_facts.json"
     static let trackLimit = 5_000
 
-    init(defaults: UserDefaults? = nil) {
-        self.defaults = defaults
-        tracks = OSAllocatedUnfairLock(
-            initialState: defaults?.dictionary(forKey: Self.tracksKey) as? [String: Double] ?? [:])
+    init(defaults: UserDefaults? = nil, fileURL: URL? = nil) {
+        self.defaultsBox = defaults.map { UncheckedSendableBox($0) }
+        let resolvedURL: URL?
+        if let fileURL {
+            resolvedURL = fileURL
+        } else if defaults != nil {
+            resolvedURL = Self.standardFileURL()
+        } else {
+            resolvedURL = nil
+        }
+        self.fileURL = resolvedURL
+
+        var initial: [String: Double] = [:]
+        if let resolvedURL, let data = try? Data(contentsOf: resolvedURL),
+            let decoded = try? JSONDecoder().decode([String: Double].self, from: data)
+        {
+            initial = decoded
+        } else if let legacy = defaults?.dictionary(forKey: Self.tracksKey) as? [String: Double] {
+            initial = legacy
+            defaults?.removeObject(forKey: Self.tracksKey)
+            if let resolvedURL {
+                Self.writeBook(legacy, to: resolvedURL)
+            }
+        }
+        tracks = OSAllocatedUnfairLock(initialState: initial)
+    }
+
+    private static func standardFileURL() -> URL {
+        URL.applicationSupportDirectory
+            .appending(path: "BitChord", directoryHint: .isDirectory)
+            .appending(path: fileName, directoryHint: .notDirectory)
     }
 
     /// Records YouTube's figure for `videoId`. True when it's news, so a deck already playing the
     /// track without one can take it up.
     @discardableResult
     func noteLoudness(_ decibels: Double, forTrack videoId: String) -> Bool {
-        let snapshot: [String: Double]? = tracks.withLock { book in
-            guard book[videoId] != decibels else { return nil }
-            // ponytail: past the bound one arbitrary figure goes, not the oldest; an LRU if the
-            // wrong one being forgotten ever matters.
+        let changed: Bool = tracks.withLock { book in
+            guard book[videoId] != decibels else { return false }
             if book.count >= Self.trackLimit, book[videoId] == nil, let victim = book.keys.first {
                 book.removeValue(forKey: victim)
             }
             book[videoId] = decibels
-            return book
+            return true
         }
-        guard let snapshot else { return false }
-        defaults?.set(snapshot, forKey: Self.tracksKey)
+        guard changed else { return false }
+        schedulePersist()
         return true
+    }
+
+    private func schedulePersist() {
+        guard fileURL != nil else { return }
+        let shouldDispatch = pendingPersist.withLock { scheduled in
+            if scheduled { return false }
+            scheduled = true
+            return true
+        }
+        guard shouldDispatch else { return }
+        persistQueue.async { [weak self] in
+            self?.drainPersist()
+        }
+    }
+
+    func flushPersistence() {
+        persistQueue.sync {
+            drainPersist()
+        }
+    }
+
+    private func drainPersist() {
+        guard let fileURL else {
+            pendingPersist.withLock { $0 = false }
+            return
+        }
+        pendingPersist.withLock { $0 = false }
+        let snapshot = tracks.withLock { $0 }
+        Self.writeBook(snapshot, to: fileURL)
+    }
+
+    private static func writeBook(_ snapshot: [String: Double], to url: URL) {
+        let folder = url.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        guard let data = try? JSONEncoder().encode(snapshot) else { return }
+        try? data.write(to: url, options: .atomic)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        var target = url
+        try? target.setResourceValues(values)
     }
 
     /// Render-thread safe: never blocks.
     func trackLoudness(_ videoId: String) -> Double? {
-        tracks.withLockIfAvailable { $0[videoId] } ?? nil
+        tracks.withLockIfAvailable { $0[videoId] }.flatMap { $0 }
     }
 
     /// The figure for `item`: its own stream's, else its recording's.
@@ -121,14 +192,13 @@ extension AudioDSPSettings {
             ),
             spatialAudio: settings.spatialAudio,
             loudnessNormalization: settings.loudnessNormalization,
-            loudnessAdjustmentMillibels: adjustment,
-            skipSilence: false
+            loudnessAdjustmentMillibels: adjustment
         )
     }
 }
 
 /// One deck's DSP: the AudioDSP chain behind Playback's processor protocol.
-final class AudioDSPProcessor: PlaybackAudioProcessor, @unchecked Sendable {
+final class AudioDSPProcessor: PlaybackAudioProcessor, Sendable {
     let chain: DSPChain
     private let facts: StreamFactsBook
     /// Settings as last applied, read on the main actor to answer ``altersSignal(for:loudnessDb:)``.
@@ -147,30 +217,43 @@ final class AudioDSPProcessor: PlaybackAudioProcessor, @unchecked Sendable {
 
     // MARK: PlaybackAudioProcessor
 
+    func resolveLoudness(for item: PlayableItem, loudnessDb: Double?) -> Double? {
+        loudnessDb ?? facts.loudness(for: item)
+    }
+
     func prepare(format: AudioTapFormat, maximumFrames: Int) {
         chain.configure(sampleRate: format.sampleRate, channelCount: format.channelCount)
     }
 
     func beginItem(_ item: PlayableItem, loudnessDb: Double?) {
         let figure = loudnessDb ?? facts.loudness(for: item)
-        _ = began.withLockIfAvailable { $0 = (item.trackID, figure != nil) }
+        beganTrackHash.store(Self.trackHash(item.trackID))
+        beganHadFigure.store(figure != nil ? 1 : 0)
         chain.loudness.setTrackLoudness(figure)
     }
 
-    /// The track this chain last began, and whether it had a figure then.
-    private let began = OSAllocatedUnfairLock<(trackID: String, hadFigure: Bool)?>(initialState: nil)
+    /// Lock-free record of the track this chain last began, and whether it had a figure then.
+    private let beganTrackHash = AtomicWord(0)
+    private let beganHadFigure = AtomicWord(0)
+
+    private static func trackHash(_ trackID: String) -> Int64 {
+        var hash: UInt64 = 14_695_981_039_346_656_037
+        for byte in trackID.utf8 {
+            hash ^= UInt64(byte)
+            hash &*= 1_099_511_628_211
+        }
+        return Int64(bitPattern: hash == 0 ? 1 : hash)
+    }
 
     /// Main actor. YouTube's figure for `videoId` arrived after its item began (an add-on's copy
     /// won the race, or the track played from disk): applied now if this chain is on that track
     /// and began without one (Android's `LOUDNESS_RETRY_MS`), rather than the whole track playing
     /// un-normalised.
     func loudnessArrived(forTrack videoId: String) {
-        let waiting = began.withLock { state -> Bool in
-            guard let current = state, current.trackID == videoId, !current.hadFigure else { return false }
-            state = (videoId, true)
-            return true
-        }
-        guard waiting, let figure = facts.trackLoudness(videoId) else { return }
+        guard beganTrackHash.load() == Self.trackHash(videoId),
+            beganHadFigure.compareExchange(expected: 0, desired: 1)
+        else { return }
+        guard let figure = facts.trackLoudness(videoId) else { return }
         chain.loudness.setTrackLoudness(figure)
     }
 
@@ -180,7 +263,6 @@ final class AudioDSPProcessor: PlaybackAudioProcessor, @unchecked Sendable {
         chain.process(
             bufferList: buffers.unsafeMutablePointer, frameCount: frameCount,
             sourceFramePosition: timing.sourceFramePosition)
-        if timing.isEndOfStream { chain.finish() }
     }
 
     func setTransitionFilter(_ cutoffs: TransitionFilterCutoffs) {

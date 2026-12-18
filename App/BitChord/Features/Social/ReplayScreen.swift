@@ -94,7 +94,7 @@ struct ReplayPage: View {
             .onAppear { scrollToLanding(reader) }
         }
         .background { backdrop }
-        .navigationTitle(L10n.replay)
+        .navigationTitle(tr(.replay))
         .navigationBarTitleDisplayMode(.large)
         .toolbarBackground(.hidden, for: .navigationBar)
         .task {
@@ -205,7 +205,7 @@ struct ReplayPage: View {
         .scrollClipDisabled()
         .accessibilityIdentifier("replay.cards")
 
-        ReplayActionRow(symbol: AppSymbol.play, title: L10n.playYourReplay, ink: ink) {
+        ReplayActionRow(symbol: AppSymbol.play, title: tr(.playYourReplay), ink: ink) {
             if let page = model.playYourReplay() { story = ReplayStoryLaunch(page: page) }
         }
         .accessibilityIdentifier("replay.play")
@@ -214,7 +214,7 @@ struct ReplayPage: View {
             let currentYear = Calendar.current.component(.year, from: Date())
             ReplayActionRow(
                 symbol: "sparkles",
-                title: L10n.replayYearOpen(String(currentYear)),
+                title: tr(.replayYearOpen(String(currentYear))),
                 ink: ink
             ) {
                 Task {
@@ -231,15 +231,15 @@ struct ReplayPage: View {
         }
 
         chart(
-            id: "songs", title: L10n.topSongs, rows: replaySongRows(for: summary, limit: replayChartLength)
+            id: "songs", title: tr(.topSongs), rows: replaySongRows(for: summary, limit: replayChartLength)
         ) { index in
             guard summary.songs.indices.contains(index) else { return }
             // A track on a chart is one the listener already likes: it plays on its own, with
             // AutoPlay carrying on, rather than queueing the chart it was on.
-            player.playSong(summary.songs[index].song, source: QueueSource(title: L10n.replay, type: .replay))
+            player.playSong(summary.songs[index].song, source: QueueSource(title: tr(.replay), type: .replay))
         }
         chart(
-            id: "artists", title: L10n.topArtists, rows: replayArtistRows(for: summary, limit: replayChartLength),
+            id: "artists", title: tr(.topArtists), rows: replayArtistRows(for: summary, limit: replayChartLength),
             circular: true
         ) { index in
             guard summary.artists.indices.contains(index) else { return }
@@ -248,7 +248,7 @@ struct ReplayPage: View {
                 browseId: artist.browseId, name: artist.title, subtitle: nil, artwork: artist.artworkUrl, type: .artist)
         }
         chart(
-            id: "albums", title: L10n.topAlbums, rows: replayAlbumRows(for: summary, limit: replayChartLength)
+            id: "albums", title: tr(.topAlbums), rows: replayAlbumRows(for: summary, limit: replayChartLength)
         ) { index in
             guard summary.albums.indices.contains(index) else { return }
             let album = summary.albums[index]
@@ -258,18 +258,18 @@ struct ReplayPage: View {
         }
         if !summary.genres.isEmpty {
             chart(
-                id: "genres", title: L10n.topGenres, rows: replayGenreRows(for: summary, limit: replayChartLength)
+                id: "genres", title: tr(.topGenres), rows: replayGenreRows(for: summary, limit: replayChartLength)
             ) { _ in
             }
         } else if genresAvailable {
-            Text(L10n.genresPending)
+            Text(tr(.genresPending))
                 .font(.subheadline)
                 .foregroundStyle(ink.opacity(0.6))
                 .padding(.horizontal, ReplayMetrics.gutter)
         }
 
         ReplayHabits(summary: summary, ink: ink)
-        ReplayActionRow(symbol: "square.and.arrow.up", title: L10n.shareMyReplay, ink: ink) {
+        ReplayActionRow(symbol: "square.and.arrow.up", title: tr(.shareMyReplay), ink: ink) {
             share = ReplayShareRequest(page: nil)
         }
         .accessibilityIdentifier("replay.share")
@@ -317,7 +317,7 @@ struct ReplayPage: View {
         if let browseId {
             let seed = BrowseItem(
                 browseId: browseId, title: name,
-                subtitle: subtitle ?? (type == .artist ? L10n.artist : L10n.album),
+                subtitle: subtitle ?? (type == .artist ? tr(.artist) : tr(.album)),
                 thumbnailUrl: artwork, type: type)
             router.open(
                 type == .artist ? .artist(browseId: browseId, seed: seed) : .album(browseId: browseId, seed: seed))
@@ -335,7 +335,7 @@ struct ReplayPage: View {
                 if hit.thumbnailUrl == nil { hit.thumbnailUrl = artwork }
                 router.open(.item(hit))
             } else {
-                player.notice = QueueNotice(message: L10n.couldntFind(name), symbol: nil)
+                player.notice = QueueNotice(message: tr(.couldntFind(name)), symbol: nil)
             }
         }
     }

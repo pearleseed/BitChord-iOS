@@ -1,4 +1,5 @@
 import XCTest
+import os
 
 @testable import StreamResolution
 
@@ -85,11 +86,14 @@ final class StreamVisitorDataStoreTests: XCTestCase {
     }
 
     func testRefreshTakesAFreshId() async {
-        var served = 0
+        let served = OSAllocatedUnfairLock(initialState: 0)
         let server = StreamStubServer { _ in
-            served += 1
+            let n = served.withLock {
+                $0 += 1
+                return $0
+            }
             return .text(
-                #"<script>ytcfg.set({"VISITOR_DATA":"Cg\#(String(repeating: "A", count: 40))\#(served)"})</script>"#)
+                #"<script>ytcfg.set({"VISITOR_DATA":"Cg\#(String(repeating: "A", count: 40))\#(n)"})</script>"#)
         }
         let store = StreamVisitorDataStore(session: server.session)
         let first = await store.visitorData()
@@ -111,26 +115,36 @@ final class StreamVisitorDataStoreTests: XCTestCase {
         XCTAssertEqual(refreshed, shellVisitor)
     }
 
-    func testPersistsAcrossInstancesUntilItAges() async {
+    private static func makeDefaults(suiteName: String) throws -> sending UserDefaults {
+        try XCTUnwrap(UserDefaults(suiteName: suiteName))
+    }
+
+    func testPersistsAcrossInstancesUntilItAges() async throws {
         let clock = StreamTestClock()
         let server = shellServer()
+        let name = try XCTUnwrap(suiteName)
         let first = StreamVisitorDataStore(
-            session: server.session, defaults: defaults, maxAge: 3600, now: clock.function)
+            session: server.session, defaults: try Self.makeDefaults(suiteName: name), maxAge: 3600,
+            now: clock.function)
         _ = await first.visitorData()
         let relaunched = StreamVisitorDataStore(
-            session: server.session, defaults: defaults, maxAge: 3600, now: clock.function)
+            session: server.session, defaults: try Self.makeDefaults(suiteName: name), maxAge: 3600,
+            now: clock.function)
         let fromDisk = await relaunched.current
         XCTAssertEqual(fromDisk, shellVisitor)
         clock.advance(3601)
         let aged = StreamVisitorDataStore(
-            session: server.session, defaults: defaults, maxAge: 3600, now: clock.function)
+            session: server.session, defaults: try Self.makeDefaults(suiteName: name), maxAge: 3600,
+            now: clock.function)
         let nothing = await aged.current
         XCTAssertNil(nothing)
     }
 
-    func testInvalidateForgetsTheIdEverywhere() async {
+    func testInvalidateForgetsTheIdEverywhere() async throws {
         let server = shellServer()
-        let store = StreamVisitorDataStore(session: server.session, defaults: defaults)
+        let name = try XCTUnwrap(suiteName)
+        let store = StreamVisitorDataStore(
+            session: server.session, defaults: try Self.makeDefaults(suiteName: name))
         _ = await store.visitorData()
         await store.invalidate()
         let gone = await store.current

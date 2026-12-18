@@ -117,11 +117,15 @@ enum AllocationCounter {
     typealias Logger = @convention(c) (UInt32, UInt, UInt, UInt, UInt, UInt32) -> Void
 
     /// [0] allocations counted, [1] the watched thread (as a bit pattern), [2] re-entrancy guard.
-    private static let state: UnsafeMutablePointer<UInt> = {
+    private static let stateAddress: UInt = {
         let state = UnsafeMutablePointer<UInt>.allocate(capacity: 3)
         state.initialize(repeating: 0, count: 3)
-        return state
+        return UInt(bitPattern: state)
     }()
+
+    private static var state: UnsafeMutablePointer<UInt> {
+        UnsafeMutablePointer<UInt>(bitPattern: stateAddress)!
+    }
 
     private static let logger: Logger = { type, _, _, _, _, _ in
         // Bit 1 marks an allocation (MALLOC_LOG_TYPE_ALLOCATE); frees are not counted.

@@ -7,14 +7,18 @@
     }
   ],
   "defaultOptions": {
+    "codeCoverage": true,
+    "mainThreadCheckerEnabled": true,
     "targetForVariableExpansion": {
       "containerPath": "container:BitChord.xcodeproj",
       "identifier": "BC0000000000000000000011",
       "name": "BitChord"
-    }
+    },
+    "testExecutionOrdering": "random"
   },
   "testTargets": [
     {
+      "parallelizable": true,
       "target": {
         "containerPath": "container:BitChord.xcodeproj",
         "identifier": "BC0000000000000000000012",
@@ -22,6 +26,7 @@
       }
     },
     {
+      "parallelizable": true,
       "target": {
         "containerPath": "container:../BitChordKit",
         "identifier": "BitChordCoreTests",
@@ -29,6 +34,7 @@
       }
     },
     {
+      "parallelizable": true,
       "target": {
         "containerPath": "container:../BitChordKit",
         "identifier": "InnerTubeTests",
@@ -36,6 +42,7 @@
       }
     },
     {
+      "parallelizable": true,
       "target": {
         "containerPath": "container:../BitChordKit",
         "identifier": "StreamResolutionTests",
@@ -43,6 +50,7 @@
       }
     },
     {
+      "parallelizable": true,
       "target": {
         "containerPath": "container:../BitChordKit",
         "identifier": "PlaybackQueueTests",
@@ -50,6 +58,7 @@
       }
     },
     {
+      "parallelizable": true,
       "target": {
         "containerPath": "container:../BitChordKit",
         "identifier": "AudioDSPTests",
@@ -57,6 +66,7 @@
       }
     },
     {
+      "parallelizable": true,
       "target": {
         "containerPath": "container:../BitChordKit",
         "identifier": "PlaybackTests",
@@ -64,6 +74,7 @@
       }
     },
     {
+      "parallelizable": true,
       "target": {
         "containerPath": "container:../BitChordKit",
         "identifier": "AutomixTests",
@@ -71,6 +82,7 @@
       }
     },
     {
+      "parallelizable": true,
       "target": {
         "containerPath": "container:../BitChordKit",
         "identifier": "LyricsTests",
@@ -78,6 +90,7 @@
       }
     },
     {
+      "parallelizable": true,
       "target": {
         "containerPath": "container:../BitChordKit",
         "identifier": "DownloadsTests",
@@ -85,6 +98,7 @@
       }
     },
     {
+      "parallelizable": true,
       "target": {
         "containerPath": "container:../BitChordKit",
         "identifier": "SourcesTests",
@@ -92,6 +106,7 @@
       }
     },
     {
+      "parallelizable": true,
       "target": {
         "containerPath": "container:../BitChordKit",
         "identifier": "NetworkLibraryTests",
@@ -99,6 +114,7 @@
       }
     },
     {
+      "parallelizable": true,
       "target": {
         "containerPath": "container:../BitChordKit",
         "identifier": "ListenTogetherTests",
@@ -106,6 +122,7 @@
       }
     },
     {
+      "parallelizable": true,
       "target": {
         "containerPath": "container:../BitChordKit",
         "identifier": "IntegrationsTests",
@@ -113,6 +130,7 @@
       }
     },
     {
+      "parallelizable": true,
       "target": {
         "containerPath": "container:../BitChordKit",
         "identifier": "ReplayTests",
@@ -120,6 +138,7 @@
       }
     },
     {
+      "parallelizable": true,
       "target": {
         "containerPath": "container:../BitChordKit",
         "identifier": "CanvasTests",
@@ -127,6 +146,7 @@
       }
     },
     {
+      "parallelizable": true,
       "target": {
         "containerPath": "container:../BitChordKit",
         "identifier": "ThemingTests",
@@ -134,6 +154,7 @@
       }
     },
     {
+      "parallelizable": true,
       "target": {
         "containerPath": "container:../BitChordKit",
         "identifier": "AudioCacheTests",
@@ -141,6 +162,7 @@
       }
     },
     {
+      "parallelizable": true,
       "target": {
         "containerPath": "container:../BitChordKit",
         "identifier": "PlaybackPolicyTests",

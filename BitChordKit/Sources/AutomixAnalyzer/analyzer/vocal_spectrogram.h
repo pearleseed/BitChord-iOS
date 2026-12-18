@@ -41,8 +41,11 @@
 
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <vector>
+
+#include "float_view.h"
 
 namespace bitchord::smart {
 
@@ -72,7 +75,7 @@ struct VocalSpectrogram {
  * Callers treat that as "no mask available" and skip the vocal duck.
  */
 VocalSpectrogram ComputeVocalSpectrogram(
-  const std::vector<std::vector<float>>& channels,
+  const std::array<FloatView, kVocalSpectrogramChannels>& channels,
   double sample_rate
 );
 

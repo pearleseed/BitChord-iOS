@@ -21,7 +21,7 @@ extension StreamResolver {
             let milliseconds = Int(now().timeIntervalSince(started) * 1000)
             streamLog.debug(
                 """
-                resolved \(videoId, privacy: .public) via \(found.profileId, privacy: .public) after its\
+                resolved \(videoId, privacy: .private) via \(found.profileId, privacy: .public) after its\
                  warm-up, in \(milliseconds)ms
                 """
             )

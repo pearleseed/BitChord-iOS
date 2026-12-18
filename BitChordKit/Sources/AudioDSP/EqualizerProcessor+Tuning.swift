@@ -1,3 +1,4 @@
+import Accelerate
 import Foundation
 import os
 
@@ -22,10 +23,14 @@ extension EqualizerProcessor {
         var currentBalance: Float = 0
         /// Two integrator states per section, per channel.
         var filterState: UnsafeMutablePointer<Float>?
+        var filterStateCapacity = 0
         var filterStateCount = 0
         /// Output trim per channel: make-up attenuation, and balance where stereo.
         var channelGain: UnsafeMutablePointer<Float>?
+        var channelGainCapacity = 0
         var channelGainCount = 0
+        var biquadSynced = false
+        var biquadDirty = true
     }
 
     // ---- Settings side -----------------------------------------------------
@@ -90,18 +95,24 @@ extension EqualizerProcessor {
         renderState.pointee.sampleRate = Float(sampleRate)
         renderState.pointee.channelCount = max(channelCount, 0)
         let required = renderState.pointee.channelCount * EqualizerLayout.slotCount * 2
-        if renderState.pointee.filterStateCount != required {
+        if required > renderState.pointee.filterStateCapacity {
             renderState.pointee.filterState?.deallocate()
             renderState.pointee.filterState = required > 0 ? .allocate(capacity: required) : nil
-            renderState.pointee.filterStateCount = required
+            renderState.pointee.filterStateCapacity = required
         }
+        renderState.pointee.filterStateCount = required
         renderState.pointee.filterState?.initialize(repeating: 0, count: required)
-        if renderState.pointee.channelGainCount != renderState.pointee.channelCount {
+        if renderState.pointee.channelCount > renderState.pointee.channelGainCapacity {
             renderState.pointee.channelGain?.deallocate()
-            renderState.pointee.channelGain = channelCount > 0 ? .allocate(capacity: channelCount) : nil
-            renderState.pointee.channelGainCount = renderState.pointee.channelCount
+            renderState.pointee.channelGain =
+                renderState.pointee.channelCount > 0 ? .allocate(capacity: renderState.pointee.channelCount) : nil
+            renderState.pointee.channelGainCapacity = renderState.pointee.channelCount
         }
+        renderState.pointee.channelGainCount = renderState.pointee.channelCount
         renderState.pointee.channelGain?.initialize(repeating: 1, count: renderState.pointee.channelGainCount)
+        biquadDelay.update(repeating: 0, count: Self.preallocatedChannelCapacity * Self.biquadDelayPerChannel)
+        renderState.pointee.biquadSynced = true
+        renderState.pointee.biquadDirty = true
         running.update(repeating: false, count: EqualizerLayout.slotCount)
         snapToTarget()
     }
@@ -120,11 +131,60 @@ extension EqualizerProcessor {
             let channelGain = renderState.pointee.channelGain
         else { return }
 
-        let target = targets.acquire().values
+        let (target, isNewTarget) = targets.acquire()
+        if isNewTarget {
+            renderState.pointee.biquadDirty = true
+        }
         if isFlat(target) && isSettled(target) { return }
 
         let stride = channels.stride
         let slots = EqualizerLayout.slotCount
+
+        if renderState.pointee.biquadSynced, isSettled(target),
+            channelCount <= Self.preallocatedChannelCapacity,
+            let setup = biquadSetup
+        {
+            if renderState.pointee.biquadDirty {
+                _ = prepareSections()
+                prepareChannelGains()
+                syncBiquadCoefficients(setup: setup)
+                renderState.pointee.biquadDirty = false
+            }
+            let vStride = vDSP_Stride(stride)
+            var zero: Float = 0
+            var channel = 0
+            while channel < channelCount {
+                let base = channels.base(of: channel)
+                let delay = biquadDelay + channel * Self.biquadDelayPerChannel
+                var gain = channelGain[channel]
+                var offset = 0
+                var remaining = frameCount
+                while remaining > 0 {
+                    let chunk = min(remaining, Self.biquadScratchCapacity)
+                    let length = vDSP_Length(chunk)
+                    let ptr = base + offset * stride
+                    if stride == 1 {
+                        biquadScratch.update(from: ptr, count: chunk)
+                    } else {
+                        vDSP_vsadd(ptr, vStride, &zero, biquadScratch, 1, length)
+                    }
+                    vDSP_biquad(setup, delay, biquadScratch, 1, biquadScratch, 1, length)
+                    if gain != 1 {
+                        vDSP_vsmul(biquadScratch, 1, &gain, ptr, vStride, length)
+                    } else if stride == 1 {
+                        ptr.update(from: biquadScratch, count: chunk)
+                    } else {
+                        vDSP_vsadd(biquadScratch, 1, &zero, ptr, vStride, length)
+                    }
+                    offset += chunk
+                    remaining -= chunk
+                }
+                channel += 1
+            }
+            return
+        }
+
+        renderState.pointee.biquadSynced = false
         var remaining = frameCount
         var frameOffset = 0
         while remaining > 0 {
@@ -171,17 +231,22 @@ extension EqualizerProcessor {
         if let filterState = render.pointee.filterState {
             filterState.update(repeating: 0, count: render.pointee.filterStateCount)
         }
+        biquadDelay.update(repeating: 0, count: Self.preallocatedChannelCapacity * Self.biquadDelayPerChannel)
+        render.pointee.biquadSynced = true
+        render.pointee.biquadDirty = true
         running.update(repeating: false, count: EqualizerLayout.slotCount)
         snapToTarget()
     }
 
     public func reset() {
         let renderState = render
-        renderState.pointee.filterState?.deallocate()
-        renderState.pointee.filterState = nil
+        if renderState.pointee.filterStateCount > 0 {
+            renderState.pointee.filterState?.update(repeating: 0, count: renderState.pointee.filterStateCount)
+        }
+        biquadDelay.update(repeating: 0, count: Self.preallocatedChannelCapacity * Self.biquadDelayPerChannel)
+        renderState.pointee.biquadSynced = false
+        renderState.pointee.biquadDirty = true
         renderState.pointee.filterStateCount = 0
-        renderState.pointee.channelGain?.deallocate()
-        renderState.pointee.channelGain = nil
         renderState.pointee.channelGainCount = 0
         renderState.pointee.channelCount = 0
         renderState.pointee.sampleRate = 0
@@ -300,6 +365,37 @@ extension EqualizerProcessor {
         coeffA1[slot] = decimal
         coeffA2[slot] = gain * decimal
         coeffA3[slot] = gain * (gain * decimal)
+    }
+
+    private func syncBiquadCoefficients(setup: vDSP_biquad_Setup) {
+        let slots = EqualizerLayout.slotCount
+        var slot = 0
+        while slot < slots {
+            let offset = slot * 5
+            if running[slot] {
+                let a1 = coeffA1[slot]
+                let a2 = coeffA2[slot]
+                let a3 = coeffA3[slot]
+                let m0 = mixInput[slot]
+                let m1 = mixBand[slot]
+                let m2 = mixLow[slot]
+                let denA1 = 2 * (a3 - a1)
+                let denA2 = 2 * (a1 + a3) - 1
+                biquadCoeffs[offset] = m0 + m1 * a2 + m2 * a3
+                biquadCoeffs[offset + 1] = m0 * denA1 + 2 * m2 * a3
+                biquadCoeffs[offset + 2] = m0 * denA2 - m1 * a2 + m2 * a3
+                biquadCoeffs[offset + 3] = denA1
+                biquadCoeffs[offset + 4] = denA2
+            } else {
+                biquadCoeffs[offset] = 1
+                biquadCoeffs[offset + 1] = 0
+                biquadCoeffs[offset + 2] = 0
+                biquadCoeffs[offset + 3] = 0
+                biquadCoeffs[offset + 4] = 0
+            }
+            slot += 1
+        }
+        vDSP_biquad_SetCoefficientsSingle(setup, biquadCoeffs, 0, vDSP_Length(slots))
     }
 
     private func prepareChannelGains() {

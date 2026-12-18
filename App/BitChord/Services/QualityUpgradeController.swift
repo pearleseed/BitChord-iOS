@@ -133,7 +133,7 @@ final class QualityUpgradeController {
         nerdStats: NerdStats = .shared,
         settings: AppSettings,
         isPinned: @escaping (String) -> Bool = { OriginalVersion.shared.isPinned($0) },
-        nowMs: @escaping () -> Int64 = { Int64(ProcessInfo.processInfo.systemUptime * 1_000) },
+        nowMs: @escaping () -> Int64 = { MonotonicClock.uptimeMilliseconds() },
         minRemaining: TimeInterval? = nil,
         proofClock: ProofClock? = nil,
         prove: (@MainActor (Song, ResolvedStream, String) async -> TimeInterval?)? = nil,

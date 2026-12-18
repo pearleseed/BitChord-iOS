@@ -28,10 +28,10 @@ public enum WebDavConfig {
     public static func isConfigured(_ url: String) -> Bool {
         let normalized = normalizeUrl(url)
         let lower = normalized.lowercased()
-        guard lower.hasPrefix("http://") || lower.hasPrefix("https://") else { return false }
-        // "not a url" normalizes to "https://not a url" — only a parseable
-        // host counts as configured.
-        return hostOf(normalized) != nil
+        guard let host = hostOf(normalized) else { return false }
+        if lower.hasPrefix("https://") { return true }
+        // Cleartext HTTP is permitted only on local/LAN hosts.
+        return lower.hasPrefix("http://") && NetworkHostPolicy.isLocalNetworkHost(host)
     }
 
     public static func basicAuthHeader(username: String, password: String) -> String? {

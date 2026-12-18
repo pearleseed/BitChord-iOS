@@ -200,21 +200,34 @@ final class WidgetSnapshotObserver: PlaybackEventObserver {
         let videoId = snapshot.videoId
         let loadImage = self.loadImage
         artworkTask = Task { [weak self] in
-            guard let image = await loadImage(url),
+            guard let image = await loadImage(url), !Task.isCancelled else { return }
+            let encoded = await Task.detached(priority: .utility) {
+                WidgetArt.makeEncoded(from: image)
+            }.value
+            guard let encoded, !Task.isCancelled else { return }
+            let coverFile = container.appending(path: NowPlayingSnapshot.artworkFileName)
+            let softFile = container.appending(path: NowPlayingSnapshot.softenedArtworkFileName)
+            let bodyFile = container.appending(path: NowPlayingSnapshot.bodyArtworkFileName)
+            let wrote = await Task.detached(priority: .utility) {
+                do {
+                    try encoded.cover.write(to: coverFile, options: .atomic)
+                    try encoded.softened.write(to: softFile, options: .atomic)
+                    try encoded.body.write(to: bodyFile, options: .atomic)
+                    return true
+                } catch {
+                    return false
+                }
+            }.value
+            // Checked before publishing: after a quick skip an older cover can arrive
+            // after the newer one, and must not publish stale artwork metadata.
+            guard wrote,
                 !Task.isCancelled,
-                let data = image.jpegData(compressionQuality: 0.85)
-            else { return }
-            // Checked before the file is touched: after a quick skip an older cover can arrive
-            // after the newer one, and must not overwrite the single shared file under it.
-            guard !Task.isCancelled,
                 let self,
                 self.artworkGeneration == generation,
                 var snapshot = self.lastWritten,
                 snapshot.videoId == videoId,
                 snapshot.artworkURL == raw
             else { return }
-            let file = container.appending(path: NowPlayingSnapshot.artworkFileName)
-            guard (try? data.write(to: file, options: .atomic)) != nil else { return }
             snapshot.artworkFileName = NowPlayingSnapshot.artworkFileName
             snapshot.save(to: self.defaults)
             self.lastWritten = snapshot

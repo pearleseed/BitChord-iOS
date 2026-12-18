@@ -350,6 +350,14 @@ extension PlaybackQueueController {
         lastPlayed?.flush()
     }
 
+    /// Non-blocking async variant for app-backgrounding hooks wrapped in `beginBackgroundTask`.
+    public func flushPersistenceAsync(positionMs: Int64? = nil, isPlaying: Bool? = nil) async {
+        if let positionMs { playheadMs = max(positionMs, 0) }
+        if let isPlaying { self.isPlaying = isPlaying }
+        savePlaybackState()
+        await lastPlayed?.flushAsync()
+    }
+
     // MARK: - Listen Together
 
     /// Puts the personal queue aside on joining a party. Returns whether anything was stashed.

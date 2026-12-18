@@ -103,7 +103,7 @@ extension NowPlayingScreenTests {
         // Taken hold of part-way through the wait.
         model.scrub.release()
         let wait = Task { await model.hideLyricsControlsWhenIdle(after: .milliseconds(600)) }
-        try? await Task.sleep(for: .milliseconds(100))
+        await settleAsyncTasks()
         let released = model.lyricsControlsIdleKey
         model.volumeDragging = true
         XCTAssertNotEqual(
@@ -131,13 +131,13 @@ extension NowPlayingScreenTests {
         let window = try XCTUnwrap(host.view.window)
 
         await waitUntil("the deck is up under the lyrics") {
-            host.view.accessibilityElement(labeled: L10n.widgetNext) != nil
+            host.view.accessibilityElement(labeled: tr(.widgetNext)) != nil
         }
         attach(windowFrame(window, "np-lyrics-deck-up"), "lyrics, deck up")
         await waitUntil("the deck stood down", timeout: 8) {
-            host.view.accessibilityElement(labeled: L10n.widgetNext) == nil
+            host.view.accessibilityElement(labeled: tr(.widgetNext)) == nil
         }
-        try await Task.sleep(for: .milliseconds(600))
+        await settleAsyncTasks(ticks: 16)
         attach(windowFrame(window, "np-lyrics-deck-away"), "lyrics, deck away")
     }
 

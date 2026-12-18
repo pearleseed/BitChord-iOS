@@ -32,7 +32,7 @@ extension SpotifyCanvasTests {
 
     /// Encodes a canvaz-cache response the way Spotify sends it: field 1 = canvas messages,
     /// each with id = 1, canvas_url = 2, track_uri = 5.
-    func canvazResponse(url: String, trackURI: String) -> Data {
+    static func canvazResponse(url: String, trackURI: String) -> Data {
         var canvas = Data()
         canvas.append(SpotifyCanvas.protobufField(field: 1, wireType: 2))
         canvas.append(SpotifyCanvas.protobufString("canvas-id-1"))
@@ -54,7 +54,7 @@ extension SpotifyCanvasTests {
         stub.register(host: "clienttoken.spotify.com", response: .status(400))
         let canvasURL = "https://example.com/spotify-canvas/abc.cnvs.mp4"
         stub.register(host: "spclient.wg.spotify.com", path: "/canvaz-cache/v0/canvases") { _ in
-            .data(self.canvazResponse(url: canvasURL, trackURI: "spotify:track:0VjIjW4GlUZAMYd2vXMi3b"))
+            .data(Self.canvazResponse(url: canvasURL, trackURI: "spotify:track:0VjIjW4GlUZAMYd2vXMi3b"))
         }
         let (canvas, _) = self.canvas(stub, harvester: harvester())
 
@@ -84,7 +84,7 @@ extension SpotifyCanvasTests {
         stub.register(host: "api.spotify.com") { _ in .status(429) }
         let canvasURL = "https://example.com/spotify-canvas/pathfinder.cnvs.mp4"
         stub.register(host: "spclient.wg.spotify.com", path: "/canvaz-cache/v0/canvases") { _ in
-            .data(self.canvazResponse(url: canvasURL, trackURI: "spotify:track:0VjIjW4GlUZAMYd2vXMi3b"))
+            .data(Self.canvazResponse(url: canvasURL, trackURI: "spotify:track:0VjIjW4GlUZAMYd2vXMi3b"))
         }
         let (canvas, _) = self.canvas(stub, harvester: harvester())
 
@@ -110,13 +110,13 @@ extension SpotifyCanvasTests {
         stub.register(host: "api.spotify.com") { _ in .status(429) }
         stub.register(host: "spclient.wg.spotify.com", path: "/canvaz-cache/v0/canvases") { _ in
             .data(
-                self.canvazResponse(
+                Self.canvazResponse(
                     url: "https://example.com/spotify-canvas/pathfinder.cnvs.mp4",
                     trackURI: "spotify:track:0VjIjW4GlUZAMYd2vXMi3b"))
         }
     }
 
-    func pathfinderBody(name: String, artist: String) -> String {
+    static func pathfinderBody(name: String, artist: String) -> String {
         """
         {"data":{"searchV2":{"tracksV2":{"items":[{"item":{"data":{"__typename":"Track",\
         "uri":"spotify:track:0VjIjW4GlUZAMYd2vXMi3b","name":"\(name)",\
@@ -126,7 +126,7 @@ extension SpotifyCanvasTests {
 
     func testPathfinderHitForADifferentTrackIsRejected() async {
         let stub = URLProtocolStub()
-        registerPathfinder(stub, body: pathfinderBody(name: "Blinding Lights Karaoke", artist: "Cover Band"))
+        registerPathfinder(stub, body: Self.pathfinderBody(name: "Blinding Lights Karaoke", artist: "Cover Band"))
         let (canvas, _) = self.canvas(stub, harvester: harvester())
 
         let found = await canvas.search(title: "Blinding Lights", artist: "The Weeknd", album: "After Hours")
@@ -136,7 +136,7 @@ extension SpotifyCanvasTests {
 
     func testPathfinderHitForTheRightTrackIsKept() async throws {
         let stub = URLProtocolStub()
-        registerPathfinder(stub, body: pathfinderBody(name: "Blinding Lights", artist: "The Weeknd"))
+        registerPathfinder(stub, body: Self.pathfinderBody(name: "Blinding Lights", artist: "The Weeknd"))
         let (canvas, _) = self.canvas(stub, harvester: harvester())
 
         let found = await canvas.search(title: "Blinding Lights", artist: "The Weeknd", album: "After Hours")
@@ -151,7 +151,7 @@ extension SpotifyCanvasTests {
         stub.register(host: "clienttoken.spotify.com", response: .status(400))
         stub.register(host: "spclient.wg.spotify.com", path: "/canvaz-cache/v0/canvases") { _ in
             .data(
-                self.canvazResponse(
+                Self.canvazResponse(
                     url: "https://example.com/spotify-canvas/other.cnvs.mp4",
                     trackURI: "spotify:track:someOtherTrack"))
         }
@@ -172,7 +172,7 @@ extension SpotifyCanvasTests {
         stub.register(host: "clienttoken.spotify.com", response: .status(400))
         let canvasURL = "https://example.com/spotify-canvas/album.cnvs.mp4"
         stub.register(host: "spclient.wg.spotify.com", path: "/canvaz-cache/v0/canvases") { _ in
-            .data(self.canvazResponse(url: canvasURL, trackURI: "spotify:track:0VjIjW4GlUZAMYd2vXMi3b"))
+            .data(Self.canvazResponse(url: canvasURL, trackURI: "spotify:track:0VjIjW4GlUZAMYd2vXMi3b"))
         }
         let (canvas, _) = self.canvas(stub, harvester: harvester())
 

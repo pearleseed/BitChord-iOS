@@ -39,7 +39,7 @@ enum SongCacheLimit {
     /// The row's subtitle: a warning once the limit is large enough to crowd a phone.
     static func subtitle(megabytes localMegabytes: Int) -> String {
         localMegabytes > warningMB
-            ? L10n.songCacheLargeSubtitle(format(megabytes: localMegabytes)) : L10n.songCacheLimitSubtitle
+            ? tr(.songCacheLargeSubtitle(format(megabytes: localMegabytes))) : tr(.songCacheLimitSubtitle)
     }
 }
 
@@ -97,11 +97,14 @@ struct SettingsBackup {
     }
 
     /// The file's bytes, and how many months of listening it carries.
-    func export() throws -> (data: Data, months: Int) {
-        let listening = stats.exportAll()
-        let data = try ReplayBackup.encode(
-            versionName: versionName, settings: settings.exportPrefs(), listening: listening)
-        return (data, listening.count)
+    func export() async throws -> (data: Data, months: Int) {
+        let preferences = settings.exportPrefs()
+        return try await Task.detached(priority: .userInitiated) { [stats, versionName] in
+            let listening = stats.exportAll()
+            let data = try ReplayBackup.encode(
+                versionName: versionName, settings: preferences, listening: listening)
+            return (data, listening.count)
+        }.value
     }
 
     /// Replaces this device's history and settings with the file's. Validated whole and staged with
@@ -111,8 +114,8 @@ struct SettingsBackup {
     func restore(
         from data: Data,
         confirmed: Bool = true,
-        applyListening: (([ReplayStoredBucket]) throws -> Void)? = nil,
-        applySettings: (([String: SettingValue]) throws -> Void)? = nil
+        applyListening: (@Sendable ([ReplayStoredBucket]) throws -> Void)? = nil,
+        applySettings: (@Sendable ([String: SettingValue]) throws -> Void)? = nil
     ) throws -> ReplayBackupFile.Summary {
         try BackupRestorePolicy.restoreManualBackup(
             from: data,
@@ -129,20 +132,20 @@ struct SettingsBackup {
 
     /// "3 months of listening" — the unit a backup is actually measured in.
     static func countOfMonths(_ months: Int) -> String {
-        months == 0 ? L10n.noListeningHistory : L10n.listeningMonthCount(months)
+        months == 0 ? tr(.noListeningHistory) : tr(.listeningMonthCount(months))
     }
 
     static func exportStatus(_ result: Result<Int, Error>) -> String {
         switch result {
-        case .success(let months): return L10n.exportSucceeded(countOfMonths(months))
-        case .failure(let error): return L10n.exportFailed(message(of: error))
+        case .success(let months): return tr(.exportSucceeded(countOfMonths(months)))
+        case .failure(let error): return tr(.exportFailed(message(of: error)))
         }
     }
 
     static func importStatus(_ result: Result<ReplayBackupFile.Summary, Error>) -> String {
         switch result {
-        case .success(let summary): return L10n.importSucceeded(countOfMonths(summary.months), summary.from)
-        case .failure(let error): return L10n.importFailed(message(of: error))
+        case .success(let summary): return tr(.importSucceeded(countOfMonths(summary.months), summary.from))
+        case .failure(let error): return tr(.importFailed(message(of: error)))
         }
     }
 
@@ -156,6 +159,6 @@ struct SettingsBackup {
             }
         }
         let text = error.localizedDescription
-        return text.isEmpty ? L10n.unknownError : text
+        return text.isEmpty ? tr(.unknownError) : text
     }
 }

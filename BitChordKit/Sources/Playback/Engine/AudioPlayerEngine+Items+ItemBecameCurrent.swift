@@ -141,7 +141,7 @@ extension AudioPlayerEngine {
     /// the deck; called again from there.
     func preloadUpcoming() {
         guard let next = upcomingItem else {
-            preloadTask?.cancel()
+            tasks.preload?.cancel()
             active.removeQueued()
             return
         }
@@ -149,14 +149,14 @@ extension AudioPlayerEngine {
         if let queued = active.queued, queued.item.id == next.id { return }
         // Every refresh of the queue asks again; restarting an open that is already under way for
         // this very item would only throw its resolve away and start another.
-        if let running = preloadTask, !running.isCancelled, preloadingItemID == next.id { return }
-        preloadTask?.cancel()
+        if let running = tasks.preload, !running.isCancelled, preloadingItemID == next.id { return }
+        tasks.preload?.cancel()
         active.removeQueued()
         let deck = active
         preloadingItemID = next.id
         preloadGeneration += 1
         let generation = preloadGeneration
-        preloadTask = Task { [weak self] in
+        tasks.preload = Task { [weak self] in
             guard let self else { return }
             // Done, one way or another: the next refresh may start it again (a failed open is retried).
             defer { if generation == self.preloadGeneration { self.preloadingItemID = nil } }
@@ -166,7 +166,8 @@ extension AudioPlayerEngine {
                     return
                 }
                 if self.skipSilence,
-                    let target = self.silenceMaps[next.id]?.startPosition(policy: self.configuration.skipSilencePolicy)
+                    let target = self.skipSilenceState.maps[next.id]?.startPosition(
+                        policy: self.configuration.skipSilencePolicy)
                 {
                     // Pre-seeked while queued, so the gapless advance lands past the silent intro.
                     await entry.playerItem.seek(

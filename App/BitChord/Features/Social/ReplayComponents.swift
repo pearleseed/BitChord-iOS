@@ -76,6 +76,8 @@ struct ReplayWalletCard: View {
     let holder: String
     let memberSince: String?
     let action: () -> Void
+    @ScaledMetric(relativeTo: .title) private var valueSize: CGFloat = 27
+    @ScaledMetric(relativeTo: .caption2) private var captionMicroSize: CGFloat = 7
 
     var body: some View {
         Button(action: action) {
@@ -106,8 +108,8 @@ struct ReplayWalletCard: View {
     private var face: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 10) {
-                Text(L10n.yourListeningExperience.uppercased(with: ReplayText.locale))
-                    .font(.system(size: 11, weight: .bold))
+                Text(tr(.yourListeningExperience).uppercased(with: ReplayText.locale))
+                    .font(.caption2.weight(.bold))
                     .tracking(1.4)
                     .foregroundStyle(.white.opacity(0.72))
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -115,24 +117,24 @@ struct ReplayWalletCard: View {
             }
             Spacer(minLength: 0)
             Text(card.value)
-                .font(.system(size: 27, weight: .heavy))
+                .font(.system(size: valueSize, weight: .heavy))
                 .foregroundStyle(ReplayInk.polished)
                 .shadow(color: .black.opacity(0.6), radius: 2, y: 1.2)
                 .lineLimit(2)
                 .minimumScaleFactor(0.7)
             Text(card.label.uppercased(with: ReplayText.locale))
-                .font(.system(size: 11, weight: .bold))
+                .font(.caption2.weight(.bold))
                 .tracking(1.8)
                 .foregroundStyle(.white.opacity(0.65))
             Spacer(minLength: 0).frame(maxHeight: .infinity).layoutPriority(-1)
             HStack(alignment: .bottom, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     ReplayEmbossed(
-                        text: (holder.isEmpty ? L10n.defaultReplayHolder : holder).uppercased(with: ReplayText.locale),
+                        text: (holder.isEmpty ? tr(.defaultReplayHolder) : holder).uppercased(with: ReplayText.locale),
                         size: 13)
                     if let detail = card.detail {
                         Text(detail)
-                            .font(.system(size: 11))
+                            .font(.caption2)
                             .foregroundStyle(.white.opacity(0.6))
                             .lineLimit(1)
                     }
@@ -140,8 +142,8 @@ struct ReplayWalletCard: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if let memberSince {
                     VStack(alignment: .trailing, spacing: 1) {
-                        Text(L10n.memberSince.uppercased(with: ReplayText.locale))
-                            .font(.system(size: 7, weight: .semibold))
+                        Text(tr(.memberSince).uppercased(with: ReplayText.locale))
+                            .font(.system(size: captionMicroSize, weight: .semibold))
                             .tracking(0.8)
                             .multilineTextAlignment(.trailing)
                             .foregroundStyle(.white.opacity(0.55))
@@ -158,10 +160,16 @@ struct ReplayWalletCard: View {
 /// The BitChord mark as the app draws it on iOS (no vector logo ships in the asset catalog).
 struct ReplayLogo: View {
     var height: CGFloat
+    @ScaledMetric private var scaledSize: CGFloat
+
+    init(height: CGFloat) {
+        self.height = height
+        _scaledSize = ScaledMetric(wrappedValue: height * 0.9, relativeTo: .body)
+    }
 
     var body: some View {
         Image(systemName: ReplayLogo.symbol)
-            .font(.system(size: height * 0.9, weight: .semibold))
+            .font(.system(size: scaledSize, weight: .semibold))
             .foregroundStyle(.white)
             .frame(height: height)
             .accessibilityHidden(true)
@@ -185,11 +193,16 @@ enum ReplayInk {
 /// dark shadow under a fill lit from above.
 struct ReplayEmbossed: View {
     let text: String
-    let size: CGFloat
+    @ScaledMetric private var scaledSize: CGFloat
+
+    init(text: String, size: CGFloat) {
+        self.text = text
+        _scaledSize = ScaledMetric(wrappedValue: size, relativeTo: .caption)
+    }
 
     var body: some View {
         Text(text)
-            .font(.system(size: size, weight: .semibold, design: .monospaced))
+            .font(.system(size: scaledSize, weight: .semibold, design: .monospaced))
             .tracking(1.6)
             .foregroundStyle(ReplayInk.polished)
             .shadow(color: .black.opacity(0.6), radius: 2, y: 1.2)
@@ -221,13 +234,21 @@ struct ReplayInitialTile<S: Shape>: View {
     let text: String
     let size: CGFloat
     let shape: S
+    @ScaledMetric private var scaledSize: CGFloat
+
+    init(text: String, size: CGFloat, shape: S) {
+        self.text = text
+        self.size = size
+        self.shape = shape
+        _scaledSize = ScaledMetric(wrappedValue: size * 0.42, relativeTo: .body)
+    }
 
     var body: some View {
         let color = Color(replayHue: replayInitialTileHue(for: text) / 360, saturation: 0.55, lightness: 0.45)
         ZStack {
             LinearGradient(colors: [color, color.opacity(0.55)], startPoint: .topLeading, endPoint: .bottomTrailing)
             Text(text.prefix(1).uppercased())
-                .font(.system(size: size * 0.42, weight: .heavy))
+                .font(.system(size: scaledSize, weight: .heavy))
                 .foregroundStyle(.white)
         }
         .frame(width: size, height: size)

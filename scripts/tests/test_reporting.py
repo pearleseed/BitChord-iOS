@@ -106,3 +106,64 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(report.attempt_warning(cases, records), "")
         records["A/Clock/testOne"] = ["passed"]
         self.assertIn("inconsistent", report.attempt_warning(cases, records))
+
+    def test_parameterized_swift_testing_run(self):
+        records = report.attempts([
+            "✔ Test rounding(value:) with 6 test cases passed after 0.001 seconds.",
+            '✘ Test "bad input" with 2 test cases failed after 0.1 seconds.',
+            "↷ Test needsDevice() skipped.",
+            "✔ Test run with 3 tests in 1 suite passed after 0.2 seconds.",
+        ])
+        self.assertEqual(records, {"rounding(value:)": ["passed"], "bad input": ["failed"],
+                                   "needsDevice": ["skipped"]})
+
+    def test_parallel_rows_do_not_count_arguments_as_retries(self):
+        records = report.attempts([
+            "Test case 'Logic/check(value:)' passed on 'Clone 1' (0.001 seconds)",
+            "Test case 'Logic/check(value:)' failed on 'Clone 1' (0.001 seconds)",
+            "Test case 'Logic/check(value:)' passed on 'Clone 1' (0.001 seconds)",
+            "Test case 'Other.testDevice()' skipped on 'Clone 2' (0.002 seconds)",
+        ])
+        self.assertEqual(records, {"Logic/check(value:)": ["failed"], "Other/testDevice": ["skipped"]})
+
+    def test_parallel_rows_infer_only_unique_bundle_names(self):
+        records = {"Clock/start": ["passed"]}
+        cases = {"Kit/Clock/start": "Passed"}
+        self.assertEqual(report.attempt_warning(cases, records), "")
+        cases["App/Clock/start"] = "Passed"
+        self.assertIn("incomplete", report.attempt_warning(cases, records))
+
+    def test_parses_swift_testing_attempts_and_xcresult_cases(self):
+        records = report.attempts([
+            '✔ Test "validates alphabet" passed after 0.001 seconds.',
+            "✘ Test PartyCodeTests/rejectsBadCodes passed.",
+            "Test Case 'ReplayTests.BackupRestorePolicyTests/mayReplace(validated:confirmed:)' passed (0.002 seconds).",
+            "◇ Test skippedCheck skipped.",
+        ])
+        self.assertEqual(
+            records,
+            {
+                "validates alphabet": ["passed"],
+                "PartyCodeTests/rejectsBadCodes": ["passed"],
+                "ReplayTests/BackupRestorePolicyTests/mayReplace(validated:confirmed:)": ["passed"],
+                "skippedCheck": ["skipped"],
+            },
+        )
+        tree = [{
+            "nodeType": "Unit test bundle",
+            "name": "ReplayTests",
+            "children": [{
+                "nodeType": "Test Suite",
+                "name": "BackupRestorePolicyTests",
+                "children": [{
+                    "nodeType": "Test Case",
+                    "nodeIdentifier": "BackupRestorePolicyTests/mayReplace(validated:confirmed:)",
+                    "result": "Passed",
+                    "durationInSeconds": 0.015,
+                    "children": [{"nodeType": "Arguments", "name": "true, true", "result": "Passed"}],
+                }],
+            }],
+        }]
+        cases, seconds = report.case_results(tree)
+        self.assertEqual(cases, {"ReplayTests/BackupRestorePolicyTests/mayReplace(validated:confirmed:)": "Passed"})
+        self.assertAlmostEqual(seconds, 0.015)

@@ -225,7 +225,7 @@ struct PlayerLegacyMeshBackdrop: View {
 }
 
 /// The four blobs at one drift phase; animatable, so a settle glides rather than jumps.
-private struct BlobLayer: View, Animatable {
+private struct BlobLayer: View, @preconcurrency Animatable {
     let colors: MeshGradientColors
     var phase: Double
 

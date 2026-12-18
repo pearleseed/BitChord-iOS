@@ -203,7 +203,7 @@ struct PlayerSleeve: View {
                         .transition(.opacity)
                 } else {
                     Image(systemName: AppSymbol.musicNote)
-                        .font(.system(size: 40, weight: .medium))
+                        .font(.largeTitle.weight(.medium))
                         .foregroundStyle(.white.opacity(0.35))
                         .opacity(blendActive ? min(max(mixProgress, 0), 1) : 1)
                 }
@@ -316,7 +316,7 @@ struct PlayerHighlightButton: View {
 
     var body: some View {
         Button(action: action) {
-            Label(L10n.bestPart, systemImage: "flame.fill")
+            Label(tr(.bestPart), systemImage: "flame.fill")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 12)
@@ -326,7 +326,7 @@ struct PlayerHighlightButton: View {
         }
         .buttonStyle(.plain)
         .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
-        .accessibilityLabel(L10n.bestPart)
+        .accessibilityLabel(tr(.bestPart))
         .accessibilityIdentifier("nowPlaying.bestPart")
     }
 }

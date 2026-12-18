@@ -1,3 +1,4 @@
+import BitChordTestSupport
 import XCTest
 
 @testable import StreamResolution
@@ -80,11 +81,6 @@ final class PoTokenChallengeTests: XCTestCase {
     /// as the web view took, and forever when the call never came back.
     func testTimeoutHelperGivesUp() async {
         let hungCall = Latch()
-        // Ends the hung call much later, so a regression fails this test instead of hanging it.
-        let backstop = Task {
-            try? await Task.sleep(nanoseconds: 30_000_000_000)
-            hungCall.open()
-        }
         do {
             _ = try await withStreamTimeout(0.1) {
                 await hungCall.wait()
@@ -96,7 +92,6 @@ final class PoTokenChallengeTests: XCTestCase {
         }
         XCTAssertFalse(hungCall.isOpen, "the timeout must answer while the call it gave up on is still hung")
         hungCall.open()
-        backstop.cancel()
         let quick = try? await withStreamTimeout(5) { 42 }
         XCTAssertEqual(quick, 42)
     }
@@ -107,18 +102,16 @@ final class PoTokenChallengeTests: XCTestCase {
     func testCancellingTheWaiterThrowsCancellationAtOnce() async {
         for cancelBeforeItStarts in [false, true] {
             let hungCall = Latch()
-            let backstop = Task {
-                try? await Task.sleep(nanoseconds: 30_000_000_000)
-                hungCall.open()
-            }
+            let startedWaiter = AsyncSignal()
             let started = ContinuousClock.now
             let waiter = Task {
                 try await withStreamTimeout(30) {
+                    await startedWaiter.signal()
                     await hungCall.wait()
                     return 1
                 }
             }
-            if !cancelBeforeItStarts { try? await Task.sleep(nanoseconds: 100_000_000) }
+            if !cancelBeforeItStarts { try? await startedWaiter.wait() }
             waiter.cancel()
             do {
                 _ = try await waiter.value
@@ -129,7 +122,6 @@ final class PoTokenChallengeTests: XCTestCase {
             XCTAssertLessThan(started.duration(to: .now), .seconds(5), "the cancel waited for the hung call")
             XCTAssertFalse(hungCall.isOpen)
             hungCall.open()
-            backstop.cancel()
         }
     }
 }

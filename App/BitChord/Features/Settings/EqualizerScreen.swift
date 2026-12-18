@@ -22,9 +22,9 @@ struct EqualizerScreen: View {
         @Bindable var settings = settings
         let enabled = settings.equalizerEnabled
         List {
-            SettingsGroup(footer: L10n.equalizerFooter, topSpacing: 8) {
+            SettingsGroup(footer: tr(.equalizerFooter), topSpacing: 8) {
                 SettingsToggleRow(
-                    symbol: "slider.horizontal.3", title: L10n.equalizer,
+                    symbol: "slider.horizontal.3", title: tr(.equalizer),
                     isOn: Binding(
                         get: { settings.equalizerEnabled },
                         set: { enabled in
@@ -40,7 +40,7 @@ struct EqualizerScreen: View {
             // control is disabled itself, and the block is dimmed.
             Group {
                 SettingsGroup(topSpacing: 18) {
-                    Picker(L10n.equalizer, selection: $settings.equalizerMode) {
+                    Picker(tr(.equalizer), selection: $settings.equalizerMode) {
                         ForEach(EqualizerMode.allCases, id: \.self) { mode in
                             Text(mode.settingsLabel).tag(mode)
                         }
@@ -57,7 +57,7 @@ struct EqualizerScreen: View {
                 case .manual: manualSections
                 }
 
-                SettingsGroup(header: L10n.equalizerBalance, footer: L10n.equalizerBalanceFooter) {
+                SettingsGroup(header: tr(.equalizerBalance), footer: tr(.equalizerBalanceFooter)) {
                     BalanceControl(balance: $settings.equalizerBalance)
                 }
 
@@ -65,10 +65,10 @@ struct EqualizerScreen: View {
                 // system refused) has no samples for a filter to touch. Said plainly rather than
                 // left as a control that answers every touch and changes no sound.
                 if player.signalPath == .spatialPassthrough || player.signalPath == .unprocessed {
-                    SettingsGroup(footer: L10n.equalizerBitstreamFooter) {
+                    SettingsGroup(footer: tr(.equalizerBitstreamFooter)) {
                         SettingsRow(
-                            symbol: "exclamationmark.triangle", title: L10n.equalizerBitstreamTitle,
-                            subtitle: L10n.equalizerBitstreamSubtitle)
+                            symbol: "exclamationmark.triangle", title: tr(.equalizerBitstreamTitle),
+                            subtitle: tr(.equalizerBitstreamSubtitle))
                     }
                 }
             }
@@ -79,7 +79,7 @@ struct EqualizerScreen: View {
             .animation(.easeInOut(duration: 0.22), value: enabled)
         }
         .settingsGroupList()
-        .navigationTitle(L10n.equalizer)
+        .navigationTitle(tr(.equalizer))
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $pickingPreset) { presetSheet }
     }
@@ -90,8 +90,8 @@ struct EqualizerScreen: View {
     private var dynamicSections: some View {
         @Bindable var settings = settings
         SettingsGroup(
-            header: L10n.equalizerTone,
-            footer: settings.equalizerFocused ? L10n.equalizerFocusedFooter : L10n.equalizerBroadFooter
+            header: tr(.equalizerTone),
+            footer: settings.equalizerFocused ? tr(.equalizerFocusedFooter) : tr(.equalizerBroadFooter)
         ) {
             TonePad(tilt: settings.equalizerToneX, contour: settings.equalizerToneY) { horizontal, vertical in
                 settings.equalizerToneX = horizontal
@@ -100,10 +100,10 @@ struct EqualizerScreen: View {
             .listRowSeparator(.hidden)
             ToneReadout(tilt: settings.equalizerToneX, contour: settings.equalizerToneY)
                 .alignmentGuide(.listRowSeparatorLeading) { _ in SettingsMetrics.textInset }
-            EqualizerChoiceRow(label: L10n.equalizerBroad, selected: !settings.equalizerFocused) {
+            EqualizerChoiceRow(label: tr(.equalizerBroad), selected: !settings.equalizerFocused) {
                 settings.equalizerFocused = false
             }
-            EqualizerChoiceRow(label: L10n.equalizerFocused, selected: settings.equalizerFocused) {
+            EqualizerChoiceRow(label: tr(.equalizerFocused), selected: settings.equalizerFocused) {
                 settings.equalizerFocused = true
             }
         }
@@ -116,15 +116,15 @@ struct EqualizerScreen: View {
         @Bindable var settings = settings
         SettingsGroup {
             SettingsRow(
-                symbol: "waveform", title: L10n.equalizerPreset,
+                symbol: "waveform", title: tr(.equalizerPreset),
                 value: EqualizerMath.preset(of: settings.equalizerBands).settingsLabel
             ) {
                 pickingPreset = true
             }
         }
-        SettingsGroup(header: L10n.equalizerBands, footer: L10n.equalizerBandsFooter) {
+        SettingsGroup(header: tr(.equalizerBands), footer: tr(.equalizerBandsFooter)) {
             BandSliders(bands: $settings.equalizerBands)
-            SettingsCenteredActionRow(label: L10n.equalizerReset) {
+            SettingsCenteredActionRow(label: tr(.equalizerReset)) {
                 Haptics.shared.play(.select)
                 settings.equalizerBands = EqualizerPreset.flat.bandsDb
             }
@@ -137,7 +137,7 @@ struct EqualizerScreen: View {
         // listed while it is the one in force.
         let presets = EqualizerPreset.allCases.filter { $0 != .custom || current == .custom }
         return SettingsChoiceSheet(
-            title: L10n.equalizerPreset,
+            title: tr(.equalizerPreset),
             options: presets.map { SettingsChoice(value: $0, label: $0.settingsLabel, selectable: $0 != .custom) },
             selected: current
         ) { preset in
@@ -209,10 +209,10 @@ private struct TonePad: View {
         // A graph, not text: the tilt axis runs low to high left to right in every language.
         .environment(\.layoutDirection, .leftToRight)
         .accessibilityElement()
-        .accessibilityLabel(L10n.equalizerTone)
+        .accessibilityLabel(tr(.equalizerTone))
         .accessibilityValue(
             """
-            \(L10n.equalizerTilt) \(EqualizerMath.signed(tilt)), \(L10n.equalizerContour)\
+            \(tr(.equalizerTilt)) \(EqualizerMath.signed(tilt)), \(tr(.equalizerContour))\
              \(EqualizerMath.signed(contour))
             """
         )
@@ -223,8 +223,12 @@ private struct TonePad: View {
             @unknown default: break
             }
         }
-        .accessibilityAction(named: Text("\(L10n.equalizerContour) +")) { onChange(tilt, min(contour + 1, steps)) }
-        .accessibilityAction(named: Text("\(L10n.equalizerContour) −")) { onChange(tilt, max(contour - 1, -steps)) }
+        .accessibilityAction(named: Text(verbatim: "\(tr(.equalizerContour)) +")) {
+            onChange(tilt, min(contour + 1, steps))
+        }
+        .accessibilityAction(named: Text(verbatim: "\(tr(.equalizerContour)) −")) {
+            onChange(tilt, max(contour - 1, -steps))
+        }
     }
 
     private func puckCenter(in size: CGSize) -> CGPoint {
@@ -245,12 +249,12 @@ private struct ToneReadout: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "water.waves")
-                .accessibilityLabel(L10n.equalizerTilt)
+                .accessibilityLabel(tr(.equalizerTilt))
             Text(EqualizerMath.signed(tilt)).monospacedDigit()
             // With the stack's 8 either side, 22 between the pairs (Android ToneReadout).
             Spacer().frame(width: 6)
             Image(systemName: "chart.xyaxis.line")
-                .accessibilityLabel(L10n.equalizerContour)
+                .accessibilityLabel(tr(.equalizerContour))
             Text(EqualizerMath.signed(contour)).monospacedDigit()
         }
         .frame(maxWidth: .infinity)

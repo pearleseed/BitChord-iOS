@@ -13,17 +13,17 @@ struct DriveBackupSettingsRow: View {
         let state = app.driveBackup.settings
         SettingsRow(
             symbol: "icloud",
-            title: L10n.driveBackupTitle,
-            subtitle: L10n.driveBackupRowSubtitle,
+            title: tr(.driveBackupTitle),
+            subtitle: tr(.driveBackupRowSubtitle),
             value: Self.summaryValue(for: state),
             action: action
         )
     }
 
     static func summaryValue(for state: DriveBackupSettings) -> String {
-        if state.account == nil { return L10n.off }
-        if state.needsSignIn { return L10n.driveSignInAgain }
-        if state.needsDevice { return L10n.driveDeviceNotSet }
+        if state.account == nil { return tr(.off) }
+        if state.needsSignIn { return tr(.driveSignInAgain) }
+        if state.needsDevice { return tr(.driveDeviceNotSet) }
         return state.frequency.settingsLabel
     }
 }
@@ -48,21 +48,21 @@ struct DriveBackupScreen: View {
 
         List {
             if !drive.isAvailable {
-                SettingsGroup(footer: L10n.driveBackupUnavailableFooter, topSpacing: 16) {
-                    SettingsRow(symbol: "icloud.slash", title: L10n.driveBackupUnavailable)
+                SettingsGroup(footer: tr(.driveBackupUnavailableFooter), topSpacing: 16) {
+                    SettingsRow(symbol: "icloud.slash", title: tr(.driveBackupUnavailable))
                 }
             } else {
                 // ---- Last sync & live progress ----
                 SettingsGroup(topSpacing: 16) {
                     SettingsRow(
                         symbol: state.lastSyncAt > 0 && state.lastError == nil ? "checkmark.icloud" : "icloud",
-                        title: L10n.driveSyncLast,
+                        title: tr(.driveSyncLast),
                         subtitle: running ? nil : Self.statusSubtitle(result: drive.result, lastError: state.lastError)
                     ) {
                         Text(
                             state.lastSyncAt > 0
                                 ? Self.formatTimestamp(state.lastSyncAt)
-                                : L10n.driveBackupNever
+                                : tr(.driveBackupNever)
                         )
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -84,7 +84,7 @@ struct DriveBackupScreen: View {
                             drive.syncNow()
                         }
                     } label: {
-                        Text(L10n.driveSyncNow)
+                        Text(tr(.driveSyncNow))
                             .font(.body.weight(.semibold))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 6)
@@ -97,8 +97,8 @@ struct DriveBackupScreen: View {
 
                 // ---- Google account ----
                 SettingsGroup(
-                    header: L10n.driveAccountHeader,
-                    footer: drive.connectError.map(L10n.driveConnectFailed)
+                    header: tr(.driveAccountHeader),
+                    footer: drive.connectError.map({ tr(.driveConnectFailed($0)) })
                 ) {
                     accountRow(drive: drive, state: state, running: running)
                 }
@@ -106,14 +106,14 @@ struct DriveBackupScreen: View {
                 // ---- This phone ----
                 if connected {
                     SettingsGroup(
-                        header: L10n.driveThisPhoneHeader,
-                        footer: state.forkedTo.map(L10n.driveForkedNotice)
+                        header: tr(.driveThisPhoneHeader),
+                        footer: state.forkedTo.map({ tr(.driveForkedNotice($0)) })
                     ) {
                         if state.needsDevice {
                             SettingsRow(
                                 symbol: "exclamationmark.triangle",
-                                title: L10n.driveChooseDevice,
-                                subtitle: L10n.driveChooseDeviceSubtitle,
+                                title: tr(.driveChooseDevice),
+                                subtitle: tr(.driveChooseDeviceSubtitle),
                                 enabled: !running
                             ) {
                                 router.open(.driveDevices)
@@ -122,8 +122,8 @@ struct DriveBackupScreen: View {
                             SettingsRow(
                                 symbol: "iphone",
                                 title: state.identity.deviceName,
-                                subtitle: L10n.driveThisPhoneSubtitle,
-                                value: L10n.driveRename,
+                                subtitle: tr(.driveThisPhoneSubtitle),
+                                value: tr(.driveRename),
                                 enabled: !running
                             ) {
                                 drive.dismissForkNotice()
@@ -136,8 +136,8 @@ struct DriveBackupScreen: View {
 
                 // ---- Auto sync schedule ----
                 SettingsGroup(
-                    header: L10n.driveAutoSyncHeader,
-                    footer: L10n.driveAutoSyncFooter
+                    header: tr(.driveAutoSyncHeader),
+                    footer: tr(.driveAutoSyncFooter)
                 ) {
                     ForEach(BackupFrequency.allCases) { option in
                         Button {
@@ -168,8 +168,8 @@ struct DriveBackupScreen: View {
                 SettingsGroup {
                     SettingsToggleRow(
                         symbol: "antenna.radiowaves.left.and.right",
-                        title: L10n.driveOverCellular,
-                        subtitle: L10n.driveOverCellularSubtitle,
+                        title: tr(.driveOverCellular),
+                        subtitle: tr(.driveOverCellularSubtitle),
                         enabled: ready,
                         isOn: Binding(
                             get: { state.overCellular },
@@ -181,8 +181,8 @@ struct DriveBackupScreen: View {
                 // ---- Devices in Drive ----
                 if connected && !state.needsSignIn {
                     SettingsGroup(
-                        header: L10n.driveDevicesHeader,
-                        footer: L10n.driveDevicesFooter
+                        header: tr(.driveDevicesHeader),
+                        footer: tr(.driveDevicesFooter)
                     ) {
                         devicesRows(drive: drive, state: state, running: running)
                     }
@@ -190,13 +190,13 @@ struct DriveBackupScreen: View {
 
                 // ---- Restore ----
                 SettingsGroup(
-                    header: L10n.driveRestoreHeader,
-                    footer: L10n.driveBackupFooter
+                    header: tr(.driveRestoreHeader),
+                    footer: tr(.driveBackupFooter)
                 ) {
                     SettingsRow(
                         symbol: "arrow.down.doc",
-                        title: L10n.driveRestoreAsTitle,
-                        subtitle: connected ? L10n.driveRestoreAsSubtitle : L10n.driveRestoreConnectFirst,
+                        title: tr(.driveRestoreAsTitle),
+                        subtitle: connected ? tr(.driveRestoreAsSubtitle) : tr(.driveRestoreConnectFirst),
                         enabled: connected && !state.needsSignIn && !running
                     ) {
                         router.open(.driveDevices)
@@ -205,42 +205,42 @@ struct DriveBackupScreen: View {
             }
         }
         .settingsGroupList()
-        .navigationTitle(L10n.driveBackupTitle)
+        .navigationTitle(tr(.driveBackupTitle))
         .navigationBarTitleDisplayMode(.large)
         .task(id: state.account) {
             if state.account != nil && !state.needsSignIn {
                 await drive.refreshDevices()
             }
         }
-        .alert(L10n.driveDisconnectConfirmTitle, isPresented: $confirmDisconnect) {
-            Button(L10n.disconnect, role: .destructive) { drive.disconnect() }
-            Button(L10n.cancel, role: .cancel) {}
+        .alert(tr(.driveDisconnectConfirmTitle), isPresented: $confirmDisconnect) {
+            Button(tr(.disconnect), role: .destructive) { drive.disconnect() }
+            Button(tr(.cancel), role: .cancel) {}
         } message: {
-            Text(L10n.driveDisconnectConfirmBody)
+            Text(tr(.driveDisconnectConfirmBody))
         }
         .alert(
-            deviceToRemove.map { L10n.driveRemoveConfirmTitle($0.name) } ?? "",
+            deviceToRemove.map { tr(.driveRemoveConfirmTitle($0.name)) } ?? "",
             isPresented: Binding(
                 get: { deviceToRemove != nil },
                 set: { if !$0 { deviceToRemove = nil } }
             ),
             presenting: deviceToRemove
         ) { target in
-            Button(L10n.delete, role: .destructive) {
+            Button(tr(.delete), role: .destructive) {
                 drive.remove(device: target)
                 deviceToRemove = nil
             }
-            Button(L10n.cancel, role: .cancel) { deviceToRemove = nil }
+            Button(tr(.cancel), role: .cancel) { deviceToRemove = nil }
         } message: { target in
             let isMine = target.deviceId == state.identity.deviceId
-            Text(isMine ? L10n.driveDeleteMineBody : L10n.driveRemoveConfirmBody)
+            Text(isMine ? tr(.driveDeleteMineBody) : tr(.driveRemoveConfirmBody))
         }
-        .alert(L10n.driveRenameTitle, isPresented: $renaming) {
-            TextField(L10n.driveThisPhone, text: $renameDraft)
-            Button(L10n.driveRename) { drive.rename(renameDraft) }
-            Button(L10n.cancel, role: .cancel) {}
+        .alert(tr(.driveRenameTitle), isPresented: $renaming) {
+            TextField(tr(.driveThisPhone), text: $renameDraft)
+            Button(tr(.driveRename)) { drive.rename(renameDraft) }
+            Button(tr(.cancel), role: .cancel) {}
         } message: {
-            Text(L10n.driveRenameMessage)
+            Text(tr(.driveRenameMessage))
         }
     }
 
@@ -251,8 +251,8 @@ struct DriveBackupScreen: View {
                 SettingsRow(
                     symbol: "exclamationmark.triangle",
                     title: account,
-                    subtitle: L10n.driveSignInAgainSubtitle,
-                    value: L10n.driveSignInAgain,
+                    subtitle: tr(.driveSignInAgainSubtitle),
+                    value: tr(.driveSignInAgain),
                     enabled: !drive.isAuthorizing
                 ) {
                     Task { await drive.signIn() }
@@ -262,7 +262,7 @@ struct DriveBackupScreen: View {
                     symbol: "person.crop.circle",
                     title: state.accountName ?? account,
                     subtitle: state.accountName != nil ? account : nil,
-                    value: L10n.disconnect,
+                    value: tr(.disconnect),
                     enabled: !running
                 ) {
                     confirmDisconnect = true
@@ -271,8 +271,8 @@ struct DriveBackupScreen: View {
         } else {
             SettingsRow(
                 symbol: "person.crop.circle",
-                title: L10n.driveConnect,
-                subtitle: L10n.driveConnectSubtitle,
+                title: tr(.driveConnect),
+                subtitle: tr(.driveConnectSubtitle),
                 enabled: !drive.isAuthorizing
             ) {
                 Task {
@@ -290,19 +290,19 @@ struct DriveBackupScreen: View {
     private func devicesRows(drive: DriveBackupSession, state: DriveBackupSettings, running: Bool) -> some View {
         switch drive.devices {
         case .unknown, .checking:
-            SettingsRow(symbol: "icloud", title: L10n.driveDevicesChecking) {
+            SettingsRow(symbol: "icloud", title: tr(.driveDevicesChecking)) {
                 ProgressView()
             }
         case .failed(let message):
             SettingsRow(
                 symbol: "exclamationmark.circle",
-                title: L10n.driveDevicesFailed(message)
+                title: tr(.driveDevicesFailed(message))
             ) {
                 Task { await drive.refreshDevices() }
             }
         case .loaded(let list):
             if list.isEmpty {
-                SettingsRow(symbol: "icloud", title: L10n.driveDevicesNone)
+                SettingsRow(symbol: "icloud", title: tr(.driveDevicesNone))
             } else {
                 ForEach(list) { device in
                     let isMine = device.deviceId == state.identity.deviceId
@@ -310,7 +310,7 @@ struct DriveBackupScreen: View {
                         symbol: "iphone",
                         title: device.name,
                         subtitle: Self.describe(device: device),
-                        value: isMine ? L10n.driveThisPhone : nil,
+                        value: isMine ? tr(.driveThisPhone) : nil,
                         enabled: !running
                     ) {
                         deviceToRemove = device
@@ -325,22 +325,22 @@ struct DriveBackupScreen: View {
     static func statusSubtitle(result: DriveBackupResult?, lastError: String?) -> String? {
         switch result {
         case .restored(let summary, let device):
-            return L10n.driveRestoreAsDone(device, SettingsBackup.countOfMonths(summary.months))
+            return tr(.driveRestoreAsDone(device, SettingsBackup.countOfMonths(summary.months)))
         case .failed(let message, let restoring):
-            return restoring ? L10n.driveRestoreFailed(message) : L10n.driveSyncFailed(message)
+            return restoring ? tr(.driveRestoreFailed(message)) : tr(.driveSyncFailed(message))
         case .synced:
-            return L10n.driveSyncDone
+            return tr(.driveSyncDone)
         case nil:
-            return lastError.map(L10n.driveSyncFailed)
+            return lastError.map({ tr(.driveSyncFailed($0)) })
         }
     }
 
     static func describe(device: RemoteDevice) -> String {
         var parts: [String] = []
         if device.updatedAt > 0 {
-            parts.append(L10n.driveDeviceSynced(formatTimestamp(device.updatedAt)))
+            parts.append(tr(.driveDeviceSynced(formatTimestamp(device.updatedAt))))
         }
-        parts.append(L10n.listeningMonthCount(device.months))
+        parts.append(tr(.listeningMonthCount(device.months)))
         if device.sizeBytes > 0 {
             let formatted = ByteCountFormatter.string(fromByteCount: device.sizeBytes, countStyle: .file)
             parts.append(formatted)
@@ -378,11 +378,11 @@ private struct DriveProgressRow: View {
     static func describe(_ step: DriveSyncStep) -> (label: String, fraction: Double?) {
         switch step {
         case .preparing:
-            return (L10n.driveSyncPreparing, nil)
+            return (tr(.driveSyncPreparing), nil)
         case .uploading(let done, let total):
             let clampedTotal = max(total, 1)
             let current = min(max(done + 1, 1), clampedTotal)
-            let base = L10n.driveSyncUploading(current, clampedTotal)
+            let base = tr(.driveSyncUploading(Int32(current), Int32(clampedTotal)))
             if total > 0 {
                 let fraction = min(max(Double(done) / Double(total), 0), 1)
                 return ("\(base) · \(Int(fraction * 100))%", fraction)
@@ -391,14 +391,14 @@ private struct DriveProgressRow: View {
         case .downloading(let device, let done, let total):
             let clampedTotal = max(total, 1)
             let current = min(max(done + 1, 1), clampedTotal)
-            let base = L10n.driveSyncDownloading(device, current, clampedTotal)
+            let base = tr(.driveSyncDownloading(device, Int32(current), Int32(clampedTotal)))
             if total > 0 {
                 let fraction = min(max(Double(done) / Double(total), 0), 1)
                 return ("\(base) · \(Int(fraction * 100))%", fraction)
             }
             return (base, nil)
         case .restoring:
-            return (L10n.driveBackupRestoring, nil)
+            return (tr(.driveBackupRestoring), nil)
         }
     }
 }
@@ -406,10 +406,10 @@ private struct DriveProgressRow: View {
 extension BackupFrequency {
     var settingsLabel: String {
         switch self {
-        case .off: return L10n.off
-        case .daily: return L10n.driveFrequencyDaily
-        case .weekly: return L10n.driveFrequencyWeekly
-        case .monthly: return L10n.driveFrequencyMonthly
+        case .off: return tr(.off)
+        case .daily: return tr(.driveFrequencyDaily)
+        case .weekly: return tr(.driveFrequencyWeekly)
+        case .monthly: return tr(.driveFrequencyMonthly)
         }
     }
 }

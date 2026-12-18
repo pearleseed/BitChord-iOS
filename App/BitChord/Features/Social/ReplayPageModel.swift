@@ -142,9 +142,9 @@ enum ReplayText {
 
     static func chip(_ period: ReplayPeriod) -> String {
         switch period {
-        case .thisMonth: return L10n.thisMonth
-        case .thisYear: return L10n.thisYear
-        case .allTime: return L10n.allTime
+        case .thisMonth: return tr(.thisMonth)
+        case .thisYear: return tr(.thisYear)
+        case .allTime: return tr(.allTime)
         }
     }
 
@@ -162,7 +162,7 @@ enum ReplayText {
         case .thisYear:
             return String(calendar.component(.year, from: today))
         case .allTime:
-            return L10n.allTime
+            return tr(.allTime)
         }
     }
 
@@ -177,9 +177,9 @@ enum ReplayText {
     /// minutes up to a day, then grouped minutes.
     static func listening(_ milliseconds: Int64) -> String {
         let minutes = milliseconds / 60_000
-        if minutes < 60 { return L10n.minutesShort(Int(minutes)) }
-        if minutes < 1_440 { return L10n.hoursMinutesShort(Int(minutes / 60), Int(minutes % 60)) }
-        return L10n.minutesGroupedShort(replayGrouped(minutes))
+        if minutes < 60 { return tr(.minutesShort(Int(minutes))) }
+        if minutes < 1_440 { return tr(.hoursMinutesShort(Int(minutes / 60), Int(minutes % 60))) }
+        return tr(.minutesGroupedShort(replayGrouped(minutes)))
     }
 
     static func minutes(_ milliseconds: Int64) -> String { replayFormatMinutes(milliseconds) }
@@ -187,19 +187,19 @@ enum ReplayText {
     /// "3 PM", "midnight".
     static func hour(_ hour: Int) -> String {
         switch hour {
-        case 0: return L10n.midnight
-        case 12: return L10n.midday
-        case 1..<12: return L10n.hourAm(hour)
-        default: return L10n.hourPm(hour - 12)
+        case 0: return tr(.midnight)
+        case 12: return tr(.midday)
+        case 1..<12: return tr(.hourAm(hour))
+        default: return tr(.hourPm(hour - 12))
         }
     }
 
     static func day(_ iso: String) -> String { replayFormatDay(iso, locale: locale) }
 
-    static func plays(_ count: Int) -> String { L10n.replayPlayCount(count, formatted: replayGrouped(Int64(count))) }
-    static func songs(_ count: Int) -> String { L10n.replaySongCount(count, formatted: replayGrouped(Int64(count))) }
+    static func plays(_ count: Int) -> String { tr(.replayPlayCount(replayGrouped(Int64(count)), count: count)) }
+    static func songs(_ count: Int) -> String { tr(.replaySongCount(replayGrouped(Int64(count)), count: count)) }
     static func artists(_ count: Int) -> String {
-        L10n.replayArtistCount(count, formatted: replayGrouped(Int64(count)))
+        tr(.replayArtistCount(replayGrouped(Int64(count)), count: count))
     }
 
     /// The sentence at the top of a story card, with its emphasised run.
@@ -220,30 +220,30 @@ enum ReplayText {
         }
         switch page {
         case .intro:
-            return runs((t(L10n.replayIntroStart), false), ("Replay", true), (t(L10n.replayIntroEnd), false))
+            return runs((t(tr(.replayIntroStart)), false), ("Replay", true), (t(tr(.replayIntroEnd)), false))
         case .minutes:
             return runs(
-                (t(L10n.replayMinutesStart), false),
-                (L10n.replayMinutesValue(Int(summary.minutes), formatted: minutes(summary.totalMs)), true),
-                (t(L10n.replayMinutesEnd), false))
+                (t(tr(.replayMinutesStart)), false),
+                (tr(.replayMinutesValue(minutes(summary.totalMs), count: Int(summary.minutes))), true),
+                (t(tr(.replayMinutesEnd)), false))
         case .songs:
             return runs(
-                (t(L10n.replaySongsStart), false), (songs(summary.totalPlays), true), (t(L10n.replaySongsEnd), false))
+                (t(tr(.replaySongsStart)), false), (songs(summary.totalPlays), true), (t(tr(.replaySongsEnd)), false))
         case .artists:
             return runs(
-                (t(L10n.replayArtistStart), false), (L10n.replayArtistFocus, true), (t(L10n.replayArtistEnd), false))
+                (t(tr(.replayArtistStart)), false), (tr(.replayArtistFocus), true), (t(tr(.replayArtistEnd)), false))
         case .albums:
             return runs(
-                (t(L10n.replayAlbumStart), false), (L10n.replayAlbumFocus, true), (t(L10n.replayAlbumEnd), false))
+                (t(tr(.replayAlbumStart)), false), (tr(.replayAlbumFocus), true), (t(tr(.replayAlbumEnd)), false))
         case .genres:
             return runs(
-                (t(L10n.replayGenreStart), false), (L10n.replayGenreFocus, true), (t(L10n.replayGenreEnd), false))
+                (t(tr(.replayGenreStart)), false), (tr(.replayGenreFocus), true), (t(tr(.replayGenreEnd)), false))
         case .habits:
             return runs(
-                (t(L10n.replayHabitsStart), false), (songs(summary.distinctSongs), true),
-                (t(L10n.replayHabitsMiddle), false), (artists(summary.distinctArtists), true), (".", false))
+                (t(tr(.replayHabitsStart)), false), (songs(summary.distinctSongs), true),
+                (t(tr(.replayHabitsMiddle)), false), (artists(summary.distinctArtists), true), (".", false))
         case .summary:
-            return runs((t(L10n.replaySummaryStart), false), (periodLabel, true), (".", false))
+            return runs((t(tr(.replaySummaryStart)), false), (periodLabel, true), (".", false))
         }
     }
 
@@ -251,7 +251,7 @@ enum ReplayText {
     static func heroCards(_ summary: ReplaySummary, periodLabel: String) -> [ReplayHeroCard] {
         var cards = [
             ReplayHeroCard(
-                label: L10n.minutesListened, value: minutes(summary.totalMs),
+                label: tr(.minutesListened), value: minutes(summary.totalMs),
                 detail: "\(plays(summary.totalPlays)) · \(periodLabel)",
                 artworkUrl: summary.songs.first?.song.thumbnailUrl, page: .minutes
             )
@@ -259,21 +259,21 @@ enum ReplayText {
         if let top = summary.songs.first {
             cards.append(
                 ReplayHeroCard(
-                    label: L10n.topSong, value: top.song.title,
+                    label: tr(.topSong), value: top.song.title,
                     detail: "\(top.song.artist) · \(plays(top.plays))",
                     artworkUrl: top.song.thumbnailUrl, page: .songs))
         }
         if let top = summary.artists.first {
             cards.append(
                 ReplayHeroCard(
-                    label: L10n.topArtist, value: top.title,
+                    label: tr(.topArtist), value: top.title,
                     detail: "\(listening(top.milliseconds)) · \(plays(top.plays))",
                     artworkUrl: top.artworkUrl, page: .artists))
         }
         if let top = summary.albums.first {
             cards.append(
                 ReplayHeroCard(
-                    label: L10n.topAlbum, value: top.title,
+                    label: tr(.topAlbum), value: top.title,
                     detail: [top.subtitle, listening(top.milliseconds)].compactMap { $0 }.joined(separator: " · "),
                     artworkUrl: top.artworkUrl, page: .albums))
         }
@@ -285,16 +285,16 @@ enum ReplayText {
     /// the fragments' spaces and ran them together ("21 hours12 plays. , mostly around 9 PM"); this
     /// is the sentence those pieces were meant to make.
     static func minutesDetail(_ summary: ReplaySummary) -> String {
-        let across = L10n.replayAcross.trimmingCharacters(in: .whitespaces)
+        let across = tr(.replayAcross).trimmingCharacters(in: .whitespaces)
         var text: String
         if summary.hours >= 1 {
             text =
-                L10n.replayHoursAcross(Int(summary.hours), formatted: replayGrouped(summary.hours)) + " " + across + " "
+                tr(.replayHoursAcross(replayGrouped(summary.hours), count: Int(summary.hours))) + " " + across + " "
                 + plays(summary.totalPlays)
         } else {
             text = across.prefix(1).uppercased(with: locale) + across.dropFirst() + " " + plays(summary.totalPlays)
         }
-        if let peak = summary.peakHour { return text + L10n.replayMostlyAround(hour(peak)) }
+        if let peak = summary.peakHour { return text + tr(.replayMostlyAround(hour(peak))) }
         return text + "."
     }
 
@@ -303,25 +303,25 @@ enum ReplayText {
         var stats: [ReplayHabitStat] = []
         if summary.distinctAlbums > 0 {
             stats.append(
-                ReplayHabitStat(value: replayGrouped(Int64(summary.distinctAlbums)), label: L10n.differentAlbums))
+                ReplayHabitStat(value: replayGrouped(Int64(summary.distinctAlbums)), label: tr(.differentAlbums)))
         }
         if let day = summary.busiestDay {
             stats.append(
-                ReplayHabitStat(value: self.day(day), label: L10n.yourBiggestDay(listening(summary.busiestDayMs))))
+                ReplayHabitStat(value: self.day(day), label: tr(.yourBiggestDay(listening(summary.busiestDayMs)))))
         }
         if let peak = summary.peakHour {
-            stats.append(ReplayHabitStat(value: hour(peak), label: L10n.whenYouListenMost))
+            stats.append(ReplayHabitStat(value: hour(peak), label: tr(.whenYouListenMost)))
         }
         return stats
     }
 
     /// The summary card's lines.
     static func recapLines(_ summary: ReplaySummary) -> [(label: String, value: String)] {
-        var lines: [(String, String)] = [(L10n.minutes, minutes(summary.totalMs))]
-        if let top = summary.songs.first { lines.append((L10n.topSong, top.song.title)) }
-        if let top = summary.artists.first { lines.append((L10n.topArtist, top.title)) }
-        if let top = summary.albums.first { lines.append((L10n.topAlbum, top.title)) }
-        if let top = summary.genres.first { lines.append((L10n.topGenre, top.title)) }
+        var lines: [(String, String)] = [(tr(.minutes), minutes(summary.totalMs))]
+        if let top = summary.songs.first { lines.append((tr(.topSong), top.song.title)) }
+        if let top = summary.artists.first { lines.append((tr(.topArtist), top.title)) }
+        if let top = summary.albums.first { lines.append((tr(.topAlbum), top.title)) }
+        if let top = summary.genres.first { lines.append((tr(.topGenre), top.title)) }
         return lines
     }
 

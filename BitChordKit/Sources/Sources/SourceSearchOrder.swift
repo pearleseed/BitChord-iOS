@@ -46,32 +46,32 @@ public enum SourceSearchOrder {
             case cancelled
         }
 
-        let gate = ResumeOnce<Outcome>()
+        let once = OneShotContinuation<Outcome>()
         let work = Task {
             do {
                 let response = try await source.searchDirect(trimmed, limit: limit, tier: tier)
-                gate.resume(with: .response(response))
+                once.resume(returning: .response(response))
             } catch is CancellationError {
-                gate.resume(with: .cancelled)
+                once.resume(returning: .cancelled)
             } catch {
                 SourcesLog.w("\(source.displayName): direct search failed — \(error.localizedDescription)")
-                gate.resume(with: .failed)
+                once.resume(returning: .failed)
             }
         }
         let timer = Task {
             try? await Task.sleep(for: timeout)
             guard !Task.isCancelled else { return }
             work.cancel()
-            gate.resume(with: .timedOut)
+            once.resume(returning: .timedOut)
         }
         let outcome = await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
-                gate.install(continuation)
+                once.wait(continuation)
             }
         } onCancel: {
             work.cancel()
             timer.cancel()
-            gate.resume(with: .cancelled)
+            once.resume(returning: .cancelled)
         }
         timer.cancel()
 

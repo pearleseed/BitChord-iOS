@@ -19,113 +19,81 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-// C bridge to the analyzer, standing in for the Android JNI glue in
-// app/src/main/cpp/jni/{analysis,mel,vocal}_jni.cpp.
-//
-// AnalysisResult carries about twenty fields including strings, which is more
-// than is worth marshalling field by field across a language boundary. It is
-// serialized to JSON instead, exactly as the JNI bridge does: analysis runs
-// once per track, so the cost is irrelevant beside the decode around it, and a
-// string is far easier to log and to test against than a hand-packed struct.
-//
-// Only the subset the transition policy actually reads is emitted. Chroma, the
-// mid and high energy curves, loudness, peak and dynamic range are computed by
-// the analyzer but nothing downstream consumes them.
+// Zero-copy C bridge to the native Automix analyzer returning typed C structs.
 
 #include "AutomixAnalyzer.h"
 
-#include <cstdio>
+#include <array>
 #include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
 
 #include "analyzer/audio_analysis.h"
+#include "analyzer/float_view.h"
 #include "analyzer/mel_spectrogram.h"
 #include "analyzer/resampler.h"
 #include "analyzer/vocal_spectrogram.h"
 
 namespace {
 
-// The analyzer's strings are its own literals -- key names like "C♯ minor"
-// and candidate types like "main_drop". The JNI bridge kept only printable
-// ASCII, which silently turned "C♯ minor" into "C minor" and "E♭ major" into
-// "E major" before the planner's key table (which spells the accidentals)
-// ever saw them. Here the UTF-8 is passed through and only what JSON requires
-// is escaped, so the key the analyzer measured is the key the planner reads.
-void AppendString(std::string& out, const std::string& value) {
-  out += '"';
-  for (const char character : value) {
-    const unsigned char byte = static_cast<unsigned char>(character);
-    if (character == '"' || character == '\\') {
-      out += '\\';
-      out += character;
-    } else if (byte < 0x20) {
-      // Control characters never appear in the analyzer's literals; dropped
-      // rather than escaped so a surprise cannot produce invalid JSON.
-      continue;
-    } else {
-      out += character;
-    }
-  }
-  out += '"';
+char* DuplicateString(const std::string& value) {
+  auto* buffer = static_cast<char*>(std::malloc(value.size() + 1));
+  if (buffer == nullptr) return nullptr;
+  std::memcpy(buffer, value.c_str(), value.size() + 1);
+  return buffer;
 }
 
-void AppendNumber(std::string& out, double value) {
-  // Not finite means the field never got a defensible value; null reads as
-  // absent on the Swift side, which is what every consumer already handles.
-  if (!(value == value) || value > 1e308 || value < -1e308) {
-    out += "null";
-    return;
-  }
-  char buffer[32];
-  std::snprintf(buffer, sizeof(buffer), "%.6g", value);
-  out += buffer;
+double* CopyDoubles(const std::vector<double>& values, size_t* out_count) {
+  *out_count = 0;
+  if (values.empty()) return nullptr;
+  auto* buffer = static_cast<double*>(std::malloc(values.size() * sizeof(double)));
+  if (buffer == nullptr) return nullptr;
+  std::memcpy(buffer, values.data(), values.size() * sizeof(double));
+  *out_count = values.size();
+  return buffer;
 }
 
-void AppendDoubles(std::string& out, const std::vector<double>& values) {
-  out += '[';
-  for (size_t index = 0; index < values.size(); ++index) {
-    if (index > 0) out += ',';
-    AppendNumber(out, values[index]);
-  }
-  out += ']';
-}
-
-void AppendEnergyCurve(std::string& out, const std::vector<bitchord::smart::EnergyPoint>& points) {
-  out += '[';
+bc_automix_energy_point* CopyEnergyCurve(
+    const std::vector<bitchord::smart::EnergyPoint>& points,
+    size_t* out_count) {
+  *out_count = 0;
+  if (points.empty()) return nullptr;
+  auto* buffer = static_cast<bc_automix_energy_point*>(
+      std::malloc(points.size() * sizeof(bc_automix_energy_point)));
+  if (buffer == nullptr) return nullptr;
   for (size_t index = 0; index < points.size(); ++index) {
-    if (index > 0) out += ',';
-    out += "{\"t\":";
-    AppendNumber(out, points[index].time);
-    out += ",\"e\":";
-    AppendNumber(out, points[index].energy);
-    out += '}';
+    buffer[index].time = points[index].time;
+    buffer[index].energy = points[index].energy;
   }
-  out += ']';
+  *out_count = points.size();
+  return buffer;
 }
 
-void AppendCuePoints(std::string& out, const std::vector<bitchord::smart::MixCuePoint>& points) {
-  out += '[';
+bc_automix_cue_point* CopyCuePoints(
+    const std::vector<bitchord::smart::MixCuePoint>& points,
+    size_t* out_count) {
+  *out_count = 0;
+  if (points.empty()) return nullptr;
+  auto* buffer = static_cast<bc_automix_cue_point*>(
+      std::calloc(points.size(), sizeof(bc_automix_cue_point)));
+  if (buffer == nullptr) return nullptr;
   for (size_t index = 0; index < points.size(); ++index) {
-    if (index > 0) out += ',';
-    out += "{\"t\":";
-    AppendNumber(out, points[index].time);
-    out += ",\"s\":";
-    AppendNumber(out, points[index].score);
-    out += ",\"y\":";
-    AppendString(out, points[index].type);
-    out += '}';
+    buffer[index].time = points[index].time;
+    buffer[index].score = points[index].score;
+    buffer[index].type = DuplicateString(points[index].type);
   }
-  out += ']';
+  *out_count = points.size();
+  return buffer;
 }
 
-void AppendField(std::string& out, const char* name, double value, bool first = false) {
-  if (!first) out += ',';
-  out += '"';
-  out += name;
-  out += "\":";
-  AppendNumber(out, value);
+void FreeCuePoints(const bc_automix_cue_point* points, size_t count) {
+  if (points == nullptr) return;
+  auto* mutable_points = const_cast<bc_automix_cue_point*>(points);
+  for (size_t index = 0; index < count; ++index) {
+    std::free(const_cast<char*>(mutable_points[index].type));
+  }
+  std::free(mutable_points);
 }
 
 // Hands a vector's contents to C as a malloc'd buffer the Swift side frees
@@ -140,11 +108,6 @@ float* CopyOut(const std::vector<float>& values, size_t* out_count) {
   return buffer;
 }
 
-std::vector<float> CopyIn(const float* samples, size_t count) {
-  if (samples == nullptr || count == 0) return {};
-  return std::vector<float>(samples, samples + count);
-}
-
 }  // namespace
 
 extern "C" {
@@ -155,63 +118,58 @@ double bc_automix_analysis_sample_rate(void) {
   return 11025.0;
 }
 
-char* bc_automix_analyze_json(const float* samples,
-                              size_t count,
-                              double sample_rate,
-                              double duration_seconds) {
-  // Nothing may unwind across the C boundary: a C++ exception reaching Swift terminates the
-  // process, for work whose whole failure mode is meant to be "this track goes unanalysed".
+bc_automix_result* bc_automix_analyze(const float* samples,
+                                      size_t count,
+                                      double sample_rate,
+                                      double duration_seconds) {
   try {
-    const std::vector<float> input = CopyIn(samples, count);
+    const bitchord::smart::FloatView input(samples, count);
     const bitchord::smart::AnalysisResult result =
         bitchord::smart::AnalyzeAudio(input, sample_rate, duration_seconds);
 
-    std::string json;
-    // A whole-track energy curve dominates the output; reserving up front keeps
-    // this from repeatedly reallocating a string that reaches tens of kilobytes.
-    json.reserve(8192 + result.energy_curve.size() * 24);
+    auto* out = static_cast<bc_automix_result*>(std::calloc(1, sizeof(bc_automix_result)));
+    if (out == nullptr) return nullptr;
 
-    json += '{';
-    AppendField(json, "duration", result.duration, true);
-    AppendField(json, "bpm", result.bpm);
-    AppendField(json, "beatInterval", result.beat_interval);
-    AppendField(json, "firstBeat", result.first_beat);
-    AppendField(json, "beatConfidence", result.beat_confidence);
-    AppendField(json, "keyConfidence", result.key_confidence);
-    AppendField(json, "audibleStartTime", result.audible_start_time);
-    AppendField(json, "pickupTime", result.pickup_time);
-    AppendField(json, "introEndTime", result.intro_end_time);
-    AppendField(json, "outroStartTime", result.outro_start_time);
-    AppendField(json, "contentEndTime", result.content_end_time);
-    AppendField(json, "mixInTime", result.mix_in_time);
-    AppendField(json, "mixOutTime", result.mix_out_time);
-    AppendField(json, "vocalProbability", result.vocal_probability);
+    out->duration = result.duration;
+    out->bpm = result.bpm;
+    out->beat_interval = result.beat_interval;
+    out->first_beat = result.first_beat;
+    out->beat_confidence = result.beat_confidence;
+    out->key = DuplicateString(result.key);
+    out->key_confidence = result.key_confidence;
+    out->audible_start_time = result.audible_start_time;
+    out->pickup_time = result.pickup_time;
+    out->intro_end_time = result.intro_end_time;
+    out->outro_start_time = result.outro_start_time;
+    out->content_end_time = result.content_end_time;
+    out->mix_in_time = result.mix_in_time;
+    out->mix_out_time = result.mix_out_time;
+    out->vocal_probability = result.vocal_probability;
 
-    json += ",\"key\":";
-    AppendString(json, result.key);
-    json += ",\"downbeats\":";
-    AppendDoubles(json, result.downbeats);
-    json += ",\"phraseBoundaries\":";
-    AppendDoubles(json, result.phrase_boundaries);
-    json += ",\"vocalActivityMask\":";
-    AppendDoubles(json, result.vocal_activity_mask);
-    json += ",\"energyCurve\":";
-    AppendEnergyCurve(json, result.energy_curve);
-    json += ",\"lowEnergyCurve\":";
-    AppendEnergyCurve(json, result.low_energy_curve);
-    json += ",\"mixInCandidates\":";
-    AppendCuePoints(json, result.mix_in_candidates);
-    json += ",\"mixOutCandidates\":";
-    AppendCuePoints(json, result.mix_out_candidates);
-    json += '}';
-
-    auto* buffer = static_cast<char*>(std::malloc(json.size() + 1));
-    if (buffer == nullptr) return nullptr;
-    std::memcpy(buffer, json.c_str(), json.size() + 1);
-    return buffer;
+    out->downbeats = CopyDoubles(result.downbeats, &out->downbeats_count);
+    out->phrase_boundaries = CopyDoubles(result.phrase_boundaries, &out->phrase_boundaries_count);
+    out->vocal_activity_mask = CopyDoubles(result.vocal_activity_mask, &out->vocal_activity_mask_count);
+    out->energy_curve = CopyEnergyCurve(result.energy_curve, &out->energy_curve_count);
+    out->low_energy_curve = CopyEnergyCurve(result.low_energy_curve, &out->low_energy_curve_count);
+    out->mix_in_candidates = CopyCuePoints(result.mix_in_candidates, &out->mix_in_candidates_count);
+    out->mix_out_candidates = CopyCuePoints(result.mix_out_candidates, &out->mix_out_candidates_count);
+    return out;
   } catch (...) {
     return nullptr;
   }
+}
+
+void bc_automix_free_result(bc_automix_result* result) {
+  if (result == nullptr) return;
+  std::free(const_cast<char*>(result->key));
+  std::free(const_cast<double*>(result->downbeats));
+  std::free(const_cast<double*>(result->phrase_boundaries));
+  std::free(const_cast<double*>(result->vocal_activity_mask));
+  std::free(const_cast<bc_automix_energy_point*>(result->energy_curve));
+  std::free(const_cast<bc_automix_energy_point*>(result->low_energy_curve));
+  FreeCuePoints(result->mix_in_candidates, result->mix_in_candidates_count);
+  FreeCuePoints(result->mix_out_candidates, result->mix_out_candidates_count);
+  std::free(result);
 }
 
 float* bc_automix_resample(const float* samples,
@@ -221,8 +179,8 @@ float* bc_automix_resample(const float* samples,
                            size_t* out_count) {
   if (out_count != nullptr) *out_count = 0;
   try {
-    const std::vector<float> resampled =
-        bitchord::smart::Resample(CopyIn(samples, count), input_rate, output_rate);
+    const std::vector<float> resampled = bitchord::smart::Resample(
+        bitchord::smart::FloatView(samples, count), input_rate, output_rate);
     return CopyOut(resampled, out_count);
   } catch (...) {
     return nullptr;
@@ -235,8 +193,8 @@ float* bc_automix_beat_spectrogram(const float* samples,
                                    size_t* out_frames) {
   if (out_frames != nullptr) *out_frames = 0;
   try {
-    const bitchord::smart::BeatSpectrogram spectrogram =
-        bitchord::smart::ComputeBeatSpectrogram(CopyIn(samples, count), sample_rate);
+    const bitchord::smart::BeatSpectrogram spectrogram = bitchord::smart::ComputeBeatSpectrogram(
+        bitchord::smart::FloatView(samples, count), sample_rate);
     size_t produced = 0;
     float* buffer = CopyOut(spectrogram.values, &produced);
     if (buffer != nullptr && out_frames != nullptr) *out_frames = spectrogram.frames;
@@ -264,12 +222,12 @@ float* bc_automix_vocal_spectrogram(const float* left,
                                     double sample_rate,
                                     size_t* out_frames) {
   if (out_frames != nullptr) *out_frames = 0;
-  // Planar in, planar out: the front end wants one vector per channel, and the
-  // caller already holds them apart, so there is no interleave on either side.
+  // Zero-copy planar float views: caller already holds left and right apart.
   try {
-    std::vector<std::vector<float>> channels(2);
-    channels[0] = CopyIn(left, count);
-    channels[1] = CopyIn(right, count);
+    const std::array<bitchord::smart::FloatView, bitchord::smart::kVocalSpectrogramChannels> channels = {
+        bitchord::smart::FloatView(left, count),
+        bitchord::smart::FloatView(right, count),
+    };
     const bitchord::smart::VocalSpectrogram spectrogram =
         bitchord::smart::ComputeVocalSpectrogram(channels, sample_rate);
     size_t produced = 0;

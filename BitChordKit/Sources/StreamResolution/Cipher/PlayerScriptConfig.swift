@@ -161,3 +161,12 @@ enum PlayerScriptLocator {
         firstMatch(#"player\\?/([a-zA-Z0-9_-]{8})\\?/"#, in: body)
     }
 }
+
+func firstMatch(_ pattern: String, in text: String) -> String? {
+    guard let regex = try? NSRegularExpression(pattern: pattern),
+        let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+        match.numberOfRanges > 1,
+        let range = Range(match.range(at: 1), in: text)
+    else { return nil }
+    return String(text[range])
+}

@@ -1,3 +1,4 @@
+import BitChordCore
 import Foundation
 
 /// One match, shaped like Kotlin's `MatchResult`: `groupValues[0]` is the whole match and a
@@ -17,19 +18,22 @@ struct LyricsMatch {
 /// The patterns ported from the Android code avoid the two places ICU and Java disagree:
 /// `\d` and `\s` are Unicode-aware in ICU and ASCII-only in Java, so the ports spell them
 /// `[0-9]` and `[ \t\n\x0B\f\r]` where the difference could matter.
-struct LyricsRegex: @unchecked Sendable {
-    private let regex: NSRegularExpression
+struct LyricsRegex: Sendable {
+    private let regexBox: UncheckedSendableBox<NSRegularExpression>
     /// `\A(?:pattern)\z`, for Kotlin's `matchEntire`/`matches`, which require the *whole*
     /// input to match — an anchored first match can stop short where a longer one exists.
-    private let entire: NSRegularExpression
+    private let entireBox: UncheckedSendableBox<NSRegularExpression>
+    private var regex: NSRegularExpression { regexBox.value }
+    private var entire: NSRegularExpression { entireBox.value }
 
     init(_ pattern: String, caseInsensitive: Bool = false, dotMatchesLineSeparators: Bool = false) {
         var options: NSRegularExpression.Options = []
         if caseInsensitive { options.insert(.caseInsensitive) }
         if dotMatchesLineSeparators { options.insert(.dotMatchesLineSeparators) }
         do {
-            regex = try NSRegularExpression(pattern: pattern, options: options)
-            entire = try NSRegularExpression(pattern: "\\A(?:" + pattern + ")\\z", options: options)
+            regexBox = UncheckedSendableBox(try NSRegularExpression(pattern: pattern, options: options))
+            entireBox = UncheckedSendableBox(
+                try NSRegularExpression(pattern: "\\A(?:" + pattern + ")\\z", options: options))
         } catch {
             // Every pattern here is a literal in this module; one that does not compile is a
             // programming error caught by the first test that touches it.

@@ -39,6 +39,8 @@
 #include <cstddef>
 #include <vector>
 
+#include "float_view.h"
+
 namespace bitchord::smart {
 
 // Zero crossings kept either side of each output sample. Higher is a better
@@ -55,7 +57,7 @@ inline constexpr size_t kResamplerZeroCrossings = 32;
  * what every other stage of this pipeline does.
  */
 std::vector<float> Resample(
-  const std::vector<float>& input,
+  FloatView input,
   double input_rate,
   double output_rate
 );

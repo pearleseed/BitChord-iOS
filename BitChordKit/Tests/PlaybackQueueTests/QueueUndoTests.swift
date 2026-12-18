@@ -340,7 +340,7 @@ final class QueueUndoTests: XCTestCase {
             nextToken: "p2",
             loadPage: { token in
                 XCTAssertEqual(token, "p2")
-                try? await Task.sleep(for: .milliseconds(30))
+                await Task.yield()
                 return QueueContinuation.Page(songs: [testSong("c3"), testSong("c4")], continuation: nil)
             }
         )

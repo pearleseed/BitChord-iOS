@@ -36,7 +36,7 @@ struct PortraitPlayer: View {
     @GestureState var artworkDragging = false
     @GestureState var dismissDragging = false
 
-    static let space = "nowPlaying.portrait"
+    nonisolated static let space = "nowPlaying.portrait"
     private static let topStrip: CGFloat = 34
 
 }

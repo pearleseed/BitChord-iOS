@@ -37,7 +37,7 @@ struct DiscordScreen: View {
                     .listRowInsets(EdgeInsets(top: 12, leading: 14, bottom: 12, trailing: 14))
             } header: {
                 // The page's own large title (Android's displayLarge heading above the card).
-                Text(L10n.discord)
+                Text(tr(.discord))
                     .font(AppTheme.Typeface.display)
                     // `Color(.label)`, not `.primary`: a List section header resolves `.primary` to its own dimmed
                     // level.
@@ -48,68 +48,68 @@ struct DiscordScreen: View {
             }
 
             if !connected {
-                SettingsGroup(footer: L10n.discordSignInFooter) {
+                SettingsGroup(footer: tr(.discordSignInFooter)) {
                     SettingsRow(
-                        symbol: "key.fill", title: L10n.enterTokenInstead,
-                        subtitle: L10n.enterTokenInsteadSubtitle
+                        symbol: "key.fill", title: tr(.enterTokenInstead),
+                        subtitle: tr(.enterTokenInsteadSubtitle)
                     ) { present(.discordToken) }
                 }
             }
 
             if !settings.discordInfoDismissed {
-                DiscordNoticeCard(text: L10n.discordTokenWarning) {
+                DiscordNoticeCard(text: tr(.discordTokenWarning)) {
                     withAnimation { settings.discordInfoDismissed = true }
                 }
             }
 
-            SettingsGroup(header: L10n.richPresence, footer: L10n.discordPresenceFooter) {
+            SettingsGroup(header: tr(.richPresence), footer: tr(.discordPresenceFooter)) {
                 SettingsToggleRow(
-                    symbol: AppSymbol.discord, title: L10n.showWhatPlaying,
-                    subtitle: connected ? nil : L10n.connectAccountFirst,
+                    symbol: AppSymbol.discord, title: tr(.showWhatPlaying),
+                    subtitle: connected ? nil : tr(.connectAccountFirst),
                     enabled: connected,
                     isOn: Binding(
                         get: { settings.discordRpcEnabled && connected },
                         set: { settings.discordRpcEnabled = $0 }))
                 SettingsToggleRow(
-                    symbol: "tag", title: L10n.leadWithSong, subtitle: L10n.leadWithSongSubtitle,
+                    symbol: "tag", title: tr(.leadWithSong), subtitle: tr(.leadWithSongSubtitle),
                     enabled: optionsEnabled, isOn: $settings.discordUseDetails)
                 SettingsToggleRow(
-                    symbol: "waveform", title: L10n.discordShowAudioQuality,
-                    subtitle: L10n.discordShowAudioQualitySubtitle,
+                    symbol: "waveform", title: tr(.discordShowAudioQuality),
+                    subtitle: tr(.discordShowAudioQualitySubtitle),
                     enabled: optionsEnabled, isOn: $settings.discordShowAudioQuality)
                 SettingsToggleRow(
-                    symbol: "slider.horizontal.3", title: L10n.customizeCard,
-                    subtitle: L10n.customizeCardSubtitle,
+                    symbol: "slider.horizontal.3", title: tr(.customizeCard),
+                    subtitle: tr(.customizeCardSubtitle),
                     enabled: optionsEnabled, isOn: $settings.discordAdvancedMode)
             }
 
             if DiscordCard.showsCustomization(settings) {
-                SettingsGroup(header: L10n.presence) {
+                SettingsGroup(header: tr(.presence)) {
                     SettingsRow(
-                        symbol: "record.circle", title: L10n.status,
+                        symbol: "record.circle", title: tr(.status),
                         value: DiscordPresenceStatus(stored: settings.discordStatus).label
                     ) { present(.discordStatus) }
                     SettingsRow(
-                        symbol: "slider.horizontal.3", title: L10n.activity,
+                        symbol: "slider.horizontal.3", title: tr(.activity),
                         value: DiscordActivityKind(stored: settings.discordActivityType).label
                     ) { present(.discordActivityType) }
                     SettingsRow(
-                        symbol: "tag", title: L10n.name,
+                        symbol: "tag", title: tr(.name),
                         subtitle: settings.discordActivityName.isEmpty
                             ? DiscordCard.appName : settings.discordActivityName
                     ) {
                         present(.discordActivityName)
                     }
                 }
-                SettingsGroup(header: L10n.buttons, footer: L10n.discordButtonsFooter) {
+                SettingsGroup(header: tr(.buttons), footer: tr(.discordButtonsFooter)) {
                     AccountSwitchRow(
-                        symbol: "button.horizontal", title: L10n.firstButton,
+                        symbol: "button.horizontal", title: tr(.firstButton),
                         subtitle: settings.discordButton1Text.isEmpty
                             ? DiscordPresenceClient.defaultButton1 : settings.discordButton1Text,
                         isOn: $settings.discordButton1Visible
                     ) { present(.discordButton1) }
                     AccountSwitchRow(
-                        symbol: "button.horizontal", title: L10n.secondButton,
+                        symbol: "button.horizontal", title: tr(.secondButton),
                         subtitle: settings.discordButton2Text.isEmpty
                             ? DiscordPresenceClient.defaultButton2 : settings.discordButton2Text,
                         isOn: $settings.discordButton2Visible
@@ -117,20 +117,20 @@ struct DiscordScreen: View {
                 }
             }
 
-            SettingsGroup(header: L10n.preview, footer: player.currentSong == nil ? L10n.playToPreview : nil) {
+            SettingsGroup(header: tr(.preview), footer: player.currentSong == nil ? tr(.playToPreview) : nil) {
                 RichPresencePreview()
                     .listRowInsets(EdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16))
             }
 
             if connected {
                 SettingsGroup {
-                    SettingsCenteredActionRow(label: L10n.disconnect) { settings.clearDiscordAccount() }
+                    SettingsCenteredActionRow(label: tr(.disconnect)) { settings.clearDiscordAccount() }
                 }
             }
         }
         .settingsGroupList()
         .contentMargins(.bottom, 24, for: .scrollContent)
-        .navigationTitle(L10n.discord)
+        .navigationTitle(tr(.discord))
         .navigationBarTitleDisplayMode(.inline)
         // Refreshes the cached profile whenever the connected account changes. A failure leaves
         // the cache standing: the usual reason for one is being offline, and blanking the name every
@@ -165,7 +165,7 @@ struct DiscordScreen: View {
         switch which {
         case .discordStatus:
             ChoiceAlert(
-                title: L10n.status, message: L10n.statusDialogMessage,
+                title: tr(.status), message: tr(.statusDialogMessage),
                 options: DiscordPresenceStatus.allCases,
                 selected: DiscordPresenceStatus(stored: settings.discordStatus),
                 label: \.label, detail: { $0.detail },
@@ -173,24 +173,24 @@ struct DiscordScreen: View {
         case .discordActivityType:
             let name = settings.discordActivityName.isEmpty ? DiscordCard.appName : settings.discordActivityName
             ChoiceAlert(
-                title: L10n.activity, message: L10n.activityDialogMessage,
+                title: tr(.activity), message: tr(.activityDialogMessage),
                 options: DiscordActivityKind.allCases,
                 selected: DiscordActivityKind(stored: settings.discordActivityType),
                 label: \.label, detail: { "\u{201C}\($0.verb) \(name)\u{201D}" },
                 onSelect: { settings.discordActivityType = $0.rawValue }, onDismiss: closeAlert)
         case .discordActivityName:
             TextValueAlert(
-                title: L10n.name, message: L10n.activityNameMessage(DiscordCard.appName),
+                title: tr(.name), message: tr(.activityNameMessage(DiscordCard.appName)),
                 placeholder: DiscordCard.appName, initial: settings.discordActivityName,
                 onSave: { settings.discordActivityName = $0 }, onDismiss: closeAlert)
         case .discordButton1:
             TextValueAlert(
-                title: L10n.firstButton, message: L10n.discordButtonVariables,
+                title: tr(.firstButton), message: tr(.discordButtonVariables),
                 placeholder: DiscordPresenceClient.defaultButton1, initial: settings.discordButton1Text,
                 onSave: { settings.discordButton1Text = $0 }, onDismiss: closeAlert)
         case .discordButton2:
             TextValueAlert(
-                title: L10n.secondButton, message: L10n.discordButtonVariables,
+                title: tr(.secondButton), message: tr(.discordButtonVariables),
                 placeholder: DiscordPresenceClient.defaultButton2, initial: settings.discordButton2Text,
                 onSave: { settings.discordButton2Text = $0 }, onDismiss: closeAlert)
         default:
@@ -281,7 +281,7 @@ private struct DiscordNoticeCard: View {
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
-                Button(L10n.gotIt, action: onDismiss)
+                Button(tr(.gotIt), action: onDismiss)
                     .buttonStyle(.borderless)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 10)

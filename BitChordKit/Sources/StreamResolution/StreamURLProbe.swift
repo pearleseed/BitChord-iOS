@@ -47,21 +47,23 @@ struct StreamURLProbe: Sendable {
 
     func probe(_ url: URL, headers: [String: String]) async -> Verdict {
         let range = Self.probeRange(for: url)
-        var request = URLRequest(url: url)
-        request.cachePolicy = .reloadIgnoringLocalCacheData
-        request.timeoutInterval = timeout
-        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
-        request.setValue("bytes=\(range.lowerBound)-\(range.upperBound)", forHTTPHeaderField: "Range")
         let session = self.session
         let timeout = self.timeout
 
         return await withTaskGroup(of: Verdict?.self) { group in
-            group.addTask { await Self.read(request, session: session) }
+            group.addTask {
+                var request = URLRequest(url: url)
+                request.cachePolicy = .reloadIgnoringLocalCacheData
+                request.timeoutInterval = timeout
+                for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
+                request.setValue("bytes=\(range.lowerBound)-\(range.upperBound)", forHTTPHeaderField: "Range")
+                return await Self.read(request, session: session)
+            }
             group.addTask {
                 try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
                 return nil
             }
-            let first = await group.next() ?? nil
+            let first = await group.next().flatMap { $0 }
             group.cancelAll()
             guard let verdict = first else {
                 streamLog.warning("probe timed out after \(timeout, privacy: .public)s")
@@ -92,7 +94,7 @@ struct StreamURLProbe: Sendable {
             return .unreachable
         } catch {
             if !(error is CancellationError) {
-                streamLog.warning("probe failed: \(error.localizedDescription, privacy: .public)")
+                streamLog.warning("probe failed: \(error.localizedDescription, privacy: .private)")
             }
             return .unreachable
         }

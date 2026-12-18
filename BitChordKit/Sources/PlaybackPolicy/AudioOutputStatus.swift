@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import os
 
 #if os(iOS)
     import AVFoundation
@@ -21,7 +22,7 @@ import Observation
 /// Written by the Playback module (decoder, DSP and render format as it configures its engine or
 /// tap) and by ``refreshFromAudioSession()`` (route and hardware figures) on iOS. Observable
 /// (``current``) and safe to write from any thread.
-public final class AudioOutputStatus: Observable, @unchecked Sendable {
+public final class AudioOutputStatus: Observable, Sendable {
     public static let shared = AudioOutputStatus()
 
     public struct Snapshot: Hashable, Sendable {
@@ -110,8 +111,7 @@ public final class AudioOutputStatus: Observable, @unchecked Sendable {
         }
     }
 
-    private let lock = NSLock()
-    private var snapshot = Snapshot()
+    private let snapshot = OSAllocatedUnfairLock(initialState: Snapshot())
     private let registrar = ObservationRegistrar()
 
     public init() {}
@@ -119,7 +119,7 @@ public final class AudioOutputStatus: Observable, @unchecked Sendable {
     /// The pipeline as it stands. Observable.
     public var current: Snapshot {
         registrar.access(self, keyPath: \.current)
-        return lock.withLock { snapshot }
+        return snapshot.withLock { $0 }
     }
 
     /// Publishes the current route and the hardware figures that come with it.
@@ -235,11 +235,11 @@ public final class AudioOutputStatus: Observable, @unchecked Sendable {
     #endif
 
     private func update(_ body: (inout Snapshot) -> Void) {
-        let changed: Bool = lock.withLock {
-            var next = snapshot
+        let changed: Bool = snapshot.withLockUnchecked { current in
+            var next = current
             body(&next)
-            guard next != snapshot else { return false }
-            snapshot = next
+            guard next != current else { return false }
+            current = next
             return true
         }
         if changed {

@@ -1,5 +1,6 @@
 import BitChordCore
 import Foundation
+import os
 
 // Ports playback/QualityUpgrade.kt, with the pieces of data/sources/SourceResolver.kt and
 // TrackMatcher.kt it decides with (worthSwapping, sameRecordingAs, isSevereMismatch, Target), and
@@ -88,7 +89,7 @@ extension QualityUpgradeSearching {
 /// restart behaves like a cold one.
 ///
 /// Thread-safe; ``lookAgain(_:playingDurationSec:)`` is the only async entry point.
-public final class QualityUpgrade: @unchecked Sendable {
+public final class QualityUpgrade: Sendable {
 
     // MARK: Constants
 
@@ -117,8 +118,10 @@ public final class QualityUpgrade: @unchecked Sendable {
     /// The cooldown between accepted manual upgrade requests (Android `MANUAL_UPGRADE_COOLDOWN_MS`).
     public static let manualUpgradeCooldownMs: Int64 = 30_000
 
-    let lock = NSLock()
-    var state = State()
+    private let lockedState = OSAllocatedUnfairLock(initialState: State())
+    func withState<T>(_ body: (inout State) -> T) -> T { lockedState.withLockUnchecked(body) }
+    // AVFoundation callbacks may arrive outside the task that created this session.
+    let trackLog = TrackLog.shared
     let search: QualityUpgradeSearching
     let requestForNow: @Sendable () -> StreamRequest
     let streamChoice: StreamChoice
@@ -213,7 +216,7 @@ extension QualityUpgrade {
     // MARK: State
 
     /// A track playing on less than was asked for.
-    struct Pending {
+    struct Pending: Sendable {
         var generation = UUID()
         var target: Target
         /// The live lookup that lost the race rather than ran out of answers — still running, and
@@ -227,7 +230,7 @@ extension QualityUpgrade {
         var servedBy: String?
     }
 
-    struct State {
+    struct State: Sendable {
         var pending: [String: Pending] = [:]
         /// A second pass to make after a worthwhile *lossy* upgrade when lossless was asked for:
         /// JioSaavn's 320 can win the first pass while a slower FLAC source is still searching, so
@@ -316,17 +319,17 @@ extension QualityUpgrade {
     /// still hearing the old stream, and a "Lossless" badge over it would describe a swap that has
     /// not happened and might never.
     public func beginAudition(_ mediaId: String) {
-        _ = lock.withLock { state.auditioning.insert(mediaId) }
+        _ = withState { $0.auditioning.insert(mediaId) }
     }
 
     public func endAudition(_ mediaId: String) {
-        _ = lock.withLock { state.auditioning.remove(mediaId) }
+        _ = withState { $0.auditioning.remove(mediaId) }
     }
 
     /// Whether the fetch about to happen for `videoId` is an audition, not playback.
     public func isAuditioning(_ videoId: String?) -> Bool {
         guard let videoId else { return false }
-        return lock.withLock { state.auditioning.contains(videoId) }
+        return withState { $0.auditioning.contains(videoId) }
     }
 
     // MARK: Shelf
@@ -337,7 +340,7 @@ extension QualityUpgrade {
     /// because the listener skipped 254 ms before the swap. Held here, skipping back costs no
     /// search, no download, and an audition that reads from disk.
     public func shelve(_ mediaId: String, stream: ResolvedStream) {
-        lock.withLock {
+        withState { state in
             state.shelved[mediaId] = stream
             // The answer was yes. Recording it as settled is what would stop couldStillUpgrade ever
             // offering the track again.
@@ -347,13 +350,13 @@ extension QualityUpgrade {
 
     /// The upgrade already proved for `mediaId`, if one ran out of track.
     public func shelved(_ mediaId: String) -> ResolvedStream? {
-        lock.withLock { state.shelved[mediaId] }
+        withState { $0.shelved[mediaId] }
     }
 
     /// Takes `mediaId`'s upgrade off the shelf — it has happened. Without this the entry outlives
     /// the swap, is offered again on the next visit, the swap declines (the URI already carries the
     /// marker), and the decline is shelved afresh.
     public func unshelve(_ mediaId: String) {
-        _ = lock.withLock { state.shelved.removeValue(forKey: mediaId) }
+        _ = withState { $0.shelved.removeValue(forKey: mediaId) }
     }
 }

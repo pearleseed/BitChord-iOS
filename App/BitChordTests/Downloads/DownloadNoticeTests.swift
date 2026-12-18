@@ -91,7 +91,7 @@ final class DownloadNoticeTests: XCTestCase {
         // The notice is above the mini player (MainActivity's refusal toast); the download waits
         // rather than being refused.
         XCTAssertEqual(
-            model.player.notice?.message, L10n.wifiOnlyDownloadRefusal,
+            model.player.notice?.message, tr(.wifiOnlyDownloadRefusal),
             "the hold is said where the tap was: \(model.player.notice?.message ?? "nothing said")")
         XCTAssertEqual(model.player.notice?.symbol, "wifi.slash")
         XCTAssertEqual(store.service.downloadState("hold"), .queued, "held, not refused")
@@ -105,7 +105,7 @@ final class DownloadNoticeTests: XCTestCase {
         model.player.notice = nil
         store.download(CollectionsFixtures.song("hold", "Still Waiting"))
         XCTAssertEqual(
-            model.player.notice?.message, L10n.wifiOnlyDownloadRefusal,
+            model.player.notice?.message, tr(.wifiOnlyDownloadRefusal),
             "a re-tap into a held queue repeats the hold: \(model.player.notice?.message ?? "nothing said")")
         XCTAssertEqual(model.player.notice?.symbol, "wifi.slash")
         XCTAssertEqual(model.downloads.active["hold"], .queued)
@@ -125,7 +125,7 @@ final class DownloadNoticeTests: XCTestCase {
         store.downloadAll(CollectionsFixtures.albumSongs, item: album)
 
         XCTAssertEqual(
-            model.player.notice?.message, L10n.wifiOnlyDownloadRefusal,
+            model.player.notice?.message, tr(.wifiOnlyDownloadRefusal),
             "one line for the batch: \(model.player.notice?.message ?? "nothing said")")
         XCTAssertEqual(store.service.releaseIsDownloading("MPREb_album"), true, "the batch is held")
         XCTAssertEqual(model.downloads.active.count, 4, "every track asked for is held")
@@ -140,19 +140,19 @@ final class DownloadNoticeTests: XCTestCase {
             DownloadNotice.make(
                 for: DownloadRequestOutcome(queued: 3, waitingForWiFi: true),
                 requested: 3),
-            DownloadNotice.Line(message: L10n.wifiOnlyDownloadRefusal, symbol: "wifi.slash"))
+            DownloadNotice.Line(message: tr(.wifiOnlyDownloadRefusal), symbol: "wifi.slash"))
         // "Download all" that starts work confirms it in one line.
         XCTAssertEqual(
             DownloadNotice.make(for: DownloadRequestOutcome(queued: 2), requested: 2),
-            DownloadNotice.Line(message: L10n.downloadingSongCount(2), symbol: "arrow.down.circle"))
+            DownloadNotice.Line(message: tr(.downloadingSongCount(2)), symbol: "arrow.down.circle"))
         // A batch already on the device is said, not silently ignored.
         XCTAssertEqual(
             DownloadNotice.make(for: DownloadRequestOutcome(alreadyDownloaded: 4), requested: 4),
-            DownloadNotice.Line(message: L10n.alreadyDownloaded, symbol: nil))
+            DownloadNotice.Line(message: tr(.alreadyDownloaded), symbol: nil))
         // Everything asked for was already queued: still said (Android counts the queue too).
         XCTAssertEqual(
             DownloadNotice.make(for: DownloadRequestOutcome(alreadyQueued: 2), requested: 2),
-            DownloadNotice.Line(message: L10n.downloadingSongCount(2), symbol: "arrow.down.circle"))
+            DownloadNotice.Line(message: tr(.downloadingSongCount(2)), symbol: "arrow.down.circle"))
         // One track, nothing to hold: its row turns into the progress; a toast would say nothing
         // a row can't.
         XCTAssertNil(DownloadNotice.make(for: DownloadRequestOutcome(queued: 1), requested: 1))
@@ -163,10 +163,10 @@ final class DownloadNoticeTests: XCTestCase {
             DownloadNotice.make(
                 for: DownloadRequestOutcome(alreadyQueued: 3), requested: 3,
                 queueHoldingForWiFi: true),
-            DownloadNotice.Line(message: L10n.wifiOnlyDownloadRefusal, symbol: "wifi.slash"))
+            DownloadNotice.Line(message: tr(.wifiOnlyDownloadRefusal), symbol: "wifi.slash"))
         // The same outcome on a queue that isn't held: the batch count stands.
         XCTAssertEqual(
             DownloadNotice.make(for: DownloadRequestOutcome(alreadyQueued: 3), requested: 3),
-            DownloadNotice.Line(message: L10n.downloadingSongCount(3), symbol: "arrow.down.circle"))
+            DownloadNotice.Line(message: tr(.downloadingSongCount(3)), symbol: "arrow.down.circle"))
     }
 }

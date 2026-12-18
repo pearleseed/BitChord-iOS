@@ -1,15 +1,17 @@
 import SwiftUI
 
 struct SearchField: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Binding var text: String
-    var prompt: String = L10n.searchHint
+    var prompt: String = tr(.searchHint)
     var focus: FocusState<Bool>.Binding
     var onSubmit: () -> Void = {}
 
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: AppSymbol.search).foregroundStyle(.secondary)
-            TextField(prompt, text: $text)
+            TextField(typeSize.isAccessibilitySize ? tr(.search) : prompt, text: $text)
+                .accessibilityLabel(prompt)
                 .focused(focus)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -24,7 +26,7 @@ struct SearchField: View {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(L10n.clearSearch)
+                .accessibilityLabel(tr(.clearSearch))
             }
         }
         .padding(.horizontal, 12)

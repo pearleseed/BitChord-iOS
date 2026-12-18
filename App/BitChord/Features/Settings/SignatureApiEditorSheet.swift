@@ -19,11 +19,11 @@ struct SignatureApiEditorState: Equatable {
     var validationError: String? {
         if enabled {
             return ArtistHeaderChoice.validatedEndpointURL(trimmedURL) == nil
-                ? L10n.artistSignatureInvalidUrl
+                ? tr(.artistSignatureInvalidUrl)
                 : nil
         }
         if !trimmedURL.isEmpty && ArtistHeaderChoice.validatedEndpointURL(trimmedURL) == nil {
-            return L10n.artistSignatureInvalidUrl
+            return tr(.artistSignatureInvalidUrl)
         }
         return nil
     }
@@ -68,15 +68,15 @@ struct SignatureApiEditorSheet: View {
             Form {
                 Section {
                     SettingsToggleRow(
-                        title: L10n.artistSignatureEnable,
-                        subtitle: L10n.artistSignatureEnableSubtitle,
+                        title: tr(.artistSignatureEnable),
+                        subtitle: tr(.artistSignatureEnableSubtitle),
                         isOn: $editor.enabled
                     )
                     .accessibilityIdentifier("signatureEditor.toggle")
                 }
 
                 Section {
-                    TextField(L10n.artistSignatureApiPlaceholder, text: $editor.urlText)
+                    TextField(tr(.artistSignatureApiPlaceholder), text: $editor.urlText)
                         .keyboardType(.URL)
                         .textContentType(.URL)
                         .textInputAutocapitalization(.never)
@@ -85,19 +85,19 @@ struct SignatureApiEditorSheet: View {
                         .onSubmit { saveAndDismiss() }
                         .accessibilityIdentifier("signatureEditor.url")
                 } header: {
-                    Text(L10n.artistSignatureApiUrl)
+                    Text(tr(.artistSignatureApiUrl))
                 } footer: {
                     if let error = editor.validationError {
                         Text(error)
                             .foregroundStyle(.red)
                     } else {
-                        Text(L10n.artistSignatureApiFooter)
+                        Text(tr(.artistSignatureApiFooter))
                     }
                 }
 
                 if canClear {
                     Section {
-                        Button(L10n.artistSignatureClear, role: .destructive) {
+                        Button(tr(.artistSignatureClear), role: .destructive) {
                             editor.clear(in: settings)
                             dismiss()
                         }
@@ -105,14 +105,14 @@ struct SignatureApiEditorSheet: View {
                     }
                 }
             }
-            .navigationTitle(L10n.artistSignature)
+            .navigationTitle(tr(.artistSignature))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.cancel) { dismiss() }
+                    Button(tr(.cancel)) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.save) { saveAndDismiss() }
+                    Button(tr(.save)) { saveAndDismiss() }
                         .disabled(!editor.canSave)
                         .accessibilityIdentifier("signatureEditor.save")
                 }

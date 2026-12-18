@@ -65,7 +65,7 @@ final class SignalAlterationTests: XCTestCase {
     func testTheVerdictMatchesWhatHappensToTheSamples() {
         let input = DSPTestSignals.stereoSine(hz: 997, amplitude: 0.7, frames: 8_192, sampleRate: 44_100)
         let chain = DSPChain()
-        chain.apply(AudioDSPSettings(loudnessNormalization: false, skipSilence: true))
+        chain.apply(AudioDSPSettings(loudnessNormalization: false))
         XCTAssertFalse(chain.signalAlteration.isAltered)
         XCTAssertEqual(DSPTestSignals.run(chain, input, sampleRate: 44_100), input)
 

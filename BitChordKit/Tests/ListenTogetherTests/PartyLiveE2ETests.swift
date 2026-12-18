@@ -2,6 +2,7 @@
 // Mac host; on the iOS Simulator they compile out (they could never start a server there).
 #if os(macOS)
     import BitChordCore
+    import BitChordTestSupport
     import Foundation
     import XCTest
     @testable import ListenTogether
@@ -37,8 +38,9 @@
             try process.run()
             server = process
             // Wait for the health check, through cold start.
+            let targetBaseUrl = self.baseUrl
             let healthy = await Self.poll(timeoutSeconds: 20) {
-                await Self.isHealthy(self.baseUrl)
+                await Self.isHealthy(targetBaseUrl)
             }
             XCTAssertTrue(healthy, "Party server did not come up on \(self.baseUrl)")
         }
@@ -50,8 +52,8 @@
         }
 
         func testHostAndGuestStayInSync() async throws {
-            let host = try await Self.makeClient()
-            let guest = try await Self.makeClient()
+            let host = try makeClient()
+            let guest = try makeClient()
             let hostIdentity = PartyIdentity(
                 userId: "test-host", deviceId: UUID().uuidString, displayName: "Host")
             let guestIdentity = PartyIdentity(
@@ -164,10 +166,8 @@
 
         // MARK: - Harness
 
-        private static func makeClient() async throws -> PartyClient {
-            let dir = FileManager.default.temporaryDirectory
-                .appendingPathComponent("PartyLive\(UUID().uuidString)", isDirectory: true)
-            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        private func makeClient() throws -> PartyClient {
+            let dir = try makeTemporaryDirectory()
             let store = PartyServerStore(
                 files: JSONFileStore(directory: dir),
                 defaultServer: "https://default.example.com", credentials: InMemoryCredentialStore())
@@ -188,14 +188,9 @@
         }
 
         private static func poll(
-            timeoutSeconds: Double, intervalMs: UInt64 = 200, _ check: () async -> Bool
+            timeoutSeconds: Double, intervalMs: UInt64 = 200, _ check: @escaping @Sendable () async -> Bool
         ) async -> Bool {
-            let deadline = Date().addingTimeInterval(timeoutSeconds)
-            while Date() < deadline {
-                if await check() { return true }
-                try? await Task.sleep(nanoseconds: intervalMs * 1_000_000)
-            }
-            return await check()
+            await eventually(timeout: .seconds(timeoutSeconds), pollInterval: .milliseconds(Int(intervalMs)), check)
         }
 
         private static func freePort() throws -> Int {

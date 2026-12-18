@@ -121,7 +121,7 @@ final class ReadAheadTests: XCTestCase {
         await eventually { calls.all == ["a"] }
 
         await cache.prefetch(items)
-        try await Task.sleep(for: .milliseconds(100))
+        for _ in 0..<8 { await Task.yield() }
 
         XCTAssertEqual(calls.all, ["a"])
     }
@@ -173,7 +173,7 @@ final class ReadAheadTests: XCTestCase {
 
         await cache.prefetch([])
         await cache.prefetch(items)
-        try await Task.sleep(for: .milliseconds(300))
+        for _ in 0..<8 { await Task.yield() }
 
         XCTAssertEqual(calls.all, ["a", "b"])
     }
@@ -198,7 +198,7 @@ final class ReadAheadTests: XCTestCase {
     }
 
     func testNewQueueReplacesTheOldOne() async throws {
-        let slow = SlowMemorySource(patternData(count: 20_000_000))
+        let slow = SlowMemorySource(patternData(count: 20_000_000), pauseAfterFirstChunk: true)
         let cache = try makeCache()
         let first = AudioCacheKey.youtube(videoId: "first")
         let second = AudioCacheKey.youtube(videoId: "second")
@@ -211,14 +211,14 @@ final class ReadAheadTests: XCTestCase {
         await eventually { await cache.isFullyCached(second) }
         await eventually { !(await cache.store.isFetching(first)) }
         let stoppedAt = slow.delivered
-        try await Task.sleep(for: .milliseconds(100))
+        await Task.yield()
         XCTAssertEqual(slow.delivered, stoppedAt, "the skipped-past track stops downloading")
         let firstComplete = await cache.isFullyCached(first)
         XCTAssertFalse(firstComplete)
     }
 
     func testCancelStopsReadAheadAndResumeStartsAgain() async throws {
-        let slow = SlowMemorySource(patternData(count: 20_000_000))
+        let slow = SlowMemorySource(patternData(count: 20_000_000), pauseAfterFirstChunk: true)
         let cache = try makeCache()
         let key = AudioCacheKey.youtube(videoId: "paused")
         let items = [AudioCachePrefetchItem(key: key, source: slow)]
@@ -228,9 +228,10 @@ final class ReadAheadTests: XCTestCase {
         await cache.cancelPrefetch()
         await eventually { !(await cache.store.isFetching(key)) }
         let stoppedAt = slow.delivered
-        try await Task.sleep(for: .milliseconds(50))
+        await Task.yield()
         XCTAssertEqual(slow.delivered, stoppedAt)
 
+        slow.releasePause()
         await cache.prefetch(items)
         await eventually { slow.delivered > stoppedAt }
         await cache.cancelPrefetch()
@@ -247,7 +248,7 @@ final class ReadAheadTests: XCTestCase {
 
         // The opening plus one read per whole-track attempt.
         await eventually { source.reads.count >= 1 + AudioCacheReadAhead.maxAttempts }
-        try await Task.sleep(for: .milliseconds(200))
+        for _ in 0..<8 { await Task.yield() }
         XCTAssertEqual(source.reads.count, 1 + AudioCacheReadAhead.maxAttempts)
     }
 
@@ -294,10 +295,25 @@ final class SlowMemorySource: AudioRangeDataSource, @unchecked Sendable {
     let data: Data
     private let lock = NSLock()
     private var _delivered = 0
+    private var pauseAfterFirstChunk: Bool
+    private var parkedContinuation: CheckedContinuation<Void, Never>?
 
-    init(_ data: Data) { self.data = data }
+    init(_ data: Data, pauseAfterFirstChunk: Bool = false) {
+        self.data = data
+        self.pauseAfterFirstChunk = pauseAfterFirstChunk
+    }
 
     var delivered: Int { lock.withLock { _delivered } }
+
+    func releasePause() {
+        let continuation: CheckedContinuation<Void, Never>? = lock.withLock {
+            pauseAfterFirstChunk = false
+            let pending = parkedContinuation
+            parkedContinuation = nil
+            return pending
+        }
+        continuation?.resume()
+    }
 
     func contentInfo() async throws -> AudioContentInfo {
         AudioContentInfo(contentLength: Int64(data.count), mimeType: "audio/mp4")
@@ -313,17 +329,47 @@ final class SlowMemorySource: AudioRangeDataSource, @unchecked Sendable {
         AsyncThrowingStream { continuation in
             let task = Task {
                 var position = range.lowerBound
+                var chunkCount = 0
                 while position < min(range.upperBound, Int64(self.data.count)), !Task.isCancelled {
-                    try? await Task.sleep(for: .milliseconds(10))
+                    if chunkCount > 0 {
+                        await self.waitIfPaused()
+                    }
+                    if Task.isCancelled { break }
+                    await Task.yield()
                     let end = min(position + 65_536, range.upperBound, Int64(self.data.count))
                     let piece = self.data.subdata(in: Int(position)..<Int(end))
                     self.lock.withLock { self._delivered += piece.count }
                     if case .terminated = continuation.yield(piece) { break }
+                    chunkCount += 1
                     position = end
                 }
                 continuation.finish()
             }
             continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    private func waitIfPaused() async {
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+                let shouldPark = lock.withLock {
+                    if pauseAfterFirstChunk && !Task.isCancelled {
+                        parkedContinuation = cont
+                        return true
+                    }
+                    return false
+                }
+                if !shouldPark {
+                    cont.resume()
+                }
+            }
+        } onCancel: {
+            let pending = lock.withLock { () -> CheckedContinuation<Void, Never>? in
+                let cont = parkedContinuation
+                parkedContinuation = nil
+                return cont
+            }
+            pending?.resume()
         }
     }
 

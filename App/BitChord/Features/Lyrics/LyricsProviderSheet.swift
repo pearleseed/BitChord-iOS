@@ -20,12 +20,12 @@ struct LyricsProviderRowState: Equatable {
     var enabled: Bool { !current && state != .notFound }
 
     var status: String {
-        if current { return L10n.lyricsProviderCurrent }
+        if current { return tr(.lyricsProviderCurrent) }
         switch state {
-        case .found: return L10n.lyricsProviderFound
-        case .notFound: return L10n.lyricsProviderNotFound
-        case .fetching: return L10n.lyricsProviderFetching
-        case .notFetched: return L10n.lyricsProviderNotFetched
+        case .found: return tr(.lyricsProviderFound)
+        case .notFound: return tr(.lyricsProviderNotFound)
+        case .fetching: return tr(.lyricsProviderFetching)
+        case .notFetched: return tr(.lyricsProviderNotFetched)
         }
     }
 
@@ -59,14 +59,27 @@ struct LyricsProviderSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Text(L10n.chooseLyricsProvider)
-                .font(.system(size: titleSize, weight: .bold))
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 20)
-                .padding(.top, 22)
-                .padding(.bottom, 14)
-                .accessibilityAddTraits(.isHeader)
+            HStack {
+                Text(tr(.chooseLyricsProvider))
+                    .font(.system(size: titleSize, weight: .bold))
+                    .foregroundStyle(.white)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button {
+                    session.refresh()
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(tr(.retry))
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 22)
+            .padding(.bottom, 14)
             ScrollView {
                 VStack(spacing: 6) {
                     ForEach(
@@ -123,15 +136,15 @@ private struct LyricsProviderRow: View {
                         ProgressView().controlSize(.small).tint(.white.opacity(0.8))
                     case .check:
                         Image(systemName: "checkmark")
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.callout.weight(.semibold))
                             .foregroundStyle(.white.opacity(row.current ? 1 : 0.75))
                     case .cross:
                         Image(systemName: "xmark")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.white.opacity(0.4))
                     case .search:
                         Image(systemName: "magnifyingglass")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.white.opacity(0.7))
                     }
                 }

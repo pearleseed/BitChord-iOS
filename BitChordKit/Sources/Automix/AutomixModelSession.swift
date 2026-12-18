@@ -26,14 +26,6 @@ public enum AutomixAnalysisBudget: String, Sendable, CaseIterable {
     case balanced
     case performance
 
-    public var inferenceThreads: Int {
-        switch self {
-        case .efficient: return 1
-        case .balanced: return 2
-        case .performance: return 4
-        }
-    }
-
     /// The queue priority analysis runs at. Efficient mode yields rather than competing for a core.
     ///
     /// Android runs efficient mode at `THREAD_PRIORITY_BACKGROUND` and the others at the default
@@ -70,6 +62,8 @@ enum AutomixModel: String {
 ///
 /// Everything here is optional. A missing model bundle or an unreadable plan resolves to nil, and
 /// callers keep the DSP estimate they already had.
+///
+/// SAFETY: Model loading, prediction state, and release are serialized under `lock`.
 final class AutomixModelSession: @unchecked Sendable {
     private static let logger = BitChordLogging.logger("Automix")
 
@@ -138,8 +132,8 @@ final class AutomixModelSession: @unchecked Sendable {
         } catch {
             Self.logger.warning(
                 """
-                Inference failed for \(self.modelURL?.lastPathComponent ?? "model", privacy: .public):\
-                 \(error.localizedDescription, privacy: .public)
+                Inference failed for \(self.modelURL?.lastPathComponent ?? "model", privacy: .private):\
+                 \(error.localizedDescription, privacy: .private)
                 """
             )
             return nil
@@ -173,6 +167,10 @@ final class AutomixModelSession: @unchecked Sendable {
     private func openModel(preferredUnits: MLComputeUnits) -> (model: MLModel, units: MLComputeUnits)? {
         lock.lock()
         defer { lock.unlock() }
+        return openModelLocked(preferredUnits: preferredUnits)
+    }
+
+    private func openModelLocked(preferredUnits: MLComputeUnits) -> (model: MLModel, units: MLComputeUnits)? {
         if let model, let activeUnits { return (model, activeUnits) }
         if unavailable { return nil }
         guard let modelURL else {
@@ -186,7 +184,7 @@ final class AutomixModelSession: @unchecked Sendable {
             unavailable = true
             Self.logger.warning(
                 """
-                Model \(modelURL.lastPathComponent, privacy: .public) skipped:\
+                Model \(modelURL.lastPathComponent, privacy: .private) skipped:\
                  available=\(available) digestMatches=\(digestMatches)
                 """
             )
@@ -202,14 +200,24 @@ final class AutomixModelSession: @unchecked Sendable {
             } catch {
                 Self.logger.warning(
                     """
-                    Model \(modelURL.lastPathComponent, privacy: .public) failed on units \(units.rawValue):\
-                     \(error.localizedDescription, privacy: .public)
+                    Model \(modelURL.lastPathComponent, privacy: .private) failed on units \(units.rawValue):\
+                     \(error.localizedDescription, privacy: .private)
                     """
                 )
             }
         }
         unavailable = true
         return nil
+    }
+
+    private func resetAndOpenCPUFallback() -> MLModel? {
+        lock.lock()
+        defer { lock.unlock() }
+        if activeUnits == .cpuOnly, let model { return model }
+        model = nil
+        activeUnits = nil
+        unavailable = false
+        return openModelLocked(preferredUnits: .cpuOnly)?.model
     }
 
     private func candidateComputeUnits(preferred: MLComputeUnits) -> [MLComputeUnits] {
@@ -242,13 +250,12 @@ final class AutomixModelSession: @unchecked Sendable {
             Self.logger.warning(
                 """
                 Prediction failed on units \(units.rawValue) for\
-                 \(self.modelURL?.lastPathComponent ?? "model", privacy: .public), retrying CPU-only:\
-                 \(error.localizedDescription, privacy: .public)
+                 \(self.modelURL?.lastPathComponent ?? "model", privacy: .private), retrying CPU-only:\
+                 \(error.localizedDescription, privacy: .private)
                 """
             )
-            release()
-            guard let fallback = openModel(preferredUnits: .cpuOnly) else { throw error }
-            return try fallback.model.prediction(from: provider)
+            guard let fallback = resetAndOpenCPUFallback() else { throw error }
+            return try fallback.prediction(from: provider)
         }
     }
 

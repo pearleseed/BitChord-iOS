@@ -17,24 +17,14 @@ struct MusicShellFacts: Sendable, Equatable {
     var playerHash: String? { playerJsPath.flatMap(PlayerScriptLocator.hash(inPath:)) }
 
     static func parse(_ html: String) -> MusicShellFacts {
-        MusicShellFacts(
-            visitorData: firstMatch(#""VISITOR_DATA"\s*:\s*"([^"]+)""#, in: html),
-            clientVersion: firstMatch(#""INNERTUBE_CLIENT_VERSION"\s*:\s*"([^"]+)""#, in: html),
-            playerJsPath: firstMatch(#""jsUrl"\s*:\s*"([^"]+)""#, in: html)
-                ?? firstMatch(#""PLAYER_JS_URL"\s*:\s*"([^"]+)""#, in: html),
-            loggedIn: firstMatch(#""LOGGED_IN"\s*:\s*(true|false)"#, in: html).map { $0 == "true" }
+        let parsed = YouTubeShellScraper.parse(html)
+        return MusicShellFacts(
+            visitorData: parsed.visitorData,
+            clientVersion: parsed.clientVersion,
+            playerJsPath: parsed.playerJsPath,
+            loggedIn: parsed.loggedIn
         )
     }
-}
-
-/// First capture group of `pattern` in `text`.
-func firstMatch(_ pattern: String, in text: String) -> String? {
-    guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
-    let range = NSRange(text.startIndex..., in: text)
-    guard let match = regex.firstMatch(in: text, range: range), match.numberOfRanges > 1,
-        let captured = Range(match.range(at: 1), in: text)
-    else { return nil }
-    return String(text[captured])
 }
 
 /// Google's per-session visitor id, fetched deliberately rather than hoped for.
@@ -50,7 +40,8 @@ func firstMatch(_ pattern: String, in text: String) -> String? {
 /// stamp so a relaunch does not pay for it, and replaced on `refresh`.
 public actor StreamVisitorDataStore {
     private let session: URLSession
-    private let defaults: UserDefaults?
+    private let defaultsBox: UserDefaultsBox?
+    private var defaults: UserDefaults? { defaultsBox?.value }
     private let maxAge: TimeInterval
     private let now: @Sendable () -> Date
 
@@ -72,21 +63,29 @@ public actor StreamVisitorDataStore {
     ///   - defaults: where to persist the anonymous id across launches; nil keeps it in memory.
     ///   - maxAge: how long a persisted id is trusted. Ids live far longer than this; the bound
     ///     is there so a burned one cannot survive forever across relaunches.
-    public init(
-        session: URLSession = BitChordHTTP.session, defaults: UserDefaults? = nil, maxAge: TimeInterval = 24 * 3600,
+    init(
+        session: URLSession = BitChordHTTP.session, defaultsBox: UserDefaultsBox?, maxAge: TimeInterval = 24 * 3600,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.session = session
-        self.defaults = defaults
+        self.defaultsBox = defaultsBox
         self.maxAge = maxAge
         self.now = now
-        if let stored = defaults?.string(forKey: Self.defaultsValueKey),
-            let timestamp = defaults?.object(forKey: Self.defaultsDateKey) as? Date,
+        if let stored = defaultsBox?.value.string(forKey: Self.defaultsValueKey),
+            let timestamp = defaultsBox?.value.object(forKey: Self.defaultsDateKey) as? Date,
             now().timeIntervalSince(timestamp) < maxAge, Self.looksLikeVisitorData(stored)
         {
             visitorData = stored
             fetchedAt = timestamp
         }
+    }
+
+    public init(
+        session: URLSession = BitChordHTTP.session, defaults: UserDefaults? = nil, maxAge: TimeInterval = 24 * 3600,
+        now: @escaping @Sendable () -> Date = { Date() }
+    ) {
+        self.init(
+            session: session, defaultsBox: defaults.map(UserDefaultsBox.init), maxAge: maxAge, now: now)
     }
 
     /// A visitor id for this session, minting one if there isn't one yet.
@@ -157,12 +156,12 @@ public actor StreamVisitorDataStore {
                 return fromShell
             }
         } catch {
-            streamLog.warning("music.youtube.com shell fetch failed: \(error.localizedDescription, privacy: .public)")
+            streamLog.warning("music.youtube.com shell fetch failed: \(error.localizedDescription, privacy: .private)")
         }
         do {
             if let fromWorker = try await fetchServiceWorkerData() { return fromWorker }
         } catch {
-            streamLog.warning("could not mint a visitor id: \(error.localizedDescription, privacy: .public)")
+            streamLog.warning("could not mint a visitor id: \(error.localizedDescription, privacy: .private)")
         }
         return nil
     }

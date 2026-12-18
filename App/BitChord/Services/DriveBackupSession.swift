@@ -1,12 +1,11 @@
-import AuthenticationServices
 import BitChordCore
 import Foundation
 import Observation
 import Replay
-import UIKit
 
 #if os(iOS)
     import BackgroundTasks
+    import UIKit
 #endif
 
 /// Injectable interactive OAuth presenter boundary for Google Drive PKCE sign-in.
@@ -21,11 +20,9 @@ protocol GoogleDriveOAuthAuthorizing {
 
 /// Live `ASWebAuthenticationSession` OAuth PKCE flow for Google Drive `drive.appdata`.
 @MainActor
-final class SystemGoogleDriveOAuthAuthorizer: NSObject, GoogleDriveOAuthAuthorizing,
-    ASWebAuthenticationPresentationContextProviding
-{
+final class SystemGoogleDriveOAuthAuthorizer: GoogleDriveOAuthAuthorizing {
     private let session: URLSession
-    private var activeSession: (id: UUID, session: ASWebAuthenticationSession)?
+    private let authorizer = SystemOAuthAuthorizer()
 
     init(session: URLSession = BitChordHTTP.session) {
         self.session = session
@@ -53,55 +50,17 @@ final class SystemGoogleDriveOAuthAuthorizer: NSObject, GoogleDriveOAuthAuthoriz
             throw GoogleDriveOAuthError.oauthNotConfigured
         }
 
-        try Task.checkCancellation()
-        let attemptID = UUID()
-        let gate = OAuthCallbackGate<URL>()
-
-        let callbackURL: URL = try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
-                guard gate.install(continuation) else { return }
-                cancelActiveSession()
-
-                let webSession = ASWebAuthenticationSession(
-                    url: authorizeURL,
-                    callbackURLScheme: callbackScheme
-                ) { [weak self] url, error in
-                    Task { @MainActor [weak self] in
-                        self?.clearActiveSession(attemptID: attemptID)
-                    }
-                    if let error {
-                        let nsError = error as NSError
-                        if nsError.domain == ASWebAuthenticationSessionErrorDomain,
-                            nsError.code == ASWebAuthenticationSessionError.canceledLogin.rawValue
-                        {
-                            gate.resume(with: .failure(GoogleDriveOAuthError.oauthCancelled))
-                        } else {
-                            gate.resume(
-                                with: .failure(GoogleDriveOAuthError.oauthFailed(error.localizedDescription)))
-                        }
-                        return
-                    }
-                    guard let url else {
-                        gate.resume(with: .failure(GoogleDriveOAuthError.oauthCancelled))
-                        return
-                    }
-                    gate.resume(with: .success(url))
-                }
-
-                webSession.presentationContextProvider = self
-                webSession.prefersEphemeralWebBrowserSession = false
-                activeSession = (id: attemptID, session: webSession)
-
-                if !webSession.start() {
-                    clearActiveSession(attemptID: attemptID)
-                    gate.resume(with: .failure(GoogleDriveOAuthError.oauthFailed("Could not start sign-in session")))
-                }
-            }
-        } onCancel: {
-            gate.resume(with: .failure(CancellationError()))
-            Task { @MainActor [weak self] in
-                self?.cancelActiveSession(attemptID: attemptID)
-            }
+        let callbackURL: URL
+        do {
+            callbackURL = try await authorizer.authorize(
+                url: authorizeURL,
+                callbackScheme: callbackScheme,
+                prefersEphemeralWebBrowserSession: false
+            )
+        } catch SystemOAuthAuthorizer.Failure.cancelled {
+            throw GoogleDriveOAuthError.oauthCancelled
+        } catch SystemOAuthAuthorizer.Failure.failed(let message) {
+            throw GoogleDriveOAuthError.oauthFailed(message)
         }
 
         let code = try GoogleDriveOAuthConfiguration.parseCallbackURL(callbackURL, expectedState: state)
@@ -109,36 +68,14 @@ final class SystemGoogleDriveOAuthAuthorizer: NSObject, GoogleDriveOAuthAuthoriz
     }
 
     func cancelAuthorization() {
-        cancelActiveSession()
-    }
-
-    private func clearActiveSession(attemptID: UUID) {
-        if activeSession?.id == attemptID {
-            activeSession = nil
-        }
-    }
-
-    private func cancelActiveSession(attemptID: UUID? = nil) {
-        guard let current = activeSession else { return }
-        if let attemptID, current.id != attemptID { return }
-        activeSession = nil
-        current.session.cancel()
-    }
-
-    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        let activeScene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
-        if let keyWindow = activeScene?.windows.first(where: \.isKeyWindow) ?? activeScene?.windows.first {
-            return keyWindow
-        }
-        return ASPresentationAnchor()
+        authorizer.cancelAuthorization()
     }
 }
 
 /// Keychain-backed `DriveAuthProviding` adapter that keeps OAuth tokens exclusively in
 /// `AppSettings.googleDriveToken` (`google_drive_token` Keychain item) and refreshes silently when
 /// a refresh token is available.
-final class KeychainGoogleDriveAuthProvider: DriveAuthProviding, @unchecked Sendable {
+final class KeychainGoogleDriveAuthProvider: DriveAuthProviding, Sendable {
     private let configuration: GoogleDriveOAuthConfiguration
     private let settings: AppSettings
     private let session: URLSession
@@ -303,7 +240,7 @@ final class DriveBackupSession {
 
     func signIn(then after: (() -> Void)? = nil) async {
         guard isAvailable else {
-            connectError = L10n.driveBackupUnavailable
+            connectError = tr(.driveBackupUnavailable)
             return
         }
         guard !isAuthorizing else { return }
@@ -342,7 +279,7 @@ final class DriveBackupSession {
         } catch GoogleDriveOAuthError.oauthCancelled {
             return
         } catch {
-            connectError = error.localizedDescription.isEmpty ? L10n.unknownError : error.localizedDescription
+            connectError = error.localizedDescription.isEmpty ? tr(.unknownError) : error.localizedDescription
         }
     }
 

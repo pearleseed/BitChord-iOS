@@ -1,6 +1,7 @@
 import BitChordCore
 import Foundation
 import Observation
+import os
 
 // Ports data/NerdStats.kt, the stats line from ui/player/PlayerControls.kt (`Snapshot.describe`)
 // and PlaybackService's `publishNerdStats` / `currentSourceName`.
@@ -20,7 +21,7 @@ import Observation
 ///
 /// Observable (``current``, ``racingLossless``) and safe to call from any thread: read-ahead
 /// resolves the next track through the same code on a loading thread.
-public final class NerdStats: Observable, @unchecked Sendable {
+public final class NerdStats: Observable, Sendable {
     public static let shared = NerdStats()
 
     /// The upper bound in kbps for a low-bitrate / data-saver lossy stream.
@@ -40,8 +41,7 @@ public final class NerdStats: Observable, @unchecked Sendable {
     /// AIFF reaches the decoder as raw samples); see ``AudioFormatMeasurement/mimeType(forFormatID:)``.
     private static let losslessCodecSuffixes = ["flac", "alac", "raw"]
 
-    let lock = NSLock()
-    var state = State()
+    let lockedState = OSAllocatedUnfairLock(initialState: State())
     let registrar = ObservationRegistrar()
 
     public init() {}
@@ -196,7 +196,7 @@ extension NerdStats {
 
     // MARK: State
 
-    struct State {
+    struct State: Sendable {
         var current: Snapshot?
         var racing: Set<String> = []
         var picked: [String: Int] = [:]
@@ -209,10 +209,10 @@ extension NerdStats {
     public var current: Snapshot? {
         get {
             registrar.access(self, keyPath: \.current)
-            return lock.withLock { state.current }
+            return lockedState.withLock { $0.current }
         }
         set {
-            let changed: Bool = lock.withLock {
+            let changed: Bool = lockedState.withLock { state in
                 guard state.current != newValue else { return false }
                 state.current = newValue
                 return true
@@ -227,7 +227,7 @@ extension NerdStats {
     /// timer. Observable.
     public var racingLossless: Set<String> {
         registrar.access(self, keyPath: \.racingLossless)
-        return lock.withLock { state.racing }
+        return lockedState.withLock { $0.racing }
     }
 
     public func isRacing(_ videoId: String?) -> Bool {
@@ -239,12 +239,12 @@ extension NerdStats {
     /// insert happens under the lock so neither erases the other's marker (Android fixed exactly
     /// that race with `StateFlow.update`).
     public func onLosslessRaceStart(_ videoId: String) {
-        let changed = lock.withLock { state.racing.insert(videoId).inserted }
+        let changed = lockedState.withLock { $0.racing.insert(videoId).inserted }
         if changed { announce(\.racingLossless) }
     }
 
     public func onLosslessRaceEnd(_ videoId: String) {
-        let changed = lock.withLock { state.racing.remove(videoId) != nil }
+        let changed = lockedState.withLock { $0.racing.remove(videoId) != nil }
         if changed { announce(\.racingLossless) }
     }
 
@@ -254,13 +254,13 @@ extension NerdStats {
     /// track rather than kept as one "last picked": read-ahead resolves the *next* track through the
     /// same code, so one loose value would describe the wrong song.
     public func onStreamPicked(_ videoId: String, kbps: Int, source: String? = nil) {
-        lock.withLock {
+        lockedState.withLock { state in
             if kbps > 0 {
                 if state.picked.count >= Self.maxRemembered { state.picked.removeAll() }
                 state.picked[videoId] = kbps
             }
             if let source, !source.trimmingCharacters(in: .whitespaces).isEmpty {
-                rememberSource(source, for: videoId)
+                rememberSource(source, for: videoId, in: &state)
             }
         }
     }
@@ -268,11 +268,11 @@ extension NerdStats {
     /// Recorded as a source hands over a stream, keyed by that source's own track id.
     public func onSourceStream(_ trackId: String?, format: StreamFormat, source: String? = nil) {
         guard let trackId, !trackId.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-        lock.withLock {
+        lockedState.withLock { state in
             if state.declared.count >= Self.maxRemembered { state.declared.removeAll() }
             state.declared[trackId] = format
             if let source, !source.trimmingCharacters(in: .whitespaces).isEmpty {
-                rememberSource(source, for: trackId)
+                rememberSource(source, for: trackId, in: &state)
             }
         }
     }
@@ -281,20 +281,20 @@ extension NerdStats {
         guard let mediaId, !mediaId.trimmingCharacters(in: .whitespaces).isEmpty,
             let source, !source.trimmingCharacters(in: .whitespaces).isEmpty
         else { return }
-        lock.withLock { rememberSource(source, for: mediaId) }
+        lockedState.withLock { rememberSource(source, for: mediaId, in: &$0) }
     }
 
     /// The source recorded for exactly this id — no unwrapping, so a source track id shared by two
     /// catalogues ("101" on JioSaavn and on an addon) never leaks one's name onto the other.
     public func exactSource(for mediaId: String?) -> String? {
         guard let mediaId else { return nil }
-        return lock.withLock { state.sources[mediaId] }
+        return lockedState.withLock { $0.sources[mediaId] }
     }
 
     /// The source recorded for this id, or for the source track id inside a `src:` key.
     public func source(for mediaId: String?) -> String? {
         guard let mediaId else { return nil }
-        return lock.withLock {
+        return lockedState.withLock { state in
             if let exact = state.sources[mediaId] { return exact }
             return SourceTrackKey.parse(mediaId).flatMap { state.sources[$0.trackId] }
         }
@@ -302,7 +302,7 @@ extension NerdStats {
 
     public func pickedBitrateKbps(for videoId: String?) -> Int? {
         guard let videoId else { return nil }
-        return lock.withLock { state.picked[videoId] }
+        return lockedState.withLock { $0.picked[videoId] }
     }
 
     /// Undoes ``onSourceStream(_:format:source:)`` for `trackId`: a swap to a claimed-better stream
@@ -310,7 +310,7 @@ extension NerdStats {
     /// goes on describing the stream that is actually playing.
     public func clearDeclared(_ trackId: String?) {
         guard let trackId else { return }
-        lock.withLock {
+        lockedState.withLock { state in
             state.declared[trackId] = nil
             state.sources[trackId] = nil
         }
@@ -320,7 +320,7 @@ extension NerdStats {
     /// callers don't each have to know the key format.
     public func declaredFormat(for mediaId: String?) -> StreamFormat? {
         guard let mediaId else { return nil }
-        return lock.withLock {
+        return lockedState.withLock { state in
             if let exact = state.declared[mediaId] { return exact }
             return SourceTrackKey.parse(mediaId).flatMap { state.declared[$0.trackId] }
         }
@@ -335,9 +335,7 @@ extension NerdStats {
     /// stream that stopped existing a minute earlier. See ``QualityUpgrade/forgetLastSession()`` for
     /// the half that decides whether the track gets its lossless copy back.
     public func forgetLastSession() {
-        lock.withLock {
-            state = State()
-        }
+        lockedState.withLock { $0 = State() }
         announce(\.current)
         announce(\.racingLossless)
     }

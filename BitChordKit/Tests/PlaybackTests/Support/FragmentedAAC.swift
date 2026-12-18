@@ -64,7 +64,7 @@ enum FragmentedAAC {
         let chunk = 4_096
         var written = 0
         while written < totalFrames {
-            while !input.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 1_000_000) }
+            while !input.isReadyForMoreMediaData { await Task.yield() }
             let frames = min(chunk, totalFrames - written)
             var samples = [Float](repeating: 0, count: frames * 2)
             for frame in 0..<frames {

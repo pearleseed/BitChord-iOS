@@ -96,11 +96,11 @@ struct MixesScreen: View {
                     case .loading:
                         FeedSkeleton(firstIsHero: false, width: proxy.size.width)
                     case .error(let message):
-                        BrowseMessage(message: message, actionTitle: L10n.retry) { reload() }
+                        BrowseMessage(message: message, actionTitle: tr(.retry)) { reload() }
                     case .success(let page):
                         let sections = page.sections(hideVideos: settings.homeHideVideos)
                         if sections.isEmpty {
-                            BrowseMessage(message: L10n.mixesEmpty, actionTitle: L10n.retry) { reload() }
+                            BrowseMessage(message: tr(.mixesEmpty), actionTitle: tr(.retry)) { reload() }
                         } else {
                             LazyVStack(alignment: .leading, spacing: 0) {
                                 ForEach(sections) { section in
@@ -117,7 +117,7 @@ struct MixesScreen: View {
                     model.repository, listener: model.accounts.listenerKey, signedIn: model.accounts.isSignedIn)
             }
         }
-        .navigationTitle(L10n.mixes)
+        .navigationTitle(tr(.mixes))
         .navigationBarTitleDisplayMode(.large)
         .task(id: model.accounts.listenerKey) {
             guard !mixes.isLoaded(for: model.accounts.listenerKey) else { return }

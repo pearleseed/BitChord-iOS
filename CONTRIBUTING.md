@@ -8,7 +8,7 @@ BitChord for iOS is a port of [BitChord for Android](https://github.com/kushagra
 
 - Open an issue before you start on a new feature, a refactor or a UI redesign, so the approach can be agreed first.
 - Bug fixes, documentation fixes and small corrections can go straight to a pull request.
-- The app follows the Android app screen for screen. A change that makes the iOS app look or behave differently from Android needs a reason in the issue or the pull request.
+- Use Android as the behavioral reference. A change that makes the iOS app look or behave differently from Android needs a reason in the issue or the pull request.
 
 ## Branches and pull requests
 
@@ -32,7 +32,7 @@ Crossfade: the outgoing song no longer drops out as the next one starts
 
 ## Development setup
 
-You need a Mac with Xcode 27. See [Building from source](README.md#building-from-source) for opening the workspace, signing for a device and the optional Last.fm keys.
+You need a Mac with Xcode 27. See [Building from source](README.md#building-from-source) for opening the workspace, signing for a device and the [optional integrations](docs/BUILDING.md#optional-integrations).
 
 The scripts use `/Applications/Xcode.app` unless `DEVELOPER_DIR` points somewhere else.
 
@@ -57,7 +57,16 @@ xcodebuild test -workspace BitChord.xcworkspace -scheme BitChord \
 
 The UI tests in `BitChordUITests`, some of which need the network, are in a second test plan, `App/BitChordE2E.xctestplan`. Run it with `-testPlan BitChordE2E` added to the command above. Tests that call real services are skipped unless `BITCHORD_LIVE_TESTS=1` is set. The default run must stay offline and deterministic.
 
-Every pull request runs the `Tests` workflow in `.github/workflows/tests.yml` on GitHub Actions. It builds the `BitChord` scheme and runs the `BitChord` test plan on an iPhone 16 simulator. It does not run the UI tests in `BitChordE2E`. On a failure, the run keeps the `.xcresult` bundle as an artifact for 7 days. Run the tests your change touches before you open a pull request, and say in the pull request which ones you ran. Do not introduce new failures. If a test was already failing before your change, say so.
+The [Tests workflow](.github/workflows/tests.yml) covers lint, Python tests, macOS package tests, the simulator plan and the offline UI suite. Scheduled and manually dispatched runs also exercise Thread Sanitizer. Simulator failures retain result bundles for seven days. Report the suites, skips and failures you observed.
+
+```sh
+scripts/lint.sh
+python3 -m unittest discover -s scripts/tests
+scripts/sim-test.sh -parallel-testing-worker-count 2
+scripts/kit-test.sh --sanitize=thread
+```
+
+The default lint check uses the checked-in baseline for inherited warnings. Keep new violations out of the baseline. Xcode generates string symbols from the catalogs. To compare Android translations, run `python3 scripts/convert-strings.py <android-res-dir>` and review the candidate in `build/localization/` before merging individual keys.
 
 ### Reusing a local simulator
 
@@ -97,6 +106,13 @@ gh run view RUN_ID --json createdAt,updatedAt,jobs | python3 scripts/test_report
 
 Run `python3 -m unittest discover -s scripts/tests` to check the reporting and simulator setup scripts without booting a device or changing the Mac's audio output.
 
+### Testing conventions
+
+- Prefer **Swift Testing** (`import Testing`, `@Suite`, `@Test`, `#expect`, `#require`, and parameterized `@Test(arguments:)`) for new unit and pure-logic tests in `BitChordKit`.
+- Keep **XCTest** (`XCTestCase`) for `XCTMetric` performance benchmarks, `XCUITest` UI/accessibility suites, and test cases that depend on `XCTestCase` lifecycle hooks or UI test APIs.
+- Use `TemporaryDirectory` / `EphemeralDefaults` (or `ShellTestSupport.makeTemporaryDirectory` in `App/BitChordTests`) instead of writing directly under `FileManager.default.temporaryDirectory`.
+- Coordinate asynchronous work with `AsyncSignal` / `pollAsync` rather than `Thread.sleep` or arbitrary `Task.sleep` delays, and keep zero `!` force-unwraps and zero `swiftlint:disable` directives in test code.
+
 ### Comparing simulator startup
 
 Pull requests and pushes to main run one full job with serial startup. In **Actions → Tests → Run workflow**, choose the branch containing the trial and set **startup** to `serial`, `overlap` or `compare`. Overlap requests boot before the build. Both modes check audio and wait for the same device before testing.
@@ -129,16 +145,16 @@ The project uses Xcode swift-format for layout and SwiftLint for additional chec
 
 ### Code
 
-- Swift 5 language mode. Use Swift concurrency (`async`/`await`, actors). UI-facing state is `@Observable` and `@MainActor`.
-- Networking goes through a `URLSession` passed into the initializer (default `.shared`), so tests can inject the `URLProtocol` stubs in `BitChordTestSupport`.
-- Store settings in `UserDefaults` (injectable suite), data as JSON under Application Support (injectable directory), and credentials in the Keychain.
+- Swift 6 language mode. Use Swift concurrency (`async`/`await`, actors). UI-facing state is `@Observable` and `@MainActor`.
+- Networking goes through an injectable session, so tests can inject the `URLProtocol` stubs in `BitChordTestSupport`.
+- Store settings in `UserDefaults` (injectable suite), structured data in the owning module’s SQLite or JSON store, and credentials in the Keychain.
 - Log with `BitChordLogging.logger("<Module>")` (`os.Logger`, subsystem `com.music.bitchord`, category set to the module name), not a hand-built `Logger(subsystem:category:)`. Use `DebugLog` outside the playback path and `TrackLog` inside it. Log decisions and failures, not per-frame or per-item progress. Watch the output with `scripts/logs.sh [-l debug] [-e] [category]`.
 - Comment why the code does something, not what it does. No commented-out code. No TODO without an explanation.
 - The app project uses synchronized folders. A new `.swift` file in a target's folder is compiled without editing the project file.
 
 ### Tests
 
-- XCTest only. Tests are fast, deterministic and offline by default.
+- Use Swift Testing for pure logic and XCTest for UI and performance. Keep tests deterministic and offline by default.
 - Put recorded API responses in the module's `Fixtures/` folder and load them with `Bundle.module`.
 - Name test classes after the behaviour they check (`QueueShuffleTests`), not after the Android file.
 - App tests go in `App/BitChordTests/<Area>`.

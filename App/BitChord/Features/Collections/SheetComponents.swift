@@ -42,7 +42,7 @@ struct SheetActionRowLabel: View {
     var body: some View {
         HStack(spacing: 18) {
             Image(systemName: symbol)
-                .font(.system(size: 19, weight: .regular))
+                .font(.title3.weight(.regular))
                 .foregroundStyle((tint ?? .primary).opacity(enabled ? 1 : 0.4))
                 .frame(width: 24)
                 .accessibilityHidden(true)
@@ -135,12 +135,12 @@ struct SheetPanelHeader: View {
             if let onBack {
                 Button(action: onBack) {
                     Image(systemName: "chevron.backward")
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(.body.weight(.semibold))
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(L10n.back)
+                .accessibilityLabel(tr(.back))
             }
             VStack(alignment: .leading, spacing: 0) {
                 Text(title)
@@ -212,7 +212,7 @@ struct PillNameField: View {
                         .frame(width: 28, height: 28)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(L10n.clearName)
+                .accessibilityLabel(tr(.clearName))
             }
         }
         .padding(12)
@@ -246,12 +246,12 @@ struct RenamePlaylistForm: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SheetPanelHeader(title: L10n.renamePlaylist, onBack: onBack)
+            SheetPanelHeader(title: tr(.renamePlaylist), onBack: onBack)
             SheetDivider()
             PillNameField(
-                placeholder: L10n.playlistName, text: $name, focused: $focused, showsClear: false, onSubmit: submit)
+                placeholder: tr(.playlistName), text: $name, focused: $focused, showsClear: false, onSubmit: submit)
             Button(action: submit) {
-                Text(L10n.saveName).font(CollectionsType.title).frame(maxWidth: .infinity)
+                Text(tr(.saveName)).font(CollectionsType.title).frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)

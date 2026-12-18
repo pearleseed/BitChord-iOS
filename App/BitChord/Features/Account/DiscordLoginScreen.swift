@@ -36,8 +36,8 @@ struct DiscordLoginScreen: View {
                         .contentShape(Rectangle())
                 }
                 .foregroundStyle(.primary)
-                .accessibilityLabel(L10n.close)
-                Text(L10n.signInDiscord)
+                .accessibilityLabel(tr(.close))
+                Text(tr(.signInDiscord))
                     .font(AppTheme.Typeface.title)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
@@ -82,10 +82,13 @@ final class DiscordLoginWebController: NSObject, WKNavigationDelegate {
     /// The top-level GET navigation in flight, or nil when none is.
     @ObservationIgnored private var inFlightURL: URL?
     @ObservationIgnored private var urlObservation: NSKeyValueObservation?
+    @ObservationIgnored private var retryTask: Task<Void, Never>?
+    @ObservationIgnored private let isAllowedURL: @MainActor (URL?, Bool) -> Bool
 
-    override init() {
+    init(isAllowedURL: @escaping @MainActor (URL?, Bool) -> Bool = DiscordLogin.isAllowedAuthURL) {
+        self.isAllowedURL = isAllowedURL
         let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .default()
+        configuration.websiteDataStore = .nonPersistent()
         // Present as Safari. A bare WKWebView's user agent has no `Version/… Safari/…`, and Discord
         // serves an unsupported-browser shell to agents it can't place (Android had the mirror-image
         // problem with its WebView tokens).
@@ -95,9 +98,11 @@ final class DiscordLoginWebController: NSObject, WKNavigationDelegate {
         webView.navigationDelegate = self
         // The one signal that also fires for `pushState`: Discord's client routes itself from the
         // login form to the app without a real navigation.
-        urlObservation = webView.observe(\.url, options: [.new]) { [weak self] view, _ in
-            let url = view.url
-            Task { @MainActor in self?.urlChanged(url) }
+        urlObservation = webView.observe(\.url, options: [.new]) { [weak self] _, _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.urlChanged(self.webView.url)
+            }
         }
     }
 
@@ -129,9 +134,11 @@ final class DiscordLoginWebController: NSObject, WKNavigationDelegate {
         reading = false
         guard !captured else { return }
         guard let token = DiscordLogin.token(fromScriptResult: result) else {
-            Task {
+            retryTask?.cancel()
+            retryTask = Task { @MainActor [weak self] in
                 try? await Task.sleep(for: DiscordLogin.tokenRetry)
-                harvestToken()
+                guard let self, !self.isTornDown, !Task.isCancelled else { return }
+                self.harvestToken()
             }
             return
         }
@@ -154,6 +161,8 @@ final class DiscordLoginWebController: NSObject, WKNavigationDelegate {
             interruptedURL = inFlightURL ?? webView.url
         }
         isTornDown = true
+        retryTask?.cancel()
+        retryTask = nil
         webView.pauseAllMediaPlayback()
         webView.setAllMediaPlaybackSuspended(true)
         webView.stopLoading()
@@ -178,7 +187,12 @@ final class DiscordLoginWebController: NSObject, WKNavigationDelegate {
         _ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
         decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void
     ) {
-        if navigationAction.targetFrame?.isMainFrame == true {
+        let isMainFrame = navigationAction.targetFrame?.isMainFrame ?? true
+        guard isAllowedURL(navigationAction.request.url, isMainFrame) else {
+            decisionHandler(.cancel)
+            return
+        }
+        if isMainFrame {
             inFlightURL = navigationAction.request.httpMethod == "GET" ? navigationAction.request.url : nil
         }
         decisionHandler(.allow)

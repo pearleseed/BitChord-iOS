@@ -1,7 +1,9 @@
+import BitChordCore
 import Foundation
 
 #if os(iOS)
     import AVFoundation
+    import os
 #endif
 
 // Ports playback/AudioRouting.kt and the naming half of ui/player/AudioOutput.kt.
@@ -280,8 +282,17 @@ public enum AudioRouting {
                 ) { _ in
                     continuation.yield(currentOutputs(session: session))
                 }
+                let token = OSAllocatedUnfairLock<UncheckedSendableBox<any NSObjectProtocol>?>(
+                    initialState: UncheckedSendableBox(observer))
                 continuation.onTermination = { _ in
-                    NotificationCenter.default.removeObserver(observer)
+                    let removed = token.withLock { box in
+                        let current = box
+                        box = nil
+                        return current
+                    }
+                    if let removed {
+                        NotificationCenter.default.removeObserver(removed.value)
+                    }
                 }
             }
         }

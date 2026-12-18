@@ -46,19 +46,19 @@ final class SongInfoLoaderTests: XCTestCase {
 
         XCTAssertEqual(requestedIDs, ["info01"])
         let labels = host.view.renderedLabels
-        XCTAssertTrue(labels.contains { $0.contains(L10n.songInfoViews) && $0.contains("0") }, "views=0: \(labels)")
+        XCTAssertTrue(labels.contains { $0.contains(tr(.songInfoViews)) && $0.contains("0") }, "views=0: \(labels)")
         XCTAssertTrue(
-            labels.contains { $0.contains(L10n.songInfoLikes) && $0.contains(L10n.songInfoUnavailable) },
+            labels.contains { $0.contains(tr(.songInfoLikes)) && $0.contains(tr(.songInfoUnavailable)) },
             "likes=nil: \(labels)")
         XCTAssertTrue(
-            labels.contains { $0.contains(L10n.songInfoComments) && $0.contains("42") }, "comments: \(labels)")
+            labels.contains { $0.contains(tr(.songInfoComments)) && $0.contains("42") }, "comments: \(labels)")
         XCTAssertTrue(
-            labels.contains { $0.contains(L10n.songInfoAlbum) && $0.contains(L10n.songInfoUnavailable) },
+            labels.contains { $0.contains(tr(.songInfoAlbum)) && $0.contains(tr(.songInfoUnavailable)) },
             "album=nil: \(labels)")
         XCTAssertTrue(
-            labels.contains { $0.contains(L10n.songInfoReleaseDate) && $0.contains(L10n.songInfoUnavailable) },
+            labels.contains { $0.contains(tr(.songInfoReleaseDate)) && $0.contains(tr(.songInfoUnavailable)) },
             "date=nil: \(labels)")
-        XCTAssertTrue(labels.contains(L10n.songInfoNoCredits), "empty credits: \(labels)")
+        XCTAssertTrue(labels.contains(tr(.songInfoNoCredits)), "empty credits: \(labels)")
     }
 
     func testFailedFetchShowsRetryAndRecoversWithoutReplacingQueue() async throws {
@@ -103,7 +103,7 @@ final class SongInfoLoaderTests: XCTestCase {
 
         XCTAssertEqual(attempts, 1)
         XCTAssertTrue(host.view.renderedLabels.contains("Network down"), "\(host.view.renderedLabels)")
-        let retryControl = await host.view.control(identifier: "songInfo.retry", label: L10n.retry)
+        let retryControl = await host.view.control(identifier: "songInfo.retry", label: tr(.retry))
         let retryButton = try XCTUnwrap(retryControl, "Retry button missing: \(host.view.renderedLabels)")
         XCTAssertTrue(retryButton.accessibilityActivate())
 

@@ -10,6 +10,7 @@ import PlaybackPolicy
 import PlaybackQueue
 import Sources
 import XCTest
+import os
 
 @testable import BitChord
 
@@ -80,7 +81,7 @@ extension VersionSwitchWiringTests {
         let second = try harness.song("lookupSong2", seconds: 10)
         harness.player.versionFinder = { [player = harness.player] _ in
             player.next()
-            try? await Task.sleep(for: .milliseconds(200))
+            await settleAsyncTasks()
             return nil
         }
         harness.player.play([first, second], startAt: 0)
@@ -124,7 +125,7 @@ extension VersionSwitchWiringTests {
 
         harness.player.play([video], startAt: 0)
         await waitUntil("the video plays") { harness.engine.isPlaying }
-        try await Task.sleep(for: .milliseconds(300))
+        await settleAsyncTasks(ticks: 16)
 
         XCTAssertEqual(harness.player.currentSong?.videoId, video.videoId)
         XCTAssertEqual(looks, 0, "nothing is even looked up")
@@ -138,15 +139,11 @@ extension VersionSwitchWiringTests {
         var video = try harness.song("musicHoldVideo", seconds: 20)
         video.isVideo = true
         let audio = try harness.song("musicHoldAudio", seconds: 20)
-        var looking = false
-        var released = false
+        let looking = AppAsyncSignal()
+        let release = AppAsyncSignal()
         harness.player.versionFinder = { _ in
-            looking = true
-            var waited = 0
-            while !released, waited < 400 {
-                try? await Task.sleep(for: .milliseconds(20))
-                waited += 1
-            }
+            await looking.signal()
+            await release.wait()
             return audio
         }
         harness.player.play([video], startAt: 0)
@@ -154,9 +151,9 @@ extension VersionSwitchWiringTests {
 
         harness.settings.preferMusicOnly = true
 
-        await waitUntil("the audio version is being looked up") { looking }
+        await looking.wait()
         XCTAssertFalse(harness.player.playWhenReady, "the video is held while the other cut resolves")
-        released = true
+        await release.signal()
         await waitUntil("the audio version plays") {
             harness.player.currentSong?.videoId == audio.videoId && harness.engine.isPlaying
         }
@@ -171,25 +168,22 @@ extension VersionSwitchWiringTests {
         video.isVideo = true
         let audio = try harness.song("skipHoldAudio", seconds: 20)
         let next = try harness.song("skipHoldNext1", seconds: 20)
-        var looking = false
-        var released = false
+        let videoID = video.videoId
+        let looking = AppAsyncSignal()
+        let release = AppAsyncSignal()
         harness.player.versionFinder = { song in
-            guard song.videoId == video.videoId else { return nil }
-            looking = true
-            var waited = 0
-            while !released, waited < 400 {
-                try? await Task.sleep(for: .milliseconds(20))
-                waited += 1
-            }
+            guard song.videoId == videoID else { return nil }
+            await looking.signal()
+            await release.wait()
             return audio
         }
         harness.settings.preferMusicOnly = true
         harness.player.play([video, next], startAt: 0)
-        await waitUntil("the audio version is being looked up") { looking }
+        await looking.wait()
         XCTAssertFalse(harness.player.playWhenReady, "the video is held while the other cut resolves")
 
         harness.player.next()
-        released = true
+        await release.signal()
 
         await waitUntil("the next track plays") {
             harness.player.currentSong?.videoId == next.videoId && harness.engine.isPlaying
@@ -206,33 +200,30 @@ extension VersionSwitchWiringTests {
         second.isVideo = true
         let firstAudio = try harness.song("twoVideosAud1", seconds: 20)
         let secondAudio = try harness.song("twoVideosAud2", seconds: 20)
-        var looking = false
-        var released = false
-        var reached = false
+        let firstID = first.videoId
+        let secondID = second.videoId
+        let looking = AppAsyncSignal()
+        let release = AppAsyncSignal()
+        let reached = OSAllocatedUnfairLock(initialState: false)
         harness.player.versionFinder = { song in
-            if song.videoId == second.videoId {
+            if song.videoId == secondID {
                 // Nothing ahead of time, so the skip lands on the video itself.
-                return reached ? secondAudio : nil
+                return reached.withLock { $0 } ? secondAudio : nil
             }
-            guard song.videoId == first.videoId else { return nil }
-            looking = true
-            var waited = 0
-            while !released, waited < 400 {
-                try? await Task.sleep(for: .milliseconds(20))
-                waited += 1
-            }
+            guard song.videoId == firstID else { return nil }
+            await looking.signal()
+            await release.wait()
             return firstAudio
         }
         harness.settings.preferMusicOnly = true
         harness.player.play([first, second], startAt: 0)
-        await waitUntil("the first video's audio version is being looked up") { looking }
+        await looking.wait()
 
-        reached = true
+        reached.withLock { $0 = true }
         harness.player.next()
         await waitUntil("on the second video") { harness.player.currentSong?.videoId == second.videoId }
-        // Long enough for the second video's own conversion to be asked for, and refused.
-        try await Task.sleep(for: .milliseconds(300))
-        released = true
+        await settleAsyncTasks(ticks: 16)
+        await release.signal()
 
         await waitUntil("the second video's audio version plays") {
             harness.player.currentSong?.videoId == secondAudio.videoId && harness.engine.isPlaying
@@ -246,27 +237,24 @@ extension VersionSwitchWiringTests {
         var video = try harness.song("pauseHoldVid1", seconds: 20)
         video.isVideo = true
         let audio = try harness.song("pauseHoldAud1", seconds: 20)
-        var looking = false
-        var released = false
+        let videoID = video.videoId
+        let looking = AppAsyncSignal()
+        let release = AppAsyncSignal()
         harness.player.versionFinder = { song in
-            guard song.videoId == video.videoId else { return nil }
-            looking = true
-            var waited = 0
-            while !released, waited < 400 {
-                try? await Task.sleep(for: .milliseconds(20))
-                waited += 1
-            }
+            guard song.videoId == videoID else { return nil }
+            await looking.signal()
+            await release.wait()
             return audio
         }
         harness.settings.preferMusicOnly = true
         harness.player.play([video], startAt: 0)
-        await waitUntil("the audio version is being looked up") { looking }
+        await looking.wait()
 
         harness.player.pause()
-        released = true
+        await release.signal()
 
         await waitUntil("the audio version replaces the video") { harness.player.currentSong?.videoId == audio.videoId }
-        try await Task.sleep(for: .milliseconds(300))
+        await settleAsyncTasks()
         XCTAssertFalse(harness.player.playWhenReady, "the listener's pause is kept")
         XCTAssertFalse(harness.engine.isPlaying)
     }
@@ -276,7 +264,7 @@ extension VersionSwitchWiringTests {
         XCTAssertTrue(harness.player.songs.isEmpty)
 
         harness.settings.preferMusicOnly = true
-        try await Task.sleep(for: .milliseconds(200))
+        await settleAsyncTasks()
 
         XCTAssertNil(harness.player.currentSong)
     }

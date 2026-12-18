@@ -98,7 +98,7 @@ final class LyricStripTests: XCTestCase {
         session.load(LyricsDemo.track, preferences: .default)
         await waitUntil("lookup") { session.isChecked && session.source != nil }
         let source = try XCTUnwrap(session.source)
-        XCTAssertEqual(PlayerLyricsStatus.status(session), L10n.lyricsBy(source.label))
+        XCTAssertEqual(PlayerLyricsStatus.status(session), tr(.lyricsBy(source.label)))
 
         let silent = LyricsRepository(
             overrides: Dictionary(
@@ -108,7 +108,7 @@ final class LyricStripTests: XCTestCase {
         let empty = LyricsSession(repository: silent)
         empty.load(LyricsDemo.track, preferences: .default)
         await waitUntil("every source has answered") { empty.isChecked }
-        XCTAssertEqual(PlayerLyricsStatus.status(empty), L10n.noLyricsFound)
+        XCTAssertEqual(PlayerLyricsStatus.status(empty), tr(.noLyricsFound))
     }
 }
 

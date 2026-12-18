@@ -138,6 +138,7 @@ private struct HeroShelfSkeleton: View {
     }
 }
 
+@MainActor
 private func heroCards(width: CGFloat) -> some View {
     let cardWidth = BrowseMetrics.heroCardWidth(width)
     return HStack(spacing: BrowseMetrics.cardSpacing) {

@@ -1,14 +1,14 @@
 import CryptoKit
 import Foundation
 
-/// The lyrics last found for each track, kept on disk so a track still has them with no
-/// connection (the offline backup plays without one). Written whenever a lookup succeeds, read
-/// only when one comes back empty: the network's answer always wins.
-public final class LyricsDiskStore: Sendable {
+/// The lyrics last found for each track, kept on disk so repeat plays and offline playback resolve
+/// immediately without network requests when cached.
+public actor LyricsDiskStore {
     /// How many tracks are kept; the oldest go first.
     static let limit = 3_000
 
     private let directory: URL
+    private var savesSincePrune = 0
 
     public init(directory: URL) {
         self.directory = directory
@@ -22,13 +22,14 @@ public final class LyricsDiskStore: Sendable {
                 .appending(path: "Lyrics", directoryHint: .isDirectory))
     }
 
-    /// Bumped when the saved shape changes; a file of another version is treated as not saved.
-    private static let version = 1
+    /// Bumped when the saved shape changes; old v1 files lacking `attribution` still decode cleanly.
+    private static let version = 2
 
     private struct Saved: Codable {
         var version: Int
         var source: String
         var lines: [LyricLine]
+        var attribution: LyricsAttribution?
     }
 
     /// A digest of the id: no two ids share a file, and no id can name a path outside the directory.
@@ -41,7 +42,12 @@ public final class LyricsDiskStore: Sendable {
     public func save(_ result: LyricsResult, for videoId: String) {
         guard result.source.allowsExport, let file = file(for: videoId),
             let data = try? JSONEncoder().encode(
-                Saved(version: Self.version, source: result.source.rawValue, lines: result.lines))
+                Saved(
+                    version: Self.version,
+                    source: result.source.rawValue,
+                    lines: result.lines,
+                    attribution: result.attribution
+                ))
         else { return }
         if !FileManager.default.fileExists(atPath: directory.path) {
             try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -51,17 +57,20 @@ public final class LyricsDiskStore: Sendable {
             try? folder.setResourceValues(values)
         }
         try? data.write(to: file, options: .atomic)
-        // ponytail: pruned on a random one in fifty saves, off the caller's thread; an index if
-        // the listing ever shows up in a profile.
-        if Int.random(in: 0..<50) == 0 { Task.detached(priority: .utility) { self.prune() } }
+        savesSincePrune += 1
+        if savesSincePrune >= 50 {
+            savesSincePrune = 0
+            prune()
+        }
     }
 
     public func load(_ videoId: String) -> LyricsResult? {
         guard let file = file(for: videoId), let data = try? Data(contentsOf: file),
-            let saved = try? JSONDecoder().decode(Saved.self, from: data), saved.version == Self.version,
+            let saved = try? JSONDecoder().decode(Saved.self, from: data),
+            saved.version == Self.version || saved.version == 1,
             let source = LyricsSource(rawValue: saved.source), source.allowsExport, !saved.lines.isEmpty
         else { return nil }
-        return LyricsResult(source: source, lines: saved.lines)
+        return LyricsResult(source: source, lines: saved.lines, attribution: saved.attribution)
     }
 
     func prune() {

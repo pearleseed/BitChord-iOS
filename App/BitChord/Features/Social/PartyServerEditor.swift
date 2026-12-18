@@ -45,8 +45,8 @@ final class PartyServerEditorModel {
             let probe = await service.probe(normalized)
             status =
                 probe.isOnline
-                ? (L10n.listenTogetherServerOnline(Int(probe.latencyMs)), true)
-                : (L10n.listenTogetherServerOffline, false)
+                ? (tr(.listenTogetherServerOnline(Int(probe.latencyMs))), true)
+                : (tr(.listenTogetherServerOffline), false)
             busy = false
         }
     }
@@ -72,16 +72,16 @@ final class PartyServerEditorModel {
         status = nil
         _ = await service.setCustomServer("")
         busy = false
-        return L10n.listenTogetherSwitchedToDefault
+        return tr(.listenTogetherSwitchedToDefault)
     }
 
     static func message(for state: PartyServerConnectionState, customServer: String) -> String? {
         switch state {
-        case .customOnline: return L10n.listenTogetherCustomServerConnected
-        case .customFallback: return L10n.listenTogetherServerFallback
-        case .defaultOnline: return L10n.listenTogetherSwitchedToDefault
+        case .customOnline: return tr(.listenTogetherCustomServerConnected)
+        case .customFallback: return tr(.listenTogetherCustomServerUnreachableFallback)
+        case .defaultOnline: return tr(.listenTogetherSwitchedToDefault)
         case .offline:
-            return customServer.isEmpty ? L10n.listenTogetherServerOffline : L10n.listenTogetherStatusAllOffline
+            return customServer.isEmpty ? tr(.listenTogetherServerOffline) : tr(.listenTogetherStatusAllOffline)
         case .checking: return nil
         }
     }
@@ -128,53 +128,55 @@ struct PartyServerEditor: View {
         @Bindable var model = model
         return VStack(spacing: 0) {
             VStack(spacing: 4) {
-                Text(L10n.listenTogetherCustomServer)
+                Text(tr(.listenTogetherCustomServer))
                     .font(.headline)
                     .multilineTextAlignment(.center)
-                Text(model.status?.message ?? L10n.listenTogetherCustomServerFooter)
+                Text(model.status?.message ?? tr(.listenTogetherCustomServerFooter))
                     .font(.footnote)
                     .foregroundStyle(statusColor)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("partyServer.status")
                 // Never the default address, even as a placeholder: this box takes somebody else's.
-                TextField("https://party.example.com", text: $model.input)
-                    .textContentType(.URL)
-                    .keyboardType(.URL)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .submitLabel(.done)
-                    .focused($fieldFocused)
-                    .onSubmit { if model.canSubmit && !model.busy { runSave() } }
-                    // Held while a Test or Save is out: the answer describes the address it was
-                    // sent with, so that address can't change under it (ServerEditorAlert's
-                    // `enabled = !testing`).
-                    .disabled(model.busy)
-                    .font(.subheadline)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 9)
-                    // Android's PillTextField: a capsule, like every other field on its cards.
-                    .background(Color(.tertiarySystemFill), in: Capsule())
-                    .padding(.top, 12)
-                    .accessibilityIdentifier("partyServer.field")
+                TextField(text: $model.input, prompt: Text(verbatim: "https://party.example.com")) {
+                    EmptyView()
+                }
+                .textContentType(.URL)
+                .keyboardType(.URL)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.done)
+                .focused($fieldFocused)
+                .onSubmit { if model.canSubmit && !model.busy { runSave() } }
+                // Held while a Test or Save is out: the answer describes the address it was
+                // sent with, so that address can't change under it (ServerEditorAlert's
+                // `enabled = !testing`).
+                .disabled(model.busy)
+                .font(.subheadline)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                // Android's PillTextField: a capsule, like every other field on its cards.
+                .background(Color(.tertiarySystemFill), in: Capsule())
+                .padding(.top, 12)
+                .accessibilityIdentifier("partyServer.field")
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 19)
 
             Divider()
-            action(model.busy ? L10n.testing : L10n.test, enabled: model.canSubmit && !model.busy) {
+            action(model.busy ? tr(.testing) : tr(.test), enabled: model.canSubmit && !model.busy) {
                 Task { await model.test() }
             }
             Divider()
-            action(L10n.save, emphasised: true, enabled: model.canSubmit && !model.busy) { runSave() }
+            action(tr(.save), emphasised: true, enabled: model.canSubmit && !model.busy) { runSave() }
             if model.canRemove {
                 Divider()
-                action(L10n.listenTogetherRemoveServer, destructive: true, enabled: !model.busy) {
+                action(tr(.listenTogetherRemoveServer), destructive: true, enabled: !model.busy) {
                     Task { close(await model.remove()) }
                 }
             }
             Divider()
-            action(L10n.cancel, enabled: !model.busy) { close(nil) }
+            action(tr(.cancel), enabled: !model.busy) { close(nil) }
         }
         .frame(maxWidth: 300)
         .modifier(DialogSurface())

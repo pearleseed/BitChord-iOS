@@ -1,5 +1,7 @@
 import AVFoundation
+import BitChordCore
 import PlaybackPolicy
+import os
 
 /// Audio-session events the engine reacts to. On iOS the engine observes `AVAudioSession` itself
 /// and feeds them to ``AudioPlayerEngine/handleAudioSessionEvent(_:)``; the method is public so a
@@ -49,7 +51,7 @@ enum PreferredSampleRatePolicy {
     @MainActor
     final class AudioSessionController {
         private let session = AVAudioSession.sharedInstance()
-        private var observers: [NSObjectProtocol] = []
+        private let observers = OSAllocatedUnfairLock(initialState: [UncheckedSendableBox<NSObjectProtocol>]())
         private let onEvent: @MainActor (AudioSessionEvent) -> Void
         private var isActive = false
         /// What the session's preferred rate was before the engine asked for a track's rate, restored
@@ -153,37 +155,40 @@ enum PreferredSampleRatePolicy {
 
         private func observe() {
             let center = NotificationCenter.default
-            observers.append(
-                center.addObserver(
-                    forName: AVAudioSession.interruptionNotification, object: session, queue: .main
-                ) { [weak self] note in
-                    guard let event = Self.interruptionEvent(note.userInfo) else { return }
-                    MainActor.assumeIsolated {
-                        if case .interruptionBegan = event { self?.isActive = false }
-                        self?.onEvent(event)
+            let first = center.addObserver(
+                forName: AVAudioSession.interruptionNotification, object: session, queue: .main
+            ) { [weak self] note in
+                guard let event = Self.interruptionEvent(note.userInfo) else { return }
+                MainActor.assumeIsolated {
+                    if case .interruptionBegan = event { self?.isActive = false }
+                    self?.onEvent(event)
+                }
+            }
+            let second = center.addObserver(
+                forName: AVAudioSession.routeChangeNotification, object: session, queue: .main
+            ) { [weak self] note in
+                let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+                let reason = raw.flatMap(AVAudioSession.RouteChangeReason.init(rawValue:))
+                MainActor.assumeIsolated {
+                    // A DAC plugged in or out: follow it with the preferred rate. Not for the change our
+                    // own rate request causes, which would only ask again for the same thing.
+                    if reason != .categoryChange, reason != .routeConfigurationChange {
+                        self?.applyPreferredSampleRate()
                     }
-                })
-            observers.append(
-                center.addObserver(
-                    forName: AVAudioSession.routeChangeNotification, object: session, queue: .main
-                ) { [weak self] note in
-                    let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
-                    let reason = raw.flatMap(AVAudioSession.RouteChangeReason.init(rawValue:))
-                    MainActor.assumeIsolated {
-                        // A DAC plugged in or out: follow it with the preferred rate. Not for the change our
-                        // own rate request causes, which would only ask again for the same thing.
-                        if reason != .categoryChange, reason != .routeConfigurationChange {
-                            self?.applyPreferredSampleRate()
-                        }
-                        if reason == .oldDeviceUnavailable { self?.onEvent(.outputDeviceUnavailable) }
-                    }
-                })
-            observers.append(
-                center.addObserver(
-                    forName: AVAudioSession.mediaServicesWereResetNotification, object: session, queue: .main
-                ) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.onEvent(.mediaServicesReset) }
-                })
+                    if reason == .oldDeviceUnavailable { self?.onEvent(.outputDeviceUnavailable) }
+                }
+            }
+            let third = center.addObserver(
+                forName: AVAudioSession.mediaServicesWereResetNotification, object: session, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.onEvent(.mediaServicesReset) }
+            }
+            let boxed = [
+                UncheckedSendableBox(first),
+                UncheckedSendableBox(second),
+                UncheckedSendableBox(third)
+            ]
+            observers.withLock { $0.append(contentsOf: boxed) }
         }
 
         nonisolated static func interruptionEvent(_ info: [AnyHashable: Any]?) -> AudioSessionEvent? {
@@ -204,7 +209,12 @@ enum PreferredSampleRatePolicy {
         }
 
         deinit {
-            observers.forEach(NotificationCenter.default.removeObserver)
+            let removed = observers.withLock { list in
+                let current = list
+                list.removeAll()
+                return current
+            }
+            for observer in removed { NotificationCenter.default.removeObserver(observer.value) }
         }
     }
 #endif

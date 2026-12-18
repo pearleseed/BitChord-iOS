@@ -36,7 +36,7 @@ func fragmentedHLS(of file: URL, every seconds: Double) async throws -> (playlis
     }
     writer.startSession(atSourceTime: .zero)
     while let sample = output.copyNextSampleBuffer() {
-        while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(1)) }
+        while !input.isReadyForMoreMediaData { await Task.yield() }
         input.append(sample)
     }
     input.markAsFinished()
@@ -74,17 +74,17 @@ final class QuickCopyStub: @unchecked Sendable {
     let lock = NSLock()
     let stream: ResolvedStream
     var log: [String] = []
-    var released = false
+    private let releaseSignal = SyncSignal()
 
     init(_ stream: ResolvedStream) { self.stream = stream }
 
     var asked: [String] { lock.withLock { log } }
 
-    func release() { lock.withLock { released = true } }
+    func release() { releaseSignal.signal() }
 
     func answer(_ song: Song) async throws -> ResolvedStream? {
         lock.withLock { log.append(song.videoId) }
-        while !lock.withLock({ released }) { try await Task.sleep(for: .milliseconds(20)) }
+        try await releaseSignal.wait()
         return stream
     }
 }
@@ -112,19 +112,19 @@ final class SequenceResolver: StreamResolving, @unchecked Sendable {
 final class AddonWaitResolver: StreamResolving, @unchecked Sendable {
     let lock = NSLock()
     var log: [StreamRequest] = []
-    var answered = false
+    private let answeredSignal = SyncSignal()
     let addonURL: URL?
 
     init(addonURL: URL? = nil) { self.addonURL = addonURL }
 
     var requests: [StreamRequest] { lock.withLock { log } }
 
-    func answerSources() { lock.withLock { answered = true } }
+    func answerSources() { answeredSignal.signal() }
 
     func resolveStream(for song: Song, request: StreamRequest) async throws -> ResolvedStream {
         lock.withLock { log.append(request) }
         if request.waitsForSources {
-            while !lock.withLock({ answered }) { try await Task.sleep(for: .milliseconds(20)) }
+            try await answeredSignal.wait()
             return ResolvedStream(
                 url: addonURL ?? URL(string: "https://addon.test/\(song.videoId).flac")!, origin: .addon,
                 mimeType: addonURL == nil ? "audio/flac" : "audio/wav",

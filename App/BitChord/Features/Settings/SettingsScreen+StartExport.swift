@@ -8,14 +8,51 @@ import UniformTypeIdentifiers
 
 extension SettingsScreen {
 
+    var exportRow: some View {
+        SettingsRow(
+            symbol: "square.and.arrow.up", title: tr(.exportData),
+            subtitle: exportStatus ?? tr(.exportDataSubtitle)
+        ) { startExport() }
+        .disabled(backupInProgress)
+        .accessibilityIdentifier("settings.export")
+    }
+
+    var importRow: some View {
+        SettingsRow(
+            symbol: "square.and.arrow.down", title: tr(.importData),
+            subtitle: importStatus ?? tr(.importDataSubtitle)
+        ) { confirmImport = true }
+        .disabled(backupInProgress)
+        .accessibilityIdentifier("settings.import")
+    }
+
     func startExport() {
-        do {
-            let (data, months) = try backup.export()
-            exportDocument = SettingsBackupDocument(data: data)
-            exportMonths = months
-            showExporter = true
-        } catch {
-            exportStatus = SettingsBackup.exportStatus(.failure(error))
+        guard !backupInProgress else { return }
+        backupInProgress = true
+        Task {
+            defer { backupInProgress = false }
+            do {
+                let (data, months) = try await backup.export()
+                exportDocument = SettingsBackupDocument(data: data)
+                exportMonths = months
+                showExporter = true
+            } catch {
+                exportStatus = SettingsBackup.exportStatus(.failure(error))
+            }
+        }
+    }
+
+    func startImport(_ url: URL) {
+        guard !backupInProgress else { return }
+        backupInProgress = true
+        Task {
+            defer { backupInProgress = false }
+            do {
+                let data = try await Task.detached(priority: .userInitiated) { try Self.read(url) }.value
+                importStatus = SettingsBackup.importStatus(.success(try backup.restore(from: data)))
+            } catch {
+                importStatus = SettingsBackup.importStatus(.failure(error))
+            }
         }
     }
 
@@ -26,10 +63,10 @@ extension SettingsScreen {
         // Best first — the option most people want shouldn't be last.
         return SettingsChoiceSheet(
             symbol: target.symbol,
-            title: L10n.audioQuality,
-            subtitle: L10n.audioQualityConnection(target.title.lowercased(with: LanguageBundle.locale)),
+            title: tr(.audioQuality),
+            subtitle: tr(.audioQualityConnection(target.title.lowercased(with: LanguageBundle.locale))),
             options: AudioQuality.allCases.reversed().map {
-                SettingsChoice(value: $0, label: $0.settingsLabel, detail: L10n.qualityHourly($0.detail, $0.hourly))
+                SettingsChoice(value: $0, label: $0.settingsLabel, detail: tr(.qualityHourly($0.detail, $0.hourly)))
             },
             selected: selected
         ) { quality in
@@ -46,10 +83,10 @@ extension SettingsScreen {
         // Priced per track rather than per hour: a download is paid for once.
         SettingsChoiceSheet(
             symbol: "arrow.down.circle",
-            title: L10n.downloadQuality,
-            subtitle: L10n.downloadQualityDialogSubtitle,
+            title: tr(.downloadQuality),
+            subtitle: tr(.downloadQualityDialogSubtitle),
             options: DownloadQuality.allCases.reversed().map {
-                SettingsChoice(value: $0, label: $0.settingsLabel, detail: L10n.qualityPerTrack($0.detail, $0.perTrack))
+                SettingsChoice(value: $0, label: $0.settingsLabel, detail: tr(.qualityPerTrack($0.detail, $0.perTrack)))
             },
             selected: settings.downloadQuality
         ) { settings.downloadQuality = $0 }
@@ -58,8 +95,8 @@ extension SettingsScreen {
     var directSourceStreamSheet: some View {
         SettingsChoiceSheet(
             symbol: "arrow.triangle.branch",
-            title: L10n.directSourceStream,
-            subtitle: L10n.directSourceStreamSubtitle,
+            title: tr(.directSourceStream),
+            subtitle: tr(.directSourceStreamSubtitle),
             options: DirectSourceStream.allCases.map {
                 SettingsChoice(value: $0, label: $0.settingsLabel, detail: $0.settingsDetail)
             },
@@ -70,8 +107,8 @@ extension SettingsScreen {
     var automixPerformanceSheet: some View {
         SettingsChoiceSheet(
             symbol: "slider.horizontal.3",
-            title: L10n.automixPerformance,
-            subtitle: L10n.automixPerformanceWarning,
+            title: tr(.automixPerformance),
+            subtitle: tr(.automixPerformanceWarning),
             options: AutomixPerformanceMode.allCases.map {
                 SettingsChoice(value: $0, label: $0.settingsLabel, detail: $0.settingsDetail)
             },
@@ -82,8 +119,8 @@ extension SettingsScreen {
     var loudnessModeSheet: some View {
         SettingsChoiceSheet(
             symbol: "speaker.wave.2.fill",
-            title: L10n.loudnessNormalization,
-            subtitle: L10n.loudnessNormalizationModeDetail,
+            title: tr(.loudnessNormalization),
+            subtitle: tr(.loudnessNormalizationModeDetail),
             options: LoudnessMode.allCases.map { SettingsChoice(value: $0, label: $0.settingsLabel) },
             selected: settings.loudnessMode
         ) { settings.loudnessMode = $0 }
@@ -92,8 +129,8 @@ extension SettingsScreen {
     var appFontSheet: some View {
         SettingsChoiceSheet(
             symbol: "textformat",
-            title: L10n.appFont,
-            subtitle: L10n.appFontSubtitle,
+            title: tr(.appFont),
+            subtitle: tr(.appFontSubtitle),
             options: AppFontChoice.allCases.map {
                 SettingsChoice(value: $0, label: $0.settingsLabel, detail: $0.settingsDetail)
             },
@@ -108,7 +145,7 @@ enum QualityTarget: String, Identifiable {
     var id: String { rawValue }
 
     var symbol: String { self == .wifi ? "wifi" : "antenna.radiowaves.left.and.right" }
-    var title: String { self == .wifi ? L10n.wifi : L10n.mobileData }
+    var title: String { self == .wifi ? tr(.wifi) : tr(.mobileData) }
 }
 
 // MARK: - Localized labels
@@ -116,10 +153,10 @@ enum QualityTarget: String, Identifiable {
 extension LoudnessMode {
     var settingsLabel: String {
         switch self {
-        case .off: L10n.off
-        case .quiet: L10n.loudnessQuiet
-        case .normal: L10n.loudnessNormal
-        case .loud: L10n.loudnessLoud
+        case .off: tr(.off)
+        case .quiet: tr(.loudnessPresetQuiet)
+        case .normal: tr(.loudnessPresetNormal)
+        case .loud: tr(.loudnessPresetLoud)
         }
     }
 }
@@ -127,10 +164,10 @@ extension LoudnessMode {
 extension AudioQuality {
     var settingsLabel: String {
         switch self {
-        case .low: return L10n.low
-        case .medium: return L10n.medium
-        case .high: return L10n.high
-        case .lossless: return L10n.lossless
+        case .low: return tr(.low)
+        case .medium: return tr(.medium)
+        case .high: return tr(.high)
+        case .lossless: return tr(.lossless)
         }
     }
 }
@@ -138,9 +175,9 @@ extension AudioQuality {
 extension DownloadQuality {
     var settingsLabel: String {
         switch self {
-        case .standard: return L10n.standard
-        case .high: return L10n.high
-        case .lossless: return L10n.lossless
+        case .standard: return tr(.standard)
+        case .high: return tr(.high)
+        case .lossless: return tr(.lossless)
         }
     }
 }
@@ -148,9 +185,9 @@ extension DownloadQuality {
 extension ThemeMode {
     var settingsLabel: String {
         switch self {
-        case .system: return L10n.system
-        case .light: return L10n.light
-        case .dark: return L10n.dark
+        case .system: return tr(.system)
+        case .light: return tr(.light)
+        case .dark: return tr(.dark)
         }
     }
 }
@@ -158,19 +195,19 @@ extension ThemeMode {
 extension AppFontChoice {
     var settingsLabel: String {
         switch self {
-        case .system: return L10n.appFontSystem
-        case .rounded: return L10n.appFontRounded
-        case .serif: return L10n.appFontSerif
-        case .monospaced: return L10n.appFontMonospaced
+        case .system: return tr(.appFontSystem)
+        case .rounded: return tr(.appFontRounded)
+        case .serif: return tr(.appFontSerif)
+        case .monospaced: return tr(.appFontMonospaced)
         }
     }
 
     var settingsDetail: String {
         switch self {
-        case .system: return L10n.appFontSystemDetail
-        case .rounded: return L10n.appFontRoundedDetail
-        case .serif: return L10n.appFontSerifDetail
-        case .monospaced: return L10n.appFontMonospacedDetail
+        case .system: return tr(.appFontSystemDetail)
+        case .rounded: return tr(.appFontRoundedDetail)
+        case .serif: return tr(.appFontSerifDetail)
+        case .monospaced: return tr(.appFontMonospacedDetail)
         }
     }
 }
@@ -178,17 +215,17 @@ extension AppFontChoice {
 extension DirectSourceStream {
     var settingsLabel: String {
         switch self {
-        case .off: return L10n.off
-        case .queueOnly: return L10n.directSourceStreamQueueOnly
-        case .always: return L10n.directSourceStreamAlways
+        case .off: return tr(.off)
+        case .queueOnly: return tr(.directSourceStreamQueueOnly)
+        case .always: return tr(.directSourceStreamAlways)
         }
     }
 
     var settingsDetail: String {
         switch self {
-        case .off: return L10n.directSourceStreamOffSubtitle
-        case .queueOnly: return L10n.directSourceStreamQueueOnlySubtitle
-        case .always: return L10n.directSourceStreamAlwaysSubtitle
+        case .off: return tr(.directSourceStreamOffSubtitle)
+        case .queueOnly: return tr(.directSourceStreamQueueOnlySubtitle)
+        case .always: return tr(.directSourceStreamAlwaysSubtitle)
         }
     }
 }
@@ -196,17 +233,17 @@ extension DirectSourceStream {
 extension AutomixPerformanceMode {
     var settingsLabel: String {
         switch self {
-        case .efficient: return L10n.automixModeEfficient
-        case .balanced: return L10n.automixModeBalanced
-        case .performance: return L10n.automixModePerformance
+        case .efficient: return tr(.automixModeEfficient)
+        case .balanced: return tr(.automixModeBalanced)
+        case .performance: return tr(.automixModePerformance)
         }
     }
 
     var settingsDetail: String {
         switch self {
-        case .efficient: return L10n.automixModeEfficientSubtitle
-        case .balanced: return L10n.automixModeBalancedSubtitle
-        case .performance: return L10n.automixModePerformanceSubtitle
+        case .efficient: return tr(.automixModeEfficientSubtitle)
+        case .balanced: return tr(.automixModeBalancedSubtitle)
+        case .performance: return tr(.automixModePerformanceSubtitle)
         }
     }
 }

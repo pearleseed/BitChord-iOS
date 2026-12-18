@@ -107,17 +107,23 @@ final class CentredVolumeView: MPVolumeView {
 struct PlayerCircleGlyph: View {
     let symbol: String
     var active = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
     var body: some View {
+        let baseOpacity = active ? 0.34 : 0.18
         Image(systemName: symbol)
-            .font(.system(size: 16, weight: .semibold))
-            .contentTransition(.symbolEffect(.replace))
+            .font(.callout.weight(.semibold))
+            .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
             .foregroundStyle(.white)
             .frame(width: 34, height: 34)
-            .background(Circle().fill(Color.white.opacity(active ? 0.34 : 0.18)))
+            .background(
+                Circle().fill(
+                    Color.white.opacity(colorSchemeContrast == .increased ? max(baseOpacity, 0.45) : baseOpacity))
+            )
             .frame(width: 44, height: 44)
             .contentShape(Circle())
-            .animation(.easeOut(duration: 0.18), value: active)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: active)
     }
 }
 
@@ -171,7 +177,7 @@ struct PlayerActionRow: View {
         HStack {
             BottomGlyph(
                 symbol: AppSymbol.lyricsQuote, highlighted: panes.lyricsOpen,
-                label: panes.lyricsOpen ? L10n.closeLyrics : L10n.openLyrics
+                label: panes.lyricsOpen ? tr(.closeLyrics) : tr(.openLyrics)
             ) {
                 Haptics.shared.play(.tap)
                 onToggleLyrics()
@@ -187,7 +193,7 @@ struct PlayerActionRow: View {
             }
             .animation(.spring(response: 0.3, dampingFraction: 0.82), value: panes.queueOpen)
             Spacer(minLength: 8)
-            BottomGlyph(symbol: AppSymbol.queue, highlighted: panes.queueOpen, label: L10n.upNext) {
+            BottomGlyph(symbol: AppSymbol.queue, highlighted: panes.queueOpen, label: tr(.upNext)) {
                 Haptics.shared.play(panes.queueOpen ? .tap : .expand)
                 onToggleQueue()
             }
@@ -199,7 +205,7 @@ struct PlayerActionRow: View {
         Pill {
             PillSegment(
                 symbol: AppSymbol.shuffle, highlighted: shuffleEnabled, width: 52,
-                label: shuffleEnabled ? L10n.shuffleOn : L10n.shuffleOff
+                label: shuffleEnabled ? tr(.shuffleOn) : tr(.shuffleOff)
             ) {
                 guard shuffleTaps.allow() else { return }
                 Haptics.shared.play(shuffleEnabled ? .toggleOff : .toggleOn)
@@ -223,7 +229,7 @@ struct PlayerActionRow: View {
             PillDivider()
             PillSegment(
                 symbol: AppSymbol.infinity, highlighted: autoplayEnabled, width: 52,
-                label: autoplayEnabled ? L10n.autoplayOn : L10n.autoplayOff
+                label: autoplayEnabled ? tr(.autoplayOn) : tr(.autoplayOff)
             ) {
                 guard autoplayTaps.allow() else { return }
                 Haptics.shared.play(autoplayEnabled ? .toggleOff : .toggleOn)
@@ -237,7 +243,7 @@ struct PlayerActionRow: View {
         let showsParty = PlayerPreferences.showsPartyShortcut(setting: showPartyShortcut, inParty: party.inParty)
         return Pill {
             PillSegment(
-                symbol: "headphones", highlighted: false, width: showsParty ? 64 : 76, label: L10n.audioOutput
+                symbol: "headphones", highlighted: false, width: showsParty ? 64 : 76, label: tr(.audioOutput)
             ) {
                 Haptics.shared.play(.tap)
                 onOpenOutput()
@@ -248,7 +254,7 @@ struct PlayerActionRow: View {
                 PillSegment(
                     symbol: "person.fill", highlighted: party.inParty, width: 64,
                     trailing: party.inParty ? "\(party.members)" : nil,
-                    label: party.inParty ? L10n.listenTogetherOpenCount(party.members) : L10n.listenTogetherOpen
+                    label: party.inParty ? tr(.listenTogetherOpenCount(party.members)) : tr(.listenTogetherOpen)
                 ) {
                     Haptics.shared.play(.tap)
                     onParty()
@@ -262,9 +268,9 @@ struct PlayerActionRow: View {
 enum PlayerRepeatText {
     static func label(_ mode: RepeatMode) -> String {
         switch mode {
-        case .off: return L10n.repeatOff
-        case .all: return L10n.repeatAll
-        case .one: return L10n.repeatOne
+        case .off: return tr(.repeatOff)
+        case .all: return tr(.repeatAll)
+        case .one: return tr(.repeatOne)
         }
     }
 }
@@ -274,12 +280,16 @@ private struct BottomGlyph: View {
     var highlighted = false
     let label: String
     let action: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 21, weight: .medium))
-                .foregroundStyle(.white.opacity(highlighted ? 1 : 0.75))
+                .font(.title3.weight(.medium))
+                .foregroundStyle(
+                    .white.opacity(highlighted ? 1 : AppTheme.foregroundOpacity(0.75, contrast: colorSchemeContrast))
+                )
                 .frame(width: 44, height: 44)
                 .background(Circle().fill(Color.white.opacity(highlighted ? 0.2 : 0)))
                 .contentShape(Circle())
@@ -287,7 +297,7 @@ private struct BottomGlyph: View {
         .buttonStyle(.plain)
         .accessibilityLabel(label)
         .accessibilityAddTraits(highlighted ? .isSelected : [])
-        .animation(.easeOut(duration: 0.2), value: highlighted)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: highlighted)
     }
 }
 
@@ -317,18 +327,22 @@ private struct PillSegment: View {
     var trailing: String?
     let label: String
     let action: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 4) {
                 Image(systemName: symbol)
-                    .font(.system(size: 19, weight: .medium))
-                    .contentTransition(.symbolEffect(.replace))
+                    .font(.title3.weight(.medium))
+                    .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                 if let trailing {
                     Text(trailing).font(.footnote.weight(.bold))
                 }
             }
-            .foregroundStyle(.white.opacity(highlighted ? 1 : 0.75))
+            .foregroundStyle(
+                .white.opacity(highlighted ? 1 : AppTheme.foregroundOpacity(0.75, contrast: colorSchemeContrast))
+            )
             .frame(width: width, height: 44)
             .background(Color.white.opacity(highlighted ? 0.14 : 0))
             .contentShape(Rectangle())
@@ -336,6 +350,6 @@ private struct PillSegment: View {
         .buttonStyle(.plain)
         .accessibilityLabel(label)
         .accessibilityAddTraits(highlighted ? .isSelected : [])
-        .animation(.easeOut(duration: 0.2), value: highlighted)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: highlighted)
     }
 }

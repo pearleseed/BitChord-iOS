@@ -11,18 +11,45 @@ from pathlib import Path
 
 
 def attempts(lines):
-    # Capture raw XCTest output before xcbeautify buffers or reformats retries.
-    # Simulator stderr can end mid-line just before a complete XCTest result.
-    case = re.compile(r"Test Case '-\[([^ ]+) ([^\]]+)\]' (passed|failed|skipped)\b")
+    # Capture raw XCTest and Swift Testing output before xcbeautify buffers or reformats retries.
+    # Simulator stderr can end mid-line just before a complete test result line.
+    xctest_case = re.compile(r"Test Case '-\[([^ ]+) ([^\]]+)\]' (passed|failed|skipped)\b")
+    swift_testing_xc = re.compile(r"Test Case '([^-\'][^']*)' (passed|failed|skipped)\b")
+    swift_testing_cli = re.compile(
+        r'^[✔✘◇↷] Test (?:"(.+?)"|(\S+)) (?:with \d+ test cases? )?(passed|failed|skipped)\b'
+    )
+    parallel_case = re.compile(r"Test case '(.+?)' (passed|failed|skipped) on '")
+    parallel = {}
     records = {}
     for line in lines:
-        for match in case.finditer(line):
+        for match in xctest_case.finditer(line):
             if match.start() and not re.match(r" \([\d.,]+ seconds\)\.", line[match.end():]):
                 continue
             suite, method, outcome = match.groups()
             identifier = suite.replace(".", "/") + "/" + method
             records.setdefault(identifier, []).append(outcome)
-    return records
+        for match in swift_testing_xc.finditer(line):
+            if match.start() and not re.match(r" \([\d.,]+ seconds\)\.", line[match.end():]):
+                continue
+            raw_name, outcome = match.groups()
+            identifier = raw_name.removesuffix("()").replace(".", "/")
+            records.setdefault(identifier, []).append(outcome)
+        for match in parallel_case.finditer(line):
+            name, outcome = match.groups()
+            identifier = name.removesuffix("()").replace(".", "/")
+            results = parallel.setdefault(identifier, [])
+            # Parallel Xcode prints one row per argument without the argument value.
+            # Match the parent test in xcresult and keep the worst outcome.
+            if name.endswith(":)") and results:
+                priority = {"skipped": 0, "passed": 1, "failed": 2}
+                results[0] = max(results[0], outcome, key=priority.get)
+            else:
+                results.append(outcome)
+        for match in swift_testing_cli.finditer(line):
+            quoted_name, bare_name, outcome = match.groups()
+            identifier = (quoted_name or bare_name).removesuffix("()").replace(".", "/")
+            records.setdefault(identifier, []).append(outcome)
+    return records or parallel
 
 
 def case_results(nodes):
@@ -35,7 +62,7 @@ def case_results(nodes):
         if kind.lower().endswith("test bundle"):
             bundle = node["name"]
         if kind == "Test Case":
-            identifier = node["nodeIdentifier"].removesuffix("()")
+            identifier = (node.get("nodeIdentifier") or node.get("name", "")).removesuffix("()")
             cases[f"{bundle}/{identifier}"] = node["result"]
             seconds += node.get("durationInSeconds", 0)
         for child in node.get("children", []):
@@ -53,6 +80,13 @@ def digests(cases):
 
 
 def attempt_warning(cases, records):
+    # Parallel Xcode omits the bundle. Resolve only unambiguous short names.
+    by_suffix = {}
+    for identifier in cases:
+        short = identifier.partition("/")[2]
+        by_suffix[short] = identifier if short not in by_suffix else None
+    records = {key if key in cases else by_suffix.get(key) or key: outcomes
+               for key, outcomes in records.items()}
     missing = cases.keys() - records.keys()
     if missing:
         return f"Attempt log incomplete for {len(missing)} cases. Retry counts may be understated."

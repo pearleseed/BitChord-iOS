@@ -1,10 +1,12 @@
 import BitChordCore
 import BitChordTestSupport
-import XCTest
+import Foundation
+import Testing
 
 @testable import ListenTogether
 
-final class PartyPseudonymTests: XCTestCase {
+@Suite("Party Pseudonym")
+struct PartyPseudonymTests {
     private struct Listener: PartyIdentityProvider {
         func partyIdentity() async -> PartyIdentity? {
             PartyIdentity(
@@ -12,19 +14,32 @@ final class PartyPseudonymTests: XCTestCase {
         }
     }
 
-    func testServerScopedVector() {
-        func derive(_ base: String) -> String {
-            PartyPseudonym.derive(secret: "secret", server: base, subject: "user:a:profile")
-        }
-        XCTAssertEqual(derive("https://parties.example"), "b2b8f7dd5b94cf2615d5854709a70a30")
-        XCTAssertEqual(derive(" HTTPS://PARTIES.example:443/ "), derive("https://parties.example"))
-        XCTAssertNotEqual(derive("https://a.example/a%2Fb"), derive("https://a.example/a/b"))
-        XCTAssertNotEqual(derive("https://a.example/X"), derive("https://a.example/x"))
-        XCTAssertNotEqual(derive("https://a.example"), derive("https://a.example:444"))
+    private func derive(_ base: String) -> String {
+        PartyPseudonym.derive(secret: "secret", server: base, subject: "user:a:profile")
     }
 
-    func testCreateFallbackJoinAndInviteAfterRelaunch() async throws {
+    @Test("Server-scoped vector matches known digest and normalizes default port")
+    func serverScopedVector() {
+        #expect(derive("https://parties.example") == "b2b8f7dd5b94cf2615d5854709a70a30")
+        #expect(derive(" HTTPS://PARTIES.example:443/ ") == derive("https://parties.example"))
+    }
+
+    @Test(
+        "Distinct canonical URLs derive distinct pseudonyms",
+        arguments: [
+            ("https://a.example/a%2Fb", "https://a.example/a/b"),
+            ("https://a.example/X", "https://a.example/x"),
+            ("https://a.example", "https://a.example:444")
+        ]
+    )
+    func distinctURLsDeriveDistinctPseudonyms(first: String, second: String) {
+        #expect(derive(first) != derive(second))
+    }
+
+    @Test("Create fallback, join, and invite keep scoped pseudonyms after relaunch")
+    func createFallbackJoinAndInviteAfterRelaunch() async throws {
         let dir = try TemporaryDirectory(prefix: "Party")
+        defer { dir.remove() }
         let keys = InMemoryCredentialStore()
         let stub = URLProtocolStub()
         func client() -> PartyClient {
@@ -45,36 +60,41 @@ final class PartyPseudonymTests: XCTestCase {
         let next = client()
         _ = try await next.joinParty(code: "J4M001").get()
         let result = await next.switchParty(targetServer: "https://b.example", targetCode: "ABC123")
-        // A refused switch still has to use the target server's identity.
-        if case .targetFailedRecovered = result {} else { XCTFail("lost current party") }
+        if case .targetFailedRecovered = result {
+        } else {
+            Issue.record("lost current party: \(result)")
+        }
         let switched = await next.switchParty(targetServer: "https://b.example", targetCode: "J4M001")
-        XCTAssertEqual(switched, .success(partyCode: "J4M001"))
+        #expect(switched == .success(partyCode: "J4M001"))
         await next.leaveParty()
         let bodies = try stub.requests.filter { $0.url?.path == "/api/parties" || $0.url?.lastPathComponent == "join" }
-            .map {
-                try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap($0.httpBody)) as? [String: Any])
+            .map { request in
+                let data = try #require(request.httpBody)
+                return try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
             }
-        guard bodies.count == 5 else { return XCTFail("Expected 5 membership requests, got \(bodies.count)") }
+        try #require(bodies.count == 5, "Expected 5 membership requests, got \(bodies.count)")
         for field in ["userId", "deviceId"] {
-            let ids = try bodies.map { try XCTUnwrap($0[field] as? String) }
-            XCTAssertEqual(ids[0], ids[2])
-            XCTAssertEqual(ids[1], ids[3])
-            XCTAssertEqual(ids[1], ids[4])
-            XCTAssertNotEqual(ids[0], ids[1])
-            XCTAssertTrue(ids.allSatisfy { $0.count == 32 })
+            let ids = try bodies.map { try #require($0[field] as? String) }
+            #expect(ids[0] == ids[2])
+            #expect(ids[1] == ids[3])
+            #expect(ids[1] == ids[4])
+            #expect(ids[0] != ids[1])
+            #expect(ids.allSatisfy { $0.count == 32 })
         }
-        XCTAssertEqual(bodies[0]["displayName"] as? String, "Alice")
-        XCTAssertEqual(bodies[0]["avatarUrl"] as? String, "https://img.example/a")
+        #expect(bodies[0]["displayName"] as? String == "Alice")
+        #expect(bodies[0]["avatarUrl"] as? String == "https://img.example/a")
     }
 
-    func testKeyFailureStopsRequest() async throws {
+    @Test("Keychain failure stops request before hitting network")
+    func keyFailureStopsRequest() async throws {
         let dir = try TemporaryDirectory(prefix: "Party")
+        defer { dir.remove() }
         let store = PartyServerStore(
             files: JSONFileStore(directory: dir.url), defaultServer: "https://b.example",
             credentials: UnavailableCredentials())
         let stub = URLProtocolStub()
         let client = PartyClient(store: store, urlSession: stub.makeSession(), identityProvider: Listener())
         _ = await client.createParty()
-        XCTAssertTrue(stub.requests.isEmpty)
+        #expect(stub.requests.isEmpty)
     }
 }

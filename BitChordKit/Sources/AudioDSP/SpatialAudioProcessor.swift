@@ -1,22 +1,17 @@
+import Accelerate
+
 /// Cheap stand-in for "spatial audio": widens the mid/side image and mixes in a
 /// short, low-passed cross-feed between channels — the same trick most consumer
 /// virtual-surround plugins use. O(1) per sample, no FFT or convolution, so it
 /// costs nothing worth measuring on a phone CPU.
 ///
-/// On Android this exists because the platform `Virtualizer` produced no
-/// audible difference on the reference device. iOS has no app-level equivalent
-/// either (system Spatial Audio is the listener's, not the app's), so the same
-/// widening runs inside the app's own tap.
+/// Stereo only: any other channel count passes through untouched.
 ///
-/// Stereo only: the widening is written in terms of a left and a right sample,
-/// and there is no mid/side of a mono voice note or of a 5.1 mix to widen. Any
-/// other channel count passes through untouched rather than failing — on
-/// Android, throwing for those formats killed playback of every mono or
-/// multichannel local file.
+/// SAFETY: Control/render hand-off uses `AtomicWord`; `render` and scratch buffers are owned
+/// exclusively by the audio render thread.
 public final class SpatialAudioProcessor: FloatAudioProcessor, @unchecked Sendable {
 
-    /// How much wider the stereo image gets. 1.0 = untouched. The audio
-    /// pipeline readout shows it as "250%".
+    /// How much wider the stereo image gets. 1.0 = untouched.
     public static let widthGain: Float = 2.5
 
     /// Make-up attenuation after widening, so the wider side energy doesn't clip.
@@ -31,15 +26,23 @@ public final class SpatialAudioProcessor: FloatAudioProcessor, @unchecked Sendab
     /// Cross-feed delay.
     public static let delayMilliseconds = 15
 
+    private static let preallocatedDelayCapacity = 4_096
+    private static let scratchCapacity = 4_096
+
     private struct RenderState {
         var sampleRate: Double = 0
         var channelCount = 0
         var delayLeft: UnsafeMutablePointer<Float>?
         var delayRight: UnsafeMutablePointer<Float>?
+        var delayCapacity = 0
         var delaySize = 0
         var delayIndex = 0
         var lowpassLeft: Float = 0
         var lowpassRight: Float = 0
+        var scratchInL: UnsafeMutablePointer<Float>
+        var scratchInR: UnsafeMutablePointer<Float>
+        var scratchMid: UnsafeMutablePointer<Float>
+        var scratchSide: UnsafeMutablePointer<Float>
     }
 
     private let enabledFlag = AtomicWord(0)
@@ -48,11 +51,34 @@ public final class SpatialAudioProcessor: FloatAudioProcessor, @unchecked Sendab
 
     public init() {
         render = .allocate(capacity: 1)
-        render.initialize(to: RenderState())
+        let capacity = Self.preallocatedDelayCapacity
+        let delayLeft = UnsafeMutablePointer<Float>.allocate(capacity: capacity)
+        let delayRight = UnsafeMutablePointer<Float>.allocate(capacity: capacity)
+        delayLeft.initialize(repeating: 0, count: capacity)
+        delayRight.initialize(repeating: 0, count: capacity)
+        let scratch = Self.scratchCapacity
+        let initial = RenderState(
+            delayLeft: delayLeft,
+            delayRight: delayRight,
+            delayCapacity: capacity,
+            scratchInL: .allocate(capacity: scratch),
+            scratchInR: .allocate(capacity: scratch),
+            scratchMid: .allocate(capacity: scratch),
+            scratchSide: .allocate(capacity: scratch)
+        )
+        initial.scratchInL.initialize(repeating: 0, count: scratch)
+        initial.scratchInR.initialize(repeating: 0, count: scratch)
+        initial.scratchMid.initialize(repeating: 0, count: scratch)
+        initial.scratchSide.initialize(repeating: 0, count: scratch)
+        render.initialize(to: initial)
     }
 
     deinit {
         releaseDelay()
+        render.pointee.scratchInL.deallocate()
+        render.pointee.scratchInR.deallocate()
+        render.pointee.scratchMid.deallocate()
+        render.pointee.scratchSide.deallocate()
         render.deallocate()
     }
 
@@ -72,7 +98,7 @@ public final class SpatialAudioProcessor: FloatAudioProcessor, @unchecked Sendab
         renderState.pointee.sampleRate = sampleRate
         renderState.pointee.channelCount = channelCount
         guard channelCount == 2, sampleRate > 0 else {
-            releaseDelay()
+            renderState.pointee.delaySize = 0
             renderState.pointee.delayIndex = 0
             renderState.pointee.lowpassLeft = 0
             renderState.pointee.lowpassRight = 0
@@ -82,14 +108,15 @@ public final class SpatialAudioProcessor: FloatAudioProcessor, @unchecked Sendab
         appliesFlag.store(1)
         // Android rounds `sampleRate * 15 / 1000f` with Math.round: 44.1 kHz gives 662.
         let delaySamples = max(Int(JavaRounding.round(Float(Int(sampleRate) * Self.delayMilliseconds) / 1000)), 1)
-        if renderState.pointee.delaySize != delaySamples {
+        if delaySamples > renderState.pointee.delayCapacity {
             releaseDelay()
             renderState.pointee.delayLeft = .allocate(capacity: delaySamples)
             renderState.pointee.delayRight = .allocate(capacity: delaySamples)
             renderState.pointee.delayLeft?.initialize(repeating: 0, count: delaySamples)
             renderState.pointee.delayRight?.initialize(repeating: 0, count: delaySamples)
-            renderState.pointee.delaySize = delaySamples
+            renderState.pointee.delayCapacity = delaySamples
         }
+        renderState.pointee.delaySize = delaySamples
         flush()
     }
 
@@ -117,31 +144,58 @@ public final class SpatialAudioProcessor: FloatAudioProcessor, @unchecked Sendab
         var lowpassLeft = renderState.pointee.lowpassLeft
         var lowpassRight = renderState.pointee.lowpassRight
 
-        var frame = 0
-        while frame < frameCount {
-            let index = frame * stride
-            let inLeft = left[index]
-            let inRight = right[index]
+        let inL = renderState.pointee.scratchInL
+        let inR = renderState.pointee.scratchInR
+        let mid = renderState.pointee.scratchMid
+        let side = renderState.pointee.scratchSide
+        let vStride = vDSP_Stride(stride)
+        var zero: Float = 0
+        var half: Float = 0.5
+        var sideScale: Float = 0.5 * widthGain
+        var outScale = outputGain
 
-            let mid = (inLeft + inRight) * 0.5
-            let side = (inLeft - inRight) * 0.5 * widthGain
-            var widenedLeft = mid + side
-            var widenedRight = mid - side
+        var offset = 0
+        var remaining = frameCount
+        while remaining > 0 {
+            let chunk = min(remaining, Self.scratchCapacity)
+            let lPtr = left + offset * stride
+            let rPtr = right + offset * stride
+            let count = vDSP_Length(chunk)
+            if stride == 1 {
+                inL.update(from: lPtr, count: chunk)
+                inR.update(from: rPtr, count: chunk)
+            } else {
+                vDSP_vsadd(lPtr, vStride, &zero, inL, 1, count)
+                vDSP_vsadd(rPtr, vStride, &zero, inR, 1, count)
+            }
 
-            let delayedRight = delayRight[delayIndex]
-            let delayedLeft = delayLeft[delayIndex]
-            lowpassLeft += lowpass * (delayedRight - lowpassLeft)
-            lowpassRight += lowpass * (delayedLeft - lowpassRight)
-            widenedLeft += lowpassLeft * crossfeedGain
-            widenedRight += lowpassRight * crossfeedGain
+            vDSP_vadd(inL, 1, inR, 1, mid, 1, count)
+            vDSP_vsmul(mid, 1, &half, mid, 1, count)
+            vDSP_vsub(inR, 1, inL, 1, side, 1, count)
+            vDSP_vsmul(side, 1, &sideScale, side, 1, count)
+            var frame = 0
+            while frame < chunk {
+                let inLeft = inL[frame]
+                let inRight = inR[frame]
+                let widenedL = mid[frame] + side[frame]
+                let widenedR = mid[frame] - side[frame]
+                let delayedRight = delayRight[delayIndex]
+                let delayedLeft = delayLeft[delayIndex]
+                lowpassLeft += lowpass * (delayedRight - lowpassLeft)
+                lowpassRight += lowpass * (delayedLeft - lowpassRight)
+                mid[frame] = widenedL + lowpassLeft * crossfeedGain
+                side[frame] = widenedR + lowpassRight * crossfeedGain
+                delayLeft[delayIndex] = inLeft
+                delayRight[delayIndex] = inRight
+                delayIndex += 1
+                if delayIndex == delaySize { delayIndex = 0 }
+                frame += 1
+            }
 
-            delayLeft[delayIndex] = inLeft
-            delayRight[delayIndex] = inRight
-            delayIndex = (delayIndex + 1) % delaySize
-
-            left[index] = widenedLeft * outputGain
-            right[index] = widenedRight * outputGain
-            frame += 1
+            vDSP_vsmul(mid, 1, &outScale, lPtr, vStride, count)
+            vDSP_vsmul(side, 1, &outScale, rPtr, vStride, count)
+            offset += chunk
+            remaining -= chunk
         }
 
         renderState.pointee.delayIndex = delayIndex
@@ -160,9 +214,14 @@ public final class SpatialAudioProcessor: FloatAudioProcessor, @unchecked Sendab
     }
 
     public func reset() {
-        releaseDelay()
         appliesFlag.store(0)
         let renderState = render
+        let size = renderState.pointee.delaySize
+        if size > 0 {
+            renderState.pointee.delayLeft?.update(repeating: 0, count: size)
+            renderState.pointee.delayRight?.update(repeating: 0, count: size)
+        }
+        renderState.pointee.delaySize = 0
         renderState.pointee.delayIndex = 0
         renderState.pointee.lowpassLeft = 0
         renderState.pointee.lowpassRight = 0
@@ -176,6 +235,7 @@ public final class SpatialAudioProcessor: FloatAudioProcessor, @unchecked Sendab
         renderState.pointee.delayRight?.deallocate()
         renderState.pointee.delayLeft = nil
         renderState.pointee.delayRight = nil
+        renderState.pointee.delayCapacity = 0
         renderState.pointee.delaySize = 0
     }
 }

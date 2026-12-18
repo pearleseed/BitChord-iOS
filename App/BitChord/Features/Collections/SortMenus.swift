@@ -7,11 +7,11 @@ import SwiftUI
 extension SongSort {
     var label: String {
         switch self {
-        case .default: return L10n.sortDefault
-        case .titleAsc: return L10n.sortTitleAscending
-        case .titleDesc: return L10n.sortTitleDescending
-        case .dateAddedAsc: return L10n.sortDateAddedOldest
-        case .dateAddedDesc: return L10n.sortDateAdded
+        case .default: return tr(.sortDefault)
+        case .titleAsc: return tr(.sortTitleAscending)
+        case .titleDesc: return tr(.sortTitleDescending)
+        case .dateAddedAsc: return tr(.sortDateAddedOldest)
+        case .dateAddedDesc: return tr(.sortDateAdded)
         }
     }
 
@@ -30,9 +30,9 @@ extension SongSort {
 extension LibrarySort {
     var label: String {
         switch self {
-        case .default: return L10n.sortDefault
-        case .titleAsc: return L10n.sortTitleAscending
-        case .titleDesc: return L10n.sortTitleDescending
+        case .default: return tr(.sortDefault)
+        case .titleAsc: return tr(.sortTitleAscending)
+        case .titleDesc: return tr(.sortTitleDescending)
         }
     }
 }
@@ -49,7 +49,7 @@ struct SongSortButton: View {
     @State private var open = false
 
     var body: some View {
-        let store = model.map { CollectionsStore.shared(for: $0) }
+        let store = model?.collectionsStore
         let showEditOrder = store?.isOwnedPlaylist(browseId) == true
         let editOrderEnabled = store?.canBeginPlaylistReorder(browseId) == true
         Button {
@@ -58,7 +58,7 @@ struct SongSortButton: View {
         } label: {
             Image(systemName: "arrow.up.arrow.down")
         }
-        .accessibilityLabel(L10n.sortSongs)
+        .accessibilityLabel(tr(.sortSongs))
         .accessibilityIdentifier("detail.sort")
         .popover(isPresented: $open, arrowEdge: .top) {
             SongSortPanel(
@@ -99,7 +99,7 @@ struct SongSortPanel: View {
                 Haptics.shared.play(.tick)
                 withAnimation(.snappy(duration: 0.2)) { onFlipDate() }
             } label: {
-                row(L10n.sortDateAddedToggle) {
+                row(tr(.sortDateAddedToggle)) {
                     if selected.isDateAdded {
                         Image(systemName: "arrow.up")
                             .foregroundStyle(Color.accentColor)
@@ -128,7 +128,7 @@ struct SongSortPanel: View {
                     Haptics.shared.play(.tap)
                     onEditOrder()
                 } label: {
-                    row(L10n.editOrder) {
+                    row(tr(.editOrder)) {
                         Image(systemName: "line.3.horizontal")
                             .foregroundStyle(editOrderEnabled ? Color.accentColor : Color.secondary)
                     }
@@ -164,7 +164,7 @@ struct LibrarySortButton: View {
     var body: some View {
         @Bindable var settings = settings
         Menu {
-            Picker(L10n.sortLibrary, selection: $settings.librarySort) {
+            Picker(tr(.sortLibrary), selection: $settings.librarySort) {
                 ForEach(LibrarySort.allCases, id: \.self) { option in
                     Text(option.label).tag(option)
                 }
@@ -172,7 +172,7 @@ struct LibrarySortButton: View {
         } label: {
             Image(systemName: "arrow.up.arrow.down")
         }
-        .accessibilityLabel(L10n.sortLibrary)
+        .accessibilityLabel(tr(.sortLibrary))
         .accessibilityIdentifier("library.sort")
     }
 }

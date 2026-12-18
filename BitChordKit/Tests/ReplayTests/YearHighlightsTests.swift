@@ -1,4 +1,5 @@
 import BitChordCore
+import BitChordTestSupport
 import Foundation
 import Replay
 import XCTest
@@ -39,8 +40,7 @@ final class YearHighlightsTests: XCTestCase {
         let song2025 = Song(videoId: "nye25", title: "Midnight Eve", artist: "Artist 25")
         let song2026 = Song(videoId: "nyd26", title: "New Year Dawn", artist: "Artist 26")
 
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("year-midnight-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: dir) }
+        let dir = try makeTemporaryDirectory()
         let stats = ReplayListeningStats(
             store: JSONFileStore(directory: dir),
             now: { firstSecondOf2026 },
@@ -88,8 +88,7 @@ final class YearHighlightsTests: XCTestCase {
         let songB = Song(videoId: "b", title: "Spring Rush", artist: "Beta", albumName: "Bloom")
         let songC = Song(videoId: "c", title: "Day Anthem", artist: "Gamma", albumName: "Pulse")
 
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("year-data-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: dir) }
+        let dir = try makeTemporaryDirectory()
         let stats = ReplayListeningStats(store: JSONFileStore(directory: dir), now: { mar16 }, calendar: cal)
 
         stats.record(songA, playedMs: 300_000, countsAsPlay: true, at: jan10)

@@ -13,22 +13,17 @@ import XCTest
 
 @testable import BitChord
 
+func waitForFullCache(
+    _ cache: AudioStreamCache, _ key: AudioCacheKey, timeout: TimeInterval = 15
+) async -> Bool {
+    await pollAsync(timeout: timeout, step: .milliseconds(50)) {
+        await cache.isFullyCached(key)
+    }
+}
+
 extension ReadAheadWiringTests {
     func makeHarness(cache: AudioStreamCache) -> PlayerHarness {
         PlayerHarness(test: self, cache: cache, session: FileRangeProtocol.session(), canSubstitute: { _ in false })
-    }
-
-    func waitForFullCache(
-        _ cache: AudioStreamCache, _ key: AudioCacheKey, timeout: TimeInterval = 15
-    ) async
-        -> Bool
-    {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if await cache.isFullyCached(key) { return true }
-            try? await Task.sleep(for: .milliseconds(50))
-        }
-        return await cache.isFullyCached(key)
     }
 
     /// The tracks ahead get YouTube's URL warmed, as Android's `prefetchQueue` does, and no add-on
@@ -199,6 +194,27 @@ extension ReadAheadWiringTests {
         }
     }
 
+    func testQueueOnlyUsesLookupThatFinishesWhileCheckingPlaybackState() async throws {
+        let resolver = AddonWaitResolver()
+        let song = Song(videoId: "skipReady", title: "Skip Ready", artist: "Artist", durationText: "3:00")
+        let factory = queueOnlyFactory(resolver)
+        let streams = factory.readAheadStreams
+        let copy = ResolvedStream(
+            url: try XCTUnwrap(URL(string: "https://addon.test/skipReady.flac")), origin: .addon,
+            mimeType: "audio/flac", format: StreamFormat(codec: "flac", sampleRateHz: 44_100, bitDepth: 16))
+        factory.isPlaying = { id in
+            // The look-ahead completes between the initial cache miss and the decision to join.
+            streams.put(copy, for: id, request: Self.queueOnly, atmosAllowed: true)
+            return true
+        }
+        guard case .resolvedAsset(let open) = factory.item(for: song).source else {
+            return XCTFail("a streamed row opens an asset")
+        }
+        _ = try await open()
+        XCTAssertTrue(resolver.requests.isEmpty)
+        XCTAssertEqual(factory.facts.stream(for: factory.engineItemID(for: song))?.origin, .addon)
+    }
+
     /// A skip onto a row whose look ahead is still running joins it, and starts on the sources'
     /// copy when it lands inside the join wait: never YouTube first and a swap after.
     func testQueueOnlyASkipOntoARowJoinsItsLookAndStartsOnTheSourcesCopy() async throws {
@@ -217,7 +233,7 @@ extension ReadAheadWiringTests {
             return XCTFail("a streamed row opens an asset")
         }
         let opening = Task { _ = try await open() }
-        try await Task.sleep(for: .milliseconds(300))
+        await settleAsyncTasks(ticks: 16)
         resolver.answerSources()
         try await opening.value
         warming.cancel()
@@ -254,13 +270,9 @@ extension ReadAheadWiringTests {
 
         // Only the cancelled read-ahead's lookup can put it there: nothing else asks for this track.
         let key = AudioCacheKey.substitute(videoId: song.videoId, atmosAllowed: true)
-        var head = Data()
-        for _ in 0..<100 where head.count < 4_096 {
-            if let reader = await cache.reader(for: key, requireComplete: false) {
-                head = await reader.read(at: 0, count: 4_096)
-            }
-            if head.count < 4_096 { try await Task.sleep(for: .milliseconds(100)) }
-        }
+        _ = await waitForBytes(cache, key, atLeast: 4_096)
+        let reader = await cache.reader(for: key, requireComplete: false)
+        let head = await reader?.read(at: 0, count: 4_096) ?? Data()
         XCTAssertEqual(head, try Data(contentsOf: file).prefix(4_096), "the track's opening is on disk")
         XCTAssertEqual(resolver.requests.count, 1, "from the one lookup")
     }

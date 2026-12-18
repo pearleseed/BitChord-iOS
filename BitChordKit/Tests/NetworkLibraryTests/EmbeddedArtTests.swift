@@ -7,12 +7,12 @@ final class EmbeddedArtTests: XCTestCase {
     private struct MemReader: EmbeddedArt.Reader {
         var bytes: Data
         var size: Int64 { Int64(bytes.count) }
-        func read(offset: Int64, length: Int) -> Data {
+        func read(offset: Int64, length: Int) async -> Data {
             guard length > 0, offset >= 0, offset < Int64(bytes.count) else { return Data() }
             let end = min(Int(offset) + length, bytes.count)
             return bytes[Int(offset)..<end]
         }
-        func close() {}
+        func close() async {}
     }
 
     private let jpeg = Data([0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3, 4])
@@ -54,43 +54,44 @@ final class EmbeddedArtTests: XCTestCase {
         Data([0]) + Data("\(mime)\0".utf8) + Data([3]) + Data("d\0".utf8) + art
     }
 
-    func testId3v23ApicExtracts() {
+    func testId3v23ApicExtracts() async {
         let file =
             id3File(version: 3, frames: [apicFrame(payload: apicPayload(mime: "image/jpeg", art: jpeg), v24: false)])
             + Data(repeating: 0, count: 100)
-        let picture = EmbeddedArt.extract(MemReader(bytes: file))
+        let picture = await EmbeddedArt.extract(MemReader(bytes: file))
         XCTAssertEqual(picture?.mime, "image/jpeg")
         XCTAssertEqual(picture?.bytes, jpeg)
     }
 
-    func testId3v24ApicExtracts() {
+    func testId3v24ApicExtracts() async {
         let file =
             id3File(version: 4, frames: [apicFrame(payload: apicPayload(mime: "image/png", art: png), v24: true)])
             + Data(repeating: 0, count: 100)
-        let picture = EmbeddedArt.extract(MemReader(bytes: file))
+        let picture = await EmbeddedArt.extract(MemReader(bytes: file))
         XCTAssertEqual(picture?.mime, "image/png")
         XCTAssertEqual(picture?.bytes, png)
     }
 
-    func testId3v22PicExtracts() {
+    func testId3v22PicExtracts() async {
         let payload = Data([0]) + Data("JPG".utf8) + Data([0, 0]) + jpeg
         let frame = Data("PIC".utf8) + Data([0, 0, UInt8(payload.count)]) + payload
         let file = id3File(version: 2, frames: [frame]) + Data(repeating: 0, count: 100)
-        let picture = EmbeddedArt.extract(MemReader(bytes: file))
+        let picture = await EmbeddedArt.extract(MemReader(bytes: file))
         XCTAssertEqual(picture?.mime, "image/jpeg")
         XCTAssertEqual(picture?.bytes, jpeg)
     }
 
-    func testId3v23ExtendedHeaderStillExtracts() {
+    func testId3v23ExtendedHeaderStillExtracts() async {
         // v2.3's extended size (6) excludes its own four bytes; the zero padding field sits where
         // a self-counting size would put the frames.
         let extended = u32be(6) + Data([0, 0]) + u32be(0)
         let tag = extended + apicFrame(payload: apicPayload(mime: "image/jpeg", art: jpeg), v24: false)
         let file = Data("ID3".utf8) + Data([3, 0, 0x40]) + syncsafe(tag.count) + tag + Data(repeating: 0, count: 100)
-        XCTAssertEqual(EmbeddedArt.extract(MemReader(bytes: file))?.bytes, jpeg)
+        let extracted = await EmbeddedArt.extract(MemReader(bytes: file))
+        XCTAssertEqual(extracted?.bytes, jpeg)
     }
 
-    func testId3UnsynchronisedPayloadStillExtracts() {
+    func testId3UnsynchronisedPayloadStillExtracts() async {
         // As stored (with the stuffing byte) and as decoded (without it).
         let stored = Data([0xFF, 0xD8, 0xFF, 0x00, 0xE0, 9])
         let decoded = Data([0xFF, 0xD8, 0xFF, 0xE0, 9])
@@ -99,13 +100,15 @@ final class EmbeddedArtTests: XCTestCase {
                 version: 3, frames: [apicFrame(payload: apicPayload(mime: "image/jpeg", art: stored), v24: false)],
                 unsync: true)
             + Data(repeating: 0, count: 100)
-        XCTAssertEqual(EmbeddedArt.extract(MemReader(bytes: file))?.bytes, decoded)
+        let extracted = await EmbeddedArt.extract(MemReader(bytes: file))
+        XCTAssertEqual(extracted?.bytes, decoded)
     }
 
-    func testId3WithoutPictureReturnsNil() {
+    func testId3WithoutPictureReturnsNil() async {
         let frame = Data("TIT2".utf8) + u32be(5) + Data([0, 0]) + Data([0]) + Data("hi\0".utf8)
         let file = id3File(version: 3, frames: [frame]) + Data(repeating: 0, count: 100)
-        XCTAssertNil(EmbeddedArt.extract(MemReader(bytes: file)))
+        let extracted = await EmbeddedArt.extract(MemReader(bytes: file))
+        XCTAssertNil(extracted)
     }
 
     // MARK: - FLAC
@@ -121,59 +124,62 @@ final class EmbeddedArtTests: XCTestCase {
             + art
     }
 
-    func testFlacPictureExtracts() {
+    func testFlacPictureExtracts() async {
         let file =
             Data("fLaC".utf8)
             + flacBlock(type: 0, payload: Data(repeating: 0, count: 34), last: false)
             + flacBlock(type: 6, payload: flacPicturePayload(mime: "image/png", art: png), last: true)
             + Data(repeating: 0, count: 64)
-        let picture = EmbeddedArt.extract(MemReader(bytes: file))
+        let picture = await EmbeddedArt.extract(MemReader(bytes: file))
         XCTAssertEqual(picture?.mime, "image/png")
         XCTAssertEqual(picture?.bytes, png)
     }
 
-    func testFlacWithoutPictureReturnsNil() {
+    func testFlacWithoutPictureReturnsNil() async {
         let file =
             Data("fLaC".utf8) + flacBlock(type: 0, payload: Data(repeating: 0, count: 34), last: true)
             + Data(repeating: 0, count: 64)
-        XCTAssertNil(EmbeddedArt.extract(MemReader(bytes: file)))
+        let extracted = await EmbeddedArt.extract(MemReader(bytes: file))
+        XCTAssertNil(extracted)
     }
 
-    func testFlacAbsurdPictureSizeReturnsNilWithoutAllocating() {
+    func testFlacAbsurdPictureSizeReturnsNilWithoutAllocating() async {
         let evil =
             u32be(3) + u32be(3) + Data("jpg".utf8) + u32be(0) + Data(repeating: 0, count: 16)
             + u32be(Int.max) + Data([1, 2, 3])
         let file = Data("fLaC".utf8) + flacBlock(type: 6, payload: evil, last: true)
-        XCTAssertNil(EmbeddedArt.extract(MemReader(bytes: file)))
+        let extracted = await EmbeddedArt.extract(MemReader(bytes: file))
+        XCTAssertNil(extracted)
     }
 
     // MARK: - MP4
 
-    func testMp4CovrExtracts() {
+    func testMp4CovrExtracts() async {
         let data = u32be(13) + u32be(0) + jpeg
         let covr = box("covr", box("data", data))
         let ilst = box("ilst", covr)
         let meta = box("meta", Data([0, 0, 0, 0]) + ilst)
         let moov = box("moov", box("udta", meta))
         let file = box("ftyp", Data("isom".utf8) + u32be(0) + Data("isom".utf8)) + moov + Data(repeating: 0, count: 64)
-        let picture = EmbeddedArt.extract(MemReader(bytes: file))
+        let picture = await EmbeddedArt.extract(MemReader(bytes: file))
         XCTAssertEqual(picture?.mime, "image/jpeg")
         XCTAssertEqual(picture?.bytes, jpeg)
     }
 
-    func testMp4MoovAtEndExtracts() {
+    func testMp4MoovAtEndExtracts() async {
         let data = u32be(14) + u32be(0) + png
         let moov = box(
             "moov", box("udta", box("meta", Data([0, 0, 0, 0]) + box("ilst", box("covr", box("data", data))))))
         let file = box("ftyp", Data("isom".utf8)) + box("mdat", Data(repeating: 0, count: 5000)) + moov
-        let picture = EmbeddedArt.extract(MemReader(bytes: file))
+        let picture = await EmbeddedArt.extract(MemReader(bytes: file))
         XCTAssertEqual(picture?.mime, "image/png")
         XCTAssertEqual(picture?.bytes, png)
     }
 
-    func testMp4WithoutCovrReturnsNil() {
+    func testMp4WithoutCovrReturnsNil() async {
         let file = box("ftyp", Data("isom".utf8)) + box("moov", box("mvhd", Data(repeating: 0, count: 16)))
-        XCTAssertNil(EmbeddedArt.extract(MemReader(bytes: file)))
+        let extracted = await EmbeddedArt.extract(MemReader(bytes: file))
+        XCTAssertNil(extracted)
     }
 
     // MARK: - Ogg
@@ -225,37 +231,42 @@ final class EmbeddedArtTests: XCTestCase {
         flacPicturePayload(mime: mime, art: art).base64EncodedString()
     }
 
-    func testVorbisCommentPictureExtracts() {
+    func testVorbisCommentPictureExtracts() async {
         let file = oggFile(opus: false, artB64: b64FlacPicture(mime: "image/jpeg", art: jpeg))
-        let picture = EmbeddedArt.extract(MemReader(bytes: file))
+        let picture = await EmbeddedArt.extract(MemReader(bytes: file))
         XCTAssertEqual(picture?.mime, "image/jpeg")
         XCTAssertEqual(picture?.bytes, jpeg)
     }
 
-    func testOpusTagsPictureExtracts() {
+    func testOpusTagsPictureExtracts() async {
         let file = oggFile(opus: true, artB64: b64FlacPicture(mime: "image/png", art: png))
-        let picture = EmbeddedArt.extract(MemReader(bytes: file))
+        let picture = await EmbeddedArt.extract(MemReader(bytes: file))
         XCTAssertEqual(picture?.mime, "image/png")
         XCTAssertEqual(picture?.bytes, png)
     }
 
-    func testOggWithoutPictureReturnsNil() {
-        XCTAssertNil(EmbeddedArt.extract(MemReader(bytes: oggFile(opus: false, artB64: nil))))
+    func testOggWithoutPictureReturnsNil() async {
+        let extracted = await EmbeddedArt.extract(MemReader(bytes: oggFile(opus: false, artB64: nil)))
+        XCTAssertNil(extracted)
     }
 
     // MARK: - Negatives
 
-    func testGarbageAndEmptiesReturnNil() {
-        XCTAssertNil(EmbeddedArt.extract(MemReader(bytes: Data())))
-        XCTAssertNil(EmbeddedArt.extract(MemReader(bytes: Data(repeating: 0, count: 11))))
-        XCTAssertNil(EmbeddedArt.extract(MemReader(bytes: Data("hello world!".utf8))))
+    func testGarbageAndEmptiesReturnNil() async {
+        let empty = await EmbeddedArt.extract(MemReader(bytes: Data()))
+        XCTAssertNil(empty)
+        let short = await EmbeddedArt.extract(MemReader(bytes: Data(repeating: 0, count: 11)))
+        XCTAssertNil(short)
+        let text = await EmbeddedArt.extract(MemReader(bytes: Data("hello world!".utf8)))
+        XCTAssertNil(text)
     }
 
-    func testMimeFallsBackToSniffedBytes() {
+    func testMimeFallsBackToSniffedBytes() async {
         // APIC with a blank mime still resolves through the JPEG magic.
         let payload = Data([0]) + Data("\0".utf8) + Data([3]) + Data("d\0".utf8) + jpeg
         let file =
             id3File(version: 3, frames: [apicFrame(payload: payload, v24: false)]) + Data(repeating: 0, count: 64)
-        XCTAssertEqual(EmbeddedArt.extract(MemReader(bytes: file))?.mime, "image/jpeg")
+        let extracted = await EmbeddedArt.extract(MemReader(bytes: file))
+        XCTAssertEqual(extracted?.mime, "image/jpeg")
     }
 }

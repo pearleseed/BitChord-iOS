@@ -240,11 +240,11 @@ public struct Song: Codable, Hashable, Sendable, Identifiable {
         localPath = try codingContainer.decodeIfPresent(String.self, forKey: .localPath)
         localDateAddedSeconds = try codingContainer.decodeIfPresent(Int64.self, forKey: .localDateAddedSeconds)
         localDateModifiedSeconds = try codingContainer.decodeIfPresent(Int64.self, forKey: .localDateModifiedSeconds)
-        sourceQuality = (try? codingContainer.decodeIfPresent(SourceQuality.self, forKey: .sourceQuality)) ?? nil
+        sourceQuality = try? codingContainer.decodeIfPresent(SourceQuality.self, forKey: .sourceQuality)
         isExplicit = try codingContainer.decodeIfPresent(Bool.self, forKey: .isExplicit)
         playbackSource = try codingContainer.decodeIfPresent(String.self, forKey: .playbackSource)
         playbackSourceType =
-            (try? codingContainer.decodeIfPresent(PlaybackSourceType.self, forKey: .playbackSourceType)) ?? nil
+            try? codingContainer.decodeIfPresent(PlaybackSourceType.self, forKey: .playbackSourceType)
         playbackSourceId = try codingContainer.decodeIfPresent(String.self, forKey: .playbackSourceId)
     }
 
@@ -293,13 +293,13 @@ public enum Artwork {
     /// `url` with its size hint replaced by `w<px>-h<px>`, or unchanged when it has none.
     public static func resized(_ url: String?, to pixels: Int) -> String? {
         guard let url else { return nil }
-        return url.replacing(sizeHint, with: "w\(pixels)-h\(pixels)")
+        return sizeHint.stringByReplacingMatches(
+            in: url, range: NSRange(url.startIndex..., in: url), withTemplate: "w\(pixels)-h\(pixels)")
     }
 
-    /// Built once: every cover a list row draws comes through here on the main thread, and a regex
-    /// built per call is compiled again on its first match. Shared across threads, which a Regex
-    /// allows: it is immutable, and compiles its program once, atomically.
-    nonisolated(unsafe) private static let sizeHint = #/w\d+-h\d+/#
+    /// Compiled once: every cover a list row draws comes through here, and `NSRegularExpression`
+    /// is thread-safe and `Sendable`.
+    private static let sizeHint = compiledPattern(pattern: #"w\d+-h\d+"#)
 }
 
 /// The artwork size ladder, in pixels. One value per surface rather than per row height, so

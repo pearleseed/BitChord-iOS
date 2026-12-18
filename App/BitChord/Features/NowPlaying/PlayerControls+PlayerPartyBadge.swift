@@ -23,7 +23,7 @@ struct PlayerPartyBadge: Hashable {
     }
 
     var jamName: String {
-        hostFirstName.map(L10n.listenTogetherJam) ?? L10n.listenTogetherJamUnnamed
+        hostFirstName.map({ tr(.listenTogetherJam($0)) }) ?? tr(.listenTogetherJamUnnamed)
     }
 }
 

@@ -119,11 +119,7 @@ final class DriveBackupScreenTests: XCTestCase {
     }
 
     private func makeStats() -> ReplayListeningStats {
-        let dir = FileManager.default.temporaryDirectory.appending(
-            path: "drive-ui-stats-\(UUID().uuidString)", directoryHint: .isDirectory
-        )
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        let dir = makeTemporaryDirectory(self)
         return ReplayListeningStats(store: JSONFileStore(directory: dir))
     }
 
@@ -175,19 +171,19 @@ final class DriveBackupScreenTests: XCTestCase {
 
     func testSettingsRowSummaryReflectsConnectionStates() {
         var state = DriveBackupSettings()
-        XCTAssertEqual(DriveBackupSettingsRow.summaryValue(for: state), L10n.off)
+        XCTAssertEqual(DriveBackupSettingsRow.summaryValue(for: state), tr(.off))
 
         state.account = "u@example.com"
         state.needsSignIn = true
-        XCTAssertEqual(DriveBackupSettingsRow.summaryValue(for: state), L10n.driveSignInAgain)
+        XCTAssertEqual(DriveBackupSettingsRow.summaryValue(for: state), tr(.driveSignInAgain))
 
         state.needsSignIn = false
         state.identity = DeviceIdentity(installId: "i", deviceId: nil, deviceName: "iPhone")
-        XCTAssertEqual(DriveBackupSettingsRow.summaryValue(for: state), L10n.driveDeviceNotSet)
+        XCTAssertEqual(DriveBackupSettingsRow.summaryValue(for: state), tr(.driveDeviceNotSet))
 
         state.identity = DeviceIdentity(installId: "i", deviceId: "d1", deviceName: "iPhone")
         state.frequency = .weekly
-        XCTAssertEqual(DriveBackupSettingsRow.summaryValue(for: state), L10n.driveFrequencyWeekly)
+        XCTAssertEqual(DriveBackupSettingsRow.summaryValue(for: state), tr(.driveFrequencyWeekly))
     }
 
     func testUnconfiguredOAuthSurfacesUnavailableStateAndNeverStartsAuthorization() async {
@@ -201,7 +197,7 @@ final class DriveBackupScreenTests: XCTestCase {
 
         await session.signIn()
         XCTAssertEqual(authorizer.authorizeCount, 0)
-        XCTAssertEqual(session.connectError, L10n.driveBackupUnavailable)
+        XCTAssertEqual(session.connectError, tr(.driveBackupUnavailable))
         XCTAssertNil(session.settings.account)
     }
 

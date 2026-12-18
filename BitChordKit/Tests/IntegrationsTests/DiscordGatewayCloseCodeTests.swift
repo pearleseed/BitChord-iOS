@@ -1,3 +1,4 @@
+import BitChordTestSupport
 import Foundation
 import XCTest
 
@@ -22,7 +23,7 @@ final class DiscordGatewayCloseCodeTests: XCTestCase {
         await gateway.closeFromServer(on: 0, code: 4004)
 
         try await eventually("the token to be marked rejected") { await socket.isAuthenticationRejected() }
-        try await Task.sleep(nanoseconds: 200_000_000)
+        for _ in 0..<8 { await Task.yield() }
         // A later track change must not wake it, nor make the push wait out the session timeout.
         await socket.connect()
         await socket.sendActivity(presence())
@@ -100,7 +101,7 @@ final class DiscordGatewayCloseCodeTests: XCTestCase {
         try await gateway.waitForOp(.identify, on: 0)
         await gateway.ready(on: 0)
         await push.value
-        try await Task.sleep(nanoseconds: 200_000_000)
+        for _ in 0..<8 { await Task.yield() }
 
         let ops = await gateway.sentOps(on: 0)
         XCTAssertEqual(ops.filter { $0 == .presenceUpdate }.count, 1)
@@ -144,18 +145,14 @@ private struct Timeout: Error {}
 /// Polls until `condition` holds; fails the test (and stops it) after `timeout`.
 private func eventually(
     _ what: String,
-    timeout: TimeInterval = 5,
+    timeout: Duration = .seconds(5),
     file: StaticString = #filePath,
     line: UInt = #line,
-    _ condition: () async -> Bool
+    _ condition: @escaping @Sendable () async -> Bool
 ) async throws {
-    let deadline = Date().addingTimeInterval(timeout)
-    while !(await condition()) {
-        if Date() > deadline {
-            XCTFail("timed out waiting for \(what)", file: file, line: line)
-            throw Timeout()
-        }
-        try await Task.sleep(nanoseconds: 10_000_000)
+    guard await BitChordTestSupport.eventually(timeout: timeout, condition) else {
+        XCTFail("timed out waiting for \(what)", file: file, line: line)
+        throw Timeout()
     }
 }
 
@@ -207,15 +204,14 @@ private actor ScriptedGateway {
 
     /// Waits for the socket to dial connection `index`.
     private func connection(_ index: Int, file: StaticString, line: UInt) async throws -> ScriptedTransport {
-        let deadline = Date().addingTimeInterval(5)
-        while transports.count <= index {
-            if Date() > deadline {
-                XCTFail("the socket never dialled connection \(index)", file: file, line: line)
-                throw Timeout()
-            }
-            try await Task.sleep(nanoseconds: 10_000_000)
+        try await eventually("the socket to dial connection \(index)", file: file, line: line) {
+            await self.hasConnection(index)
         }
         return transports[index]
+    }
+
+    private func hasConnection(_ index: Int) -> Bool {
+        transports.count > index
     }
 }
 

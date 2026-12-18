@@ -134,7 +134,7 @@ void Fft(std::vector<std::complex<double>>& values) {
 // adapt absolute gates to the track; sustained activity locates the pickup,
 // while a separate quiet-tail pass distinguishes content end from file duration.
 EnvelopeResult AnalyzeEnvelope(
-  const std::vector<float>& samples,
+  FloatView samples,
   double sample_rate,
   double duration
 ) {
@@ -205,7 +205,7 @@ EnvelopeResult AnalyzeEnvelope(
 // Finds a late internal silence bordered by resumed audio, then backtracks to
 // its energy cliff. Terminal silence remains the envelope's content-end cue.
 double FindMixOutTime(
-  const std::vector<float>& samples,
+  FloatView samples,
   double sample_rate,
   double duration,
   const EnvelopeResult& envelope
@@ -317,7 +317,7 @@ double VocalProbabilityFrom(double low, double vocal, double high, double flatne
 // track. A transition needs to know whether a voice is present *at the
 // overlap*, not whether the track has singing in it somewhere.
 void AnalyzeKeyAndTimbre(
-  const std::vector<float>& samples,
+  FloatView samples,
   double sample_rate,
   double start_time,
   double end_time,
@@ -582,7 +582,7 @@ void BuildStructure(const EnvelopeResult& envelope, AnalysisResult& result) {
 // Orchestrates independent envelope, tempo, level, spectral, and structure
 // stages. Every temporary and returned allocation is owned by this call.
 AnalysisResult AnalyzeAudio(
-  const std::vector<float>& samples,
+  FloatView samples,
   double sample_rate,
   double supplied_duration
 ) {
@@ -604,35 +604,14 @@ AnalysisResult AnalyzeAudio(
   result.beats = tempo.beats;
   result.downbeats = tempo.downbeats;
 
-  // This level estimate is RMS dBFS minus the conventional 0.691 offset. It is
-  // intentionally not advertised as a gated, K-weighted loudness measurement;
-  // the envelope percentile spread supplies the companion dynamics estimate.
-  double square_sum = 0;
-  double peak = 0;
-  const size_t content_start = std::min(samples.size(), static_cast<size_t>(envelope.audible_start * sample_rate));
-  const size_t content_end = std::min(samples.size(), static_cast<size_t>(envelope.content_end * sample_rate));
-  for (size_t index = content_start; index < content_end; ++index) {
-    square_sum += samples[index] * samples[index];
-    peak = std::max(peak, std::abs(static_cast<double>(samples[index])));
-  }
-  const double rms = std::sqrt(square_sum / std::max<size_t>(1, content_end - content_start));
-  result.loudness_lufs = std::max(-70.0, ToDb(rms) - 0.691);
-  result.peak_dbfs = ToDb(peak);
-  result.dynamic_range_db = Clamp(
-    ToDb(Percentile(envelope.levels, 0.95)) - ToDb(Percentile(envelope.levels, 0.2)),
-    0,
-    70
-  );
-
   // Downsample to at most 240 points and scale against the track reference;
   // values may exceed unity for loud passages but are capped at 1.5.
   const size_t curve_stride = std::max<size_t>(1, (envelope.levels.size() + 239) / 240);
+  result.energy_curve.reserve((envelope.levels.size() + curve_stride - 1) / curve_stride);
   for (size_t index = 0; index < envelope.levels.size(); index += curve_stride) {
     const double time = index * envelope.window_seconds;
     const double norm = Clamp(envelope.levels[index] / std::max(1e-6, envelope.reference), 0, 1.5);
     result.energy_curve.push_back({time, norm});
-    result.mid_energy_curve.push_back({time, norm * 1.0});
-    result.high_energy_curve.push_back({time, norm * 0.7});
   }
   std::vector<EnergyPoint> low_frames;
   std::vector<EnergyPoint> vocal_frames;

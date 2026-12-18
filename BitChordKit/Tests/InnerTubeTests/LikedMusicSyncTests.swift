@@ -1,4 +1,5 @@
 import BitChordCore
+import BitChordTestSupport
 import XCTest
 
 @testable import InnerTube
@@ -141,7 +142,7 @@ final class LikedMusicSyncTests: XCTestCase {
                 guard token == "t1" else { return pages[token] }
                 signal.yield()
                 // Returns early once the sync is cancelled — with a page that must not be seeded.
-                try? await Task.sleep(for: .seconds(10))
+                try? await AsyncSignal().wait(timeout: .seconds(10))
                 return YTMusicRepository.SongPage(
                     songs: (3..<6).map { Song(videoId: "v\($0)", title: "t", artist: "a") }, continuation: "t2")
             }

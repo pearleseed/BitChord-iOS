@@ -234,14 +234,13 @@ extension HomeFeedTests {
         // enough that a further request, if Home still walked the chain, would have shown up.
         var seen = Self.continuationRequests()
         var quietSince = Date()
-        let giveUp = Date().addingTimeInterval(20)
-        while Date().timeIntervalSince(quietSince) < 1.5, Date() < giveUp {
-            try await Task.sleep(for: .milliseconds(100))
+        _ = await pollOnMain(timeout: 20, step: .milliseconds(100)) {
             let now = Self.continuationRequests()
             if now != seen {
                 seen = now
                 quietSince = Date()
             }
+            return Date().timeIntervalSince(quietSince) >= 1.5
         }
         XCTAssertEqual(Self.continuationRequests(), 1, InnerTubeStub.requests.joined(separator: "\n"))
     }

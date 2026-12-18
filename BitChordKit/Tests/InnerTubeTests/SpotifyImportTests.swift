@@ -50,7 +50,7 @@ final class SpotifyImportTests: XCTestCase {
             perTrackTimeout: .milliseconds(80)
         ) { query in
             if query.contains("Slow Timeout Song") {
-                try await Task.sleep(for: .seconds(5))
+                try await AsyncSignal().wait(timeout: .seconds(5))
                 return [
                     Song(
                         videoId: "yt_timeout_never",
@@ -63,7 +63,7 @@ final class SpotifyImportTests: XCTestCase {
             }
             if query.contains("First Song") {
                 // Intentionally finish AFTER track 2 so completion order != input order.
-                try await Task.sleep(for: .milliseconds(35))
+                for _ in 0..<8 { await Task.yield() }
                 return [
                     Song(
                         videoId: "yt1",
@@ -494,17 +494,19 @@ final class SpotifyImportTests: XCTestCase {
         XCTAssertEqual(chosen.videoId, "yt_radio")
     }
 
-    func testCancellingMatchTracksPropagatesCancellationError() async {
+    func testCancellingMatchTracksPropagatesCancellationError() async throws {
         let tracks = [
             SpotifyTrack(position: 0, spotifyTrackId: "sp0", title: "Track Zero", artist: "Artist")
         ]
+        let started = AsyncSignal()
         let task = Task {
             try await SpotifyImport.matchTracks(tracks, maxConcurrency: 1, perTrackTimeout: .seconds(5)) { _ in
-                try await Task.sleep(for: .seconds(5))
+                await started.signal()
+                try await AsyncSignal().wait(timeout: .seconds(5))
                 return []
             }
         }
-        try? await Task.sleep(for: .milliseconds(30))
+        try await started.wait()
         task.cancel()
         do {
             _ = try await task.value

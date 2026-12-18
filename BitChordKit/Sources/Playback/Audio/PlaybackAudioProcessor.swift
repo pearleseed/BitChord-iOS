@@ -89,6 +89,8 @@ public struct AudioTapTiming: Hashable, Sendable {
 /// first ``process(_:frameCount:format:timing:)``, so gain keyed to the item is right from its first frame
 /// (the reason the Android controller announced the incoming track before the standby rendered).
 public protocol PlaybackAudioProcessor: AnyObject, Sendable {
+    /// Prepare callback (non-real-time). Resolves the item's loudness figure before rendering begins.
+    func resolveLoudness(for item: PlayableItem, loudnessDb: Double?) -> Double?
     /// Render thread. The format or the stream changed; size buffers and reset state here.
     func prepare(format: AudioTapFormat, maximumFrames: Int)
     /// Render thread. The item whose audio follows. `loudnessDb` is YouTube's normalization figure
@@ -119,6 +121,7 @@ public protocol PlaybackAudioProcessor: AnyObject, Sendable {
 }
 
 extension PlaybackAudioProcessor {
+    public func resolveLoudness(for item: PlayableItem, loudnessDb: Double?) -> Double? { loudnessDb }
     public func altersSignal(for item: PlayableItem, loudnessDb: Double?) -> Bool { true }
     public func beginItem(_ item: PlayableItem, loudnessDb: Double?) {}
     public func setTransitionFilter(_ cutoffs: TransitionFilterCutoffs) {}

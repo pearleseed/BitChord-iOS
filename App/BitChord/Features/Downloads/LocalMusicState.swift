@@ -7,23 +7,19 @@ import Observation
 // Downloads folder's long-press selection and the artist/album drill-down — with the rules its
 // click handlers applied, pulled out of the view so they can be tested.
 
-/// Strings the Downloads screens need that Android had no resource for (Downloads.xcstrings).
+/// Strings the Downloads screens need (Downloads.xcstrings).
 enum DownloadsText {
-    static func tr(_ key: String) -> String {
-        NSLocalizedString(key, tableName: "Downloads", bundle: LanguageBundle.current, comment: "")
-    }
-
-    static var noDownloadedTracks: String { tr("no_downloaded_tracks") }
-    static var offlineBackup: String { tr("offline_backup") }
-    static var offlineBackupSubtitle: String { tr("offline_backup_subtitle") }
-    static var offlineBackupEmpty: String { tr("offline_backup_empty") }
-    static var exportToFiles: String { tr("export_to_files") }
-    static var exportUnavailable: String { tr("export_unavailable") }
-    static var importFromFiles: String { tr("import_from_files") }
-    static var localFileEmpty: String { tr("local_file_empty") }
-    static var localFileUnplayable: String { tr("local_file_unplayable") }
+    static var noDownloadedTracks: String { LanguageBundle.localized(.Downloads.noDownloadedTracks) }
+    static var offlineBackup: String { LanguageBundle.localized(.Downloads.offlineBackup) }
+    static var offlineBackupSubtitle: String { LanguageBundle.localized(.Downloads.offlineBackupSubtitle) }
+    static var offlineBackupEmpty: String { LanguageBundle.localized(.Downloads.offlineBackupEmpty) }
+    static var exportToFiles: String { LanguageBundle.localized(.Downloads.exportToFiles) }
+    static var exportUnavailable: String { LanguageBundle.localized(.Downloads.exportUnavailable) }
+    static var importFromFiles: String { LanguageBundle.localized(.Downloads.importFromFiles) }
+    static var localFileEmpty: String { LanguageBundle.localized(.Downloads.localFileEmpty) }
+    static var localFileUnplayable: String { LanguageBundle.localized(.Downloads.localFileUnplayable) }
     static func exportedToFiles(_ fileName: String) -> String {
-        String(format: tr("exported_to_files"), fileName)
+        LanguageBundle.localized(.Downloads.exportedToFiles(fileName))
     }
 
     static func localRejectionMessage(_ rejection: FormatEligibility.Rejection) -> String {
@@ -45,10 +41,10 @@ final class LocalMusicState {
 
         var title: String {
             switch self {
-            case .songs: return L10n.songs
-            case .artists: return L10n.artists
-            case .albums: return L10n.albums
-            case .playlists: return L10n.playlists
+            case .songs: return LanguageBundle.localized(.songs)
+            case .artists: return LanguageBundle.localized(.artists)
+            case .albums: return LanguageBundle.localized(.albums)
+            case .playlists: return LanguageBundle.localized(.playlists)
             }
         }
 
@@ -215,7 +211,7 @@ final class LocalMusicState {
     /// An offline playlist tapped: drills in, keeping Local Favorites' identity and ordering.
     func open(_ playlist: LocalPlaylist, songs: [Song]) {
         drillDown = DrillDown(
-            label: playlist.isFavorites ? L10n.localFavorites : playlist.title,
+            label: playlist.isFavorites ? LanguageBundle.localized(.localFavorites) : playlist.title,
             songs: songs,
             artworkUrl: songs.first?.thumbnailUrl,
             kind: playlist.isFavorites ? .favorites : .playlist,
@@ -228,7 +224,7 @@ final class LocalMusicState {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return playlists }
         return playlists.filter { playlist in
-            let title = playlist.isFavorites ? L10n.localFavorites : playlist.title
+            let title = playlist.isFavorites ? LanguageBundle.localized(.localFavorites) : playlist.title
             return title.localizedCaseInsensitiveContains(trimmed)
         }
     }
@@ -284,10 +280,10 @@ extension LocalMusicSort {
     /// LocalMusicSort.localizedLabel().
     var label: String {
         switch self {
-        case .titleAsc: return L10n.sortTitleAscending
-        case .titleDesc: return L10n.sortTitleDescending
-        case .dateAdded: return L10n.sortDateAdded
-        case .dateModified: return L10n.sortDateModified
+        case .titleAsc: return LanguageBundle.localized(.sortTitleAscending)
+        case .titleDesc: return LanguageBundle.localized(.sortTitleDescending)
+        case .dateAdded: return LanguageBundle.localized(.sortDateAdded)
+        case .dateModified: return LanguageBundle.localized(.sortDateModified)
         }
     }
 }

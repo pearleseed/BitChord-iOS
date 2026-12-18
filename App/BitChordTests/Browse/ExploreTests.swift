@@ -33,7 +33,7 @@ final class ExploreTests: XCTestCase {
         let counter = ConcurrencyCounter()
         catalog.artworkAnswer = { params in
             await counter.enter()
-            try await Task.sleep(for: .milliseconds(20))
+            await Task.yield()
             await counter.leave()
             return "https://lh3.googleusercontent.com/\(params)"
         }
@@ -52,11 +52,11 @@ final class ExploreTests: XCTestCase {
         let catalog = ScriptedCatalog()
         let explore = ExploreModel()
         await explore.load(catalog)
-        XCTAssertEqual(explore.state.errorMessage, L10n.nothingToExplore)
+        XCTAssertEqual(explore.state.errorMessage, tr(.nothingToExplore))
 
         catalog.moodsAnswer = { throw URLError(.notConnectedToInternet) }
         await explore.load(catalog)
-        XCTAssertEqual(explore.state.errorMessage, L10n.noInternetConnection)
+        XCTAssertEqual(explore.state.errorMessage, tr(.noInternetConnection))
     }
 
     func testACategoryOpensItsPlaylistShelves() async throws {
@@ -75,7 +75,7 @@ final class ExploreTests: XCTestCase {
     func testAnEmptyCategoryIsNothingToExplore() async {
         let page = MoodGenreModel()
         await page.load(MoodGenre(title: "X", browseId: "b", params: nil), catalog: ScriptedCatalog())
-        XCTAssertEqual(page.state.errorMessage, L10n.nothingToExplore)
+        XCTAssertEqual(page.state.errorMessage, tr(.nothingToExplore))
     }
 
     func testTilesKeepTheirAndroidColours() {

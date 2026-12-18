@@ -86,34 +86,51 @@ final class HomeFeedModel {
         recentlyPlayedLoading = signedIn && snapshot == nil
         pendingShelves = 1 + supplementIds.count
 
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { @MainActor in
-                defer { self.shelfRequestSettled(mine) }
+        enum Part: Sendable {
+            case feed(continuation: String?, shelves: [HomeShelf])
+            case feedError(Error)
+            case recent(HomeShelf?)
+            case supplement([HomeShelf]?)
+        }
+
+        await withTaskGroup(of: Part.self) { group in
+            group.addTask {
                 do {
                     let feed = try await catalog.home()
-                    guard self.generation == mine else { return }
-                    self.continuation = feed.continuation
-                    self.publish(feed.shelves)
+                    return .feed(continuation: feed.continuation, shelves: feed.shelves)
                 } catch {
-                    guard self.generation == mine else { return }
-                    self.publishLoadError(error)
+                    return .feedError(error)
                 }
             }
             if signedIn {
-                group.addTask { @MainActor in
-                    let recent = try? await catalog.homeRecentlyPlayed()
-                    guard self.generation == mine else { return }
-                    self.recentlyPlayedLoading = false
-                    if let recent { self.publish([recent], prepend: true) }
+                group.addTask {
+                    .recent(try? await catalog.homeRecentlyPlayed())
                 }
             }
             for browseId in supplementIds {
-                group.addTask { @MainActor in
-                    defer { self.shelfRequestSettled(mine) }
-                    guard let shelves = try? await catalog.homeSupplement(browseId: browseId),
-                        self.generation == mine
-                    else { return }
-                    self.publish(shelves)
+                group.addTask {
+                    .supplement(try? await catalog.homeSupplement(browseId: browseId))
+                }
+            }
+            for await part in group {
+                switch part {
+                case .feed(let nextToken, let shelves):
+                    shelfRequestSettled(mine)
+                    guard generation == mine else { continue }
+                    continuation = nextToken
+                    publish(shelves)
+                case .feedError(let error):
+                    shelfRequestSettled(mine)
+                    guard generation == mine else { continue }
+                    publishLoadError(error)
+                case .recent(let recent):
+                    guard generation == mine else { continue }
+                    recentlyPlayedLoading = false
+                    if let recent { publish([recent], prepend: true) }
+                case .supplement(let shelves):
+                    shelfRequestSettled(mine)
+                    guard generation == mine, let shelves else { continue }
+                    publish(shelves)
                 }
             }
         }
@@ -184,7 +201,7 @@ final class HomeFeedModel {
         guard !(error is CancellationError), (error as? URLError)?.code != .cancelled else { return }
         let message =
             (error as? InnerTubeError) == .httpStatus(400, endpoint: "browse")
-            ? L10n.somethingWentWrong
+            ? tr(.somethingWentWrong)
             : BrowseErrorText.friendly(error)
         loadError = message
         if state.value == nil { state = .error(message) }

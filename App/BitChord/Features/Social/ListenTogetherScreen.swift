@@ -49,12 +49,12 @@ struct ListenTogetherPage: View {
         List {
             if !model.signedIn {
                 Section {
-                    PartyRow(symbol: "person.crop.circle.badge.plus", title: L10n.signIn, subtitle: L10n.notSignedIn) {
+                    PartyRow(symbol: "person.crop.circle.badge.plus", title: tr(.signIn), subtitle: tr(.notSignedIn)) {
                         router.present(.googleSignIn)
                     }
                     .accessibilityIdentifier("party.signIn")
                 } footer: {
-                    Text(L10n.listenTogetherSignInFooter)
+                    Text(tr(.listenTogetherSignInFooter))
                 }
             }
 
@@ -89,13 +89,13 @@ struct ListenTogetherPage: View {
             Section {
                 customServerRow
             } header: {
-                Text(L10n.listenTogetherCustomServer)
+                Text(tr(.listenTogetherCustomServer))
             } footer: {
-                Text(L10n.listenTogetherCustomServerFooter)
+                Text(tr(.listenTogetherCustomServerFooter))
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle(L10n.listenTogether)
+        .navigationTitle(tr(.listenTogether))
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -109,16 +109,16 @@ struct ListenTogetherPage: View {
         .alert(
             serverSwitchTitle, isPresented: serverSwitchPresented, presenting: model.pendingServerSwitch
         ) { _ in
-            Button(L10n.listenTogetherCustomServerSwitchAndJoin) {
+            Button(tr(.listenTogetherCustomServerSwitchAndJoin)) {
                 Task { await model.acceptServerSwitch() }
             }
             .keyboardShortcut(.defaultAction)
-            Button(L10n.cancel, role: .cancel) { model.declineServerSwitch() }
+            Button(tr(.cancel), role: .cancel) { model.declineServerSwitch() }
         } message: { pending in
             Text(
                 pending.isSwitchToOfficial
-                    ? L10n.listenTogetherOfficialServerDialogMessage(pending.code)
-                    : L10n.listenTogetherCustomServerDialogMessage(pending.server, pending.code))
+                    ? tr(.listenTogetherOfficialServerDialogMessage(pending.code))
+                    : tr(.listenTogetherCustomServerDialogMessage(pending.server, pending.code)))
         }
         .fullScreenCover(isPresented: $editingServer) {
             PartyServerEditor(service: model.service) { toast in
@@ -163,9 +163,9 @@ struct ListenTogetherPage: View {
             HStack(spacing: 14) {
                 PartyRowIcon(symbol: "server.rack")
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(L10n.listenTogetherCustomServer)
+                    Text(tr(.listenTogetherCustomServer))
                         .foregroundStyle(.primary)
-                    Text(model.customServer.isEmpty ? L10n.listenTogetherUsingDefault : model.customServer)
+                    Text(model.customServer.isEmpty ? tr(.listenTogetherUsingDefault) : model.customServer)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -228,14 +228,14 @@ struct ListenTogetherPage: View {
         {
             UIPasteboard.general.string = model.state.code
             Haptics.shared.play(.select)
-            if toast { player.notice = QueueNotice(message: L10n.copyCode, symbol: nil) }
+            if toast { player.notice = QueueNotice(message: tr(.copyCode), symbol: nil) }
         }
     }
 
     private var serverSwitchTitle: String {
         model.pendingServerSwitch?.isSwitchToOfficial == true
-            ? L10n.listenTogetherOfficialServerDialogTitle
-            : L10n.listenTogetherCustomServerDialogTitle
+            ? tr(.listenTogetherOfficialServerDialogTitle)
+            : tr(.listenTogetherCustomServerDialogTitle)
     }
 
     private var serverSwitchPresented: Binding<Bool> {

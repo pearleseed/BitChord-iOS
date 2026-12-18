@@ -28,7 +28,7 @@ extension DiscordGatewaySocket {
     /// Starts the connection loop if it isn't already running.
     public func connect() {
         guard !closed, !authenticationRejected, loopTask == nil else { return }
-        loopTask = Task { await runConnectionLoop() }
+        loopTask = Task { [weak self] in await self?.runConnectionLoop() }
     }
 
     /// Collapses the reconnect backoff so the loop tries now. A track change
@@ -158,7 +158,7 @@ extension DiscordGatewaySocket {
                 if sessionOpened { backoff = configuration.initialBackoffNanoseconds }
             } catch {
                 if Task.isCancelled || closed { return }
-                logger.error("Gateway: could not connect: \(error.localizedDescription, privacy: .public)")
+                logger.error("Gateway: could not connect: \(error.localizedDescription, privacy: .private)")
             }
             await teardownSocket()
             if closed { return }
@@ -205,7 +205,7 @@ extension DiscordGatewaySocket {
                     logger.error(
                         """
                         Gateway: socket closed (code \(code ?? 0, privacy: .public)):\
-                         \(error.localizedDescription, privacy: .public)
+                         \(error.localizedDescription, privacy: .private)
                         """
                     )
                 }
@@ -242,7 +242,7 @@ extension DiscordGatewaySocket {
     }
 
     func dropSocket(why: String) async {
-        logger.warning("Gateway: dropping socket (\(why, privacy: .public))")
+        logger.warning("Gateway: dropping socket (\(why, privacy: .private))")
         sessionReady = false
         await currentTransport?.close()
         // The pump observes the close and returns, ending this attempt.
@@ -250,13 +250,24 @@ extension DiscordGatewaySocket {
 
     private func waitBackoff(_ nanoseconds: UInt64) async {
         let id = UUID()
-        await withCheckedContinuation { continuation in
-            retryWaiter = (id, continuation)
-            Task {
-                await self.backoffSleep(nanoseconds)
-                self.finishBackoff(id)
-            }
+        let sleepTask = Task { [weak self] in
+            guard let self else { return }
+            await self.backoffSleep(nanoseconds)
+            await self.finishBackoff(id)
         }
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                if Task.isCancelled {
+                    continuation.resume()
+                    return
+                }
+                retryWaiter = (id, continuation)
+            }
+        } onCancel: {
+            sleepTask.cancel()
+            Task { [weak self] in await self?.finishBackoff(id) }
+        }
+        sleepTask.cancel()
     }
 
     /// Ends the backoff wait `id` when its timer fires, unless retryNow() or close() already ended
@@ -272,18 +283,23 @@ extension DiscordGatewaySocket {
         if sessionReady { return true }
         if closed || authenticationRejected { return false }
         let id = UUID()
-        let timeoutTask = Task {
+        let timeoutTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: timeoutNanoseconds)
-            self.expireSessionWaiter(id)
+            await self?.expireSessionWaiter(id)
         }
-        let ready = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
-            if self.closed || self.authenticationRejected {
-                continuation.resume(returning: false)
-            } else if self.sessionReady {
-                continuation.resume(returning: true)
-            } else {
-                self.sessionWaiters[id] = continuation
+        let ready = await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+                if self.closed || self.authenticationRejected || Task.isCancelled {
+                    continuation.resume(returning: false)
+                } else if self.sessionReady {
+                    continuation.resume(returning: true)
+                } else {
+                    self.sessionWaiters[id] = continuation
+                }
             }
+        } onCancel: {
+            timeoutTask.cancel()
+            Task { [weak self] in await self?.expireSessionWaiter(id) }
         }
         timeoutTask.cancel()
         return ready
@@ -297,7 +313,7 @@ extension DiscordGatewaySocket {
     func markSessionReady() {
         sessionReady = true
         sessionOpened = true
-        lastAckAt = Date()
+        lastAckAt = .now
         let waiters = sessionWaiters
         sessionWaiters.removeAll()
         for (_, waiter) in waiters { waiter.resume(returning: true) }

@@ -17,7 +17,7 @@ import XCTest
 @MainActor
 final class SignInResumeTests: XCTestCase {
     func testUncoveringTheDiscordLoginOpensTheInterruptedPageAsAGet() async throws {
-        let controller = DiscordLoginWebController()
+        let controller = DiscordLoginWebController { url, _ in url?.host() == "127.0.0.1" }
         let recorder = NavigationRecorder(original: controller) {
             controller.webView($0, decidePolicyFor: $1, decisionHandler: $2)
         }
@@ -30,7 +30,10 @@ final class SignInResumeTests: XCTestCase {
     }
 
     func testUncoveringTheGoogleSignInOpensTheInterruptedPageAsAGet() async throws {
-        let controller = YouTubeLoginWebController(mode: .signIn, dataStore: .nonPersistent())
+        let controller = YouTubeLoginWebController(
+            mode: .signIn,
+            dataStore: .nonPersistent(),
+            isAllowedURL: { url, _ in url?.host() == "127.0.0.1" })
         let session = GoogleSignInModel(controller: controller)
         let recorder = NavigationRecorder(original: controller) {
             controller.webView($0, decidePolicyFor: $1, decisionHandler: $2)
@@ -58,8 +61,11 @@ final class SignInResumeTests: XCTestCase {
             return StubbedHTTPResponse(
                 headers: ["Content-Type": "text/html"], body: Data("<html><body>ok</body></html>".utf8))
         }
-        try await server.start(for: self)
-        addTeardownBlock { gate.signal() }
+        try await server.start()
+        addTeardownBlock {
+            gate.signal()
+            server.stop()
+        }
         let step = server.baseURL.appendingPathComponent("step")
         webView.navigationDelegate = recorder
 
@@ -133,12 +139,9 @@ private final class NavigationRecorder: NSObject, WKNavigationDelegate {
     }
 }
 
-/// Polls `condition` with `Task.sleep`, leaving the main actor free between looks for WebKit's
+/// Polls `condition` via `pollOnMain`, leaving the main actor free between looks for WebKit's
 /// callbacks and SwiftUI's appearance passes.
 @MainActor
-private func settle(timeout: TimeInterval = 10, until condition: () -> Bool) async {
-    let deadline = Date().addingTimeInterval(timeout)
-    while !condition(), Date() < deadline {
-        try? await Task.sleep(for: .milliseconds(50))
-    }
+private func settle(timeout: TimeInterval = 10, until condition: @MainActor () -> Bool) async {
+    await pollOnMain(timeout: timeout, step: .milliseconds(50), condition)
 }

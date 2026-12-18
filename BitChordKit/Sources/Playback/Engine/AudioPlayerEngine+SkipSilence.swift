@@ -12,8 +12,7 @@ extension AudioPlayerEngine {
             }
         } else {
             endLiveSkip()
-            for task in silenceScans.values { task.cancel() }
-            silenceScans.removeAll()
+            skipSilenceState.cancelScans()
             for entry in [active.current, active.queued, standby.current].compactMap({ $0 }) {
                 entry.trimEnd(at: nil)
             }
@@ -22,8 +21,8 @@ extension AudioPlayerEngine {
 
     /// Starts the look-ahead scan for `item`, unless it has already been scanned (or can't be).
     func startSilenceScan(for item: PlayableItem, asset: AVURLAsset) {
-        guard configuration.scansAheadForSilence, silenceScans[item.id] == nil,
-            silenceMaps[item.id]?.isComplete != true, !silenceScanFailures.contains(item.id)
+        guard configuration.scansAheadForSilence, skipSilenceState.scans[item.id] == nil,
+            skipSilenceState.maps[item.id]?.isComplete != true, !skipSilenceState.failures.contains(item.id)
         else { return }
         let policy = silencePolicy
         let id = item.id
@@ -37,7 +36,7 @@ extension AudioPlayerEngine {
         }
         // User-initiated, not utility: the item being opened waits (briefly) on this scan's leading
         // verdict so it can start past a silent intro, and the whole scan is a fraction of a second.
-        silenceScans[id] = Task.detached(priority: .userInitiated) {
+        skipSilenceState.scans[id] = Task.detached(priority: .userInitiated) {
             do {
                 let map = try await SilenceScanner.scan(asset: scanAsset, policy: policy, onLeadingVerdict: report)
                 report(map)
@@ -51,9 +50,9 @@ extension AudioPlayerEngine {
 
     func silenceMapFound(_ map: SilenceMap, for id: String) {
         // The leading verdict can arrive after the full map; never replace a complete map.
-        if silenceMaps[id]?.isComplete == true, !map.isComplete { return }
-        silenceMaps[id] = map
-        if map.isComplete { silenceScans[id] = nil }
+        if skipSilenceState.maps[id]?.isComplete == true, !map.isComplete { return }
+        skipSilenceState.maps[id] = map
+        if map.isComplete { skipSilenceState.scans[id] = nil }
         guard skipSilence else { return }
         for entry in [active.current, active.queued, standby.current].compactMap({ $0 }) where entry.item.id == id {
             applySilenceMap(to: entry)
@@ -69,21 +68,22 @@ extension AudioPlayerEngine {
     }
 
     func silenceScanFailed(_ id: String, error: Error) {
-        silenceScans[id] = nil
-        silenceScanFailures.insert(id)
+        skipSilenceState.scans[id] = nil
+        skipSilenceState.failures.insert(id)
         PlaybackLog.debug("can't scan \(id) ahead for silence (\(error)); the live detector covers it", about: id)
     }
 
     /// Trims a silent outro so the item ends — and the queue advances gaplessly — where the music
     /// does.
     func applySilenceMap(to entry: DeckEntry) {
-        guard skipSilence, let map = silenceMaps[entry.item.id] else { return }
+        guard skipSilence, let map = skipSilenceState.maps[entry.item.id] else { return }
         entry.trimEnd(at: map.endPosition(policy: silencePolicy))
     }
 
     /// Jumps past a silent intro if the item is still in it.
     func skipIntroIfNeeded(_ entry: DeckEntry, on deck: PlaybackDeck) {
-        guard skipSilence, let target = silenceMaps[entry.item.id]?.startPosition(policy: silencePolicy) else { return }
+        guard skipSilence, let target = skipSilenceState.maps[entry.item.id]?.startPosition(policy: silencePolicy)
+        else { return }
         let timestamp = deck.position
         guard timestamp < target - 0.1, timestamp < 0.75 else { return }
         PlaybackLog.debug("skipping \(String(format: "%.2f", target))s of silent intro", about: entry.item.trackID)
@@ -96,16 +96,18 @@ extension AudioPlayerEngine {
     func leadingSkipTarget(for id: String, timeout: TimeInterval = 0.4) async -> TimeInterval? {
         guard configuration.scansAheadForSilence else { return nil }
         let deadline = clock.now + timeout
-        while silenceMaps[id] == nil, silenceScans[id] != nil, !silenceScanFailures.contains(id), clock.now < deadline {
+        while skipSilenceState.maps[id] == nil, skipSilenceState.scans[id] != nil,
+            !skipSilenceState.failures.contains(id), clock.now < deadline
+        {
             try? await Task.sleep(for: .milliseconds(15))
         }
-        return silenceMaps[id]?.startPosition(policy: silencePolicy)
+        return skipSilenceState.maps[id]?.startPosition(policy: silencePolicy)
     }
 
     /// Run from the position tick: jumps out of a silent gap the playhead has entered.
     func enforceSkipSilence(on deck: PlaybackDeck, entry: DeckEntry) {
         let timestamp = deck.position
-        let map = silenceMaps[entry.item.id]
+        let map = skipSilenceState.maps[entry.item.id]
         if let map, let target = map.skipTarget(at: timestamp, policy: silencePolicy) {
             PlaybackLog.debug(
                 "skipping silence \(String(format: "%.2f", timestamp))s → \(String(format: "%.2f", target))s",
@@ -148,7 +150,7 @@ extension AudioPlayerEngine {
         PlaybackLog.debug(
             "live skip: fast-forwarding a gap from \(String(format: "%.2f", run.start))s", about: entry.item.trackID)
         detector.beginSkipping()
-        liveSkip = (deck, entry)
+        skipSilenceState.liveSkip = (deck, entry)
         deck.rate = Self.liveSkipRate
     }
 
@@ -156,8 +158,8 @@ extension AudioPlayerEngine {
     /// sound, and on anything that takes the deck elsewhere (seek, pause, item change, turning skip
     /// silence off).
     func endLiveSkip() {
-        guard let (deck, entry) = liveSkip else { return }
-        liveSkip = nil
+        guard let (deck, entry) = skipSilenceState.liveSkip else { return }
+        skipSilenceState.liveSkip = nil
         entry.tap?.silence.endSkipping()
         // Even mid-transition: a skip only starts on the session deck outside one, so this deck is
         // the outgoing side, which the controller never stretches.

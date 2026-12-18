@@ -949,9 +949,8 @@ final class DriveBackupTests: XCTestCase {
         let firstTask = Task { await h.coordinator.syncNow() }
 
         // Wait until the first run enters .running.
-        for _ in 0..<40 where h.coordinator.progress == .idle {
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        let enteredRunning = await eventuallyOnMain(timeout: .seconds(1)) { h.coordinator.progress != .idle }
+        XCTAssertTrue(enteredRunning)
         XCTAssertNotEqual(h.coordinator.progress, .idle)
 
         // A concurrent sync must immediately return .busy without overlapping.

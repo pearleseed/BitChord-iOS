@@ -90,17 +90,17 @@ extension SourceResolver {
                     guard lookupLimit != nil else { return try await resolve() }
                     // The playback upgrade can settle without waiting on a provider that
                     // continues working after cancellation. Only its answer is joined here.
-                    let gate = ResumeOnce<Result<Event, Error>>()
+                    let once = OneShotContinuation<Result<Event, Error>>()
                     let work = Task {
-                        do { gate.resume(with: .success(try await resolve())) } catch {
-                            gate.resume(with: .failure(error))
+                        do { once.resume(returning: .success(try await resolve())) } catch {
+                            once.resume(returning: .failure(error))
                         }
                     }
                     defer { work.cancel() }
                     let result = await withTaskCancellationHandler {
-                        await withCheckedContinuation { gate.install($0) }
+                        await withCheckedContinuation { once.wait($0) }
                     } onCancel: {
-                        gate.resume(with: .failure(CancellationError()))
+                        once.resume(returning: .failure(CancellationError()))
                     }
                     try Task.checkCancellation()
                     // A source invalidated by the registry can cancel its own lookup.

@@ -41,26 +41,58 @@ public enum DiscordRpcImage: Hashable, Sendable {
     }
 }
 
-/// In-memory cache of mirrored artwork URLs (ports `ArtworkCache.kt`).
+/// In-memory cache of mirrored artwork URLs (ports `ArtworkCache.kt`), bounded by LRU and
+/// cleared on memory warnings.
 public actor DiscordArtworkCache {
-    private var cache: [String: String] = [:]
+    private static let capacity = 512
 
-    public init() {}
+    private struct Entry {
+        var value: String
+        var stamp: UInt64
+    }
 
-    public func cached(_ key: String) -> String? { cache[key] }
+    private var cache: [String: Entry] = [:]
+    private var clock: UInt64 = 0
+    private let memoryWarningObserver: MemoryWarningObserver
+
+    public init() {
+        let observer = MemoryWarningObserver()
+        self.memoryWarningObserver = observer
+        observer.setHandler { [weak self] in
+            Task { await self?.removeAll() }
+        }
+    }
+
+    public func cached(_ key: String) -> String? {
+        guard var entry = cache[key] else { return nil }
+        clock &+= 1
+        entry.stamp = clock
+        cache[key] = entry
+        return entry.value
+    }
 
     public func store(_ value: String, for key: String) {
-        cache[key] = value
+        clock &+= 1
+        cache[key] = Entry(value: value, stamp: clock)
+        while cache.count > Self.capacity,
+            let eldest = cache.min(by: { $0.value.stamp < $1.value.stamp })?.key
+        {
+            cache.removeValue(forKey: eldest)
+        }
     }
 
     public func getOrFetch(key: String, fetch: @Sendable () async -> String?) async -> String? {
-        if let hit = cache[key] { return hit }
+        if let hit = cached(key) { return hit }
         guard let value = await fetch() else { return nil }
-        cache[key] = value
+        store(value, for: key)
         return value
     }
 
     public func removeAll() { cache.removeAll() }
+}
+
+private struct DiscordExternalAssetsRequest: Encodable {
+    let urls: [String]
 }
 
 private struct DiscordExternalAssetResponse: Decodable {
@@ -98,7 +130,7 @@ public func fetchDiscordExternalAsset(
         request.setValue(superPropertiesBase64, forHTTPHeaderField: "X-Super-Properties")
     }
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-    request.httpBody = try? JSONSerialization.data(withJSONObject: ["urls": [imageUrl]])
+    request.httpBody = try? JSONEncoder().encode(DiscordExternalAssetsRequest(urls: [imageUrl]))
     do {
         let (data, _) = try await session.data(for: request)
         let decoder = JSONDecoder()

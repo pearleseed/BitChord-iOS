@@ -113,8 +113,11 @@ extension CanvasSpotifyTokenStore {
             harvesting = (harvest, spDc)
         }
         let found = await harvest.value
-        if harvesting?.task == harvest { harvesting = nil }
-        guard let harvested = found, await http.enabled() else { return nil }
+        let enabled = await http.enabled()
+        // A late result belongs to its caller. Only the current harvest can update the cache.
+        guard harvesting?.task == harvest else { return enabled ? found?.token : nil }
+        harvesting = nil
+        guard let harvested = found, enabled else { return nil }
 
         cachedAccessToken = harvested.token
         cachedCookie = spDc
@@ -205,6 +208,7 @@ extension CanvasSpotifyTokenStore {
     }
 
     public func reset() {
+        harvesting = nil
         cachedAccessToken = nil
         accessTokenExpiresAt = .distantPast
         cachedClientId = nil

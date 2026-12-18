@@ -145,13 +145,18 @@ struct AudioCacheEvictor {
     }
 }
 
-/// Spans ordered oldest first; ties broken by key then position, as Media3's `CacheSpan` compared.
+/// Spans ordered oldest first using an indexed binary min-heap (`O(log n)` insert/remove/pop).
+/// Ties are broken by key then position, matching Media3's `CacheSpan` comparator.
 struct SpanOrder {
-    private(set) var items: [AudioCacheSpan] = []
+    private var heap: [AudioCacheSpan] = []
+    private var positions: [AudioCacheSpan: Int] = [:]
 
-    var count: Int { items.count }
-    var isEmpty: Bool { items.isEmpty }
-    var first: AudioCacheSpan? { items.first }
+    var count: Int { heap.count }
+    var isEmpty: Bool { heap.isEmpty }
+    var first: AudioCacheSpan? { heap.first }
+
+    /// Snapshot sorted in eviction order (used in tests and debugging).
+    var items: [AudioCacheSpan] { heap.sorted(by: Self.precedes) }
 
     static func precedes(_ lhs: AudioCacheSpan, _ rhs: AudioCacheSpan) -> Bool {
         if lhs.touched != rhs.touched { return lhs.touched < rhs.touched }
@@ -159,34 +164,83 @@ struct SpanOrder {
         return lhs.start < rhs.start
     }
 
-    private func lowerBound(_ span: AudioCacheSpan) -> Int {
-        var low = 0
-        var high = items.count
-        while low < high {
-            let mid = (low + high) / 2
-            if Self.precedes(items[mid], span) { low = mid + 1 } else { high = mid }
-        }
-        return low
-    }
-
     func contains(_ span: AudioCacheSpan) -> Bool {
-        let index = lowerBound(span)
-        return index < items.count && items[index] == span
+        positions[span] != nil
     }
 
     mutating func insert(_ span: AudioCacheSpan) {
-        items.insert(span, at: lowerBound(span))
+        if let existingIndex = positions[span] {
+            heap[existingIndex] = span
+            siftUp(existingIndex)
+            siftDown(existingIndex)
+            return
+        }
+        let index = heap.count
+        heap.append(span)
+        positions[span] = index
+        siftUp(index)
     }
 
     @discardableResult
     mutating func remove(_ span: AudioCacheSpan) -> Bool {
-        let index = lowerBound(span)
-        guard index < items.count, items[index] == span else { return false }
-        items.remove(at: index)
+        guard let index = positions.removeValue(forKey: span) else { return false }
+        let lastIndex = heap.count - 1
+        if index == lastIndex {
+            heap.removeLast()
+        } else {
+            let moved = heap.removeLast()
+            heap[index] = moved
+            positions[moved] = index
+            siftUp(index)
+            siftDown(index)
+        }
         return true
     }
 
     mutating func popFirst() -> AudioCacheSpan? {
-        items.isEmpty ? nil : items.removeFirst()
+        guard let root = heap.first else { return nil }
+        positions.removeValue(forKey: root)
+        if heap.count == 1 {
+            heap.removeLast()
+        } else {
+            let moved = heap.removeLast()
+            heap[0] = moved
+            positions[moved] = 0
+            siftDown(0)
+        }
+        return root
+    }
+
+    private mutating func siftUp(_ startIndex: Int) {
+        var child = startIndex
+        while child > 0 {
+            let parent = (child - 1) / 2
+            guard Self.precedes(heap[child], heap[parent]) else { break }
+            swapAt(child, parent)
+            child = parent
+        }
+    }
+
+    private mutating func siftDown(_ startIndex: Int) {
+        var parent = startIndex
+        let count = heap.count
+        while true {
+            let left = parent * 2 + 1
+            if left >= count { break }
+            var smallest = left
+            let right = left + 1
+            if right < count, Self.precedes(heap[right], heap[left]) {
+                smallest = right
+            }
+            guard Self.precedes(heap[smallest], heap[parent]) else { break }
+            swapAt(parent, smallest)
+            parent = smallest
+        }
+    }
+
+    private mutating func swapAt(_ i: Int, _ j: Int) {
+        heap.swapAt(i, j)
+        positions[heap[i]] = i
+        positions[heap[j]] = j
     }
 }

@@ -37,7 +37,7 @@ struct AlbumPlaylistScreen: View {
 
 extension AlbumPlaylistScreen {
 
-    var store: CollectionsStore { CollectionsStore.shared(for: model) }
+    var store: CollectionsStore { model.collectionsStore }
 
     var page: DetailPage {
         store.page(browseId)
@@ -137,14 +137,14 @@ extension AlbumPlaylistScreen {
                             .id("search")
                         }
                         if page.type == .album, let description = page.description, !description.isEmpty {
-                            AboutSection(title: L10n.aboutAlbum, text: description, palette: palette)
+                            AboutSection(title: tr(.aboutAlbum), text: description, palette: palette)
                                 .padding(.bottom, 12)
                         }
                         trackRows(
                             page: page, palette: palette, queue: tracks.rows, numbers: tracks.numbers,
                             downloadedTint: downloadedTint)
                         if !suggested.isEmpty {
-                            DetailSectionHeading(title: L10n.suggested, palette: palette)
+                            DetailSectionHeading(title: tr(.suggested), palette: palette)
                             ForEach(Array(suggested.enumerated()), id: \.element.videoId) { index, song in
                                 SuggestedSongRow(song: song, palette: palette) {
                                     player.play(suggested, startAt: index, source: source(page))
@@ -256,7 +256,7 @@ extension AlbumPlaylistScreen {
                     .artist(
                         browseId: id,
                         seed: BrowseItem(
-                            browseId: id, title: artist.artist, subtitle: L10n.artist,
+                            browseId: id, title: artist.artist, subtitle: tr(.artist),
                             thumbnailUrl: nil, type: .artist)))
             } label: {
                 text
@@ -280,14 +280,14 @@ extension AlbumPlaylistScreen {
                 // A tick, not a filled plus: the pair reads "not yet / done", which is the state.
                 CircleIconButton(
                     symbol: library.saved ? AppSymbol.check : AppSymbol.plus,
-                    label: library.saved ? L10n.removeFromLibrary : L10n.addToLibrary,
+                    label: library.saved ? tr(.removeFromLibrary) : tr(.addToLibrary),
                     size: size, haptic: library.saved ? .toggleOff : .toggleOn, identifier: "detail.library"
                 ) {
                     Task { await store.toggleLibrary(browseId) }
                 }
             }
             CircleIconButton(
-                symbol: AppSymbol.shuffle, label: L10n.shuffle, size: size, haptic: .resume,
+                symbol: AppSymbol.shuffle, label: tr(.shuffle), size: size, haptic: .resume,
                 identifier: "detail.shuffle"
             ) {
                 player.shufflePlay(songs, source: source(page), continuation: continuation(for: page))
@@ -297,11 +297,11 @@ extension AlbumPlaylistScreen {
             }
             CircleIconButton(
                 symbol: searching ? AppSymbol.close : AppSymbol.search,
-                label: searching ? L10n.closeSearch : L10n.searchThisList, size: size, identifier: "detail.search"
+                label: searching ? tr(.closeSearch) : tr(.searchThisList), size: size, identifier: "detail.search"
             ) {
                 if searching { closeSearch() } else { searching = true }
             }
-            CircleIconButton(symbol: AppSymbol.more, label: L10n.more, size: size, identifier: "detail.more") {
+            CircleIconButton(symbol: AppSymbol.more, label: tr(.more), size: size, identifier: "detail.more") {
                 openPageMenu(page: page, songs: songs)
             }
         }

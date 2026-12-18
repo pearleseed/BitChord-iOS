@@ -45,7 +45,7 @@ extension LocalMusicView {
         guard let playlistID = drill.playlistID else { return drill }
         guard let playlist = context.service.localPlaylists.playlist(id: playlistID) else { return nil }
         let visible = context.service.visibleSongs(for: playlist, among: pool)
-        drill.label = playlist.isFavorites ? L10n.localFavorites : playlist.title
+        drill.label = playlist.isFavorites ? tr(.localFavorites) : playlist.title
         drill.songs = visible
         drill.artworkUrl = visible.first?.thumbnailUrl
         return drill
@@ -61,7 +61,7 @@ extension LocalMusicView {
         ScrollView {
             if isGrid {
                 VStack(spacing: 0) {
-                    LocalSectionHeader(symbol: "music.note.list", title: L10n.songCountPlural(rows.count))
+                    LocalSectionHeader(symbol: "music.note.list", title: tr(.songCountPlural(rows.count)))
                         .padding(.vertical, 10)
                     LazyVGrid(columns: grid(minimum: 140), spacing: 16) {
                         ForEach(IndexedSong.list(rows)) { row in
@@ -77,7 +77,7 @@ extension LocalMusicView {
                 .padding(.bottom, 8)
             } else {
                 LazyVStack(spacing: 0) {
-                    LocalSectionHeader(symbol: "music.note.list", title: L10n.songCountPlural(rows.count))
+                    LocalSectionHeader(symbol: "music.note.list", title: tr(.songCountPlural(rows.count)))
                         .padding(.horizontal, AppTheme.gutter)
                         .padding(.vertical, 14)
                     ForEach(IndexedSong.list(rows)) { row in
@@ -98,7 +98,7 @@ extension LocalMusicView {
         ScrollView {
             if isGrid {
                 VStack(spacing: 0) {
-                    LocalSectionHeader(symbol: "person.fill", title: L10n.artistCount(artists.count))
+                    LocalSectionHeader(symbol: "person.fill", title: tr(.artistCount(artists.count)))
                         .padding(.vertical, 10)
                     LazyVGrid(columns: grid(minimum: 130), spacing: 16) {
                         ForEach(artists) { artist in
@@ -113,7 +113,7 @@ extension LocalMusicView {
                 .padding(.bottom, 8)
             } else {
                 LazyVStack(spacing: 0) {
-                    LocalSectionHeader(symbol: "person.fill", title: L10n.artistCount(artists.count))
+                    LocalSectionHeader(symbol: "person.fill", title: tr(.artistCount(artists.count)))
                         .padding(.horizontal, AppTheme.gutter)
                         .padding(.vertical, 14)
                     ForEach(artists) { artist in
@@ -132,9 +132,9 @@ extension LocalMusicView {
         ScrollView {
             if isGrid {
                 VStack(spacing: 0) {
-                    LocalSectionHeader(symbol: "square.stack.fill", title: L10n.albumCount(albums.count))
+                    LocalSectionHeader(symbol: "square.stack.fill", title: tr(.albumCount(albums.count)))
                         .padding(.vertical, 10)
-                    if albums.isEmpty { LocalMessageState(message: L10n.noLocalAlbums) }
+                    if albums.isEmpty { LocalMessageState(message: tr(.noLocalAlbums)) }
                     LazyVGrid(columns: grid(minimum: 140), spacing: 16) {
                         ForEach(albums) { album in
                             LocalAlbumCard(
@@ -148,10 +148,10 @@ extension LocalMusicView {
                 .padding(.bottom, 8)
             } else {
                 LazyVStack(spacing: 0) {
-                    LocalSectionHeader(symbol: "square.stack.fill", title: L10n.albumCount(albums.count))
+                    LocalSectionHeader(symbol: "square.stack.fill", title: tr(.albumCount(albums.count)))
                         .padding(.horizontal, AppTheme.gutter)
                         .padding(.vertical, 14)
-                    if albums.isEmpty { LocalMessageState(message: L10n.noLocalAlbums) }
+                    if albums.isEmpty { LocalMessageState(message: tr(.noLocalAlbums)) }
                     ForEach(albums) { album in
                         LocalAlbumRow(
                             album: album, selected: state.isSelected(album),
@@ -172,12 +172,12 @@ extension LocalMusicView {
         return ScrollView {
             VStack(spacing: 0) {
                 HStack(spacing: 12) {
-                    LocalSectionHeader(symbol: "music.note.list", title: L10n.playlistCount(filtered.count))
+                    LocalSectionHeader(symbol: "music.note.list", title: tr(.playlistCount(filtered.count)))
                     Button {
                         Haptics.shared.play(.tap)
                         creatingPlaylist = true
                     } label: {
-                        Label(L10n.newPlaylist, systemImage: AppSymbol.plus)
+                        Label(tr(.newPlaylist), systemImage: AppSymbol.plus)
                             .font(.subheadline.weight(.semibold))
                             .fixedSize()
                     }
@@ -230,7 +230,7 @@ extension LocalMusicView {
     }
 
     private func playlistTitle(_ playlist: LocalPlaylist) -> String {
-        playlist.isFavorites ? L10n.localFavorites : playlist.title
+        playlist.isFavorites ? tr(.localFavorites) : playlist.title
     }
 
     private func drillDownList(_ drill: LocalMusicState.DrillDown, localPlaylists: LocalPlaylistStore) -> some View {
@@ -254,7 +254,7 @@ extension LocalMusicView {
                     playlistActions: playlistActions)
                 DrillDownActions(onShuffle: { shuffle(drill.songs) }, onPlay: { play(drill.songs, at: 0) })
                 if drill.songs.isEmpty {
-                    LocalMessageState(message: L10n.noTracksHere)
+                    LocalMessageState(message: tr(.noTracksHere))
                 } else if isGrid {
                     LazyVGrid(columns: grid(minimum: 140), spacing: 16) {
                         ForEach(IndexedSong.list(drill.songs)) { row in
@@ -393,7 +393,7 @@ extension LocalMusicView {
         // The rows go through the Collections menu's page context. That also leaves Play and Shuffle
         // off, which Android kept for these groupings (BrowseTarget with `songs` and no browse id is
         // still `fromCard`); the fix is in Collections — see the Downloads UI report's requested change.
-        CollectionsStore.shared(for: model).pageMenuContext = (browseId, grouped)
+        model.collectionsStore.pageMenuContext = (browseId, grouped)
         router.present(.browseActions(item))
     }
 }

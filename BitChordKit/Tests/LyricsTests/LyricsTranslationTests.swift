@@ -1,3 +1,4 @@
+import BitChordTestSupport
 import XCTest
 
 @testable import Lyrics
@@ -64,9 +65,7 @@ final class LyricsTranslationTests: XCTestCase {
     }
 
     func testTheDiskCacheOutlivesTheTranslator() async throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
-            "translations-" + UUID().uuidString)
-        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        let directory = try makeTemporaryDirectory()
         let (session, id) = StubURLProtocol.session(try Self.recorded())
         _ = await LyricsTranslator(session: session, cacheDirectory: directory).translate(
             trackId: "yoru", lines: japanese, targetLanguage: "en")

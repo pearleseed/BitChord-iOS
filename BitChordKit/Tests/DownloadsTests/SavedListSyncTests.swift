@@ -338,6 +338,7 @@ final class SavedListSyncTests: XCTestCase {
 
         // Before coordinator is created on a later launch, a manual action marks the track as user-owned.
         SavedListSyncCoordinator.recordManualTracks(["reclaimed"], in: harness.library)
+        await DownloadsPersistenceActor.shared.flush()
 
         let reopened = SavedListSyncCoordinator(
             settings: harness.settings, network: harness.network, manager: harness.manager, remote: remote)

@@ -58,6 +58,7 @@ extension CachePersistenceTests {
         let requestsBefore = server.requests.count
 
         let replay = try await readThroughCache(cache, key: key, source: source, range: 0..<Int64(body.count))
+        await cache.flush()
         let reopened = try makeCache(directory: directory)
         let afterRestart = try await readThroughCache(reopened, key: key, source: source, range: 0..<Int64(body.count))
 

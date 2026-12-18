@@ -31,10 +31,14 @@ private struct LyricPickGesture: ViewModifier {
     let action: () -> Void
 
     func body(content: Content) -> some View {
-        content.highPriorityGesture(
-            LongPressGesture(minimumDuration: 0.5).onEnded { _ in action() },
-            including: enabled ? .all : .none
-        )
+        content
+            .highPriorityGesture(
+                LongPressGesture(minimumDuration: 0.5).onEnded { _ in action() },
+                including: enabled ? .all : .none
+            )
+            .accessibilityAction(named: Text(tr(.share))) {
+                if enabled { action() }
+            }
     }
 }
 
@@ -133,7 +137,7 @@ struct LyricRow: View {
         .accessibilityAddTraits(active ? .isSelected : [])
         // A chosen line is announced as chosen. The trait is taken by the line being sung, so the
         // pick says it in the value instead of sharing a word with playback.
-        .accessibilityValue(picked ? L10n.selected : "")
+        .accessibilityValue(picked ? tr(.selected) : "")
     }
 
     private var rowFill: Color {
@@ -230,7 +234,7 @@ struct LyricGapRow: View {
         let swell: CGFloat = open ? 1 : 0
         let metrics = LyricsPanelMetrics.self
         Button(action: onTap) {
-            TimelineView(.animation(paused: !active)) { _ in
+            TimelineView(.animation(paused: !active || systemReduceMotion)) { _ in
                 let span = max(until - line.timeMs, 1)
                 let through = min(max(Double(clock.positionMs - line.timeMs) / Double(span), 0), 1)
                 HStack(spacing: metrics.gapDotGap) {
@@ -258,7 +262,7 @@ struct LyricGapRow: View {
         .frame(height: (metrics.gapRowHeight + metrics.gapRowSpacing) * swell, alignment: .leading)
         .frame(maxWidth: .infinity, alignment: .leading)
         .clipped()
-        .accessibilityLabel(L10n.instrumental)
+        .accessibilityLabel(tr(.instrumental))
         // Open, not active: the row is laid out a run-up before the break starts.
         .accessibilityHidden(!open)
     }
@@ -272,7 +276,7 @@ struct LyricSectionHeader: View {
     var body: some View {
         let title = text.trimmingCharacters(in: CharacterSet(charactersIn: "[]")).trimmingCharacters(in: .whitespaces)
         Text(title.uppercased())
-            .font(.system(size: 11.5, weight: .bold))
+            .font(.caption2.weight(.bold))
             .tracking(1.3)
             .foregroundStyle(.white.opacity(0.9))
             .padding(.horizontal, 11)
@@ -288,6 +292,8 @@ struct LyricSectionHeader: View {
 /// Stands in for the lyrics while the lookup is out: the shape of the page they will fill, a
 /// band of light crossing the whole column.
 struct LyricsSkeleton: View {
+    @Environment(\.prefersReducedMotion) private var reduceMotion
+
     /// One entry per line of the song, one fraction per row it wraps to.
     private static let blocks: [[CGFloat]] = [
         [0.97, 0.54],
@@ -301,18 +307,14 @@ struct LyricsSkeleton: View {
     var body: some View {
         GeometryReader { geometry in
             let column = geometry.size.width
-            TimelineView(.animation) { timeline in
-                let sweep =
-                    timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: Self.period)
-                    / Self.period
-                VStack(alignment: .leading, spacing: 35) {
-                    ForEach(Self.blocks.indices, id: \.self) { block in
-                        VStack(alignment: .leading, spacing: 15) {
-                            ForEach(Self.blocks[block].indices, id: \.self) { row in
-                                bar(width: column * Self.blocks[block][row], column: column, sweep: sweep)
-                            }
-                        }
-                    }
+            if reduceMotion {
+                skeletonStack(column: column, sweep: nil)
+            } else {
+                TimelineView(.animation(minimumInterval: 1.0 / 30)) { timeline in
+                    let sweep =
+                        timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: Self.period)
+                        / Self.period
+                    skeletonStack(column: column, sweep: sweep)
                 }
             }
         }
@@ -330,19 +332,34 @@ struct LyricsSkeleton: View {
         }
     }
 
+    private func skeletonStack(column: CGFloat, sweep: Double?) -> some View {
+        VStack(alignment: .leading, spacing: 35) {
+            ForEach(Self.blocks.indices, id: \.self) { block in
+                VStack(alignment: .leading, spacing: 15) {
+                    ForEach(Self.blocks[block].indices, id: \.self) { row in
+                        bar(width: column * Self.blocks[block][row], column: column, sweep: sweep)
+                    }
+                }
+            }
+        }
+    }
+
     /// Every bar sweeps against the column's width rather than its own, so one band crosses the page.
-    func bar(width: CGFloat, column: CGFloat, sweep: Double) -> some View {
+    func bar(width: CGFloat, column: CGFloat, sweep: Double?) -> some View {
         let band = column * 0.45
-        let startX = -band + CGFloat(sweep) * (column + band * 2)
         return RoundedRectangle(cornerRadius: 4)
             .fill(.white.opacity(0.10))
             .overlay(alignment: .leading) {
-                LinearGradient(
-                    colors: [.white.opacity(0.10), .white.opacity(0.26), .white.opacity(0.10)], startPoint: .leading,
-                    endPoint: .trailing
-                )
-                .frame(width: band)
-                .offset(x: startX)
+                if let sweep {
+                    let startX = -band + CGFloat(sweep) * (column + band * 2)
+                    LinearGradient(
+                        colors: [.white.opacity(0.10), .white.opacity(0.26), .white.opacity(0.10)],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                    .frame(width: band)
+                    .offset(x: startX)
+                }
             }
             .clipShape(RoundedRectangle(cornerRadius: 4))
             .frame(width: width, height: 26)

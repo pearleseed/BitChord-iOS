@@ -60,7 +60,7 @@ extension AudioPlayerEngine {
     func mediaServicesFailed(_ error: Error) {
         guard let item = currentItem else { return }
         // Every item says so in the same millisecond.
-        if let resetWait, resetWait == loadTask, !resetWait.isCancelled { return }
+        if let resetWait = tasks.resetWait, resetWait == tasks.load, !resetWait.isCancelled { return }
         PlaybackLog.warning(
             "media services were reset under \(item.id) at \(position)s; reopening the same copy", about: item.trackID,
             error: error)
@@ -69,8 +69,8 @@ extension AudioPlayerEngine {
         // Off the dead player, whose clock can't be trusted to keep the position until the reopen.
         active.clear()
         loadGeneration += 1
-        loadTask?.cancel()
-        preloadTask?.cancel()
+        tasks.load?.cancel()
+        tasks.preload?.cancel()
         guard let wait = recovery.recordReset() else {
             PlaybackLog.warning(
                 "media services are still down; \(item.id) waits for them or for play", about: item.trackID)
@@ -89,8 +89,8 @@ extension AudioPlayerEngine {
             guard !Task.isCancelled, let self else { return }
             self.rebuildAfterMediaServicesReset()
         }
-        resetWait = task
-        loadTask = task
+        tasks.resetWait = task
+        tasks.load = task
     }
 
     private func recordFailure(item: PlayableItem, error: Error, at position: TimeInterval) {
@@ -194,8 +194,8 @@ extension AudioPlayerEngine {
             self.isLoadingItem = true
             self.updatePlayingState()
             // As a load: skipping on, which opens another item, cancels this.
-            self.loadTask?.cancel()
-            self.loadTask = Task { [weak self] in
+            self.tasks.load?.cancel()
+            self.tasks.load = Task { [weak self] in
                 do {
                     try await AudioStreamCache.fetchAhead(
                         of: entry.asset, at: timestamp, of: known, ahead: PlaybackDeck.fetchAhead,

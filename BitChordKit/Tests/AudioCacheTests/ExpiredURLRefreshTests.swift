@@ -73,19 +73,21 @@ final class ExpiredURLRefreshTests: XCTestCase {
     /// A status other than 403/404/410 (a 503, a 429) fails the read, and the track's log says who
     /// refused it, as Android's ChunkedDataSource logs every refused open.
     func testAnyOtherRefusalIsLoggedAgainstTheTrack() async throws {
-        let server = RangeServer()
-        let url = googlevideoURL(client: "WEB_REMIX", length: 1_000, id: "busy")
-        server.refuse(url, status: 503)
-        let source = HTTPAudioSource(stream: stream(url, length: 1_000), session: server.session)
+        await TrackLog.$current.withValue(TrackLog(writesDiagnosticLog: false)) {
+            let server = RangeServer()
+            let url = googlevideoURL(client: "WEB_REMIX", length: 1_000, id: "busy")
+            server.refuse(url, status: 503)
+            let source = HTTPAudioSource(stream: stream(url, length: 1_000), session: server.session)
 
-        do {
-            _ = try await TrackLog.about("busy503") { try await source.read(0..<1_000) }
-            XCTFail("expected a refusal")
-        } catch {
-            XCTAssertEqual(error as? AudioCacheError, .httpStatus(503, url: url))
+            do {
+                _ = try await TrackLog.about("busy503") { try await source.read(0..<1_000) }
+                XCTFail("expected a refusal")
+            } catch {
+                XCTAssertEqual(error as? AudioCacheError, .httpStatus(503, url: url))
+            }
+            let log = TrackLog.shared.heldLines.filter { $0.track == "busy503" }.map(\.text)
+            XCTAssertTrue(log.contains { $0.contains("refused (503) for WEB_REMIX") }, "\(log)")
         }
-        let log = TrackLog.shared.heldLines.filter { $0.track == "busy503" }.map(\.text)
-        XCTAssertTrue(log.contains { $0.contains("refused (503) for WEB_REMIX") }, "\(log)")
     }
 
     func testReMintIsTriedOnceNotForever() async throws {

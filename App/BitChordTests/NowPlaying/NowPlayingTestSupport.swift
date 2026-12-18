@@ -157,11 +157,7 @@ func songMenuLabels(_ song: Song, app: AppModel, harness: PlayerHarness) async -
 /// screen after the tree is switched on can take a few run-loop turns to report any.
 @MainActor
 func renderedLabelsSettling<V: View>(_ host: UIHostingController<V>) async -> [String] {
-    for _ in 0..<20 {
-        let labels = host.view.renderedLabels
-        if !labels.isEmpty { return labels }
-        try? await Task.sleep(for: .milliseconds(100))
-    }
+    _ = await pollOnMain(timeout: 2, step: .milliseconds(50)) { !host.view.renderedLabels.isEmpty }
     return host.view.renderedLabels
 }
 

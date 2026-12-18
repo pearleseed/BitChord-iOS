@@ -10,7 +10,7 @@ import Foundation
 /// keep their bare video ids rather than a ``SourceRegistry/trackKey(configId:trackId:)`` — the
 /// like button, lyrics, radio, canvas and scrobbler all key on video ids, and an unwrapped id
 /// already routes here by default.
-public final class YouTubeSource: MusicSource, @unchecked Sendable {
+public final class YouTubeSource: MusicSource, Sendable {
     public let config: SourceConfig?
     private let sourceConfig: SourceConfig
     private let searcher: YouTubeSongSearching?

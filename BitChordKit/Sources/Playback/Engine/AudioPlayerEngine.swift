@@ -99,6 +99,8 @@ public final class AudioPlayerEngine {
     #endif
     @ObservationIgnored var resumeAfterInterruption = false
 
+    // AVFoundation callbacks may arrive outside the task that created this session.
+    let trackLog = TrackLog.shared
     @ObservationIgnored var isLoadingItem = false
     /// The item opened last and when it was asked for, until its first audio is logged: the one
     /// figure a slow start or a swap's silence is measured by.
@@ -106,14 +108,8 @@ public final class AudioPlayerEngine {
     /// The player said it was playing at `from` and its clock hasn't been seen to move since.
     @ObservationIgnored var clockWatch:
         (entry: DeckEntry, from: TimeInterval, since: ContinuousClock.Instant, after: String)?
+    @ObservationIgnored var tasks = EngineTasks()
     @ObservationIgnored var loadGeneration = 0
-    @ObservationIgnored var loadTask: Task<Void, Never>?
-    /// The ``loadTask`` waiting to reopen after a media-services reset an item reported, which the
-    /// other items reporting the same reset don't start again.
-    @ObservationIgnored var resetWait: Task<Void, Never>?
-    /// A ``replaceCurrent(with:)`` in flight, and which one (a newer swap supersedes it).
-    @ObservationIgnored var swapTask: Task<Void, Never>?
-    @ObservationIgnored var swapDeadlineTask: Task<Void, Never>?
     @ObservationIgnored var swapGeneration = 0
     /// How the last swap's crossover began: how far the better copy was from the playing one, in
     /// the track's seconds (positive is ahead, a span skipped; negative behind, a span heard twice),
@@ -121,15 +117,9 @@ public final class AudioPlayerEngine {
     /// (not when it was cut over instead).
     /// For the log and the tests.
     @ObservationIgnored var lastSwap: (skew: TimeInterval, inStep: Bool)?
-    @ObservationIgnored var preloadTask: Task<Void, Never>?
-    /// The item ``preloadTask`` is opening, so a refresh that asks for the same one leaves it be.
+    /// The item ``EngineTasks/preload`` is opening, so a refresh that asks for the same one leaves it be.
     @ObservationIgnored var preloadingItemID: String?
     @ObservationIgnored var preloadGeneration = 0
-    @ObservationIgnored var armTask: Task<Void, Never>?
-    @ObservationIgnored var statsTask: Task<Void, Never>?
-    @ObservationIgnored var sleepTask: Task<Void, Never>?
-    @ObservationIgnored var tickerTask: Task<Void, Never>?
-    @ObservationIgnored var samplerTask: Task<Void, Never>?
     @ObservationIgnored var openedAudio: [String: OpenedAudio] = [:]
     /// Opens still running, by item id, so a second caller waits on the first instead of resolving again.
     @ObservationIgnored var openingAudio: [String: AudioOpenFlight] = [:]
@@ -137,11 +127,72 @@ public final class AudioPlayerEngine {
     /// Where the current item was last reopened for bytes it ran out of, and how many of them were
     /// on disk then (see ``itemEnded(_:genuine:)``).
     @ObservationIgnored var shortEnd: (itemID: String, at: TimeInterval, bytes: Int64)?
-    @ObservationIgnored var silenceMaps: [String: SilenceMap] = [:]
-    @ObservationIgnored var silenceScans: [String: Task<Void, Never>] = [:]
-    @ObservationIgnored var silenceScanFailures: Set<String> = []
-    /// The deck and entry the live skip-silence fallback is fast-forwarding, if it is.
-    @ObservationIgnored var liveSkip: (deck: PlaybackDeck, entry: DeckEntry)?
+    @ObservationIgnored var skipSilenceState = SkipSilenceTracker()
+
+    @MainActor
+    struct EngineTasks {
+        var load: Task<Void, Never>?
+        /// The ``load`` task waiting to reopen after a media-services reset an item reported, which the
+        /// other items reporting the same reset don't start again.
+        var resetWait: Task<Void, Never>?
+        /// A ``AudioPlayerEngine/replaceCurrent(with:whenReady:didCommit:)`` in flight.
+        var swap: Task<Void, Never>?
+        var swapDeadline: Task<Void, Never>?
+        var preload: Task<Void, Never>?
+        var arm: Task<Void, Never>?
+        var stats: Task<Void, Never>?
+        var sleep: Task<Void, Never>?
+        var ticker: Task<Void, Never>?
+        var sampler: Task<Void, Never>?
+
+        mutating func cancelPlayback() {
+            for task in [load, preload, arm, stats] { task?.cancel() }
+        }
+
+        mutating func cancelSwap() {
+            swap?.cancel()
+            swap = nil
+            swapDeadline?.cancel()
+            swapDeadline = nil
+        }
+
+        mutating func cancelSleep() {
+            sleep?.cancel()
+            sleep = nil
+        }
+
+        mutating func cancelAll() {
+            cancelPlayback()
+            cancelSwap()
+            cancelSleep()
+            ticker?.cancel()
+            sampler?.cancel()
+        }
+    }
+
+    @MainActor
+    struct SkipSilenceTracker {
+        var maps: [String: SilenceMap] = [:]
+        var scans: [String: Task<Void, Never>] = [:]
+        var failures: Set<String> = []
+        /// The deck and entry the live skip-silence fallback is fast-forwarding, if it is.
+        var liveSkip: (deck: PlaybackDeck, entry: DeckEntry)?
+
+        mutating func cancelScans() {
+            for task in scans.values { task.cancel() }
+            scans.removeAll()
+        }
+
+        mutating func prune(keeping keep: Set<String>) {
+            if maps.count > 16 {
+                for key in maps.keys where !keep.contains(key) { maps[key] = nil }
+            }
+            for (key, task) in scans where !keep.contains(key) {
+                task.cancel()
+                scans[key] = nil
+            }
+        }
+    }
 
     public init(configuration: Configuration = Configuration()) {
         self.configuration = configuration

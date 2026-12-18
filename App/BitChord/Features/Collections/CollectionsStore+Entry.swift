@@ -7,29 +7,36 @@ import Replay
 
 extension CollectionsStore {
 
-    // MARK: - Registry
+    // MARK: - Store Ownership
 
-    /// Each store beside the model it was made for, held weakly: an identifier is only an address,
-    /// and a model made where a released one used to live must not inherit its store (whose service
-    /// reaches back into that model unowned).
-    struct Entry {
-        weak var model: AppModel?
-        let store: CollectionsStore
+    /// Returns the `CollectionsStore` owned by `model` (built once on first access).
+    static func shared(for model: AppModel) -> CollectionsStore {
+        model.collectionsStore
     }
 
-    /// The store for the running app. One per AppModel, made on first use and wired to its player,
-    /// router and downloads.
-    static func shared(for model: AppModel) -> CollectionsStore {
-        let key = ObjectIdentifier(model)
-        if let entry = stores[key], entry.model === model { return entry.store }
-        stores = stores.filter { $0.value.model != nil }
+    /// Builds the default `CollectionsStore` for `model` without global registries or `unowned` captures.
+    static func makeDefault(for model: AppModel) -> CollectionsStore {
         let live = LiveCollectionsService(
-            repository: model.repository, accounts: model.accounts,
-            downloadLibrary: { [unowned model] in model.downloadLibrary },
-            downloads: { [unowned model] in model.downloads },
-            replayStats: { [unowned model] in model.replayStats },
-            canvas: { [unowned model] in model.canvas },
-            importedPlaylists: { [unowned model] in model.importedCataloguePlaylists })
+            repository: model.repository,
+            accounts: model.accounts,
+            downloadLibrary: { [weak model] in model?.downloadLibrary ?? DownloadLibrary.live() },
+            downloads: { [weak model] in
+                guard let model else { fatalError("CollectionsStore accessed after AppModel deallocation") }
+                return model.downloads
+            },
+            replayStats: { [weak model] in
+                guard let model else { fatalError("CollectionsStore accessed after AppModel deallocation") }
+                return model.replayStats
+            },
+            canvas: { [weak model] in
+                guard let model else { fatalError("CollectionsStore accessed after AppModel deallocation") }
+                return model.canvas
+            },
+            importedPlaylists: { [weak model] in
+                guard let model else { fatalError("CollectionsStore accessed after AppModel deallocation") }
+                return model.importedCataloguePlaylists
+            }
+        )
         var service: CollectionsService = live
         #if DEBUG
             if CollectionsDemoService.isRequested {
@@ -40,15 +47,8 @@ extension CollectionsStore {
         store.notify = { [weak model] message, symbol in
             model?.player.notice = QueueNotice(message: message, symbol: symbol)
         }
-        // The store itself is weak here: a closure held by the store that captured the store back
-        // would outlive every model.
         store.enqueueDownloads = { [weak model, weak store] songs, target in
             guard let model, let store else { return }
-            // The queue reports its own progress (the top bar's download button, the manager
-            // sheet, each row's badge); the outcome is only what those already show. What they
-            // can't show is the hold or batch the tap needs said once, above the mini player
-            // (MainActivity's `startDownload` toasts), through the store's own notice seam.
-            // The queue this tap lands in is read before it: a hold it's in is the tap's story.
             var scopedTarget = target
             if scopedTarget != nil, scopedTarget?.profileKey == nil {
                 scopedTarget?.profileKey = model.accounts.listenerKey
@@ -67,13 +67,12 @@ extension CollectionsStore {
                 if kept.count != path.count { router.setPath(kept, for: tab) }
             }
         }
-        stores[key] = Entry(model: model, store: store)
         return store
     }
 
     /// Puts `store` in place for `model` (tests and the screenshot fixtures).
     static func install(_ store: CollectionsStore, for model: AppModel) {
-        stores[ObjectIdentifier(model)] = Entry(model: model, store: store)
+        model.installCollectionsStore(store)
     }
 
     /// Loads the library if it has never been loaded for the listener signed in now.
@@ -157,7 +156,7 @@ extension CollectionsStore {
                 }
             }
             page.likedContinuation = nil
-            next = page.isEmpty ? .error(L10n.libraryEmpty) : .success(page)
+            next = page.isEmpty ? .error(tr(.libraryEmpty)) : .success(page)
         } catch is CancellationError {
             return
         } catch {

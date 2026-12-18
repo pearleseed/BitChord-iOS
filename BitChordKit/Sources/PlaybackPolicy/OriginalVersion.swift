@@ -1,6 +1,7 @@
 import BitChordCore
 import Foundation
 import Observation
+import os
 
 // Ports playback/OriginalVersion.kt.
 
@@ -24,9 +25,14 @@ import Observation
 /// listener asked for.
 ///
 /// Observable (``pinned``) for the menu, and safe to call from any thread.
-public final class OriginalVersion: Observable, @unchecked Sendable {
-    /// The app's instance, over `UserDefaults.standard`.
-    public static let shared = OriginalVersion(defaults: .standard)
+public final class OriginalVersion: Observable, Sendable {
+    private static let sharedInstance = OriginalVersion(defaults: .standard)
+
+    /// Task-scoped override so parallel tests can isolate `OriginalVersion.shared` cleanly.
+    @TaskLocal public static var current: OriginalVersion?
+
+    /// The app's instance, over `UserDefaults.standard` (or the task-local test instance).
+    public static var shared: OriginalVersion { current ?? sharedInstance }
 
     /// Where the pins are stored. Android kept them in their own preferences file
     /// (`bitchord_original_versions`, key `pinned`); they are not part of the settings backup there
@@ -37,49 +43,53 @@ public final class OriginalVersion: Observable, @unchecked Sendable {
     /// hand reaches it. Oldest first out, because the newest entry is the one just made.
     public static let maxPinned = 500
 
-    private let defaults: UserDefaults?
+    private struct State: Sendable {
+        /// Insertion order is what the cap evicts by, which is why this is an array on disk rather than
+        /// a set (a stored set comes back in no particular order).
+        var ordered: [String] = []
+        var members: Set<String> = []
+    }
+
+    private let defaultsBox: UncheckedSendableBox<UserDefaults>?
+    private var defaults: UserDefaults? { defaultsBox?.value }
     private let key: String
-    private let lock = NSLock()
-    /// Insertion order is what the cap evicts by, which is why this is an array on disk rather than
-    /// a set (a stored set comes back in no particular order).
-    private var ordered: [String] = []
-    private var members: Set<String> = []
+    private let state = OSAllocatedUnfairLock(initialState: State())
     private let registrar = ObservationRegistrar()
 
     /// - Parameter defaults: where pins persist; nil keeps them in memory only, for as long as the
     ///   instance lives (tests, previews).
     public init(defaults: UserDefaults?, key: String = OriginalVersion.defaultsKey) {
-        self.defaults = defaults
+        self.defaultsBox = defaults.map { UncheckedSendableBox($0) }
         self.key = key
-        load()
+        state.withLock { load(into: &$0) }
     }
 
     /// Which tracks are pinned, for a menu that has to offer the right row. Observable.
     public var pinned: Set<String> {
         registrar.access(self, keyPath: \.pinned)
-        return lock.withLock { members }
+        return state.withLock { $0.members }
     }
 
     /// The pins oldest first.
     public var pinnedInOrder: [String] {
         registrar.access(self, keyPath: \.pinned)
-        return lock.withLock { ordered }
+        return state.withLock { $0.ordered }
     }
 
     public func isPinned(_ videoId: String?) -> Bool {
         guard let videoId else { return false }
         registrar.access(self, keyPath: \.pinned)
-        return lock.withLock { members.contains(videoId) }
+        return state.withLock { $0.members.contains(videoId) }
     }
 
     /// Keeps `videoId` on YouTube's own upload for every play from here on.
     public func pin(_ videoId: String) {
         guard !videoId.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-        let changed: Bool = lock.withLock {
-            guard !members.contains(videoId) else { return false }
-            var next = ordered + [videoId]
+        let changed: Bool = state.withLock { state in
+            guard !state.members.contains(videoId) else { return false }
+            var next = state.ordered + [videoId]
             if next.count > Self.maxPinned { next.removeFirst(next.count - Self.maxPinned) }
-            store(next)
+            store(next, into: &state)
             return true
         }
         if changed { announce() }
@@ -87,9 +97,9 @@ public final class OriginalVersion: Observable, @unchecked Sendable {
 
     /// Lets `videoId` be substituted and upgraded again.
     public func unpin(_ videoId: String) {
-        let changed: Bool = lock.withLock {
-            guard members.contains(videoId) else { return false }
-            store(ordered.filter { $0 != videoId })
+        let changed: Bool = state.withLock { state in
+            guard state.members.contains(videoId) else { return false }
+            store(state.ordered.filter { $0 != videoId }, into: &state)
             return true
         }
         if changed { announce() }
@@ -110,23 +120,23 @@ public final class OriginalVersion: Observable, @unchecked Sendable {
 
     /// Re-reads the pins from storage (after a restore, or another process writing).
     public func reload() {
-        lock.withLock { load() }
+        state.withLock { load(into: &$0) }
         announce()
     }
 
     /// Called with the lock held (or from init).
-    private func load() {
+    private func load(into state: inout State) {
         let stored = defaults?.stringArray(forKey: key) ?? []
         var seen = Set<String>()
-        ordered = stored.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty && seen.insert($0).inserted }
-        members = seen
+        state.ordered = stored.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty && seen.insert($0).inserted }
+        state.members = seen
     }
 
     /// Called with the lock held. The in-memory value is updated either way, so an instance without
     /// storage still behaves for as long as it lasts.
-    private func store(_ ids: [String]) {
-        ordered = ids
-        members = Set(ids)
+    private func store(_ ids: [String], into state: inout State) {
+        state.ordered = ids
+        state.members = Set(ids)
         defaults?.set(ids, forKey: key)
     }
 

@@ -8,7 +8,7 @@
       "name": "BitChord",
       "bundleIdentifier": "com.music.bitchord",
       "developerName": "pearleseed",
-      "localizedDescription": "BitChord for iOS with offline listening, synced lyrics, playlist management and Automix.",
+      "localizedDescription": "Play YouTube Music and local files on iPhone and iPad. Mix tracks with Automix, jump to Best Part, share timed lyrics and revisit your year with Replay.",
       "iconURL": "https://raw.githubusercontent.com/pearleseed/BitChord-iOS/main/.github/assets/icon.png",
       "tintColor": "#E5404F",
       "versions": [

@@ -51,7 +51,7 @@ struct SuggestionRow: View {
     var body: some View {
         HStack(spacing: 16) {
             Image(systemName: AppSymbol.search)
-                .font(.system(size: 18))
+                .font(.body)
                 .foregroundStyle(.secondary)
                 .frame(width: 22)
             Text(term)
@@ -62,14 +62,14 @@ struct SuggestionRow: View {
             Button(action: onFill) {
                 // The arrow points up and back toward the field, mirrored in right-to-left.
                 Image(systemName: "arrow.up.left")
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(.secondary)
                     .flipsForRightToLeftLayoutDirection(true)
                     .frame(width: 40, height: 40)
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(L10n.recentSearchEdit(term))
+            .accessibilityLabel(tr(.recentSearchEdit(term)))
         }
         .padding(.leading, BrowseMetrics.gutter)
         .padding(.trailing, 8)
@@ -77,7 +77,7 @@ struct SuggestionRow: View {
         .contentShape(Rectangle())
         .onTapGesture(perform: onSearch)
         .accessibilityElement(children: .contain)
-        .accessibilityAction(named: Text(L10n.search), onSearch)
+        .accessibilityAction(named: Text(tr(.search)), onSearch)
         .accessibilityIdentifier("search.suggestion")
     }
 }
@@ -110,7 +110,7 @@ struct TypeaheadSongRow: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction(named: Text(L10n.more), onMenu)
+        .accessibilityAction(named: Text(tr(.more)), onMenu)
         .accessibilityIdentifier("songRow")
     }
 }
@@ -160,9 +160,9 @@ struct BrowseResultRow: View {
     /// The type as a word, for a row YouTube sent without a subtitle.
     static func typeLabel(_ type: BrowseType) -> String {
         switch type {
-        case .album: return L10n.album
-        case .artist: return L10n.artist
-        case .playlist: return L10n.playlist
+        case .album: return tr(.album)
+        case .artist: return tr(.artist)
+        case .playlist: return tr(.playlist)
         case .other: return BrowseStrings.sectionMore
         }
     }
@@ -180,7 +180,7 @@ struct RecentSearchRow: View {
         HStack(spacing: 12) {
             if entity.entityType == .query {
                 Image(systemName: AppSymbol.search)
-                    .font(.system(size: 18))
+                    .font(.body)
                     .foregroundStyle(.secondary)
                     .frame(width: 48, height: 48)
                     .accessibilityHidden(true)
@@ -209,25 +209,25 @@ struct RecentSearchRow: View {
             if entity.entityType == .query, let onEdit {
                 Button(action: onEdit) {
                     Image(systemName: "arrow.up.left")
-                        .font(.system(size: 15, weight: .medium))
+                        .font(.subheadline.weight(.medium))
                         .foregroundStyle(.secondary)
                         .flipsForRightToLeftLayoutDirection(true)
                         .frame(width: 40, height: 40)
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(L10n.recentSearchEdit(entity.title))
+                .accessibilityLabel(tr(.recentSearchEdit(entity.title)))
                 .accessibilityIdentifier("search.recent.edit")
             }
             Button(action: onRemove) {
                 Image(systemName: AppSymbol.close)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .frame(width: 40, height: 40)
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(L10n.recentSearchRemove(entity.title))
+            .accessibilityLabel(tr(.recentSearchRemove(entity.title)))
             .accessibilityIdentifier("search.recent.remove")
         }
         .padding(.leading, BrowseMetrics.gutter)
@@ -241,11 +241,11 @@ struct RecentSearchRow: View {
 
     static func typeLabel(_ type: SearchHistoryEntity.EntityType) -> String {
         switch type {
-        case .track: return L10n.shelfSongItem
-        case .album: return L10n.album
-        case .artist: return L10n.artist
-        case .playlist: return L10n.playlist
-        case .query: return L10n.search
+        case .track: return tr(.shelfSongItem)
+        case .album: return tr(.album)
+        case .artist: return tr(.artist)
+        case .playlist: return tr(.playlist)
+        case .query: return tr(.search)
         }
     }
 }
@@ -281,22 +281,22 @@ struct TopResultCard: View {
                 .accessibilityElement(children: .combine)
                 Button(action: onMenu) {
                     Image(systemName: AppSymbol.more)
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.body.weight(.semibold))
                         .foregroundStyle(.primary)
                         .frame(width: 48, height: 48)
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(L10n.more)
+                .accessibilityLabel(tr(.more))
             }
             .padding(.top, 10)
             HStack(spacing: 10) {
                 Button(action: onPlay) {
-                    Label(L10n.play, systemImage: AppSymbol.play)
+                    Label(tr(.play), systemImage: AppSymbol.play)
                 }
                 .accessibilityIdentifier("search.topResult.play")
                 Button(action: onPlaylist) {
-                    Label(L10n.playlistAction, systemImage: AppSymbol.playlistAdd)
+                    Label(tr(.playlistAction), systemImage: AppSymbol.playlistAdd)
                 }
                 .accessibilityIdentifier("search.topResult.playlist")
             }

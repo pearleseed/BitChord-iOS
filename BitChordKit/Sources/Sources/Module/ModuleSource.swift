@@ -9,7 +9,7 @@ import Foundation
 /// The config's `baseUrl` is the index JSON. Each plugin ships a JS file exporting `searchTracks()`
 /// and `getTrackStreamUrl()`, run in JavaScriptCore with nothing but a wired-in `fetch()`. Track ids
 /// are `<moduleId>::<upstreamId>` so ``stream(trackId:tier:)`` knows which module to call.
-public final class ModuleSource: MusicSource, @unchecked Sendable {
+public final class ModuleSource: MusicSource, Sendable {
     public let config: SourceConfig?
     private let sourceConfig: SourceConfig
     private let environment: SourceEnvironment

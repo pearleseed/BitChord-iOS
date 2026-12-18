@@ -1,4 +1,5 @@
 import BitChordCore
+import BitChordTestSupport
 import XCTest
 
 @testable import PlaybackPolicy
@@ -48,7 +49,7 @@ extension QualityUpgradeLifecycleTests {
     func testNothingIsPendingWhenNoSourceOutranksYouTube() async {
         search.canSubstituteForYouTube = false
         let lookup = Task<ResolvedStream?, Never> {
-            try? await Task.sleep(for: .seconds(30))
+            try? await AsyncSignal().wait(timeout: .seconds(30))
             return nil
         }
 
@@ -131,7 +132,8 @@ extension QualityUpgradeLifecycleTests {
 
     /// Measured on Android: a 189-second cut swapped into a 163-second song.
     func testALateAnswerOfTheWrongLengthIsNotSwappedIn() async {
-        let lookup = Task<ResolvedStream?, Never> { self.flac(duration: 189) }
+        let wrongFlac = flac(duration: 189)
+        let lookup = Task<ResolvedStream?, Never> { wrongFlac }
         search.candidates = [flac(duration: 164)]
         upgrade.settledForLess(
             id, target: QualityUpgrade.Target(title: "Bounce", durationSec: 163), inFlight: lookup, playing: opus)
@@ -156,13 +158,17 @@ extension QualityUpgradeLifecycleTests {
 
     /// The single biggest hole in the Android feature: two seconds on another track recorded a
     /// search that never finished as "nothing better exists".
-    func testACancelledSearchLeavesTheTrackPending() async {
+    func testACancelledSearchLeavesTheTrackPending() async throws {
         search.delay = .seconds(30)
         search.candidates = [flac()]
         upgrade.settledForLess(id, target: target, playing: opus)
 
-        let look = Task { await self.upgrade.lookAgain(id, playingDurationSec: 143) }
-        try? await Task.sleep(for: .milliseconds(100))
+        let id = self.id
+        let upgrade = try XCTUnwrap(self.upgrade)
+        let search = try XCTUnwrap(self.search)
+        let look = Task { await upgrade.lookAgain(id, playingDurationSec: 143) }
+        let reached = await eventually { !search.calls.isEmpty }
+        XCTAssertTrue(reached)
         look.cancel()
         let found = await look.value
 
@@ -173,16 +179,21 @@ extension QualityUpgradeLifecycleTests {
     }
 
     /// Waiting on the inherited lookup gives up with its caller, without cancelling the lookup.
-    func testCancellingWhileWaitingOnTheLateLookupReturnsPromptly() async {
+    func testCancellingWhileWaitingOnTheLateLookupReturnsPromptly() async throws {
+        let lookupStarted = AsyncSignal()
         let lookup = Task<ResolvedStream?, Never> {
-            try? await Task.sleep(for: .seconds(30))
+            await lookupStarted.signal()
+            try? await AsyncSignal().wait(timeout: .seconds(30))
             return nil
         }
         upgrade.settledForLess(id, target: target, inFlight: lookup, playing: opus)
 
+        let id = self.id
+        let upgrade = try XCTUnwrap(self.upgrade)
         let started = Date()
-        let look = Task { await self.upgrade.lookAgain(id, playingDurationSec: 143) }
-        try? await Task.sleep(for: .milliseconds(100))
+        let look = Task { await upgrade.lookAgain(id, playingDurationSec: 143) }
+        try await lookupStarted.wait()
+        for _ in 0..<4 { await Task.yield() }
         look.cancel()
         let found = await look.value
 
@@ -209,9 +220,12 @@ extension QualityUpgradeLifecycleTests {
         search.delay = .milliseconds(200)
         search.candidates = [flac()]
         upgrade.settledForLess(id, target: target, playing: opus)
-        let first = Task { await self.upgrade.lookAgain(id, playingDurationSec: 143) }
-        let deadline = ContinuousClock.now + .seconds(1)
-        while search.calls.isEmpty, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(1)) }
+        let id = self.id
+        let upgrade = try XCTUnwrap(self.upgrade)
+        let first = Task { await upgrade.lookAgain(id, playingDurationSec: 143) }
+        let search = try XCTUnwrap(self.search)
+        let reached = await eventually { !search.calls.isEmpty }
+        XCTAssertTrue(reached)
         XCTAssertFalse(search.calls.isEmpty)
 
         upgrade.forget(id)

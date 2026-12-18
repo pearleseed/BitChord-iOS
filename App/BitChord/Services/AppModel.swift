@@ -51,3 +51,28 @@ struct AppLaunchOptions: Hashable {
         return options
     }
 }
+
+extension AppLaunchOptions {
+    var catalogClient: InnerTubeClient {
+        #if DEBUG
+            if isUITest && ProcessInfo.processInfo.arguments.contains("-offlineCatalog") {
+                let configuration = URLSessionConfiguration.ephemeral
+                configuration.protocolClasses = [OfflineCatalogProtocol.self]
+                return InnerTubeClient(session: URLSession(configuration: configuration), retryBaseDelay: .zero)
+            }
+        #endif
+        return .shared
+    }
+}
+
+#if DEBUG
+    /// Exercise the actual offline UI without depending on DNS, Wi-Fi or a live catalogue.
+    private final class OfflineCatalogProtocol: URLProtocol {
+        override static func canInit(with request: URLRequest) -> Bool { true }
+        override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+        override func startLoading() {
+            client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+        }
+        override func stopLoading() {}
+    }
+#endif

@@ -78,7 +78,7 @@ final class ListenTogetherModel {
     /// What the system share sheet sends: the link and the spoken-aloud code together.
     var shareMessage: String? {
         guard let code = state.code else { return nil }
-        return inviteLink(for: code) + "\n\n" + L10n.listenTogetherShareText(code)
+        return inviteLink(for: code) + "\n\n" + tr(.listenTogetherShareText(code))
     }
 
     // MARK: Lifecycle
@@ -302,12 +302,12 @@ extension PartyServerURLError {
     /// ListenTogetherScreen.kt's `ServerUrlError.toMessageRes`.
     var message: String {
         switch self {
-        case .whitespace: return L10n.listenTogetherErrWhitespace
-        case .invalidScheme, .invalidHost, .malformed: return L10n.listenTogetherInvalidServerUrl
-        case .invalidPort: return L10n.listenTogetherErrInvalidPort
-        case .invalidPath: return L10n.listenTogetherErrInvalidPath
-        case .hasQuery: return L10n.listenTogetherErrNoQuery
-        case .hasFragment: return L10n.listenTogetherErrNoFragment
+        case .whitespace: return tr(.listenTogetherErrWhitespace)
+        case .invalidScheme, .invalidHost, .malformed: return tr(.listenTogetherInvalidServerUrl)
+        case .invalidPort: return tr(.listenTogetherErrInvalidPort)
+        case .invalidPath: return tr(.listenTogetherErrInvalidPath)
+        case .hasQuery: return tr(.listenTogetherErrNoQuery)
+        case .hasFragment: return tr(.listenTogetherErrNoFragment)
         }
     }
 }
@@ -321,10 +321,10 @@ enum PartyText {
 
     /// Whether this device is actually keeping up, and how well (`connectionLine`).
     static func connectionLine(_ state: PartySessionState) -> String {
-        if state.connection != .live { return L10n.listenTogetherReconnecting }
+        if state.connection != .live { return tr(.listenTogetherReconnecting) }
         // Live, but the clock not yet measured: the position is the server's last word on it.
-        if !state.clockSynced { return L10n.listenTogetherSyncingClock }
-        return L10n.listenTogetherInSync(Int(state.roundTripMs))
+        if !state.clockSynced { return tr(.listenTogetherSyncingClock) }
+        return tr(.listenTogetherInSync(Int(state.roundTripMs)))
     }
 
     /// The subtitle of the Now playing row: artist · position / duration, then the sync line.

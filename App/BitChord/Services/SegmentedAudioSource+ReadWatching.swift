@@ -2,6 +2,17 @@ import AudioCache
 import BitChordCore
 import Downloads
 import Foundation
+import os
+
+private struct ReadProgressState: Sendable {
+    var total: Int64 = 0
+    var window: Int64 = 0
+}
+
+private struct LinksInner: Sendable {
+    var current: SegmentedAudioSource.Links.State
+    var renewing: Task<SegmentedAudioSource.Links.State, Error>?
+}
 
 extension SegmentedAudioSource {
 
@@ -35,25 +46,23 @@ extension SegmentedAudioSource {
     struct StalledRead: Error {}
 
     /// How far one slice's read has come, across its attempts.
-    final class ReadProgress: @unchecked Sendable {
-        private let lock = NSLock()
-        private var total: Int64 = 0
-        private var window: Int64 = 0
+    final class ReadProgress: Sendable {
+        private let state = OSAllocatedUnfairLock(initialState: ReadProgressState())
 
-        var arrived: Int64 { lock.withLock { total } }
+        var arrived: Int64 { state.withLock { $0.total } }
 
         func add(_ count: Int64) {
-            lock.withLock {
-                total += count
-                window += count
+            state.withLock { state in
+                state.total += count
+                state.window += count
             }
         }
 
         /// The bytes since the last call.
         func takeWindow() -> Int64 {
-            lock.withLock {
-                defer { window = 0 }
-                return window
+            state.withLock { state in
+                defer { state.window = 0 }
+                return state.window
             }
         }
     }
@@ -81,7 +90,7 @@ extension SegmentedAudioSource {
     }
 
     /// The segment links in use, shared by every read of one source.
-    final class Links: @unchecked Sendable {
+    final class Links: Sendable {
         struct State: Sendable {
             let parts: [Part]
             let headers: [String: String]
@@ -94,49 +103,47 @@ extension SegmentedAudioSource {
             var isExpired: Bool { expiresAt.map { Date().addingTimeInterval(60) >= $0 } ?? false }
         }
 
-        private let lock = NSLock()
-        private var current: State
-        private var renewing: Task<State, Error>?
+        private let lock: OSAllocatedUnfairLock<LinksInner>
 
-        init(_ state: State) { current = state }
+        init(_ state: State) { lock = OSAllocatedUnfairLock(initialState: LinksInner(current: state)) }
 
-        var state: State { lock.withLock { current } }
+        var state: State { lock.withLock { $0.current } }
 
         func renew(from stale: State, with work: @escaping @Sendable () async throws -> State) async throws -> State {
-            let task: Task<State, Error> = lock.withLock {
-                if current.generation != stale.generation {
-                    let now = current
+            let task: Task<State, Error> = lock.withLock { inner in
+                if inner.current.generation != stale.generation {
+                    let now = inner.current
                     return Task { now }
                 }
-                if let renewing { return renewing }
+                if let renewing = inner.renewing { return renewing }
                 let task = Task { try await work() }
-                renewing = task
+                inner.renewing = task
                 return task
             }
             do {
-                var fresh = try await task.value
-                return lock.withLock {
-                    if renewing == task {
-                        renewing = nil
-                        fresh.generation = current.generation + 1
-                        current = fresh
+                let fresh = try await task.value
+                return lock.withLock { inner in
+                    if inner.renewing == task {
+                        inner.renewing = nil
+                        var updated = fresh
+                        updated.generation = inner.current.generation + 1
+                        inner.current = updated
                     }
-                    return current
+                    return inner.current
                 }
             } catch {
-                lock.withLock { if renewing == task { renewing = nil } }
+                lock.withLock { if $0.renewing == task { $0.renewing = nil } }
                 throw error
             }
         }
     }
 }
 
-final class LockedLength: @unchecked Sendable {
-    let lock = NSLock()
-    private var stored: Int64?
+final class LockedLength: Sendable {
+    private let stored = OSAllocatedUnfairLock<Int64?>(initialState: nil)
     var value: Int64? {
-        get { lock.withLock { stored } }
-        set { lock.withLock { stored = newValue } }
+        get { stored.withLock { $0 } }
+        set { stored.withLock { $0 = newValue } }
     }
 }
 

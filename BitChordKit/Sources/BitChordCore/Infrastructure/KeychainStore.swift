@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import os
 
 // Replaces Android's EncryptedSharedPreferences / AuthStore (PORTING §4: Keychain for secrets).
 
@@ -45,9 +46,9 @@ public enum KeychainError: Error, Equatable, Sendable {
 
 /// Generic-password Keychain items under one service name.
 ///
-/// Items are `kSecAttrAccessibleAfterFirstUnlock` by default so background playback (scrobbling,
-/// stream resolution for a signed-in account) can read them while the phone is locked. They are
-/// not synchronised to iCloud Keychain.
+/// Items are `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` by default so background playback
+/// (scrobbling, stream resolution for a signed-in account) can read them while the phone is locked,
+/// without migrating secrets in unencrypted backups or iCloud Keychain.
 public struct KeychainStore: CredentialStoring {
     public let service: String
     public let accessGroup: String?
@@ -64,7 +65,7 @@ public struct KeychainStore: CredentialStoring {
     public init(service: String = KeychainStore.defaultService, accessGroup: String? = nil) {
         self.service = service
         self.accessGroup = accessGroup
-        self.accessible = kSecAttrAccessibleAfterFirstUnlock as String
+        self.accessible = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String
     }
 
     public func data(forKey key: String) throws -> Data? {
@@ -92,15 +93,24 @@ public struct KeychainStore: CredentialStoring {
             kSecValueData as String: data,
             kSecAttrAccessible as String: accessible
         ]
+        let addItem = {
+            var add = baseQuery(key: key)
+            add.merge(update) { _, new in new }
+            let added = SecItemAdd(add as CFDictionary, nil)
+            guard added == errSecSuccess else { throw KeychainError.unexpectedStatus(added) }
+        }
         let status = SecItemUpdate(baseQuery(key: key) as CFDictionary, update as CFDictionary)
         switch status {
         case errSecSuccess:
             return
         case errSecItemNotFound:
-            var add = baseQuery(key: key)
-            add.merge(update) { _, new in new }
-            let added = SecItemAdd(add as CFDictionary, nil)
-            guard added == errSecSuccess else { throw KeychainError.unexpectedStatus(added) }
+            try addItem()
+        case errSecParam, errSecDuplicateItem:
+            let deleted = SecItemDelete(baseQuery(key: key) as CFDictionary)
+            guard deleted == errSecSuccess || deleted == errSecItemNotFound else {
+                throw KeychainError.unexpectedStatus(deleted)
+            }
+            try addItem()
         default:
             throw KeychainError.unexpectedStatus(status)
         }
@@ -149,24 +159,23 @@ public struct KeychainStore: CredentialStoring {
 }
 
 /// A ``CredentialStoring`` that forgets everything when released. For tests and SwiftUI previews.
-public final class InMemoryCredentialStore: CredentialStoring, @unchecked Sendable {
-    private let lock = NSLock()
-    private var items: [String: Data]
+public final class InMemoryCredentialStore: CredentialStoring, Sendable {
+    private let items: OSAllocatedUnfairLock<[String: Data]>
 
     public init(_ strings: [String: String] = [:]) {
-        items = strings.mapValues { Data($0.utf8) }
+        items = OSAllocatedUnfairLock(initialState: strings.mapValues { Data($0.utf8) })
     }
 
     public func data(forKey key: String) throws -> Data? {
-        lock.withLock { items[key] }
+        items.withLock { $0[key] }
     }
 
     public func setData(_ data: Data?, forKey key: String) throws {
-        lock.withLock { items[key] = data }
+        items.withLock { $0[key] = data }
     }
 
     /// Every stored key, sorted.
     public var keys: [String] {
-        lock.withLock { items.keys.sorted() }
+        items.withLock { $0.keys.sorted() }
     }
 }

@@ -93,8 +93,8 @@ private struct BandFader: View {
         }
         .frame(width: 34, height: height)
         .accessibilityElement()
-        .accessibilityLabel("\(frequency) Hz")
-        .accessibilityValue(L10n.loudnessGainDb(EqualizerMath.formatGain(value)))
+        .accessibilityLabel(Text(verbatim: "\(frequency) Hz"))
+        .accessibilityValue(tr(.loudnessGainDb(EqualizerMath.formatGain(value))))
         .accessibilityAdjustableAction { direction in
             switch direction {
             case .increment: onChange(EqualizerMath.snapGain(value + 0.5))
@@ -119,13 +119,13 @@ struct BalanceControl: View {
     var body: some View {
         VStack(spacing: 10) {
             HStack {
-                Text(L10n.equalizerBalanceLeft)
+                Text(tr(.equalizerBalanceLeft))
                 Spacer()
                 Text(EqualizerMath.formatBalance(balance))
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
                 Spacer()
-                Text(L10n.equalizerBalanceRight)
+                Text(tr(.equalizerBalanceRight))
             }
             GeometryReader { proxy in
                 let usable = proxy.size.width - knobRadius * 2
@@ -164,7 +164,7 @@ struct BalanceControl: View {
             }
             .frame(height: knobRadius * 2 + 8)
             .accessibilityElement()
-            .accessibilityLabel(L10n.equalizerBalance)
+            .accessibilityLabel(tr(.equalizerBalance))
             .accessibilityValue(EqualizerMath.formatBalance(balance))
             .accessibilityAdjustableAction { direction in
                 switch direction {

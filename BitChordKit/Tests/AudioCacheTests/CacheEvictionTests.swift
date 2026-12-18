@@ -202,9 +202,10 @@ final class CacheEvictionTests: XCTestCase {
             }
             await cache.flush()
         }
+        let targetLimit = 4 * mebibyte
         let smaller = try makeCache(
-            directory: directory, limit: 4 * mebibyte, headBytes: 0, headBudget: 0, clock: clock)
-        await eventually { await smaller.usage().cachedBytes <= 4 * self.mebibyte }
+            directory: directory, limit: targetLimit, headBytes: 0, headBudget: 0, clock: clock)
+        await eventually { await smaller.usage().cachedBytes <= targetLimit }
         let oldest = await smaller.isFullyCached(.youtube(videoId: "t0"))
         let newest = await smaller.isFullyCached(.youtube(videoId: "t3"))
         XCTAssertFalse(oldest)

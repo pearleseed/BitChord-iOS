@@ -63,8 +63,8 @@ extension AutomixAudioDecoder {
             } catch {
                 logger.debug(
                     """
-                    No readable duration in \(local.lastPathComponent, privacy: .public):\
-                     \(error.localizedDescription, privacy: .public)
+                    No readable duration in \(local.lastPathComponent, privacy: .private):\
+                     \(error.localizedDescription, privacy: .private)
                     """
                 )
                 return nil
@@ -135,6 +135,8 @@ extension AutomixAudioDecoder {
 
     /// Reduces each decoded buffer as it arrives, so a whole-track decode never holds the
     /// interleaved multichannel audio at once — only what the caller actually keeps.
+    ///
+    /// SAFETY: Owned and mutated exclusively on the caller's single decode queue (one decode per sink).
     class PCMSink: @unchecked Sendable {
         func consume(_ interleaved: UnsafeBufferPointer<Float>, channels: Int) {}
         /// Frames consumed so far.
@@ -148,6 +150,8 @@ extension AutomixAudioDecoder {
     }
 
     /// Downmixes to mono: the mean of every channel.
+    ///
+    /// SAFETY: Inherits single-decode-queue confinement from `PCMSink`.
     final class MonoSink: PCMSink, @unchecked Sendable {
         var samples: [Float] = []
 
@@ -165,6 +169,8 @@ extension AutomixAudioDecoder {
     }
 
     /// Keeps the first two channels apart; a mono source is duplicated onto both sides.
+    ///
+    /// SAFETY: Inherits single-decode-queue confinement from `PCMSink`.
     final class StereoSink: PCMSink, @unchecked Sendable {
         var left: [Float] = []
         var right: [Float] = []
@@ -197,7 +203,8 @@ extension AutomixAudioDecoder {
         do {
             local = try await fetcher.localCopy(of: url)
         } catch {
-            logger.debug("Could not fetch a remote asset for decoding: \(error.localizedDescription, privacy: .public)")
+            logger.debug(
+                "Could not fetch a remote asset for decoding: \(error.localizedDescription, privacy: .private)")
             return nil
         }
         defer { try? FileManager.default.removeItem(at: local) }
@@ -224,8 +231,8 @@ extension AutomixAudioDecoder {
             } catch {
                 logger.debug(
                     """
-                    Could not open \(local.lastPathComponent, privacy: .public):\
-                     \(error.localizedDescription, privacy: .public)
+                    Could not open \(local.lastPathComponent, privacy: .private):\
+                     \(error.localizedDescription, privacy: .private)
                     """
                 )
                 return nil

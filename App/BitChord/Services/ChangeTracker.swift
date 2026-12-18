@@ -9,6 +9,37 @@ import Observation
 /// main-actor turn, coalescing a burst of writes (a preset writing seven bands) into one call.
 @MainActor
 final class ChangeTracker {
+    @MainActor
+    private protocol AnyRunner: AnyObject, Sendable {
+        func prime()
+        func step()
+    }
+
+    @MainActor
+    private final class Runner<Value: Equatable>: AnyRunner {
+        let read: @MainActor () -> Value
+        let apply: @MainActor (Value) -> Void
+        var last: Value
+
+        init(read: @escaping @MainActor () -> Value, initial: Bool, apply: @escaping @MainActor (Value) -> Void) {
+            self.read = read
+            self.apply = apply
+            let first = read()
+            self.last = first
+            if initial { apply(first) }
+        }
+
+        func prime() {
+            _ = read()
+        }
+
+        func step() {
+            let now = read()
+            if now != last { apply(now) }
+            last = now
+        }
+    }
+
     private var cancelled = false
 
     /// Starts tracking. `apply` runs once now with the current value unless `initial` is false.
@@ -19,26 +50,22 @@ final class ChangeTracker {
         apply: @escaping @MainActor (Value) -> Void
     ) -> ChangeTracker {
         let tracker = ChangeTracker()
-        let first = read()
-        if initial { apply(first) }
-        tracker.arm(read: read, last: first, apply: apply)
+        let runner = Runner(read: read, initial: initial, apply: apply)
+        tracker.arm(runner)
         return tracker
     }
 
     func cancel() { cancelled = true }
 
-    private func arm<Value: Equatable>(
-        read: @escaping @MainActor () -> Value, last: Value, apply: @escaping @MainActor (Value) -> Void
-    ) {
+    private func arm(_ runner: any AnyRunner) {
         guard !cancelled else { return }
         withObservationTracking {
-            _ = read()
-        } onChange: { [weak self] in
-            Task { @MainActor [weak self] in
+            runner.prime()
+        } onChange: { [weak self, runner] in
+            Task { @MainActor [weak self, runner] in
                 guard let self, !self.cancelled else { return }
-                let now = read()
-                if now != last { apply(now) }
-                self.arm(read: read, last: now, apply: apply)
+                runner.step()
+                self.arm(runner)
             }
         }
     }

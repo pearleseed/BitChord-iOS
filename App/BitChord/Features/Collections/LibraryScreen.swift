@@ -18,7 +18,7 @@ struct LibraryScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
 
-    private var store: CollectionsStore { CollectionsStore.shared(for: model) }
+    private var store: CollectionsStore { model.collectionsStore }
 
     var body: some View {
         let store = store
@@ -46,8 +46,8 @@ struct LibraryScreen: View {
                     onLongPress: longPress,
                     leading: {
                         NewShelfCard(
-                            label: L10n.importSpotifyPlaylist,
-                            subtitle: L10n.spotifyPublicPlaylistSubtitle,
+                            label: tr(.importSpotifyPlaylist),
+                            subtitle: tr(.spotifyPublicPlaylistSubtitle),
                             symbol: "square.and.arrow.down",
                             identifier: "library.importSpotify"
                         ) {
@@ -70,8 +70,8 @@ struct LibraryScreen: View {
                         onLongPress: { _ in },
                         leading: {
                             NewShelfCard(
-                                label: L10n.spotifyLikedSongs,
-                                subtitle: model.spotifyLibrary.profile?.displayName ?? L10n.spotifyLibrary,
+                                label: tr(.spotifyLikedSongs),
+                                subtitle: model.spotifyLibrary.profile?.displayName ?? tr(.spotifyLibrary),
                                 symbol: "heart.fill",
                                 identifier: "library.spotifyLikedSongs"
                             ) {
@@ -83,7 +83,7 @@ struct LibraryScreen: View {
                     )
                 }
                 if !store.service.isSignedIn {
-                    MessageState(message: L10n.librarySignInDescription, actionLabel: L10n.signIn) {
+                    MessageState(message: tr(.librarySignInDescription), actionLabel: tr(.signIn)) {
                         model.router.present(.googleSignIn)
                     }
                 } else {
@@ -91,7 +91,7 @@ struct LibraryScreen: View {
                     case .loading:
                         ForEach(0..<3, id: \.self) { _ in ShelfSkeleton().padding(.bottom, 26) }
                     case .error(let message):
-                        MessageState(message: message, actionLabel: L10n.retry) {
+                        MessageState(message: message, actionLabel: tr(.retry)) {
                             Task { await store.loadLibrary() }
                         }
                     case .success(let page):
@@ -101,7 +101,7 @@ struct LibraryScreen: View {
             }
         }
         .collectionsListBottomInset()
-        .navigationTitle(L10n.library)
+        .navigationTitle(tr(.library))
         .navigationBarTitleDisplayMode(.large)
         .refreshable {
             async let replay: Void = store.loadReplay()
@@ -147,7 +147,7 @@ struct LibraryScreen: View {
         LibraryGridShelf(
             shelf: shelf, pinned: pinned, onOpen: open, onLongPress: longPress,
             leading: {
-                NewShelfCard(label: L10n.newPlaylist, subtitle: L10n.savedToYoutubeMusic) {
+                NewShelfCard(label: tr(.newPlaylist), subtitle: tr(.savedToYoutubeMusic)) {
                     model.router.present(.playlistPicker([]))
                 }
             }, onShowAll: { showAll(shelf) })
@@ -186,7 +186,7 @@ enum LibraryShelves {
         let items = playlists.map { playlist in
             let subtitle: String = {
                 if let count = playlist.trackCount {
-                    return L10n.songCountPlural(count)
+                    return tr(.songCountPlural(count))
                 }
                 return playlist.ownerName
             }()
@@ -198,14 +198,14 @@ enum LibraryShelves {
                 browseId: playlist.id
             )
         }
-        return HomeShelf(title: L10n.spotifyLibrary, items: items)
+        return HomeShelf(title: tr(.spotifyLibrary), items: items)
     }
 
     static func importedPlaylists(_ playlists: [ImportedCataloguePlaylist]) -> HomeShelf {
         let items = playlists.map { playlist in
             ShelfItem(
                 title: playlist.title,
-                subtitle: playlist.subtitle.isEmpty ? L10n.songCountPlural(playlist.tracks.count) : playlist.subtitle,
+                subtitle: playlist.subtitle.isEmpty ? tr(.songCountPlural(playlist.tracks.count)) : playlist.subtitle,
                 thumbnailUrl: playlist.thumbnailUrl,
                 videoId: nil,
                 browseId: playlist.browseId
@@ -221,29 +221,29 @@ enum LibraryShelves {
     static func onDevice(settings: AppSettings, downloadedPlaylists: [SavedCollection]) -> HomeShelf {
         let remotes: [ShelfItem] = [
             ShelfItem(
-                title: L10n.webdav,
-                subtitle: settings.webdavUrl.isEmpty ? L10n.webdavNotConfigured : L10n.webdavSubtitle,
+                title: tr(.webdav),
+                subtitle: settings.webdavUrl.isEmpty ? tr(.webdavNotConfigured) : tr(.webdavSubtitle),
                 thumbnailUrl: nil, videoId: nil, browseId: LocalBrowseID.webDAV),
             ShelfItem(
-                title: L10n.smb,
+                title: tr(.smb),
                 subtitle: settings.smbHost.isEmpty || settings.smbShare.isEmpty
-                    ? L10n.smbNotConfigured : L10n.smbSubtitle,
+                    ? tr(.smbNotConfigured) : tr(.smbSubtitle),
                 thumbnailUrl: nil, videoId: nil, browseId: LocalBrowseID.smb)
         ]
         let playlists = downloadedPlaylists.map { playlist in
             ShelfItem(
                 title: playlist.title,
-                subtitle: playlist.subtitle.isEmpty ? L10n.downloadedPlaylist : playlist.subtitle,
+                subtitle: playlist.subtitle.isEmpty ? tr(.downloadedPlaylist) : playlist.subtitle,
                 thumbnailUrl: playlist.thumbnailUrl, videoId: nil, browseId: LocalBrowseID.playlistPrefix + playlist.id)
         }
         return HomeShelf(
-            title: L10n.onDevice,
+            title: tr(.onDevice),
             items: [
                 ShelfItem(
-                    title: L10n.downloads, subtitle: L10n.downloadedSongs, thumbnailUrl: nil, videoId: nil,
+                    title: tr(.downloads), subtitle: tr(.downloadedSongs), thumbnailUrl: nil, videoId: nil,
                     browseId: LocalBrowseID.downloads),
                 ShelfItem(
-                    title: L10n.localMusic, subtitle: L10n.audioFilesOnDevice, thumbnailUrl: nil, videoId: nil,
+                    title: tr(.localMusic), subtitle: tr(.audioFilesOnDevice), thumbnailUrl: nil, videoId: nil,
                     browseId: LocalBrowseID.all)
             ]
                 + (settings.showCacheFolder

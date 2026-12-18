@@ -6,6 +6,7 @@ import XCTest
 /// -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:BitChordUITests/SearchVerifyTests`.
 /// Results come from the live YouTube Music, so the last step waits for a row but keeps its
 /// screenshot either way: a stall shows up in the evidence instead of hiding behind a timeout.
+@MainActor
 final class SearchVerifyTests: XCTestCase {
     func testSearchingAQueryShowsResults() {
         continueAfterFailure = false

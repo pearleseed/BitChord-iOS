@@ -72,6 +72,7 @@ public actor InnerTubeClient {
     /// The shell fetch in flight, keyed by the cookie it was started for, so concurrent requests
     /// share one fetch (Android's scope mutex).
     private var scopeFetch: (cookie: String, task: Task<InnerTubeSessionScope?, Never>)?
+    var visitorFetch: (generation: Int, task: Task<String?, Never>)?
 
     /// - Parameters:
     ///   - session: the HTTP session (tests pass a `URLProtocolStub` session).
@@ -123,7 +124,10 @@ extension InnerTubeClient {
             visitorData = nil
             visitorDataIsSessionBound = false
             channelOverride = nil
+            scopeFetch?.task.cancel()
             scopeFetch = nil
+            visitorFetch?.task.cancel()
+            visitorFetch = nil
         }
         cookie = newValue
     }
@@ -286,6 +290,7 @@ extension InnerTubeClient {
     public func refreshSessionScope() async {
         guard cookie != nil else { return }
         scope = nil
+        scopeFetch?.task.cancel()
         scopeFetch = nil
         await ensureSessionScope()
     }
@@ -335,33 +340,22 @@ extension InnerTubeClient {
     static func sessionScope(fromShell html: String) -> (
         scope: InnerTubeSessionScope, visitorData: String?, signedIn: Bool
     )? {
-        // The one value that must not be guessed. A shell that says it is signed out either has a
-        // dead cookie or was served to nobody in particular; its DATASYNC_ID belongs to no account.
-        let signedIn = ShellConfig.loggedIn.firstGroup(in: html) == "true"
-        let clientVersion = ShellConfig.clientVersion.firstGroup(in: html)
+        let parsed = YouTubeShellScraper.parse(html)
+        let signedIn = parsed.loggedIn == true
+        let clientVersion = parsed.clientVersion
         guard signedIn else {
-            // Still worth the client version — that part is true either way.
             return clientVersion.map {
                 (InnerTubeSessionScope(dataSyncId: nil, pageId: nil, authUser: "0", clientVersion: $0), nil, false)
             }
         }
-        let pageId = ShellConfig.pageId.firstGroup(in: html).nonBlank
-        let dataSyncId = pageId ?? YouTubeWebLogin.normalizeDataSyncId(ShellConfig.dataSyncId.firstGroup(in: html))
-        let authUser = ShellConfig.sessionIndex.firstGroup(in: html).nonBlank
-        let visitor = ShellConfig.visitorData.firstGroup(in: html).nonBlank
+        let pageId = parsed.delegatedSessionId.nonBlank
+        let dataSyncId = pageId ?? YouTubeWebLogin.normalizeDataSyncId(parsed.dataSyncId)
+        let authUser = parsed.sessionIndex.nonBlank
+        let visitor = parsed.visitorData.nonBlank
         return (
             InnerTubeSessionScope(
                 dataSyncId: dataSyncId, pageId: pageId, authUser: authUser ?? "0", clientVersion: clientVersion),
             visitor, true
         )
-    }
-
-    enum ShellConfig {
-        static let loggedIn = TextPattern(#""LOGGED_IN"\s*:\s*(true|false)"#)
-        static let dataSyncId = TextPattern(#""DATASYNC_ID"\s*:\s*"([^"]+)""#)
-        static let pageId = TextPattern(#""DELEGATED_SESSION_ID"\s*:\s*"([^"]+)""#)
-        static let sessionIndex = TextPattern(#""SESSION_INDEX"\s*:\s*"?(\d+)"#)
-        static let visitorData = TextPattern(#""VISITOR_DATA"\s*:\s*"([^"]+)""#)
-        static let clientVersion = TextPattern(#""INNERTUBE_CLIENT_VERSION"\s*:\s*"([^"]+)""#)
     }
 }

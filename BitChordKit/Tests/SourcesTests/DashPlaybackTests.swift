@@ -1,5 +1,6 @@
 import AVFoundation
 import BitChordCore
+import BitChordTestSupport
 import XCTest
 
 @testable import Sources
@@ -119,13 +120,9 @@ final class DashPlaybackTests: XCTestCase {
     /// it held. Callers keep their own assertion, so a condition that never holds is a failure, not
     /// a silently skipped check. Polling (rather than KVO) keeps the wait self-contained; the
     /// generous deadline, not the sleep, is what absorbs a loaded machine.
-    private static func wait(upTo timeout: TimeInterval, _ condition: @escaping () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if condition() { return true }
-            try? await Task.sleep(nanoseconds: 50_000_000)
-        }
-        return condition()
+    @MainActor
+    private static func wait(upTo timeout: TimeInterval, _ condition: @MainActor () -> Bool) async -> Bool {
+        await eventuallyOnMain(timeout: .seconds(timeout), pollInterval: .milliseconds(50), condition)
     }
 
     // MARK: fMP4 from AVAssetWriter
@@ -190,7 +187,7 @@ final class DashPlaybackTests: XCTestCase {
         let chunk = 4_096
         var written = 0
         while written < totalFrames {
-            while !input.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 1_000_000) }
+            while !input.isReadyForMoreMediaData { await Task.yield() }
             let frames = min(chunk, totalFrames - written)
             var samples = [Float](repeating: 0, count: frames * 2)
             for frame in 0..<frames {

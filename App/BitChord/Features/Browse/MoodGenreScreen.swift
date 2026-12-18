@@ -24,7 +24,7 @@ struct MoodGenreScreen: View {
                     case .loading:
                         FeedSkeleton(width: proxy.size.width)
                     case .error(let message):
-                        BrowseMessage(message: message, actionTitle: L10n.retry) { reload() }
+                        BrowseMessage(message: message, actionTitle: tr(.retry)) { reload() }
                     case .success(let shelves):
                         LazyVStack(alignment: .leading, spacing: 0) {
                             ForEach(Array(shelves.enumerated()), id: \.offset) { index, shelf in

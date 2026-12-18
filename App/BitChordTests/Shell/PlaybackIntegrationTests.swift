@@ -10,6 +10,7 @@ import PlaybackPolicy
 import PlaybackQueue
 import Sources
 import XCTest
+import os
 
 @testable import BitChord
 
@@ -166,22 +167,27 @@ final class AutomixPlannerWiringTests: XCTestCase {
         let incoming = try RecordedAnalyses.recorded("soundhelix-song-2", as: "shSong00002", test: self)
         analyzer.analyses = ["shSong00001": outgoing, "shSong00002": incoming]
 
-        var available = true
-        var digestMatches = false
+        let modelGate = OSAllocatedUnfairLock(initialState: (available: true, digestMatches: false))
         let planner = AutomixTransitionPlanner(
-            canAnalyzeModels: { AnalysisModelPolicy.canAnalyze(available: available, digestMatches: digestMatches) },
+            canAnalyzeModels: {
+                modelGate.withLock {
+                    AnalysisModelPolicy.canAnalyze(available: $0.available, digestMatches: $0.digestMatches)
+                }
+            },
             analyzer: { analyzer }
         )
         let first = Song(videoId: "shSong00001", title: "Song 1", artist: "SoundHelix")
         let second = Song(videoId: "shSong00002", title: "Song 2", artist: "SoundHelix")
 
+        let specAt: (TimeInterval) throws -> TransitionSpec = { position in
+            try XCTUnwrap(
+                planner.transitionSpec(
+                    for: self.context(
+                        outgoing: first, incoming: second, position: position, duration: outgoing.duration,
+                        incomingDuration: incoming.duration)))
+        }
         // Corrupt/digest-mismatched asset: stays on plain crossfade, never spins up analyzer or smart preview.
-        let fallback = try XCTUnwrap(
-            planner.transitionSpec(
-                for: context(
-                    outgoing: first, incoming: second, position: 30, duration: outgoing.duration,
-                    incomingDuration: incoming.duration
-                )))
+        let fallback = try specAt(30)
         XCTAssertFalse(planner.hasAnalyzer, "invalid assets must not lazily spin up the analyzer")
         XCTAssertTrue(analyzer.requested.isEmpty)
         XCTAssertFalse(fallback.isRealMix)
@@ -194,25 +200,15 @@ final class AutomixPlannerWiringTests: XCTestCase {
         XCTAssertNil(planner.mixPreview)
 
         // Once assets validate, smart mix and memoized preview publishing resume normally.
-        digestMatches = true
-        let smart = try XCTUnwrap(
-            planner.transitionSpec(
-                for: context(
-                    outgoing: first, incoming: second, position: 30, duration: outgoing.duration,
-                    incomingDuration: incoming.duration
-                )))
+        modelGate.withLock { $0.digestMatches = true }
+        let smart = try specAt(30)
         XCTAssertTrue(smart.isRealMix)
         XCTAssertNotNil(planner.mixPreview)
         XCTAssertEqual(planner.previewBuildCount, 1)
 
         // If assets become unavailable later, plain crossfade returns and preview clears immediately.
-        available = false
-        let reverted = try XCTUnwrap(
-            planner.transitionSpec(
-                for: context(
-                    outgoing: first, incoming: second, position: 35, duration: outgoing.duration,
-                    incomingDuration: incoming.duration
-                )))
+        modelGate.withLock { $0.available = false }
+        let reverted = try specAt(35)
         XCTAssertFalse(reverted.isRealMix)
         XCTAssertEqual(reverted.overlap, 6, accuracy: 0.01)
         XCTAssertNil(planner.mixPreview)
@@ -220,14 +216,14 @@ final class AutomixPlannerWiringTests: XCTestCase {
 
     func testNothingIsMeasuredWhileStopped() {
         let analyzer = RecordedAnalyses()
-        var stopped = true
-        let planner = AutomixTransitionPlanner(isStopped: { stopped }, analyzer: { analyzer })
+        let stopped = OSAllocatedUnfairLock(initialState: true)
+        let planner = AutomixTransitionPlanner(isStopped: { stopped.withLock { $0 } }, analyzer: { analyzer })
         let first = Song(videoId: "stopped0001", title: "One", artist: "A")
         let second = Song(videoId: "stopped0002", title: "Two", artist: "B")
         _ = planner.transitionSpec(
             for: context(outgoing: first, incoming: second, position: 10, duration: 200, incomingDuration: 180))
         XCTAssertTrue(analyzer.requested.isEmpty, "a party (or Automix off) measures nothing")
-        stopped = false
+        stopped.withLock { $0 = false }
         _ = planner.transitionSpec(
             for: context(outgoing: first, incoming: second, position: 10, duration: 200, incomingDuration: 180))
         XCTAssertEqual(analyzer.requested.count, 2)
@@ -316,6 +312,7 @@ final class AudioCacheRenditionsTests: XCTestCase {
     /// track's dead link survives it. A track the cache evicted and nobody refreshes again still
     /// doesn't keep its bytes on disk through its link: the next refresh past the sweep interval
     /// sweeps it.
+    @MainActor
     func testADeadLinkNobodyRefreshesIsSweptOnceTheIntervalPasses() async throws {
         let directory = makeTemporaryDirectory(self)
         let cache = try AudioStreamCache(

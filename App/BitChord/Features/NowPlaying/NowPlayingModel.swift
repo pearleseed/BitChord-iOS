@@ -96,6 +96,7 @@ final class NowPlayingModel {
     @ObservationIgnored private var mixOutgoingURL: URL?
     @ObservationIgnored private var lastRenderedArtwork: (trackID: String, image: UIImage)?
     @ObservationIgnored private var highlightGeneration: UInt64 = 0
+    @ObservationIgnored private var highlightEntryID: String?
 
     init(
         restoring screen: LastPlayerScreen = .main, lyrics: CurrentTrackLyrics? = nil,
@@ -283,10 +284,32 @@ final class NowPlayingModel {
         return min(seconds, duration)
     }
 
+    #if DEBUG
+        /// `-nowPlayingPane lyrics|queue` and `-nowPlayingSheet output|pipeline` open the player on a
+        /// given surface, for screenshots and manual checks.
+        private func applyDebugLaunchArguments() {
+            let arguments = UserDefaults.standard
+            if let pane = arguments.string(forKey: "nowPlayingPane") {
+                switch pane {
+                case "lyrics": panes.openLyrics()
+                case "queue": panes.openQueue()
+                default: panes.showMain()
+                }
+            }
+            if let sheet = arguments.string(forKey: "nowPlayingSheet") {
+                self.sheet = NowPlayingSheet(name: sheet)
+            }
+        }
+    #endif
+}
+
+extension NowPlayingModel {
+
     /// Drops the current highlight and invalidates any in-flight lookup so late responses cannot
     /// appear on or seek a subsequent track.
     func clearHighlight() {
         highlightGeneration &+= 1
+        highlightEntryID = nil
         highlightMs = nil
         highlightTrackID = nil
     }
@@ -300,6 +323,7 @@ final class NowPlayingModel {
         lookup: (Song) async -> Int64?
     ) async {
         highlightGeneration &+= 1
+        highlightEntryID = song?.id
         let generation = highlightGeneration
         guard showBestPart, let song else {
             highlightMs = nil
@@ -350,11 +374,17 @@ final class NowPlayingModel {
     /// A new track: the swipe, the scrub and the revert cue belonged to the last one, and the
     /// banner starts over. Preserves an active Automix handoff only when this track change is the
     /// handoff itself.
-    func trackDidChange(to trackID: String? = nil, handoff: TransitionHandoff? = nil) {
+    func trackDidChange(
+        to trackID: String? = nil, entryID: String? = nil, handoff: TransitionHandoff? = nil
+    ) {
         scrub.trackDidChange()
         swipeTranslation = 0
         revertCueUntil = nil
-        clearHighlight()
+        // `.task(id: highlightKey)` may start before `.onChange(of: currentSong?.id)` fires;
+        // do not cancel a lookup that already began for this queue entry.
+        if entryID == nil || highlightEntryID != entryID {
+            clearHighlight()
+        }
         hero.trackDidChange()
         let isMatchingHandoff =
             handoff?.isSmartMix == true
@@ -365,22 +395,4 @@ final class NowPlayingModel {
             invalidateMixForSkip()
         }
     }
-
-    #if DEBUG
-        /// `-nowPlayingPane lyrics|queue` and `-nowPlayingSheet output|pipeline` open the player on a
-        /// given surface, for screenshots and manual checks.
-        private func applyDebugLaunchArguments() {
-            let arguments = UserDefaults.standard
-            if let pane = arguments.string(forKey: "nowPlayingPane") {
-                switch pane {
-                case "lyrics": panes.openLyrics()
-                case "queue": panes.openQueue()
-                default: panes.showMain()
-                }
-            }
-            if let sheet = arguments.string(forKey: "nowPlayingSheet") {
-                self.sheet = NowPlayingSheet(name: sheet)
-            }
-        }
-    #endif
 }

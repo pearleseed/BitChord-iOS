@@ -5,20 +5,21 @@ import XCTest
 /// while the completions list takes over the page beneath them.
 ///
 /// Offline-safe: it asserts only on what was typed into the field, never on a network answer.
+@MainActor
 final class SearchTypingUITests: XCTestCase {
     private var app: XCUIApplication!
 
-    override func setUp() {
-        super.setUp()
+    @MainActor
+    override func setUp() async throws {
         continueAfterFailure = false
         app = XCUIApplication()
         app.launchArguments = ["-uitesting"]
         app.launch()
     }
 
-    override func tearDown() {
+    @MainActor
+    override func tearDown() async throws {
         app.terminate()
-        super.tearDown()
     }
 
     /// Tapping the Search tab brings the keyboard up, and the field takes input straight away.
@@ -50,7 +51,9 @@ final class SearchTypingUITests: XCTestCase {
 
         // Long enough for the 180 ms completion debounce (and the 350 ms typeahead one) to land and
         // swap the list out from under the field.
-        Thread.sleep(forTimeInterval: 1.5)
+        let suggestionList = app.collectionViews.firstMatch
+        _ = suggestionList.waitForExistence(timeout: 2)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
         XCTAssertTrue(waitForKeyboard(), "the keyboard came down while typing")
         field.typeText("!")
         XCTAssertEqual(field.value as? String, "daft punk!", "a keystroke after the completions appeared was lost")
@@ -65,11 +68,8 @@ final class SearchTypingUITests: XCTestCase {
     }
 
     private func waitForKeyboard(timeout: TimeInterval = 5) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if app.keyboards.count == 1 { return true }
-            Thread.sleep(forTimeInterval: 0.2)
-        }
-        return false
+        let predicate = NSPredicate { _, _ in self.app.keyboards.count == 1 }
+        return XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: nil)], timeout: timeout)
+            == .completed
     }
 }

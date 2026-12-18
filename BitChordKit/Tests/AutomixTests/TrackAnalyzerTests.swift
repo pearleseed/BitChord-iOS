@@ -152,7 +152,7 @@ final class TrackAnalyzerTests: XCTestCase {
             drained.fulfill()
         }
         // Long enough for the drain marker to be buffered behind the running job.
-        try await Task.sleep(nanoseconds: 100_000_000)
+        for _ in 0..<8 { await Task.yield() }
         jobs.close()
         gate.continuation.yield(())
 
@@ -276,7 +276,7 @@ final class TrackAnalyzerTests: XCTestCase {
         while !analyzer.isAnalysed("jio-1") && Date() < deadline {
             analyzer.request(trackId: "jio-1", uri: uri, durationSeconds: 30)
             await analyzer.waitUntilIdle()
-            try await Task.sleep(nanoseconds: 20_000_000)
+            await Task.yield()
         }
         XCTAssertTrue(analyzer.analysis(for: "jio-1").isUsable)
         XCTAssertEqual(analyzer.analysis(for: "jio-1").bpm, 124, accuracy: 0.5)
@@ -289,7 +289,7 @@ final class TrackAnalyzerTests: XCTestCase {
         for _ in 0..<3 {
             analyzer.request(trackId: "jio-2", uri: uri, durationSeconds: 60)
             await analyzer.waitUntilIdle()
-            try await Task.sleep(nanoseconds: 20_000_000)
+            await Task.yield()
         }
         XCTAssertEqual(analyzer.state(of: "jio-2"), .waiting)
     }

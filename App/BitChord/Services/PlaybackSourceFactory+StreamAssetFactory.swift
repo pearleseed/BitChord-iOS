@@ -141,8 +141,7 @@ extension PlaybackSourceFactory {
                 // (tapped from a search) starts as with Off.
                 let joins =
                     readsAhead
-                    && (ahead || readAheadStreams.lookup(for: song.videoId, request: wanted, atmosAllowed: atmos) != nil
-                        || readAheadStreams.wentStale(song.videoId, request: wanted, atmosAllowed: atmos))
+                    && (ahead || readAheadStreams.hasLookAhead(for: song.videoId, request: wanted, atmosAllowed: atmos))
                 TrackLog.d(
                     PlaybackSourceFactory.logCategory,
                     "resolving '\(song.title)' (\(wanted.tier))"

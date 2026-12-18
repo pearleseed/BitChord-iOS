@@ -41,18 +41,18 @@ final class ReplayStatsPageTests: XCTestCase {
         XCTAssertEqual(songs.first?.title, "Instant Crush")
         XCTAssertEqual(
             replayGenreRows(for: summary, limit: replayChartLength).first?.artworkUrl, nil, "a genre has no cover")
-        XCTAssertEqual(ReplayText.listening(7_320_000), L10n.hoursMinutesShort(2, 2))
-        XCTAssertEqual(ReplayText.listening(600_000), L10n.minutesShort(10))
-        XCTAssertEqual(ReplayText.listening(100_000_000), L10n.minutesGroupedShort("1,666"))
-        XCTAssertEqual(ReplayText.hour(0), L10n.midnight)
-        XCTAssertEqual(ReplayText.hour(21), L10n.hourPm(9))
+        XCTAssertEqual(ReplayText.listening(7_320_000), tr(.hoursMinutesShort(2, 2)))
+        XCTAssertEqual(ReplayText.listening(600_000), tr(.minutesShort(10)))
+        XCTAssertEqual(ReplayText.listening(100_000_000), tr(.minutesGroupedShort("1,666")))
+        XCTAssertEqual(ReplayText.hour(0), tr(.midnight))
+        XCTAssertEqual(ReplayText.hour(21), tr(.hourPm(9)))
     }
 
     func testTheHeadlineCardsAreLocalizedAndSkipEmptyCategories() {
         var summary = sample()
         let cards = ReplayText.heroCards(summary, periodLabel: "2026")
         XCTAssertEqual(cards.map(\.page), [.minutes, .songs, .artists, .albums])
-        XCTAssertEqual(cards[0].label, L10n.minutesListened)
+        XCTAssertEqual(cards[0].label, tr(.minutesListened))
         XCTAssertEqual(cards[0].value, "391")
         XCTAssertEqual(cards[0].detail, "\(ReplayText.plays(195)) · 2026")
         summary.albums = []
@@ -64,7 +64,7 @@ final class ReplayStatsPageTests: XCTestCase {
         calendar.timeZone = TimeZone(identifier: "UTC")!
         let date = Date(timeIntervalSince1970: 1_790_000_000) // September 2026
         XCTAssertEqual(ReplayText.label(.thisYear, today: date, calendar: calendar), "2026")
-        XCTAssertEqual(ReplayText.label(.allTime), L10n.allTime)
+        XCTAssertEqual(ReplayText.label(.allTime), tr(.allTime))
         XCTAssertTrue(ReplayText.label(.thisMonth, today: date, calendar: calendar).contains("2026"))
         XCTAssertEqual(ReplayText.title(periodLabel: "2026"), "Replay'26")
         XCTAssertEqual(ReplayText.title(periodLabel: "All time"), "Replay · All time")
@@ -179,8 +179,8 @@ final class ReplayStoriesTests: XCTestCase {
         XCTAssertEqual(
             ReplayText.minutesDetail(summary),
             """
-            \(L10n.replayHoursAcross(6, formatted: "6")) across\
-             \(ReplayText.plays(195))\(L10n.replayMostlyAround(L10n.hourPm(9)))
+            \(tr(.replayHoursAcross("6", count: 6))) across\
+             \(ReplayText.plays(195))\(tr(.replayMostlyAround(tr(.hourPm(9)))))
             """
         )
     }
@@ -192,12 +192,12 @@ final class ReplayStoriesTests: XCTestCase {
         summary.totalMs = 105 * 60_000
         summary.totalPlays = 29
         let runs = ReplayText.headline(.minutes, summary: summary, periodLabel: "2026")
-        XCTAssertEqual(runs.filter(\.bold).map(\.text), [L10n.minuteCount(105)])
+        XCTAssertEqual(runs.filter(\.bold).map(\.text), [tr(.minuteCount(105))])
         XCTAssertTrue(
-            ReplayText.minutesDetail(summary).hasPrefix(L10n.hourCount(1) + " "), ReplayText.minutesDetail(summary))
+            ReplayText.minutesDetail(summary).hasPrefix(tr(.hourCount(1)) + " "), ReplayText.minutesDetail(summary))
         let grouped = String(format: "%d", locale: LanguageBundle.locale, 12_345)
         XCTAssertEqual(
-            L10n.replayMinutesValue(12_345, formatted: grouped), L10n.minuteCount(12_345),
+            tr(.replayMinutesValue(grouped, count: 12_345)), tr(.minuteCount(12_345)),
             "a large total keeps its grouping")
     }
 

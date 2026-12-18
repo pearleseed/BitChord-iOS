@@ -18,8 +18,8 @@ extension AudioPlayerEngine {
         // joins that open before the preload lets go of it. Cancelled first, the preload was its only
         // waiter, so the resolve under way was thrown away and started again from nothing.
         let joined = source == nil ? openingAudio[item.id].flatMap { $0.join() ? $0 : nil } : nil
-        loadTask?.cancel()
-        preloadTask?.cancel()
+        tasks.load?.cancel()
+        tasks.preload?.cancel()
         active.clear()
         position = start
         isLoadingItem = true
@@ -39,7 +39,7 @@ extension AudioPlayerEngine {
         }
         updatePlayingState()
         let deck = active
-        loadTask = Task { [weak self] in
+        tasks.load = Task { [weak self] in
             guard let self else {
                 joined?.leave()
                 return
@@ -211,12 +211,6 @@ extension AudioPlayerEngine {
         if openedAudio.count > 4 {
             for key in openedAudio.keys where !keep.contains(key) { openedAudio[key] = nil }
         }
-        if silenceMaps.count > 16 {
-            for key in silenceMaps.keys where !keep.contains(key) { silenceMaps[key] = nil }
-        }
-        for (key, task) in silenceScans where !keep.contains(key) {
-            task.cancel()
-            silenceScans[key] = nil
-        }
+        skipSilenceState.prune(keeping: keep)
     }
 }

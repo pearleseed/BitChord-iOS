@@ -10,7 +10,7 @@ struct JoinPartySheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SheetHeader(title: L10n.listenTogetherJoin, subtitle: L10n.listenTogetherCodeHint)
+            SheetHeader(title: tr(.listenTogetherJoin), subtitle: tr(.listenTogetherCodeHint))
             PartyCodeField(
                 code: model.codeInput, enabled: model.canStart && !model.busy,
                 onChange: model.setCode
@@ -19,7 +19,7 @@ struct JoinPartySheet: View {
             }
             .padding(.top, 22)
             PartyPrimaryButton(
-                title: model.busy ? L10n.listenTogetherJoining : L10n.listenTogetherJoinAction,
+                title: model.busy ? tr(.listenTogetherJoining) : tr(.listenTogetherJoinAction),
                 enabled: model.canStart && !model.busy && model.codeInput.count == PartyLimits.codeLength
             ) {
                 Task { await model.submitCode() }
@@ -40,8 +40,8 @@ struct JoinPartySheet: View {
 struct PartyCodeField: View {
     let code: String
     let enabled: Bool
-    let onChange: (String) -> Void
-    let onSubmit: () -> Void
+    let onChange: @MainActor (String) -> Void
+    let onSubmit: @MainActor () -> Void
 
     @FocusState private var focused: Bool
 
@@ -71,7 +71,7 @@ struct PartyCodeField: View {
                 .foregroundStyle(.clear)
                 .tint(.clear)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .accessibilityLabel(L10n.listenTogetherCode)
+                .accessibilityLabel(tr(.listenTogetherCode))
                 .accessibilityValue(code.map(String.init).joined(separator: " "))
                 .accessibilityIdentifier("party.codeField")
         }
@@ -143,7 +143,7 @@ struct MemberAvatarStack: View {
                     .overlay(Circle().strokeBorder(Color(.systemBackground), lineWidth: 2))
             }
             if extra > 0 {
-                Text("+\(extra)")
+                Text(verbatim: "+\(extra)")
                     .font(.headline)
                     .foregroundStyle(.white)
                     .frame(width: faceSize, height: faceSize)
@@ -167,7 +167,7 @@ struct JoinConfirmSheet: View {
             MemberAvatarStack(members: preview.members, total: preview.memberCount)
             Text(
                 preview.hostName.isEmpty
-                    ? L10n.listenTogetherJoinQuestionUnnamed : L10n.listenTogetherJoinQuestion(preview.hostName)
+                    ? tr(.listenTogetherJoinQuestionUnnamed) : tr(.listenTogetherJoinQuestion(preview.hostName))
             )
             .font(.title2.weight(.bold))
             .multilineTextAlignment(.center)
@@ -176,7 +176,7 @@ struct JoinConfirmSheet: View {
             // Only when the server told us: a server with no preview endpoint answers with a code
             // and nothing else, and "0 of 5 listening" would be inventing a fact.
             if preview.memberCount > 0 {
-                Label(L10n.listenTogetherListening(preview.memberCount, preview.maxMembers), systemImage: "person.fill")
+                Label(tr(.listenTogetherListening(preview.memberCount, preview.maxMembers)), systemImage: "person.fill")
                     .font(.subheadline)
                     .foregroundStyle(Color.accentColor)
                     .padding(.top, 8)
@@ -196,14 +196,14 @@ struct JoinConfirmSheet: View {
             Button {
                 model.sheetDismissed()
             } label: {
-                Text(L10n.listenTogetherNotNow)
+                Text(tr(.listenTogetherNotNow))
                     .font(.headline.weight(.regular))
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, minHeight: 48)
             }
             .buttonStyle(.plain)
             .padding(.top, 4)
-            Text(L10n.listenTogetherPreviewFooter)
+            Text(tr(.listenTogetherPreviewFooter))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -215,8 +215,8 @@ struct JoinConfirmSheet: View {
     }
 
     private var joinTitle: String {
-        if preview.isFull { return L10n.listenTogetherFull }
-        return model.busy ? L10n.listenTogetherJoining : L10n.listenTogetherJoinAction
+        if preview.isFull { return tr(.listenTogetherFull) }
+        return model.busy ? tr(.listenTogetherJoining) : tr(.listenTogetherJoinAction)
     }
 }
 
@@ -232,17 +232,17 @@ struct InviteSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SheetHeader(title: L10n.listenTogetherInviteTitle)
+            SheetHeader(title: tr(.listenTogetherInviteTitle))
             ShareLink(item: shareMessage) {
-                PartyPrimaryLabel(title: L10n.listenTogetherShareLink, systemImage: "link")
+                PartyPrimaryLabel(title: tr(.listenTogetherShareLink), systemImage: "link")
             }
             .buttonStyle(.plain)
             .padding(.top, 20)
             .accessibilityIdentifier("party.shareLink")
             HStack(alignment: .center, spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(L10n.listenTogetherScanQr)
-                    Text(L10n.listenTogetherScanQrSubtitle)
+                    Text(tr(.listenTogetherScanQr))
+                    Text(tr(.listenTogetherScanQrSubtitle))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                     Button(action: onCopyCode) {
@@ -253,7 +253,7 @@ struct InviteSheet: View {
                     }
                     .buttonStyle(.plain)
                     .padding(.top, 10)
-                    .accessibilityLabel(L10n.copyCode)
+                    .accessibilityLabel(tr(.copyCode))
                     .accessibilityValue(code)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

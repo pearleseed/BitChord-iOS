@@ -38,6 +38,8 @@ import os
 ///
 /// iOS limits background CPU: analysis runs while the app is alive (the audio background mode
 /// keeps it so during playback), at the priority ``AutomixAnalysisBudget`` asks for.
+///
+/// SAFETY: Mutable caches, sets, and release flags are guarded by `lock`; decode/analysis executes on `workQueue`/`jobs`.
 public final class TrackAnalyzer: @unchecked Sendable {
     static let logger = BitChordLogging.logger("Automix")
 
@@ -112,6 +114,7 @@ public final class TrackAnalyzer: @unchecked Sendable {
     /// Clean-slate discards per rendition, so refuse-delete-refetch cannot loop.
     var discarded: [String: Int] = [:]
     var released = false
+    private let memoryWarningObserver: MemoryWarningObserver
 
     /// - Parameters:
     ///   - renditions: the playback cache. Nil analyses local files only.
@@ -135,6 +138,11 @@ public final class TrackAnalyzer: @unchecked Sendable {
         self.budget = budget
         self.tracker = BeatTracker(budget: budget)
         self.vocals = VocalTracker(budget: budget)
+        let observer = MemoryWarningObserver()
+        self.memoryWarningObserver = observer
+        observer.setHandler { [weak self] in
+            self?.clearMemoryCaches()
+        }
     }
 
     init(
@@ -155,6 +163,11 @@ public final class TrackAnalyzer: @unchecked Sendable {
         self.budget = budget
         self.tracker = BeatTracker(modelURL: beatModelURL, expectedSHA256: expectedBeatSHA256, budget: budget)
         self.vocals = VocalTracker(modelURL: vocalModelURL, expectedSHA256: expectedVocalSHA256, budget: budget)
+        let observer = MemoryWarningObserver()
+        self.memoryWarningObserver = observer
+        observer.setHandler { [weak self] in
+            self?.clearMemoryCaches()
+        }
     }
 
 }
@@ -189,6 +202,21 @@ extension TrackAnalyzer {
         withLock {
             AutomixAnalysisState.of(
                 results[trackId] ?? TrackAnalysis(trackId: trackId), running: running.contains(trackId))
+        }
+    }
+
+    /// Evicts recoverable in-memory analysis caches and releases idle Core ML sessions under memory pressure.
+    public func clearMemoryCaches() {
+        let idle = withLock { () -> Bool in
+            results.removeAll()
+            provisional.removeAll()
+            shortDecodes.removeAll()
+            restoreAttempted.removeAll()
+            return running.isEmpty
+        }
+        if idle {
+            tracker.release()
+            vocals.release()
         }
     }
 
@@ -322,7 +350,7 @@ extension TrackAnalyzer {
                     shortDecodes[trackId] = strikes
                     guard strikes >= Self.maxShortDecodeAttempts else { return }
                     Self.logger.warning(
-                        "Giving up on \(trackId, privacy: .public) after \(Self.maxShortDecodeAttempts) short decodes")
+                        "Giving up on \(trackId, privacy: .private) after \(Self.maxShortDecodeAttempts) short decodes")
                     // A provisional head result already published stays: partial beats empty.
                     if !provisional.contains(trackId) {
                         results[trackId] = TrackAnalysis(
@@ -353,7 +381,7 @@ extension TrackAnalyzer {
         jobs.enqueue { [self] in
             guard let stored = store.load(trackId) else { return }
             Self.logger.debug(
-                "Restored analysis for \(trackId, privacy: .public): bpm=\(stored.bpm) conf=\(stored.beatConfidence)")
+                "Restored analysis for \(trackId, privacy: .private): bpm=\(stored.bpm) conf=\(stored.beatConfidence)")
             withLock {
                 if results[trackId] == nil { results[trackId] = stored }
             }

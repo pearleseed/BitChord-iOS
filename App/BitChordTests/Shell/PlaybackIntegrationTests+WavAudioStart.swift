@@ -103,7 +103,7 @@ extension QualityUpgradeWiringTests {
             harness.player.position, 1.0, "the swap carried on from where the track was, not from 0:00")
 
         // Once: the upgraded copy is not looked at again, and nothing else is swapped in.
-        try await Task.sleep(for: .seconds(1.5))
+        await settleAsyncTasks(ticks: 16)
         XCTAssertEqual(search.searchedTitles, [song.title])
         XCTAssertTrue(harness.engine.currentItem?.id.hasSuffix("#hifi") == true)
         XCTAssertEqual(harness.player.currentSong?.videoId, song.videoId)

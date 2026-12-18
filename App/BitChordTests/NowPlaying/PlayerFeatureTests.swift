@@ -318,13 +318,13 @@ final class ShuffleAndRepeatTests: XCTestCase {
         let harness = PlayerHarness(test: self)
         let player = harness.player
         XCTAssertEqual(player.repeatMode, .off)
-        XCTAssertEqual(PlayerRepeatText.label(player.repeatMode), L10n.repeatOff)
+        XCTAssertEqual(PlayerRepeatText.label(player.repeatMode), tr(.repeatOff))
         player.cycleRepeatMode()
         XCTAssertEqual(player.repeatMode, .all)
-        XCTAssertEqual(PlayerRepeatText.label(player.repeatMode), L10n.repeatAll)
+        XCTAssertEqual(PlayerRepeatText.label(player.repeatMode), tr(.repeatAll))
         player.cycleRepeatMode()
         XCTAssertEqual(player.repeatMode, .one)
-        XCTAssertEqual(PlayerRepeatText.label(player.repeatMode), L10n.repeatOne)
+        XCTAssertEqual(PlayerRepeatText.label(player.repeatMode), tr(.repeatOne))
         player.cycleRepeatMode()
         XCTAssertEqual(player.repeatMode, .off)
     }

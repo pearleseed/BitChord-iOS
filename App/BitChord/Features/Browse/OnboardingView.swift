@@ -19,27 +19,27 @@ struct OnboardingView: View {
                 VStack(alignment: .leading, spacing: 24) {
                     VStack(alignment: .leading, spacing: 10) {
                         Image(systemName: AppSymbol.musicNote)
-                            .font(.system(size: 40, weight: .semibold))
+                            .font(.largeTitle.weight(.semibold))
                             .foregroundStyle(Color.accentColor)
                             .accessibilityHidden(true)
 
-                        Text(L10n.onboardingWelcomeTitle)
+                        Text(tr(.onboardingWelcomeTitle))
                             .font(AppTheme.Typeface.display)
                             .foregroundStyle(.primary)
                             .accessibilityAddTraits(.isHeader)
 
-                        Text(L10n.onboardingWelcomeSubtitle)
+                        Text(tr(.onboardingWelcomeSubtitle))
                             .font(AppTheme.Typeface.body)
                             .foregroundStyle(.secondary)
                     }
                     .padding(.top, 16)
 
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(L10n.onboardingNameLabel)
+                        Text(tr(.onboardingNameLabel))
                             .font(AppTheme.Typeface.title)
                             .foregroundStyle(.primary)
 
-                        TextField(L10n.onboardingNamePlaceholder, text: $coordinator.displayName)
+                        TextField(tr(.onboardingNamePlaceholder), text: $coordinator.displayName)
                             .textContentType(.name)
                             .submitLabel(.done)
                             .focused($nameFocused)
@@ -58,7 +58,7 @@ struct OnboardingView: View {
                             nameFocused = false
                             showingSignIn = true
                         } label: {
-                            Label(L10n.signInYoutubeMusic, systemImage: AppSymbol.account)
+                            Label(tr(.signInYoutubeMusic), systemImage: AppSymbol.account)
                                 .font(AppTheme.Typeface.title)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 6)
@@ -67,7 +67,7 @@ struct OnboardingView: View {
                         .buttonBorderShape(.capsule)
                         .accessibilityIdentifier("onboarding.signIn")
 
-                        Text(L10n.onboardingSignInHint)
+                        Text(tr(.onboardingSignInHint))
                             .font(AppTheme.Typeface.bodySmall)
                             .foregroundStyle(.secondary)
                     }
@@ -76,7 +76,7 @@ struct OnboardingView: View {
                         nameFocused = false
                         coordinator.complete()
                     } label: {
-                        Text(L10n.onboardingContinue)
+                        Text(tr(.onboardingContinue))
                             .font(AppTheme.Typeface.title)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 6)
@@ -90,7 +90,7 @@ struct OnboardingView: View {
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button(L10n.onboardingSkip) {
+                    Button(tr(.onboardingSkip)) {
                         nameFocused = false
                         coordinator.skip()
                     }

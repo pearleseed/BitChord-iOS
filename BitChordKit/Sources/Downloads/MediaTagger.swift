@@ -187,6 +187,22 @@ actor MediaTagger {
         {
             return done
         }
+        if ext.lowercased() == "m4a" {
+            let temp = file.deletingLastPathComponent().appending(path: ".\(file.lastPathComponent).tagging")
+            let ok = Mp4Tagger.tagStreaming(
+                from: file, to: temp, title: track.title, artist: track.artist, album: track.albumName,
+                lyrics: plain, cover: artwork?.data, coverIsPng: isPng, wordLyrics: words)
+            if ok {
+                do {
+                    _ = try FileManager.default.replaceItemAt(file, withItemAt: temp)
+                    return true
+                } catch {
+                    DebugLog.w("Downloads", "could not write tags to \(file.lastPathComponent)", error: error)
+                }
+            }
+            try? FileManager.default.removeItem(at: temp)
+            return false
+        }
         guard let original = try? Data(contentsOf: file, options: .alwaysMapped) else {
             DebugLog.w("Downloads", "could not read \(file.lastPathComponent) for tagging")
             return false
@@ -289,7 +305,7 @@ enum LyricsEmbedding {
             // still give the providers a useful match.
             DebugLog.d("Downloads", "no duration for \(track.videoId); looking up lyrics by title and artist")
         }
-        let found = await withTimeout(seconds: timeout) {
+        let found = await withDeadline(.seconds(timeout)) {
             do {
                 return try await provider(track)
             } catch {
@@ -297,7 +313,7 @@ enum LyricsEmbedding {
                 return nil
             }
         }
-        return sanitized(found ?? nil)
+        return sanitized(found)
     }
 
     /// Applies the Android checks to what a provider returned.
@@ -325,64 +341,5 @@ enum LyricsEmbedding {
                 .replacingOccurrences(of: #"<\d+:\d+(?:[.:]\d+)?>"#, with: "", options: .regularExpression)
             return !stripped.isBlank
         }
-    }
-}
-
-// MARK: - Timeout
-
-/// Runs `operation`, returning nil if it hasn't finished within `seconds` (or the caller is
-/// cancelled). The operation is cancelled but not awaited on timeout, so one that ignores
-/// cancellation can't hold the caller.
-func withTimeout<T: Sendable>(seconds: Double, _ operation: @escaping @Sendable () async -> T) async -> T? {
-    let race = TimeoutRace<T>()
-    return await withTaskCancellationHandler {
-        await withCheckedContinuation { (continuation: CheckedContinuation<T?, Never>) in
-            race.arm(continuation)
-            let work = Task {
-                let value = await operation()
-                race.finish(value)
-            }
-            race.onCancel { work.cancel() }
-            Task {
-                try? await Task.sleep(for: .seconds(seconds))
-                race.finish(nil)
-                work.cancel()
-            }
-        }
-    } onCancel: {
-        race.finish(nil)
-    }
-}
-
-private final class TimeoutRace<T: Sendable>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var continuation: CheckedContinuation<T?, Never>?
-    private var finished = false
-    private var pendingResult: T??
-    private var cancelWork: (() -> Void)?
-
-    func arm(_ continuation: CheckedContinuation<T?, Never>) {
-        let early: T?? = lock.withLock {
-            if finished { return pendingResult }
-            self.continuation = continuation
-            return nil
-        }
-        if let early { continuation.resume(returning: early) }
-    }
-
-    func onCancel(_ cancel: @escaping () -> Void) {
-        lock.withLock { cancelWork = cancel }
-    }
-
-    func finish(_ value: T?) {
-        let (continuation, cancel): (CheckedContinuation<T?, Never>?, (() -> Void)?) = lock.withLock {
-            guard !finished else { return (nil, nil) }
-            finished = true
-            pendingResult = .some(value)
-            defer { self.continuation = nil }
-            return (self.continuation, value == nil ? cancelWork : nil)
-        }
-        continuation?.resume(returning: value)
-        cancel?()
     }
 }

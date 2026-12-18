@@ -36,6 +36,7 @@ struct SettingsScreen: View {
     // What the last export or import did, shown on the row that did it rather than as a toast: a
     // backup is the one action here whose outcome nobody can check by looking at the app
     // afterwards. Held per direction, or an import's result reports itself under "Export".
+    @State var backupInProgress = false
     @State var exportStatus: String?
     @State var importStatus: String?
     @State var confirmImport = false
@@ -71,7 +72,7 @@ extension SettingsScreen {
                 // an accurate "nothing here" rather than a guess.
                 if groups.isEmpty {
                     Section {
-                        Text(L10n.settingsSearchEmpty(query))
+                        Text(tr(.settingsSearchEmpty(query)))
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity)
                             .multilineTextAlignment(.center)
@@ -97,10 +98,9 @@ extension SettingsScreen {
             }
         }
         .searchable(
-            text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: L10n.settingsSearchHint
+            text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: tr(.settingsSearchHint)
         )
-        .background { SearchFieldRedraw() }
-        .navigationTitle(L10n.settings)
+        .navigationTitle(tr(.settings))
         .navigationBarTitleDisplayMode(.large)
         .navigationDestination(isPresented: $openingSpotifyCanvas) { SpotifyCanvasSetupScreen() }
         .task {
@@ -122,11 +122,11 @@ extension SettingsScreen {
         }
         // Asked before the picker opens rather than after a file is chosen: what is being
         // confirmed is that this device's own history is about to be replaced, whichever file.
-        .alert(L10n.importBackupTitle, isPresented: $confirmImport) {
-            Button(L10n.chooseFile) { showImporter = true }
-            Button(L10n.cancel, role: .cancel) {}
+        .alert(tr(.importBackupTitle), isPresented: $confirmImport) {
+            Button(tr(.chooseFile)) { showImporter = true }
+            Button(tr(.cancel), role: .cancel) {}
         } message: {
-            Text(L10n.importBackupWarning)
+            Text(tr(.importBackupWarning))
         }
         .fileExporter(
             isPresented: $showExporter, document: exportDocument, contentType: .json,
@@ -146,7 +146,7 @@ extension SettingsScreen {
             isPresented: $showImporter, allowedContentTypes: SettingsBackupDocument.readableContentTypes
         ) { result in
             guard case .success(let url) = result else { return }
-            importStatus = SettingsBackup.importStatus(Result { try backup.restore(from: Self.read(url)) })
+            startImport(url)
         }
     }
 
@@ -165,9 +165,14 @@ extension SettingsScreen {
         SettingsBackup(settings: settings, stats: app.replayStats, searchHistory: app.searchHistory)
     }
 
-    static func read(_ url: URL) throws -> Data {
+    nonisolated static func read(_ url: URL) throws -> Data {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        return try Data(contentsOf: url)
+        if let fileSize = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize {
+            try BackupRestorePolicy.validateImportSize(fileSize)
+        }
+        let data = try Data(contentsOf: url)
+        try BackupRestorePolicy.validateImportSize(data.count)
+        return data
     }
 }

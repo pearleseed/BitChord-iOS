@@ -19,12 +19,13 @@ private let smbLog = BitChordLogging.logger("NetworkLibrary")
 ///
 /// Paths are display form (forward slashes, share-relative); AMSMB2 takes
 /// the same form, so only blank segments and backslashes are normalised.
-final class AmSmbShareSession: SmbShareSession, @unchecked Sendable {
-    private let manager: SMB2Manager
-    private let lock = NSLock()
+actor AmSmbShareSession: SmbShareSession {
+    private let box: UncheckedSendableBox<SMB2Manager>
+    private var closed = false
+    private var manager: SMB2Manager { box.value }
 
     init(manager: SMB2Manager) {
-        self.manager = manager
+        self.box = UncheckedSendableBox(manager)
     }
 
     func listDirectory(_ path: String) async throws -> [SmbDirectoryEntry] {
@@ -60,6 +61,8 @@ final class AmSmbShareSession: SmbShareSession, @unchecked Sendable {
     }
 
     func close() async {
+        guard !closed else { return }
+        closed = true
         try? await manager.disconnectShare()
     }
 
@@ -107,8 +110,8 @@ public struct AmSmbSessionFactory: SmbSessionFactory {
         } catch {
             smbLog.error(
                 """
-                SMB connect to \(credentials.host, privacy: .public) failed:\
-                 \(error.localizedDescription, privacy: .public)
+                SMB connect to \(credentials.host, privacy: .private) failed:\
+                 \(error.localizedDescription, privacy: .private)
                 """
             )
             throw error

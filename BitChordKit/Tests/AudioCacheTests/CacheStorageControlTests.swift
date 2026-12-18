@@ -102,23 +102,25 @@ final class CacheStorageControlTests: XCTestCase {
     /// After a network failure the whole copies stay and the partial ones go, and the track's log
     /// says which kind of failure each discard was for, as Android's `discard(keepComplete)` does.
     func testADiscardSaysWhyItRan() async throws {
-        let cache = try makeCache()
-        let whole = AudioCacheKey.youtube(videoId: "whyDiscard")
-        let partial = AudioCacheKey.substitute(videoId: "whyDiscard", atmosAllowed: true)
-        await assertCachesCompletely(cache, whole, source: MemoryAudioSource(patternData(count: 10_000)))
-        await cache.warmRange(partial, source: MemoryAudioSource(patternData(count: 900_000)), range: 0..<100_000)
+        try await TrackLog.$current.withValue(TrackLog(writesDiagnosticLog: false)) {
+            let cache = try makeCache()
+            let whole = AudioCacheKey.youtube(videoId: "whyDiscard")
+            let partial = AudioCacheKey.substitute(videoId: "whyDiscard", atmosAllowed: true)
+            await assertCachesCompletely(cache, whole, source: MemoryAudioSource(patternData(count: 10_000)))
+            await cache.warmRange(partial, source: MemoryAudioSource(patternData(count: 900_000)), range: 0..<100_000)
 
-        await cache.discard(trackID: "whyDiscard", keepComplete: true)
-        await cache.discard(trackID: "whyDiscard")
+            await cache.discard(trackID: "whyDiscard", keepComplete: true)
+            await cache.discard(trackID: "whyDiscard")
 
-        let log = TrackLog.shared.heldLines.filter { $0.track == "whyDiscard" }.map(\.text)
-        XCTAssertTrue(
-            log.contains { $0.contains("kept complete cache entry \(whole) through a network failure") }, "\(log)")
-        XCTAssertTrue(
-            log.contains { $0.contains("discarded cache entry \(partial) after a network failure") }, "\(log)")
-        XCTAssertTrue(
-            log.contains { $0.contains("discarded cache entry \(whole) after a failure that may be the bytes'") },
-            "\(log)")
+            let log = TrackLog.shared.heldLines.filter { $0.track == "whyDiscard" }.map(\.text)
+            XCTAssertTrue(
+                log.contains { $0.contains("kept complete cache entry \(whole) through a network failure") }, "\(log)")
+            XCTAssertTrue(
+                log.contains { $0.contains("discarded cache entry \(partial) after a network failure") }, "\(log)")
+            XCTAssertTrue(
+                log.contains { $0.contains("discarded cache entry \(whole) after a failure that may be the bytes'") },
+                "\(log)")
+        }
     }
 
     func testDiscardingARenditionLeavesItsSiblings() async throws {
@@ -178,19 +180,24 @@ final class CacheStorageControlTests: XCTestCase {
         XCTAssertTrue(wholePlays, "a whole add-on copy still plays off disk")
     }
 
-    @MainActor
     func testLimitFollowsTheSetting() async throws {
-        let settings = AppSettings(defaults: makeEphemeralDefaults(), credentials: InMemoryCredentialStore())
+        let mebibyte = self.mebibyte
+        let ephemeral = EphemeralDefaults()
         let cache = try makeCache(limit: 1)
-        let task = cache.followLimit(of: settings)
+        let (settings, task) = await MainActor.run {
+            let settings = AppSettings(defaults: ephemeral.defaults, credentials: InMemoryCredentialStore())
+            return (settings, cache.followLimit(of: settings))
+        }
         defer { task.cancel() }
 
-        await eventually { await cache.usage().limitBytes == AppSettings.defaultAudioCacheLimitBytes }
-        settings.audioCacheLimitBytes = 2 * 1_024 * mebibyte
-        await eventually { await cache.usage().limitBytes == 2 * 1_024 * self.mebibyte }
-        settings.audioCacheLimitBytes = 20 * 1_024 * mebibyte
+        let initialLimit = await MainActor.run { AppSettings.defaultAudioCacheLimitBytes }
+        await eventually { await cache.usage().limitBytes == initialLimit }
+        await MainActor.run { settings.audioCacheLimitBytes = 2 * 1_024 * mebibyte }
+        await eventually { await cache.usage().limitBytes == 2 * 1_024 * mebibyte }
+        await MainActor.run { settings.audioCacheLimitBytes = 20 * 1_024 * mebibyte }
+        let maxLimit = await MainActor.run { AppSettings.maxAudioCacheLimitBytes }
         await eventually("clamped to 10 GB by the setting") {
-            await cache.usage().limitBytes == AppSettings.maxAudioCacheLimitBytes
+            await cache.usage().limitBytes == maxLimit
         }
     }
 }

@@ -2,24 +2,19 @@ import AudioCache
 import BitChordCore
 import Downloads
 import Foundation
+import os
 
 /// The laid-out sources for the streams in play, so a stream opened twice (an upgrade's silent
 /// proof, then its swap; a retry) is sized once.
-final class SegmentedSources: @unchecked Sendable {
-    let lock = NSLock()
-    /// By stream URL, for as long as the stream itself is used (``ReadAheadStreams/freshness``):
-    /// an upgrade's silent proof and its swap open the same stream seconds apart, and a skip to a
-    /// track read ahead minutes earlier plays the stream read-ahead found, so it is laid out once.
-    /// Keyed by the playlist's text too: a converted playlist keeps its URL when it is rewritten
-    /// with fresh segment links or another representation (the Atmos switch changed), and a layout
-    /// must not outlive the links it was made from. Never past the expiry of the stream it was
-    /// made from either, as for ``ReadAheadStreams``. Its age counts from when it started, not from
-    /// when it landed: the links in it are no younger for having taken long to size.
-    private var building:
-        [Layout: (
-            task: Task<SegmentedAudioSource?, Never>, at: ContinuousClock.Instant, stream: ResolvedStream, token: UUID
-        )] = [:]
-    private struct Layout: Hashable {
+final class SegmentedSources: Sendable {
+    private let building = OSAllocatedUnfairLock(
+        initialState: [
+            Layout: (
+                task: Task<SegmentedAudioSource?, Never>, at: ContinuousClock.Instant, stream: ResolvedStream,
+                token: UUID
+            )
+        ]())
+    private struct Layout: Hashable, Sendable {
         let url: URL
         let playlist: String?
     }
@@ -185,10 +180,10 @@ final class SegmentedSources: @unchecked Sendable {
         let playlistText = self.playlistText
         let text = stream.url.scheme == "bitchord-hls" ? try? await playlistText(stream.url, stream.headers) : nil
         let layout = Layout(url: stream.url, playlist: text)
-        let task: Task<SegmentedAudioSource?, Never> = lock.withLock {
+        let task: Task<SegmentedAudioSource?, Never> = building.withLock { state in
             let now = self.now()
-            building = building.filter { now - $0.value.at < Self.reuseFor && !$0.value.stream.isExpired() }
-            if reuse, let running = building[layout] { return running.task }
+            state = state.filter { now - $0.value.at < Self.reuseFor && !$0.value.stream.isExpired() }
+            if reuse, let running = state[layout] { return running.task }
             let fetch = self.fetch
             let readSegment = self.readSegment
             let stallTimer = self.stallTimer
@@ -211,13 +206,13 @@ final class SegmentedSources: @unchecked Sendable {
                 } catch {
                     TrackLog.d("AudioCache", "segmented stream plays uncached: \(error)")
                     // A failure isn't remembered: the next open tries again.
-                    self.lock.withLock {
-                        if self.building[layout]?.token == token { self.building[layout] = nil }
+                    self.building.withLock { state in
+                        if state[layout]?.token == token { state[layout] = nil }
                     }
                     return nil
                 }
             }
-            building[layout] = (task, now, stream, token)
+            state[layout] = (task, now, stream, token)
             return task
         }
         return await waited(for: task, listening: listening)

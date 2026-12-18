@@ -36,19 +36,19 @@ enum AccountScrobbling {
     }
 
     static func listenBrainzSubtitle(_ settings: AppSettings) -> String {
-        listenBrainzConnected(settings) ? L10n.connected : L10n.enterTokenToEnable
+        listenBrainzConnected(settings) ? tr(.connected) : tr(.enterTokenToEnable)
     }
 
     static func lastfmSubtitle(_ settings: AppSettings) -> String {
-        lastfmSignedIn(settings) ? L10n.signedInAs(settings.lastfmUsername) : L10n.tapToSignIn
+        lastfmSignedIn(settings) ? tr(.signedInAs(settings.lastfmUsername)) : tr(.tapToSignIn)
     }
 
     /// The Discord row's subtitle under "Rich presence".
     static func discordSubtitle(_ settings: AppSettings) -> String {
-        if settings.discordToken.isEmpty { return L10n.tapToConnect }
-        if !settings.discordRpcEnabled { return L10n.connectedPresenceOff }
-        if !settings.discordUsername.isEmpty { return L10n.sharingAs(settings.discordUsername) }
-        return L10n.sharingListens
+        if settings.discordToken.isEmpty { return tr(.tapToConnect) }
+        if !settings.discordRpcEnabled { return tr(.connectedPresenceOff) }
+        if !settings.discordUsername.isEmpty { return tr(.sharingAs(settings.discordUsername)) }
+        return tr(.sharingListens)
     }
 
     /// Tapping the Last.fm row: signed in, it signs out (everything Last.fm is cleared and switched
@@ -74,15 +74,18 @@ enum AccountScrobbling {
     static func loginErrorMessage(_ error: Error) -> String {
         if let lastfm = error as? LastFMError, !lastfm.message.isBlankText { return lastfm.message }
         let described = (error as NSError).localizedDescription
-        return described.isBlankText ? L10n.loginFailed : described
+        return described.isBlankText ? tr(.loginFailed) : described
     }
 
     /// The live Last.fm sign-in: the client is initialised with the configured key and secret (the
     /// app's bundled pair unless the user set their own) and asked for a mobile session.
-    static func liveLastfmSignIn(settings: AppSettings) -> (String, String) async throws -> LastFMSessionInfo {
+    static func liveLastfmSignIn(
+        settings: AppSettings,
+        session: URLSession = BitChordHTTP.session
+    ) -> (String, String) async throws -> LastFMSessionInfo {
         let configuration = LastFMConfiguration.resolved(settings: settings)
         return { username, password in
-            let client = LastFMClient(configuration: configuration, session: BitChordHTTP.session)
+            let client = LastFMClient(configuration: configuration, session: session)
             return try await client.fetchMobileSession(username: username, password: password)
         }
     }

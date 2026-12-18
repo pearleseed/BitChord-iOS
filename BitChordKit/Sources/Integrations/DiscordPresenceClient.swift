@@ -126,10 +126,14 @@ public final class DiscordPresenceClient: Sendable {
 
     /// Clears the card by publishing a presence with no activities.
     public func clear() async {
-        let generation = state.withLock { state -> UInt64 in
+        // An observer can cancel a pause while it is hopping off the main actor.
+        // Check under the generation lock so a stale clear cannot outrank the new track.
+        let generation = state.withLock { state -> UInt64? in
+            guard !Task.isCancelled, !state.closed else { return nil }
             state.generation &+= 1
             return state.generation
         }
+        guard let generation else { return }
         await socket.clearActivity(clientGeneration: generation)
     }
 
@@ -160,7 +164,7 @@ public final class DiscordPresenceClient: Sendable {
         at now: Date = Date()
     ) async {
         let generation: UInt64? = state.withLock { state in
-            guard !state.closed, !state.tearingDown else { return nil }
+            guard !Task.isCancelled, !state.closed, !state.tearingDown else { return nil }
             state.generation &+= 1
             return state.generation
         }

@@ -8,6 +8,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "0 6 * * *"
   workflow_dispatch:
     inputs:
       startup:
@@ -33,6 +35,40 @@ env:
     COMPILER_INDEX_STORE_ENABLE=NO
 
 jobs:
+  lint:
+    name: Lint, format, and script tests
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run SwiftLint and swift-format
+        run: bash scripts/lint.sh
+
+      - name: Run script unit tests
+        run: python3 -m unittest discover -s scripts/tests
+
+  kit-tests:
+    name: BitChordKit tests (macOS)
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Cache Swift package checkouts
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: BitChordKit/.build
+          key: spm-kit-${{ runner.os }}-${{ hashFiles('BitChordKit/Package.resolved') }}
+          restore-keys: spm-kit-${{ runner.os }}-
+
+      - name: Run BitChordKit tests
+        run: bash scripts/kit-test.sh
+
   test:
     name: ${{ inputs.startup == 'compare' && format('Build and test ({0})', matrix.trial) || 'Build and test' }}
     strategy:
@@ -108,3 +144,63 @@ jobs:
           path: ${{ runner.temp }}/*.xcresult
           if-no-files-found: ignore
           retention-days: 7
+
+  ui-tests-offline:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    if: github.event.inputs.startup != 'compare'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode
+        run: sudo xcode-select -s "$DEVELOPER_DIR"
+
+      - name: Run offline UI & accessibility audit tests
+        run: >-
+          xcodebuild test
+          -workspace BitChord.xcworkspace
+          -scheme BitChord
+          -testPlan BitChordE2E
+          -only-testing:BitChordUITests/OfflineModernizationUITests
+          -destination "platform=iOS Simulator,name=$SIM_NAME"
+          -resultBundlePath "${RUNNER_TEMP}/ui-offline.xcresult"
+
+      - name: Upload offline UI test results
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: xcresult-ui-offline
+          path: ${{ runner.temp }}/ui-offline.xcresult
+          if-no-files-found: ignore
+          retention-days: 7
+
+  sanitizers:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode
+        run: sudo xcode-select -s "$DEVELOPER_DIR"
+
+      - name: Run BitChordKit ThreadSanitizer suite
+        run: >-
+          swift test
+          --package-path BitChordKit
+          --sanitize=thread
+
+      - name: Run app tests with Thread Sanitizer and Main Thread Checker
+        run: >-
+          xcodebuild test
+          -workspace BitChord.xcworkspace
+          -scheme BitChord
+          -testPlan BitChordSanitizers
+          -enableThreadSanitizer YES
+          -only-testing:BitChordTests
+          -destination "platform=iOS Simulator,name=$SIM_NAME"
+          -resultBundlePath "${RUNNER_TEMP}/sanitizers.xcresult"

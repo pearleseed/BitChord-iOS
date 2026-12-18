@@ -1,23 +1,62 @@
 import BitChordCore
 import Foundation
+import os
+
+private struct TrackerSessionState: Sendable {
+    var reportedSeconds = 0
+    /// Set before the network call, so a slow flush can't stack up behind itself.
+    var flushingTo = 0
+    var atrSent = false
+}
 
 extension PlaybackHistoryTracker {
 
-    final class Session {
+    final class Session: Sendable {
         let videoId: String
         let cpn: String
         let tracking: PlaybackTrackingURLs
         let owner: StreamAuthSession
-        var reportedSeconds = 0
-        /// Set before the network call, so a slow flush can't stack up behind itself.
-        var flushingTo = 0
-        var atrSent = false
+        private let state = OSAllocatedUnfairLock(initialState: TrackerSessionState())
 
         init(videoId: String, cpn: String, tracking: PlaybackTrackingURLs, owner: StreamAuthSession) {
             self.owner = owner
             self.videoId = videoId
             self.cpn = cpn
             self.tracking = tracking
+        }
+
+        func claimAtrIfDue(at positionSeconds: Int) -> Bool {
+            state.withLock { state in
+                guard !state.atrSent && positionSeconds >= tracking.atrAfterSeconds else { return false }
+                state.atrSent = true
+                return true
+            }
+        }
+
+        func claimProgressFlushIfDue(at positionSeconds: Int, interval: Int) -> Bool {
+            state.withLock { state in
+                guard positionSeconds - max(state.reportedSeconds, state.flushingTo) >= interval else {
+                    return false
+                }
+                state.flushingTo = max(state.flushingTo, positionSeconds)
+                return true
+            }
+        }
+
+        func beginFlush(to positionSeconds: Int, final: Bool) -> Bool {
+            state.withLock { state in
+                // A final report is worth sending even at a position already covered: it is the
+                // `final=1` that matters, not the number.
+                if !final && positionSeconds <= state.reportedSeconds { return false }
+                state.flushingTo = max(state.flushingTo, positionSeconds)
+                return true
+            }
+        }
+
+        func markReported(_ seconds: Int) {
+            state.withLock { state in
+                state.reportedSeconds = max(state.reportedSeconds, seconds)
+            }
         }
     }
 
@@ -68,8 +107,7 @@ extension PlaybackHistoryTracker {
     /// hits the network every `reportIntervalSeconds` of new audio.
     public func onProgress(videoId: String, positionSeconds: Int) async {
         guard let session = current, session.videoId == videoId else { return }
-        if !session.atrSent && positionSeconds >= session.tracking.atrAfterSeconds {
-            session.atrSent = true
+        if session.claimAtrIfDue(at: positionSeconds) {
             if let atr = session.tracking.atrURL {
                 spawn { await self.pingAtr(atr, cpn: session.cpn, videoId: videoId, owner: session.owner) }
             }
@@ -77,12 +115,9 @@ extension PlaybackHistoryTracker {
         // Against `flushingTo`, not `reportedSeconds`: a ping can take longer than the sampling
         // interval, and gating on a value written only after the request returned fired the same
         // report several times over.
-        guard positionSeconds - max(session.reportedSeconds, session.flushingTo) >= Self.reportIntervalSeconds else {
+        guard session.claimProgressFlushIfDue(at: positionSeconds, interval: Self.reportIntervalSeconds) else {
             return
         }
-        // Claimed here, before the child task even starts, so a burst of progress calls cannot
-        // each see the old value.
-        session.flushingTo = max(session.flushingTo, positionSeconds)
         spawn { await self.flush(session, positionSeconds: positionSeconds, final: false) }
     }
 
@@ -134,8 +169,8 @@ extension PlaybackHistoryTracker {
             } catch {
                 streamLog.warning(
                     """
-                    history registration failed for \(videoId, privacy: .public) (attempt\
-                     \(attempt + 1)/\(Self.openAttempts)): \(error.localizedDescription, privacy: .public)
+                    history registration failed for \(videoId, privacy: .private) (attempt\
+                     \(attempt + 1)/\(Self.openAttempts)): \(error.localizedDescription, privacy: .private)
                     """
                 )
                 settled = false
@@ -153,7 +188,7 @@ extension PlaybackHistoryTracker {
         return try await gate.run {
             guard await self.opening == play else { return true }
             guard let sts = await self.signatureTimestamp() else {
-                streamLog.warning("no signature timestamp yet; retrying history for \(videoId, privacy: .public)")
+                streamLog.warning("no signature timestamp yet; retrying history for \(videoId, privacy: .private)")
                 return false
             }
             guard let auth = await self.auth.streamAuthSession(), auth == owner else { return true }
@@ -164,7 +199,7 @@ extension PlaybackHistoryTracker {
                     videoId: videoId, signatureTimestamp: sts, auth: auth, visitorData: visitor)
             else {
                 // A verdict, not a failure — asking again with the same timestamp gets the same answer.
-                streamLog.debug("no playback tracking for \(videoId, privacy: .public) (the player declined)")
+                streamLog.debug("no playback tracking for \(videoId, privacy: .private) (the player declined)")
                 return true
             }
             guard await self.opening == play else { return true }
@@ -173,7 +208,7 @@ extension PlaybackHistoryTracker {
             let status = try await self.pingStats(
                 tracking.playbackURL, cpn: fresh.cpn, auth: auth, visitorData: visitor, extras: [])
             await self.install(fresh, for: play)
-            streamLog.debug("history entry created for \(videoId, privacy: .public) (HTTP \(status))")
+            streamLog.debug("history entry created for \(videoId, privacy: .private) (HTTP \(status))")
             return true
         }
     }
@@ -187,10 +222,7 @@ extension PlaybackHistoryTracker {
 
     private func flush(_ target: Session, positionSeconds: Int, final: Bool) async {
         guard let url = target.tracking.watchtimeURL else { return }
-        // A final report is worth sending even at a position already covered: it is the
-        // `final=1` that matters, not the number.
-        if !final && positionSeconds <= target.reportedSeconds { return }
-        target.flushingTo = max(target.flushingTo, positionSeconds)
+        guard target.beginFlush(to: positionSeconds, final: final) else { return }
         do {
             try await gate.run {
                 guard let auth = await self.auth.streamAuthSession(), auth == target.owner else { return }
@@ -206,11 +238,11 @@ extension PlaybackHistoryTracker {
                 if final { extras.append(URLQueryItem(name: "final", value: "1")) }
                 let status = try await self.pingStats(
                     url, cpn: target.cpn, auth: auth, visitorData: visitor, extras: extras)
-                await self.markReported(target, positionSeconds)
+                target.markReported(positionSeconds)
                 streamLog.debug(
                     """
                     watchtime \(positionSeconds)s reported for\
-                     \(target.videoId, privacy: .public)\(final ? " (final)" : "", privacy: .public) (HTTP\
+                     \(target.videoId, privacy: .private)\(final ? " (final)" : "", privacy: .public) (HTTP\
                      \(status))
                     """
                 )
@@ -218,15 +250,15 @@ extension PlaybackHistoryTracker {
         } catch {
             streamLog.warning(
                 """
-                watchtime ping failed for \(target.videoId, privacy: .public):\
-                 \(error.localizedDescription, privacy: .public)
+                watchtime ping failed for \(target.videoId, privacy: .private):\
+                 \(error.localizedDescription, privacy: .private)
                 """
             )
         }
     }
 
     private func markReported(_ target: Session, _ seconds: Int) {
-        target.reportedSeconds = max(target.reportedSeconds, seconds)
+        target.markReported(seconds)
     }
 
     func pingAtr(_ url: URL, cpn: String, videoId: String, owner: StreamAuthSession) async {
@@ -239,7 +271,7 @@ extension PlaybackHistoryTracker {
             _ = try await session.data(for: request)
         } catch {
             streamLog.warning(
-                "atr ping failed for \(videoId, privacy: .public): \(error.localizedDescription, privacy: .public)")
+                "atr ping failed for \(videoId, privacy: .private): \(error.localizedDescription, privacy: .private)")
         }
     }
 
@@ -270,9 +302,9 @@ extension PlaybackHistoryTracker {
             let playability = decoded.playabilityStatus
             streamLog.warning(
                 """
-                player response has no playbackTracking for \(videoId, privacy: .public)\
+                player response has no playbackTracking for \(videoId, privacy: .private)\
                  (status=\(playability?.status ?? "-", privacy: .public),\
-                 reason=\(playability?.explanation ?? "-", privacy: .public), sts=\(signatureTimestamp))
+                 reason=\(playability?.explanation ?? "-", privacy: .private), sts=\(signatureTimestamp))
                 """
             )
             return nil

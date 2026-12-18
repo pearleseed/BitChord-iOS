@@ -26,6 +26,8 @@ public final class SearchHistory {
 
     @ObservationIgnored private let defaults: UserDefaults
     private static var storageKey: String { AppSettings.Key.searchHistory.rawValue }
+    private static let decoder = JSONDecoder()
+    private static let encoder = JSONEncoder()
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -38,7 +40,7 @@ public final class SearchHistory {
             recent = []
             return
         }
-        recent = (try? JSONDecoder().decode([SearchHistoryEntity].self, from: data)) ?? []
+        recent = (try? Self.decoder.decode([SearchHistoryEntity].self, from: data)) ?? []
     }
 
     /// Records `entity`, or moves it back to the top if it's already there. Matched by id,
@@ -58,7 +60,7 @@ public final class SearchHistory {
 
     private func save(_ entries: [SearchHistoryEntity]) {
         recent = entries
-        guard let data = try? JSONEncoder().encode(entries), let json = String(data: data, encoding: .utf8) else {
+        guard let data = try? Self.encoder.encode(entries), let json = String(data: data, encoding: .utf8) else {
             return
         }
         defaults.set(json, forKey: Self.storageKey)

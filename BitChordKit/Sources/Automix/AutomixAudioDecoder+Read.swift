@@ -113,7 +113,7 @@ extension AutomixAudioDecoder {
         do {
             reader = try AVAssetReader(asset: asset)
         } catch {
-            logger.debug("No reader: \(error.localizedDescription, privacy: .public)")
+            logger.debug("No reader: \(error.localizedDescription, privacy: .private)")
             return .unopened
         }
         // Counted once the reader exists, before it can fail to open: constructing it parses the
@@ -141,7 +141,8 @@ extension AutomixAudioDecoder {
         guard reader.canAdd(output) else { return .unopened }
         reader.add(output)
         guard reader.startReading() else {
-            logger.debug("Reader would not start: \(reader.error?.localizedDescription ?? "unknown", privacy: .public)")
+            logger.debug(
+                "Reader would not start: \(reader.error?.localizedDescription ?? "unknown", privacy: .private)")
             return .unopened
         }
 
@@ -218,7 +219,7 @@ extension AutomixAudioDecoder {
             // near the first missing byte. What decoded before that is still the track's audio;
             // the whole-track pass has its own short-decode guard against mistaking it for the
             // complete track.
-            logger.debug("Reader stopped early: \(reader.error?.localizedDescription ?? "unknown", privacy: .public)")
+            logger.debug("Reader stopped early: \(reader.error?.localizedDescription ?? "unknown", privacy: .private)")
             return .failed
         }
         return .finished
@@ -227,10 +228,7 @@ extension AutomixAudioDecoder {
 
 /// Carries a value the compiler cannot prove Sendable across a queue hop whose ownership is
 /// already exclusive: the decode loop is the only thing touching the reader, track and sink.
-struct UncheckedSendable<Value>: @unchecked Sendable {
-    let value: Value
-    init(_ value: Value) { self.value = value }
-}
+typealias UncheckedSendable<Value> = UncheckedSendableBox<Value>
 
 /// Fetches a remote audio asset to a temporary file so AVAssetReader, which refuses non-local
 /// URLs, can decode it.

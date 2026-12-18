@@ -10,10 +10,7 @@ extension AddonClient {
         await manifests.clear()
         await searches.clear()
         await streams.clear()
-        quietLock.withLock {
-            quietUntil = .distantPast
-            settingsMemo = [:]
-        }
+        resetQuietState()
     }
 
     /// Makes the next catalogue and stream lookups real requests without disturbing one in flight —
@@ -54,21 +51,5 @@ extension AddonClient {
 
     static func queryEncode(_ value: String) -> String {
         value.addingPercentEncoding(withAllowedCharacters: queryAllowed) ?? value
-    }
-}
-
-/// Runs `operation`, failing with `URLError(.timedOut)` if it hasn't finished within `seconds`.
-func withDeadline<T: Sendable>(
-    _ seconds: TimeInterval, _ operation: @escaping @Sendable () async throws -> T
-) async throws -> T {
-    try await withThrowingTaskGroup(of: T.self) { group in
-        group.addTask { try await operation() }
-        group.addTask {
-            try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-            throw URLError(.timedOut)
-        }
-        defer { group.cancelAll() }
-        guard let first = try await group.next() else { throw URLError(.timedOut) }
-        return first
     }
 }

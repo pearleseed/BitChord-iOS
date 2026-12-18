@@ -17,7 +17,7 @@ struct SpotifyImportSheet: View {
     }
 
     var body: some View {
-        let activeModel = importModel ?? SpotifyImportModel(store: CollectionsStore.shared(for: model))
+        let activeModel = importModel ?? SpotifyImportModel(store: model.collectionsStore)
         SpotifyImportBody(importModel: activeModel) {
             activeModel.cancel()
             model.router.dismissSheet()
@@ -73,11 +73,11 @@ struct SpotifyImportBody: View {
     private var header: some View {
         HStack(alignment: .center, spacing: 8) {
             SheetPanelHeader(
-                title: L10n.importSpotifyPlaylist,
-                subtitle: L10n.spotifyPublicPlaylistSubtitle,
+                title: tr(.importSpotifyPlaylist),
+                subtitle: tr(.spotifyPublicPlaylistSubtitle),
                 onBack: onBack
             )
-            Button(L10n.cancel) {
+            Button(tr(.cancel)) {
                 importModel.cancel()
                 onClose()
             }
@@ -91,13 +91,13 @@ struct SpotifyImportBody: View {
 
     private var inputSection: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(L10n.spotifyImportDescription)
+            Text(tr(.spotifyImportDescription))
                 .font(CollectionsType.bodySmall)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 22)
 
             HStack(spacing: 8) {
-                TextField(L10n.spotifyPlaylistLinkPlaceholder, text: $importModel.linkInput)
+                TextField(tr(.spotifyPlaylistLinkPlaceholder), text: $importModel.linkInput)
                     .font(CollectionsType.body)
                     .focused($linkFocused)
                     .textInputAutocapitalization(.never)
@@ -115,7 +115,7 @@ struct SpotifyImportBody: View {
                             .frame(width: 28, height: 28)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(L10n.clearName)
+                    .accessibilityLabel(tr(.clearName))
                 }
             }
             .padding(12)
@@ -134,7 +134,7 @@ struct SpotifyImportBody: View {
                 linkFocused = false
                 importModel.startPreview()
             } label: {
-                Text(L10n.spotifyPreviewTracks)
+                Text(tr(.spotifyPreviewTracks))
                     .font(CollectionsType.title)
                     .frame(maxWidth: .infinity)
             }
@@ -151,8 +151,8 @@ struct SpotifyImportBody: View {
     private func loadingSection(stage: SpotifyImportModel.LoadingStage) -> some View {
         let message: String =
             switch stage {
-            case .fetchingPlaylist: L10n.spotifyLoadingPlaylist
-            case .matchingTracks(let count): L10n.spotifyMatchingTracks(count)
+            case .fetchingPlaylist: tr(.spotifyLoadingPlaylist)
+            case .matchingTracks(let count): tr(.spotifyMatchingTracks(count))
             }
         return VStack(spacing: 16) {
             ProgressView()
@@ -189,7 +189,7 @@ struct SpotifyImportBody: View {
         }
 
         HStack(spacing: 8) {
-            TextField(L10n.playlistName, text: $importModel.playlistTitle)
+            TextField(tr(.playlistName), text: $importModel.playlistTitle)
                 .font(CollectionsType.title)
                 .disabled(importModel.isSaving)
                 .accessibilityIdentifier("spotify.titleField")
@@ -199,7 +199,7 @@ struct SpotifyImportBody: View {
         .padding(.horizontal, 22)
         .padding(.bottom, 10)
 
-        Text(L10n.spotifyMatchedSummary(preview.matchedCount, preview.ambiguousCount, preview.unmatchedCount))
+        Text(tr(.spotifyMatchedSummary(preview.matchedCount, preview.ambiguousCount, preview.unmatchedCount)))
             .font(CollectionsType.label)
             .foregroundStyle(.secondary)
             .padding(.horizontal, 22)
@@ -222,10 +222,10 @@ struct SpotifyImportBody: View {
 
     private var destinationSection: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SheetHeading(text: L10n.spotifySaveDestination)
+            SheetHeading(text: tr(.spotifySaveDestination))
             destinationButton(
-                title: L10n.spotifyDestinationLocal,
-                subtitle: L10n.spotifyDestinationLocalSubtitle,
+                title: tr(.spotifyDestinationLocal),
+                subtitle: tr(.spotifyDestinationLocalSubtitle),
                 selected: importModel.destination == .local,
                 identifier: "spotify.dest.local"
             ) {
@@ -234,8 +234,8 @@ struct SpotifyImportBody: View {
 
             if importModel.store.service.isSignedIn {
                 destinationButton(
-                    title: L10n.spotifyDestinationYoutubeNew,
-                    subtitle: L10n.savedToYoutubeMusicAccount,
+                    title: tr(.spotifyDestinationYoutubeNew),
+                    subtitle: tr(.savedToYoutubeMusicAccount),
                     selected: importModel.destination == .newYouTubePlaylist,
                     identifier: "spotify.dest.youtubeNew"
                 ) {
@@ -271,7 +271,7 @@ struct SpotifyImportBody: View {
                 }
 
                 destinationButton(
-                    title: L10n.spotifyDestinationYoutubeExisting,
+                    title: tr(.spotifyDestinationYoutubeExisting),
                     subtitle: nil,
                     selected: importModel.destination == .existingYouTubePlaylist,
                     identifier: "spotify.dest.youtubeExisting"
@@ -285,7 +285,7 @@ struct SpotifyImportBody: View {
                     existingOwnedPlaylistList
                 }
             } else {
-                Text(L10n.signInYoutubeMusic)
+                Text(tr(.signInYoutubeMusic))
                     .font(CollectionsType.bodySmall)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 22)
@@ -299,14 +299,14 @@ struct SpotifyImportBody: View {
         if importModel.isLoadingOwnedPlaylists {
             HStack(spacing: 10) {
                 ProgressView()
-                Text(L10n.spotifyLoadingOwnedPlaylists)
+                Text(tr(.spotifyLoadingOwnedPlaylists))
                     .font(CollectionsType.bodySmall)
                     .foregroundStyle(.secondary)
             }
             .padding(.horizontal, 22)
             .padding(.vertical, 8)
         } else if importModel.ownedPlaylists.isEmpty {
-            Text(L10n.spotifyNoOwnedPlaylists)
+            Text(tr(.spotifyNoOwnedPlaylists))
                 .font(CollectionsType.bodySmall)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 22)
@@ -348,7 +348,7 @@ struct SpotifyImportBody: View {
         Button(action: action) {
             HStack(spacing: 14) {
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 20, weight: .regular))
+                    .font(.title3.weight(.regular))
                     .foregroundStyle(selected ? Color.accentColor : Color.secondary)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
@@ -381,12 +381,12 @@ struct SpotifyImportBody: View {
             } label: {
                 HStack(alignment: .top, spacing: 12) {
                     Image(systemName: included ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 20))
+                        .font(.title3)
                         .foregroundStyle(included ? Color.accentColor : Color.secondary)
                         .padding(.top, 2)
                     VStack(alignment: .leading, spacing: 3) {
                         sourceTrackHeader(
-                            row.source, badge: included ? L10n.spotifyMatchConfirmed : L10n.spotifyMatchSkipped,
+                            row.source, badge: included ? tr(.spotifyMatchConfirmed) : tr(.spotifyMatchSkipped),
                             badgeColor: included ? .green : .secondary)
                         Text(songDescription(song))
                             .font(CollectionsType.bodySmall)
@@ -408,7 +408,7 @@ struct SpotifyImportBody: View {
             VStack(alignment: .leading, spacing: 8) {
                 sourceTrackHeader(
                     row.source,
-                    badge: row.selectedSong == nil ? L10n.spotifyChooseMatch : L10n.spotifyMatchConfirmed,
+                    badge: row.selectedSong == nil ? tr(.spotifyChooseMatch) : tr(.spotifyMatchConfirmed),
                     badgeColor: row.selectedSong == nil ? .orange : .green
                 )
                 ForEach(Array(candidates.enumerated()), id: \.element.videoId) { candidateIndex, candidate in
@@ -438,7 +438,7 @@ struct SpotifyImportBody: View {
                     .accessibilityIdentifier("spotify.candidate.\(row.index).\(candidateIndex)")
                 }
                 if row.selectedSong != nil {
-                    Button(L10n.spotifySkipTrack) {
+                    Button(tr(.spotifySkipTrack)) {
                         importModel.selectCandidate(nil, forRowID: row.id)
                     }
                     .font(CollectionsType.label)
@@ -466,7 +466,7 @@ struct SpotifyImportBody: View {
     private func sourceTrackHeader(_ track: SpotifyTrack, badge: String, badgeColor: Color) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
-                Text("\(track.position + 1). \(track.title)")
+                Text(verbatim: "\(track.position + 1). \(track.title)")
                     .font(CollectionsType.title)
                     .foregroundStyle(.primary)
                     .lineLimit(1)
@@ -500,10 +500,10 @@ struct SpotifyImportBody: View {
 
     private func unmatchedReasonLabel(_ reason: SpotifyUnmatchedReason) -> String {
         switch reason {
-        case .noResults: return L10n.spotifyUnmatchedNoResults
-        case .lowConfidence: return L10n.spotifyUnmatchedLowConfidence
-        case .timedOut: return L10n.spotifyUnmatchedTimedOut
-        case .lookupFailed: return L10n.spotifyUnmatchedFailed
+        case .noResults: return tr(.spotifyUnmatchedNoResults)
+        case .lowConfidence: return tr(.spotifyUnmatchedLowConfidence)
+        case .timedOut: return tr(.spotifyUnmatchedTimedOut)
+        case .lookupFailed: return tr(.spotifyUnmatchedFailed)
         }
     }
 
@@ -523,7 +523,7 @@ struct SpotifyImportBody: View {
                     }
                 }
             } label: {
-                Text(importModel.isSaving ? L10n.saving : L10n.spotifyImportSaveCount(preview.confirmedSongs.count))
+                Text(importModel.isSaving ? tr(.saving) : tr(.spotifyImportSaveCount(preview.confirmedSongs.count)))
                     .font(CollectionsType.title)
                     .frame(maxWidth: .infinity)
             }

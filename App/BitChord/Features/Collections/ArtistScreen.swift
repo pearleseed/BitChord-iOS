@@ -25,7 +25,7 @@ struct ArtistScreen: View {
     @State private var scrolled = false
     @State private var activeShelf: HomeShelf?
 
-    private var store: CollectionsStore { CollectionsStore.shared(for: model) }
+    private var store: CollectionsStore { model.collectionsStore }
     private var activeHeaderLoader: ArtistHeaderLoader { headerLoader ?? ownedHeaderLoader }
 
     private var page: DetailPage {
@@ -121,7 +121,7 @@ struct ArtistScreen: View {
                             .padding(.bottom, (page.description ?? "").isEmpty ? 22 : 11)
                     }
                     if let description = page.description, !description.isEmpty {
-                        AboutSection(title: L10n.aboutArtist, text: description, palette: palette)
+                        AboutSection(title: tr(.aboutArtist), text: description, palette: palette)
                     }
                     switch page.songs {
                     case .loading:
@@ -195,12 +195,12 @@ struct ArtistScreen: View {
         HStack(spacing: 8) {
             if let subscribers = page.subscriberCountText {
                 StatChip(
-                    symbol: "person.fill", text: L10n.subscribers(DetailText.leadingNumber(subscribers)),
+                    symbol: "person.fill", text: tr(.subscribers(DetailText.leadingNumber(subscribers))),
                     palette: palette)
             }
             if let listeners = page.monthlyListenerCount {
                 StatChip(
-                    symbol: "waveform", text: L10n.monthlyListeners(DetailText.leadingNumber(listeners)),
+                    symbol: "waveform", text: tr(.monthlyListeners(DetailText.leadingNumber(listeners))),
                     palette: palette)
             }
         }
@@ -216,7 +216,7 @@ struct ArtistScreen: View {
             if let subscription {
                 CircleIconButton(
                     symbol: subscription.subscribed ? AppSymbol.check : AppSymbol.plus,
-                    label: subscription.subscribed ? L10n.unsubscribe : L10n.subscribe,
+                    label: subscription.subscribed ? tr(.unsubscribe) : tr(.subscribe),
                     haptic: subscription.subscribed ? .toggleOff : .toggleOn, identifier: "artist.subscribe"
                 ) {
                     Task { await store.toggleSubscription(browseId) }
@@ -226,7 +226,7 @@ struct ArtistScreen: View {
                 player.play(songs, startAt: 0, source: source(page))
             }
             CircleIconButton(
-                symbol: AppSymbol.shuffle, label: L10n.shuffle, haptic: .resume, identifier: "detail.shuffle"
+                symbol: AppSymbol.shuffle, label: tr(.shuffle), haptic: .resume, identifier: "detail.shuffle"
             ) {
                 player.shufflePlay(songs, source: source(page))
             }
@@ -242,7 +242,7 @@ struct ArtistScreen: View {
         // Track columns leave the next one peeking in, the cue that the grid pages sideways.
         let columnWidth = max(min(width - CollectionsMetrics.gutter * 2 - 36, 420), 240)
         return VStack(alignment: .leading, spacing: 0) {
-            DetailSectionHeading(title: L10n.topSongs, palette: palette)
+            DetailSectionHeading(title: tr(.topSongs), palette: palette)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 12) {
                     ForEach(Array(columns.enumerated()), id: \.offset) { _, column in
@@ -320,7 +320,7 @@ private struct StatChip: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: symbol).font(.system(size: 12, weight: .semibold))
+            Image(systemName: symbol).font(.caption.weight(.semibold))
             Text(text).font(CollectionsType.label).lineLimit(1).minimumScaleFactor(0.75)
         }
         .foregroundStyle(palette.onBackgroundVariantColor)

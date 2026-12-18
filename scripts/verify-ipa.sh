@@ -39,9 +39,17 @@ remapped_group() {
   return 1
 }
 
+VERSION=$(plutil -extract CFBundleShortVersionString raw -o - "$APP/Info.plist")
+BUILD=$(plutil -extract CFBundleVersion raw -o - "$APP/Info.plist")
+echo "Checking BitChord $VERSION ($BUILD)"
 APP_GROUP=""
 for b in "$APP" "$APP/PlugIns/BitChordWidgetExtension.appex" "$APP/PlugIns/BitChordShareExtension.appex"; do
   [ -d "$b" ] || { echo "Missing bundle: $b" >&2; exit 1; }
+  if [[ $(plutil -extract CFBundleShortVersionString raw -o - "$b/Info.plist") != "$VERSION" ||
+        $(plutil -extract CFBundleVersion raw -o - "$b/Info.plist") != "$BUILD" ]]; then
+    echo "Version mismatch in $(basename "$b")" >&2
+    exit 1
+  fi
   echo "== $(basename "$b")"
   codesign -dv "$b" 2>&1 | grep -E '^(Identifier|Signature|Format)=' || true
   ENT=$(codesign -d --entitlements :- "$b" 2>/dev/null)

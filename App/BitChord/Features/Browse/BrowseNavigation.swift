@@ -50,7 +50,7 @@ struct BrowseNavigator {
     /// A search hit: remembered as a recent search, then played as a one-off.
     func playSearchHit(_ song: Song) {
         history.record(SearchHistoryEntity(song: song))
-        player.playSong(song, source: QueueSource(title: L10n.search, type: .search))
+        player.playSong(song, source: QueueSource(title: tr(.search), type: .search))
     }
 
     /// An album, playlist or artist hit: remembered, then opened.

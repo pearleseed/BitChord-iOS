@@ -9,6 +9,7 @@ import XCTest
 /// to Photos (89912638's header entry is captured along the way, since it is the way out while a
 /// pick is open). The song comes from live YouTube Music, so a run with no lyrics proves nothing
 /// about the pick; the screenshot shows which state it reached.
+@MainActor
 final class LyricsShareVerifyTests: XCTestCase {
     func testPickingLinesAndSendingTheCard() throws {
         continueAfterFailure = false
@@ -105,22 +106,16 @@ final class LyricsShareVerifyTests: XCTestCase {
     }
 
     private func waitForLabel(_ label: String, on element: XCUIElement, timeout: TimeInterval = 20) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if element.label == label { return true }
-            Thread.sleep(forTimeInterval: 0.3)
-        }
+        let predicate = NSPredicate { _, _ in element.label == label }
+        _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: nil)], timeout: timeout)
         return element.label == label
     }
 
     /// The marking on a chosen line rides in the accessibility value — the selected trait belongs
     /// to the line being sung — so that is where the drive reads what is picked.
     private func waitForValue(_ value: String, on element: XCUIElement, timeout: TimeInterval = 10) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if element.value as? String == value { return true }
-            Thread.sleep(forTimeInterval: 0.3)
-        }
+        let predicate = NSPredicate { _, _ in element.value as? String == value }
+        _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: nil)], timeout: timeout)
         return element.value as? String == value
     }
 }

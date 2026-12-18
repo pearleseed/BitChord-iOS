@@ -187,7 +187,7 @@ extension ReplayAggregationTests {
         let stats = ReplayListeningStats(store: store, calendar: replayUTCCalendar())
         stats.record(replaySong("b"), playedMs: 30_000, countsAsPlay: true, at: replayUTCDate(2026, 8, 14, 17))
         stats.flush()
-        let august = try XCTUnwrap(try store.load(ReplayStoredBucket.self, from: "2026-08.json"))
+        let august = try XCTUnwrap(stats.exportAll().first { $0.month == "2026-08" })
         XCTAssertEqual(august.tracks.map(\.id), ["b"])
     }
 
@@ -215,7 +215,7 @@ extension ReplayAggregationTests {
         XCTAssertEqual(try Data(contentsOf: file), original, "an unreadable month is left as it was")
 
         stats.flush()
-        let august = try XCTUnwrap(try store.load(ReplayStoredBucket.self, from: "2026-08.json"))
+        let august = try XCTUnwrap(stats.exportAll().first { $0.month == "2026-08" })
         XCTAssertEqual(Set(august.tracks.map(\.id)), ["a", "b"])
         XCTAssertEqual(august.hours[17], 90_000)
         XCTAssertEqual(august.days[14], 90_000)
@@ -302,7 +302,12 @@ extension ReplayAggregationTests {
         XCTAssertEqual(august.days[14], 120_000)
         let summary = stats.summary(for: .thisYear, today: replayUTCDate(2026, 8, 14))
         XCTAssertEqual(summary.totalPlays, 3 + 4 + 8)
-        XCTAssertEqual(try store.fileNames().sorted(), ["2019-01.json", "2026-06.json", "2026-07.json", "2026-08.json"])
+        let fileNames = try store.fileNames().sorted()
+        XCTAssertTrue(fileNames.contains(ReplayListeningStats.databaseFileName))
+        XCTAssertEqual(
+            fileNames.filter { !$0.hasPrefix(ReplayListeningStats.databaseFileName) },
+            ["2019-01.json.migrated", "2026-06.json.migrated", "2026-07.json.migrated", "2026-08.json.migrated"]
+        )
     }
 
     /// A Gregorian month that exists but can't be read is never written over by the move.

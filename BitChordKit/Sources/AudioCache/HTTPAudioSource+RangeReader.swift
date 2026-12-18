@@ -11,6 +11,8 @@ extension HTTPAudioSource {
     /// step to the next range happens. ``maxEmptyRanges`` in a row with nothing in them ends the
     /// read: that is what stops a server that has decided to send nothing from spinning here
     /// forever. Used by one consumer at a time (the unfolding stream calls `next()` serially).
+    ///
+    /// SAFETY: Driven serially by a single unfolding stream consumer (`next()` is never re-entered concurrently).
     final class RangeReader: @unchecked Sendable {
         private struct Chunk {
             let url: URL
@@ -225,23 +227,27 @@ extension HTTPAudioSource {
 
     // MARK: Shared state for readers
 
-    fileprivate var rangesAreIgnored: Bool { lock.withLock { rangesUnsupported } }
-    fileprivate func noteRangesIgnored() { lock.withLock { rangesUnsupported = true } }
-    fileprivate var lengthIfKnown: Int64? { lock.withLock { knownLength } }
+    fileprivate var rangesAreIgnored: Bool { lockedState.withLock { $0.rangesUnsupported } }
+    fileprivate func noteRangesIgnored() { lockedState.withLock { $0.rangesUnsupported = true } }
+    fileprivate var lengthIfKnown: Int64? { lockedState.withLock { $0.knownLength } }
     fileprivate var canReMint: Bool { resolver != nil }
-    fileprivate func logRequest(_ range: Range<Int64>) { lock.withLock { requestLog.append(range) } }
+    fileprivate func logRequest(_ range: Range<Int64>) { lockedState.withLock { $0.requestLog.append(range) } }
 
     /// A response refused as a page stated the page's length, not the track's: back to what the
     /// resolver said, so a later contentInfo asks again instead of answering with it.
     fileprivate func forgetRefusedLength() {
-        lock.withLock { knownLength = current.flatMap { $0.contentLength ?? Self.declaredLength(of: $0.url) } }
+        lockedState.withLock { state in
+            state.knownLength = state.current.flatMap { $0.contentLength ?? Self.declaredLength(of: $0.url) }
+        }
     }
 
     fileprivate func checkLength(_ total: Int64) throws {
-        let (known, expected): (Int64?, Int64?) = lock.withLock {
+        let (known, expected): (Int64?, Int64?) = lockedState.withLock { state in
             // A total the entry refuses describes a file this source won't serve it; not recorded.
-            if knownLength == nil, expectedLength == nil || expectedLength == total { knownLength = total }
-            return (knownLength, expectedLength)
+            if state.knownLength == nil, state.expectedLength == nil || state.expectedLength == total {
+                state.knownLength = total
+            }
+            return (state.knownLength, state.expectedLength)
         }
         if let expected, expected != total {
             throw AudioCacheError.contentChanged(key: nil, expected: expected, actual: total)
@@ -252,9 +258,9 @@ extension HTTPAudioSource {
     }
 
     fileprivate func takePrimed(at position: Int64, end: Int64) -> Data? {
-        lock.withLock {
-            guard let primed, primed.start == position, !primed.data.isEmpty else { return nil }
-            self.primed = nil
+        lockedState.withLock { state in
+            guard let primed = state.primed, primed.start == position, !primed.data.isEmpty else { return nil }
+            state.primed = nil
             let count = min(Int64(primed.data.count), end - position)
             return primed.data.prefix(Int(count))
         }

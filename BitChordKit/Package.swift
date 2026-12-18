@@ -1,4 +1,4 @@
-// swift-tools-version: 5.10
+// swift-tools-version: 6.0
 import Foundation
 import PackageDescription
 
@@ -37,10 +37,10 @@ let modules: [(name: String, dependencies: [Target.Dependency])] = [
     ("InnerTube", [core]),
     ("StreamResolution", [core]),
     ("PlaybackQueue", [core]),
-    ("AudioDSP", []),
+    ("AudioDSP", ["AudioDSPAtomics"]),
     ("AudioCache", [core, "StreamResolution"]),
     ("PlaybackPolicy", [core]),
-    ("Playback", [core, "PlaybackQueue", "AudioDSP", "AudioCache", "PlaybackPolicy"]),
+    ("Playback", [core, "PlaybackQueue", "AudioDSP", "AudioDSPAtomics", "AudioCache", "PlaybackPolicy"]),
     ("Automix", [core, "AudioDSP", "AutomixAnalyzer"]),
     ("Lyrics", [core]),
     ("Downloads", [core]),
@@ -69,6 +69,7 @@ let extraTestDependencies: [String: [String]] = [
 
 // Resources a module ships, keyed by module name.
 let moduleResources: [String: [Resource]] = [
+    "BitChordCore": [.copy("PrivacyInfo.xcprivacy")],
     // BeatThisFinal0.mlmodelc and VocalsUmxhq.mlmodelc, compiled via scripts/convert-automix-models.py.
     "Automix": [.copy("Models")]
 ]
@@ -85,14 +86,19 @@ let package = Package(
         .package(url: "https://github.com/amosavian/AMSMB2.git", from: "4.0.0")
     ],
     targets: modules.map { module in
-        .target(name: module.name, dependencies: module.dependencies, resources: moduleResources[module.name])
+        .target(
+            name: module.name,
+            dependencies: module.dependencies,
+            resources: moduleResources[module.name],
+            linkerSettings: module.name == "BitChordCore" ? [.linkedLibrary("sqlite3")] : []
+        )
     } + [
+        // C11 stdatomic bridge for lock-free AudioDSP & real-time tap synchronization (iOS 17+).
+        .target(name: "AudioDSPAtomics"),
         // The Automix native analyzer (native/analyzer/*.cpp, C++17, AGPLv3) behind a
         // plain C header, so Swift imports it without C++ interop on any dependent.
-        // Always optimized, as the Android CMake build does: at -O0 every std::complex
-        // multiply is an out-of-line call and one track's analysis takes ten times longer.
         // Never -ffast-math: the analyzer is tuned against exact IEEE behaviour.
-        .target(name: "AutomixAnalyzer", cxxSettings: [.unsafeFlags(["-O3"])]),
+        .target(name: "AutomixAnalyzer"),
         // Shared test helpers (URLProtocol stubs, in-memory stores, fixture loading).
         // Only test targets depend on it; it never ships in the app.
         .target(name: "BitChordTestSupport", dependencies: [core])
@@ -104,7 +110,9 @@ let package = Package(
                 dependencies: [.target(name: module.name), "BitChordTestSupport"]
                     + extra.map { Target.Dependency.target(name: $0) },
                 resources: [.copy("Fixtures")],
-                swiftSettings: extra.map { SwiftSetting.define("TEST_DEPENDENCY_\($0.uppercased())") }
+                swiftSettings: extra.isEmpty
+                    ? nil
+                    : extra.map { SwiftSetting.define("TEST_DEPENDENCY_\($0.uppercased())") }
             )
         },
     cxxLanguageStandard: .cxx17

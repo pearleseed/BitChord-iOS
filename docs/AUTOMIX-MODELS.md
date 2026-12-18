@@ -2,7 +2,7 @@
 
 Automix ships two pre-compiled Core ML (`.mlmodelc`) bundles in `BitChordKit/Sources/Automix/Models/`:
 
-| Bundle | Source Checkpoint (MIT) | Format & Compression | Compiled Size | Upstream `v1.10.1` ONNX Equivalent |
+| Bundle | Source Checkpoint | Format & Compression | Compiled Size | Upstream `v1.10.1` ONNX Equivalent |
 | --- | --- | --- | ---: | --- |
 | `BeatThisFinal0.mlmodelc` | [Beat This!](https://github.com/CPJKU/beat_this) `final0.ckpt` (CPJKU, ISMIR 2024) | ML Program (`iOS 17+`), FP16 compute, 6-bit k-means palettized weights, static `[1, 1500, 128]` + `attention_mask` `[1, 1, 1, 1500]` | 14.89 MiB | `beat_this_final0_q8.onnx` (22.07 MiB) |
 | `VocalsUmxhq.mlmodelc` | [Open-Unmix](https://github.com/sigsep/open-unmix-pytorch) `umxhq` `vocals` (Inria/SigSep) | Core ML Neural Network (`Espresso`), 8-bit linear quantized weights, `[1, 2, 2049, 960]` | 9.09 MiB | `vocals_umxhq_int8.onnx` (8.63 MiB) |
@@ -10,6 +10,8 @@ Automix ships two pre-compiled Core ML (`.mlmodelc`) bundles in `BitChordKit/Sou
 Total compiled bundle footprint: **23.98 MiB** (21.9% smaller than the 30.70 MiB upstream ONNX pair, with zero third-party inference runtime).
 
 > Why `VocalsUmxhq` uses `neuralnetwork`: Open-Unmix's 3-layer BiLSTM triggers an E5RT BNNS runtime failure (`kernel id 266 does not support blocking`) on iOS 27.2 Simulator when compiled as an `mlprogram`. Using Core ML's `neuralnetwork` format keeps both macOS and iOS Simulator reliable while preserving full parity and ~9 MiB footprint.
+
+See [third-party notices](../THIRD-PARTY-NOTICES.md#models-in-this-repository) for model provenance and outstanding checks.
 
 ## Runtime Architecture & Background Execution
 

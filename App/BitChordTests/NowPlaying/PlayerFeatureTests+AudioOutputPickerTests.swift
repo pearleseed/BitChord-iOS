@@ -20,12 +20,12 @@ final class AudioOutputPickerTests: XCTestCase {
         let pods = AudioRouting.Device(
             id: "b", portType: .bluetoothA2DP, name: "Alex's AirPods Pro", kind: .bluetooth, isActive: true)
         XCTAssertEqual(
-            PlayerOutputLabel.label(for: phone, accountName: "Kushagra Singh"), L10n.personalPhone("Kushagra"))
-        XCTAssertEqual(PlayerOutputLabel.label(for: phone, accountName: nil), L10n.thisPhone)
+            PlayerOutputLabel.label(for: phone, accountName: "Kushagra Singh"), tr(.personalPhone("Kushagra")))
+        XCTAssertEqual(PlayerOutputLabel.label(for: phone, accountName: nil), tr(.thisPhone))
         XCTAssertEqual(PlayerOutputLabel.label(for: pods, accountName: nil), "Alex's AirPods Pro")
         // The caption under the transport names the active one.
         XCTAssertEqual(PlayerOutputLabel.activeName(of: [phone, pods], accountName: nil), "Alex's AirPods Pro")
-        XCTAssertEqual(PlayerOutputLabel.activeName(of: [], accountName: nil), L10n.thisPhone)
+        XCTAssertEqual(PlayerOutputLabel.activeName(of: [], accountName: nil), tr(.thisPhone))
     }
 
     func testTheSheetCarriesTheSystemRoutePickerAndTheVolume() throws {
@@ -78,7 +78,7 @@ final class AudioPipelineDialogTests: XCTestCase {
         XCTAssertTrue(altered.alterations.contains(.equalizer))
         XCTAssertEqual(altered.stages.map(\.kind), AudioPipeline.StageKind.allCases)
         // The rows are in the app's language where the catalog has them.
-        XCTAssertEqual(PlayerPipelineWording.label("Bit-exact"), L10n.pipelineBitExact)
+        XCTAssertEqual(PlayerPipelineWording.label("Bit-exact"), tr(.pipelineBitExact))
     }
 
     func testAnEqualizerTheEngineBypassedDoesNotAlterABitTransparentItem() {
@@ -119,10 +119,8 @@ final class AudioPipelineDialogTests: XCTestCase {
     private func sheetMarks(_ pipeline: AudioPipeline) async -> Set<String> {
         let host = hostAndLayOut(AudioPipelineSheet(pipeline: pipeline, isPlaying: false).background(Color.black))
         defer { host.view.window?.isHidden = true }
-        for _ in 0..<20 {
-            let ids = host.view.renderedIdentifiers
-            if ids.contains(where: { $0.hasPrefix("nowPlaying.pipelineSheet") }) { return ids }
-            try? await Task.sleep(for: .milliseconds(100))
+        _ = await pollOnMain(timeout: 2, step: .milliseconds(50)) {
+            host.view.renderedIdentifiers.contains(where: { $0.hasPrefix("nowPlaying.pipelineSheet") })
         }
         return host.view.renderedIdentifiers
     }
@@ -143,16 +141,16 @@ final class SleepTimerTests: XCTestCase {
         // From a list: no player rows.
         app.router.nowPlaying.close()
         let fromList = await songMenuLabels(song, app: app, harness: harness)
-        XCTAssertTrue(fromList.contains(L10n.playNext), "the menu drew its rows: \(fromList)")
-        XCTAssertFalse(fromList.contains { $0.hasPrefix(L10n.sleepTimer) })
+        XCTAssertTrue(fromList.contains(tr(.playNext)), "the menu drew its rows: \(fromList)")
+        XCTAssertFalse(fromList.contains { $0.hasPrefix(tr(.sleepTimer)) })
 
         // From the player: the sleep timer, and once armed, what's armed.
         app.router.nowPlaying.open()
         let fromPlayer = await songMenuLabels(song, app: app, harness: harness)
-        XCTAssertTrue(fromPlayer.contains { $0.hasPrefix(L10n.sleepTimer) }, "\(fromPlayer)")
+        XCTAssertTrue(fromPlayer.contains { $0.hasPrefix(tr(.sleepTimer)) }, "\(fromPlayer)")
         harness.player.startSleepTimerAfterTrack()
         let armed = await songMenuLabels(song, app: app, harness: harness)
-        XCTAssertTrue(armed.contains { $0.contains(L10n.afterThisSong) }, "the row says what is armed: \(armed)")
+        XCTAssertTrue(armed.contains { $0.contains(tr(.afterThisSong)) }, "the row says what is armed: \(armed)")
     }
 
     func testPickingFifteenMinutesArmsTheTimerAndTurnOffDisarmsIt() async throws {
@@ -194,8 +192,8 @@ final class SleepTimerTests: XCTestCase {
                 .nowPlayingEnvironment(app: app, harness: harness))
         assertRendered(host)
         let labels = await renderedLabelsSettling(host)
-        XCTAssertTrue(labels.contains { $0.contains(L10n.afterThisSong) }, "\(labels)")
-        XCTAssertTrue(labels.contains { $0.contains(L10n.turnOffTimer) }, "\(labels)")
+        XCTAssertTrue(labels.contains { $0.contains(tr(.afterThisSong)) }, "\(labels)")
+        XCTAssertTrue(labels.contains { $0.contains(tr(.turnOffTimer)) }, "\(labels)")
     }
 }
 
@@ -212,18 +210,20 @@ final class RevertToOriginalTests: XCTestCase {
     }
 
     func testOnlyThePlayersCopyOfThePlayingTrackGetsAQualityRow() {
-        let playing = PlayerQualityMenu.CurrentItem(mediaId: "rv-song", playbackURI: nil)
-        XCTAssertEqual(
-            PlayerQualityMenu.row(for: song, openedFromPlayer: true, currentItem: playing), .revertToOriginal)
-        XCTAssertNil(PlayerQualityMenu.row(for: song, openedFromPlayer: false, currentItem: playing))
-        OriginalVersion.shared.pin("rv-song")
-        XCTAssertEqual(
-            PlayerQualityMenu.row(for: song, openedFromPlayer: true, currentItem: playing),
-            .upgradeQuality(enabled: true))
-        var local = song
-        local.localUri = "file:///a.m4a"
-        OriginalVersion.shared.unpin("rv-song")
-        XCTAssertNil(PlayerQualityMenu.row(for: local, openedFromPlayer: true, currentItem: playing))
+        OriginalVersion.$current.withValue(OriginalVersion(defaults: nil)) {
+            let playing = PlayerQualityMenu.CurrentItem(mediaId: "rv-song", playbackURI: nil)
+            XCTAssertEqual(
+                PlayerQualityMenu.row(for: song, openedFromPlayer: true, currentItem: playing), .revertToOriginal)
+            XCTAssertNil(PlayerQualityMenu.row(for: song, openedFromPlayer: false, currentItem: playing))
+            OriginalVersion.shared.pin("rv-song")
+            XCTAssertEqual(
+                PlayerQualityMenu.row(for: song, openedFromPlayer: true, currentItem: playing),
+                .upgradeQuality(enabled: true))
+            var local = song
+            local.localUri = "file:///a.m4a"
+            OriginalVersion.shared.unpin("rv-song")
+            XCTAssertNil(PlayerQualityMenu.row(for: local, openedFromPlayer: true, currentItem: playing))
+        }
     }
 
     func testAnUpgradeLightsTheRevertCueOnlyForTheSameEntry() {
@@ -244,31 +244,34 @@ final class RevertToOriginalTests: XCTestCase {
     }
 
     func testRevertToOriginalPinsTheTrackAndTheMenuThenOffersTheWayBack() async throws {
-        let harness = PlayerHarness(test: self)
-        let app = makeNowPlayingApp(settings: harness.settings)
-        app.router.nowPlaying.open()
-        let player = harness.player
-        player.play([try harness.playerSong("rv-play")])
-        await waitUntil("the substitute plays") { player.currentStream?.origin == .addon }
-        let playing = try XCTUnwrap(player.currentSong)
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "bitchord.revert-original.\(UUID().uuidString)"))
+        try await OriginalVersion.$current.withValue(OriginalVersion(defaults: defaults)) {
+            let harness = PlayerHarness(test: self)
+            let app = makeNowPlayingApp(settings: harness.settings)
+            app.router.nowPlaying.open()
+            let player = harness.player
+            player.play([try harness.playerSong("rv-play")])
+            await waitUntil("the substitute plays") { player.currentStream?.origin == .addon }
+            let playing = try XCTUnwrap(player.currentSong)
 
-        // The player's menu leads with "Revert to original".
-        let before = await songMenuLabels(playing, app: app, harness: harness)
-        XCTAssertTrue(before.contains(L10n.revertToOriginal), "\(before)")
-        XCTAssertFalse(before.contains(L10n.upgradeQuality))
+            // The player's menu leads with "Revert to original".
+            let before = await songMenuLabels(playing, app: app, harness: harness)
+            XCTAssertTrue(before.contains(tr(.revertToOriginal)), "\(before)")
+            XCTAssertFalse(before.contains(tr(.upgradeQuality)))
 
-        player.revertToOriginal()
-        XCTAssertTrue(OriginalVersion.shared.isPinned("rv-play"))
-        // Stays that way after a relaunch: the pin is stored, not held in memory.
-        OriginalVersion.shared.reload()
-        XCTAssertTrue(OriginalVersion.shared.isPinned("rv-play"))
+            player.revertToOriginal()
+            XCTAssertTrue(OriginalVersion.shared.isPinned("rv-play"))
+            // Stays that way after a relaunch: the pin is stored, not held in memory.
+            OriginalVersion.shared.reload()
+            XCTAssertTrue(OriginalVersion.shared.isPinned("rv-play"))
 
-        // Now the menu offers the way back, and taking it lifts the pin.
-        let after = await songMenuLabels(playing, app: app, harness: harness)
-        XCTAssertFalse(after.contains(L10n.revertToOriginal), "\(after)")
-        XCTAssertTrue(after.contains(L10n.upgradeQuality), "\(after)")
-        player.upgradeQuality()
-        XCTAssertFalse(OriginalVersion.shared.isPinned("rv-play"))
+            // Now the menu offers the way back, and taking it lifts the pin.
+            let after = await songMenuLabels(playing, app: app, harness: harness)
+            XCTAssertFalse(after.contains(tr(.revertToOriginal)), "\(after)")
+            XCTAssertTrue(after.contains(tr(.upgradeQuality)), "\(after)")
+            player.upgradeQuality()
+            XCTAssertFalse(OriginalVersion.shared.isPinned("rv-play"))
+        }
     }
 }
 
@@ -284,12 +287,12 @@ final class VersionSwitchTests: XCTestCase {
         await waitUntil("a song is current") { harness.player.currentSong != nil }
         let audio = try XCTUnwrap(harness.player.currentSong)
         let labels = await songMenuLabels(audio, app: app, harness: harness)
-        XCTAssertTrue(labels.contains(L10n.convertToVideo), "\(labels)")
-        XCTAssertFalse(labels.contains(L10n.convertToAudio))
+        XCTAssertTrue(labels.contains(tr(.convertToVideo)), "\(labels)")
+        XCTAssertFalse(labels.contains(tr(.convertToAudio)))
         // Opened from a list, the same song gets no version rows.
         app.router.nowPlaying.close()
         let fromList = await songMenuLabels(audio, app: app, harness: harness)
-        XCTAssertFalse(fromList.contains(L10n.convertToVideo), "\(fromList)")
+        XCTAssertFalse(fromList.contains(tr(.convertToVideo)), "\(fromList)")
     }
 
     func testConvertingToVideoCarriesOnFromAboutTheSameSpot() async throws {

@@ -48,12 +48,12 @@ final class SourcesModel {
 
     /// The group's footer: the order rule, then what caps lossless today if anything does.
     func footer(ceiling: AudioQuality) -> String {
-        var text = L10n.sourcesOrderFooter
+        var text = tr(.sourcesOrderFooter)
         let anyLosslessSource = registry.configs.contains { $0.enabled && $0.isComplete && $0.kind.canServeLossless }
         if ceiling != .lossless {
-            text += "\n\n" + L10n.sourcesQualityCapped
+            text += "\n\n" + tr(.sourcesQualityCapped)
         } else if !anyLosslessSource {
-            text += "\n\n" + L10n.sourcesNoLossless
+            text += "\n\n" + tr(.sourcesNoLossless)
         }
         return text
     }
@@ -71,16 +71,16 @@ final class SourcesModel {
     /// The second line of a row: what the source is, or what is wrong with it. The ceiling outranks
     /// the health line — a source that won't be asked isn't described by whether it answered.
     func statusLine(_ config: SourceConfig, ceiling: AudioQuality, metered: Bool) -> String {
-        if config.addonPolicy.accessDenied { return L10n.tr("source_auth_denied") }
-        if registry.outputBlocked(config) { return L10n.tr("source_output_required") }
+        if config.addonPolicy.accessDenied { return tr(.sourceAuthDenied) }
+        if registry.outputBlocked(config) { return tr(.sourceOutputRequired) }
         var details: [String] = []
-        if !config.addonPolicy.allowDownloads { details.append(L10n.tr("source_streaming_only")) }
-        if config.addonPolicy.bitchordAuth { details.append(L10n.tr("source_auth_public")) }
+        if !config.addonPolicy.allowDownloads { details.append(tr(.sourceStreamingOnly)) }
+        if config.addonPolicy.bitchordAuth { details.append(tr(.sourceAuthPublic)) }
         if Self.skippedByQuality(config, ceiling: ceiling) {
-            details.append(L10n.sourceSkippedByQuality(metered ? L10n.mobileData : L10n.wifi, ceiling.settingsLabel))
+            details.append(tr(.sourceSkippedByQuality(metered ? tr(.mobileData) : tr(.wifi), ceiling.settingsLabel)))
         } else {
             if let qualityLabel = selectedQualityLabel(for: config) {
-                details.append("\(L10n.addonQuality): \(qualityLabel)")
+                details.append("\(tr(.addonQuality)): \(qualityLabel)")
             }
             details.append(Self.statusLine(config, health: health[config.id]))
         }
@@ -89,13 +89,13 @@ final class SourcesModel {
 
     static func statusLine(_ config: SourceConfig, health: SourceHealth?) -> String {
         let labels = config.kind.labels.prefix(3).joined(separator: " · ")
-        if !config.isComplete { return L10n.sourceSetupRequired }
-        if config.kind == .jioSaavn { return L10n.jiosaavnMismatchWarning }
+        if !config.isComplete { return tr(.sourceSetupRequired) }
+        if config.kind == .jioSaavn { return tr(.jiosaavnMismatchWarning) }
         switch health {
         case .available(let detail): return ([detail].compactMap { $0 } + [labels]).joined(separator: " · ")
         case .rejected(let reason): return reason
-        case .unreachable(let reason): return L10n.sourceUnreachable(reason)
-        case nil: return config.kind.needsServer ? L10n.checking : labels
+        case .unreachable(let reason): return tr(.sourceUnreachable(reason))
+        case nil: return config.kind.needsServer ? tr(.checking) : labels
         }
     }
 
@@ -177,7 +177,7 @@ final class AddonEditorModel {
         loadPersistedMetadata(from: current)
     }
 
-    var title: String { isNew ? L10n.addAddon : original.displayName }
+    var title: String { isNew ? tr(.addAddon) : original.displayName }
     var canSubmit: Bool { !url.trimmingCharacters(in: .whitespaces).isEmpty && !busy }
     var hasQualityChoices: Bool { !qualityOptions.isEmpty }
 
@@ -219,18 +219,18 @@ final class AddonEditorModel {
         } catch {
             statusIsGood = false
             if let restriction = error as? AddonError, restriction == .accessDenied || restriction == .outputRequired {
-                status = L10n.tr(restriction == .accessDenied ? "source_auth_denied" : "source_output_required")
+                status = (restriction == .accessDenied ? tr(.sourceAuthDenied) : tr(.sourceOutputRequired))
                 return false
             }
             let message = error.localizedDescription
-            status = message.isEmpty ? L10n.sourceUnrecognised : message
+            status = message.isEmpty ? tr(.sourceUnrecognised) : message
             return false
         }
         // Checked against the identified base rather than the typed text, so an addon's root and
         // its manifest.json are recognised as the one source they are.
         if let existing = registry.duplicateOf(found.baseUrl, exceptId: editing?.id) {
             statusIsGood = false
-            status = L10n.sourceAlreadyAdded(existing.displayName)
+            status = tr(.sourceAlreadyAdded(existing.displayName))
             return false
         }
         let checked = await registry.checkedCandidate(found)
@@ -247,15 +247,15 @@ final class AddonEditorModel {
         statusIsGood = health.isOk
         switch health {
         case .available(let detail):
-            status = ([L10n.connected, found.kind.label] + [detail].compactMap { $0 }).joined(separator: " · ")
+            status = ([tr(.connected), found.kind.label] + [detail].compactMap { $0 }).joined(separator: " · ")
         case .rejected(let reason), .unreachable(let reason): status = reason
         }
-        if found.addonPolicy.accessDenied { status = L10n.tr("source_auth_denied") }
-        if registry.outputBlocked(found) { status = L10n.tr("source_output_required") }
+        if found.addonPolicy.accessDenied { status = tr(.sourceAuthDenied) }
+        if registry.outputBlocked(found) { status = tr(.sourceOutputRequired) }
         guard save else { return false }
         if let existing = registry.duplicateOf(found.baseUrl, exceptId: editing?.id) {
             statusIsGood = false
-            status = L10n.sourceAlreadyAdded(existing.displayName)
+            status = tr(.sourceAlreadyAdded(existing.displayName))
             return false
         }
         if isNew { registry.add(found) } else { registry.update(found) }
@@ -315,14 +315,14 @@ enum RemoteLibraryKind: String, Identifiable {
     case webDAV, smb
     nonisolated var id: String { rawValue }
 
-    var title: String { self == .webDAV ? L10n.webdav : L10n.smb }
-    var description: String { self == .webDAV ? L10n.webdavDescription : L10n.smbDescription }
+    var title: String { self == .webDAV ? tr(.webdav) : tr(.smb) }
+    var description: String { self == .webDAV ? tr(.webdavDescription) : tr(.smbDescription) }
     var symbol: String { self == .webDAV ? "cloud" : "externaldrive.connected.to.line.below" }
-    var listSubtitle: String { self == .webDAV ? L10n.webdavSubtitle : L10n.smbSubtitle }
-    var disconnectTitle: String { self == .webDAV ? L10n.webdavDisconnect : L10n.smbDisconnect }
+    var listSubtitle: String { self == .webDAV ? tr(.webdavSubtitle) : tr(.smbSubtitle) }
+    var disconnectTitle: String { self == .webDAV ? tr(.webdavDisconnect) : tr(.smbDisconnect) }
 
     func testFailed(_ reason: String) -> String {
-        self == .webDAV ? L10n.webdavTestFailed(reason) : L10n.smbTestFailed(reason)
+        self == .webDAV ? tr(.webdavTestFailed(reason)) : tr(.smbTestFailed(reason))
     }
 
     func isConfigured(_ settings: AppSettings) -> Bool {
@@ -333,11 +333,11 @@ enum RemoteLibraryKind: String, Identifiable {
     func summary(_ settings: AppSettings) -> String {
         switch self {
         case .webDAV:
-            if settings.webdavUrl.isEmpty { return L10n.webdavNotConfigured }
+            if settings.webdavUrl.isEmpty { return tr(.webdavNotConfigured) }
             return settings.webdavUsername.isEmpty
                 ? settings.webdavUrl : "\(settings.webdavUrl) · \(settings.webdavUsername)"
         case .smb:
-            if !settings.isSMBConfigured { return L10n.smbNotConfigured }
+            if !settings.isSMBConfigured { return tr(.smbNotConfigured) }
             let base = "\(settings.smbHost) · \(settings.smbShare)"
             return settings.smbUsername.isEmpty ? base : "\(base) · \(settings.smbUsername)"
         }
@@ -348,17 +348,17 @@ enum RemoteLibraryKind: String, Identifiable {
         switch self {
         case .webDAV:
             return [
-                ServerField(placeholder: L10n.webdavServerUrlHint, value: settings.webdavUrl, kind: .url),
-                ServerField(placeholder: L10n.username, value: settings.webdavUsername),
-                ServerField(placeholder: L10n.password, value: settings.webdavPassword, kind: .password)
+                ServerField(placeholder: tr(.webdavServerUrlHint), value: settings.webdavUrl, kind: .url),
+                ServerField(placeholder: tr(.username), value: settings.webdavUsername),
+                ServerField(placeholder: tr(.password), value: settings.webdavPassword, kind: .password)
             ]
         case .smb:
             return [
-                ServerField(placeholder: L10n.smbServerHint, value: settings.smbHost, kind: .url),
-                ServerField(placeholder: L10n.smbShareHint, value: settings.smbShare),
-                ServerField(placeholder: L10n.smbFolderHint, value: settings.smbBasePath),
-                ServerField(placeholder: L10n.username, value: settings.smbUsername),
-                ServerField(placeholder: L10n.password, value: settings.smbPassword, kind: .password)
+                ServerField(placeholder: tr(.smbServerHint), value: settings.smbHost, kind: .url),
+                ServerField(placeholder: tr(.smbShareHint), value: settings.smbShare),
+                ServerField(placeholder: tr(.smbFolderHint), value: settings.smbBasePath),
+                ServerField(placeholder: tr(.username), value: settings.smbUsername),
+                ServerField(placeholder: tr(.password), value: settings.smbPassword, kind: .password)
             ]
         }
     }
@@ -406,9 +406,9 @@ func remoteLibraryTestResult(_ kind: RemoteLibraryKind, values: [String], tester
 ) {
     do {
         try await tester(kind, values)
-        return (L10n.connected, true)
+        return (tr(.connected), true)
     } catch {
         let reason = error.localizedDescription
-        return (kind.testFailed(reason.isEmpty ? L10n.failed : reason), false)
+        return (kind.testFailed(reason.isEmpty ? tr(.failed) : reason), false)
     }
 }

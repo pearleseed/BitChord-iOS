@@ -130,7 +130,7 @@ final class DiscordPresenceBuildingTests: XCTestCase {
 
     func testTimestampsCountDownOnWallClock() async throws {
         let built = await presence()
-        let activity = try XCTUnwrap(built.activities?.first ?? nil)
+        let activity = try XCTUnwrap(built.activities?.compactMap { $0 }.first)
         let stamps = try XCTUnwrap(activity.timestamps)
         // now=1_700_000_000_000 ms, position 64 s → start 64 s earlier;
         // remaining 127 s → end 127 s later.
@@ -143,7 +143,7 @@ final class DiscordPresenceBuildingTests: XCTestCase {
 
     func testPlaybackSpeedDividesOutOfTimestamps() async throws {
         let built = await presence(positionMs: 60_000, durationMs: 180_000, speed: 1.5)
-        let activity = try XCTUnwrap(built.activities?.first ?? nil)
+        let activity = try XCTUnwrap(built.activities?.compactMap { $0 }.first)
         let stamps = try XCTUnwrap(activity.timestamps)
         XCTAssertEqual(stamps.start, 1_700_000_000_000 - 40_000)
         XCTAssertEqual(stamps.end, 1_700_000_000_000 + 80_000)
@@ -152,7 +152,7 @@ final class DiscordPresenceBuildingTests: XCTestCase {
 
     func testButtonsResolveVariablesAndCarryURLs() async throws {
         let built = await presence(options: DiscordPresenceOptions(button1Text: "♥ {song_name}"))
-        let activity = try XCTUnwrap(built.activities?.first ?? nil)
+        let activity = try XCTUnwrap(built.activities?.compactMap { $0 }.first)
         XCTAssertEqual(activity.buttons, ["♥ Envolver", "Visit BitChord"])
         XCTAssertEqual(
             activity.metadata?.buttonUrls,
@@ -186,7 +186,7 @@ final class DiscordPresenceBuildingTests: XCTestCase {
     func testAudioQualityRidesAsLargeText() async throws {
         let options = DiscordPresenceOptions(audioQuality: "Hi-Res Lossless · FLAC")
         let built = await presence(options: options)
-        let activity = try XCTUnwrap(built.activities?.first ?? nil)
+        let activity = try XCTUnwrap(built.activities?.compactMap { $0 }.first)
         XCTAssertEqual(activity.assets?.largeText, "Hi-Res Lossless · FLAC")
     }
 }
@@ -305,6 +305,7 @@ final class DiscordHTTPStackTests: XCTestCase {
 /// CheckedContinuation misuse, which aborts the app. It also dropped the newer wait, so nothing
 /// could end that one.
 final class DiscordGatewayBackoffTests: XCTestCase {
+    @MainActor
     func testAnEndedWaitsTimerFiringDuringTheNextWaitNeitherCrashesNorEndsIt() async throws {
         let timers = HandFiredTimers()
         let attempts = AttemptCounter()
@@ -323,7 +324,7 @@ final class DiscordGatewayBackoffTests: XCTestCase {
         XCTAssertEqual(attempts.value, 2)
 
         timers.fire(0) // wait #1's timer goes off during wait #2: this crashed
-        try await Task.sleep(nanoseconds: 200_000_000) // room for a wrong resume to show
+        for _ in 0..<8 { await Task.yield() }
         XCTAssertEqual(attempts.value, 2, "an old wait's timer must not end the newer wait")
 
         await socket.retryNow()
@@ -333,13 +334,13 @@ final class DiscordGatewayBackoffTests: XCTestCase {
         timers.fireAll()
     }
 
+    @MainActor
     private func waitFor(
         _ condition: @autoclosure () -> Bool, _ what: String, file: StaticString = #filePath, line: UInt = #line
     ) async throws {
-        let deadline = Date().addingTimeInterval(5)
-        while !condition() {
-            guard Date() < deadline else { return XCTFail("timed out: \(what)", file: file, line: line) }
-            try await Task.sleep(nanoseconds: 10_000_000)
+        let matched = await eventuallyOnMain(timeout: .seconds(5)) { condition() }
+        if !matched {
+            XCTFail("timed out: \(what)", file: file, line: line)
         }
     }
 }

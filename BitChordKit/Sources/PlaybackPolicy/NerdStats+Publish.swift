@@ -96,12 +96,12 @@ extension NerdStats {
     // MARK: Private
 
     /// Called with the lock held.
-    func rememberSource(_ source: String, for id: String) {
+    func rememberSource(_ source: String, for id: String, in state: inout State) {
         if state.sources.count >= Self.maxRemembered { state.sources.removeAll() }
         state.sources[id] = source
     }
 
-    func announce<Value>(_ keyPath: KeyPath<NerdStats, Value>) {
+    func announce<Value>(_ keyPath: KeyPath<NerdStats, Value> & Sendable) {
         onMainThread { [self] in registrar.withMutation(of: self, keyPath: keyPath) {} }
     }
 }

@@ -1,3 +1,4 @@
+import BitChordTestSupport
 import XCTest
 
 @testable import Lyrics
@@ -26,8 +27,7 @@ extension LyricsProviderPriorityTests {
     /// Lyrics found once are still there with no connection: the lookup that finds nothing falls
     /// back to what was saved, word timings included; a track never looked up has none.
     func testLyricsFoundOnceAreServedWhenNothingAnswers() async throws {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "lyrics-store-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: directory) }
+        let directory = try makeTemporaryDirectory()
         func repo(_ lines: [LyricLine]?) -> LyricsRepository {
             var all = [LyricsSource: any LyricsProvider]()
             for source in LyricsSource.allCases { all[source] = FakeLyricsProvider(lines: nil) }
@@ -225,6 +225,13 @@ extension LyricsProviderPriorityTests {
 
     // MARK: Events
 
+    func testRepeatedSourceSharesOneRequestAndOneOutcome() async {
+        let repo = repository([.lrcLib: FakeLyricsProvider(lines: nil)])
+        let log = LyricsEventLog()
+        _ = await repo.lyrics(for: track, sources: [.lrcLib], order: [.lrcLib, .lrcLib], onEvent: log.handler)
+        XCTAssertEqual(log.events, [.started(.lrcLib), .finished(.lrcLib, nil)])
+    }
+
     func testEventsReportStartsResultsAndCancelledRaceLosers() async throws {
         let repo = repository([
             .lrcLib: FakeLyricsProvider(lines: lineSynced("winner")),
@@ -258,13 +265,25 @@ extension LyricsProviderPriorityTests {
     }
 
     func testCancellingTheLookupCancelsEveryProvider() async throws {
+        let enteredLrc = AsyncSignal()
+        let enteredKugou = AsyncSignal()
         let repo = repository([
-            .lrcLib: FakeLyricsProvider(lines: lineSynced("never"), delay: 5),
-            .kuGou: FakeLyricsProvider(lines: lineSynced("never"), delay: 5)
+            .lrcLib: FakeLyricsProvider { _ in
+                await enteredLrc.signal()
+                try await AsyncSignal().wait(timeout: .seconds(5))
+                return nil
+            },
+            .kuGou: FakeLyricsProvider { _ in
+                await enteredKugou.signal()
+                try await AsyncSignal().wait(timeout: .seconds(5))
+                return nil
+            }
         ])
         let log = LyricsEventLog()
+        let track = self.track
         let task = Task { await repo.lyrics(for: track, sources: [.lrcLib, .kuGou], onEvent: log.handler) }
-        try await Task.sleep(nanoseconds: 100_000_000)
+        try await enteredLrc.wait()
+        try await enteredKugou.wait()
         task.cancel()
         let result = await task.value
         XCTAssertNil(result)

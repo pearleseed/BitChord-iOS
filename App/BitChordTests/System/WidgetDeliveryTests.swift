@@ -170,7 +170,7 @@ final class WidgetDeliveryTests: XCTestCase {
 
         // Now resume A's delayed red cover; it must not replace B's blue cover or snapshot.
         loader.resumeNext(for: urlA, with: red)
-        try? await Task.sleep(for: .milliseconds(80))
+        await settleAsyncTasks(ticks: 16)
 
         let savedB = try XCTUnwrap(NowPlayingSnapshot.load(from: defaults))
         XCTAssertEqual(savedB.videoId, songB.videoId)
@@ -199,7 +199,7 @@ final class WidgetDeliveryTests: XCTestCase {
             return snap?.videoId == sharedB.videoId && snap?.artworkFileName == NowPlayingSnapshot.artworkFileName
         }
         loader.resumeNext(for: sharedURL, with: red)
-        try? await Task.sleep(for: .milliseconds(80))
+        await settleAsyncTasks(ticks: 16)
 
         let savedSharedB = try XCTUnwrap(NowPlayingSnapshot.load(from: defaults))
         XCTAssertEqual(savedSharedB.videoId, sharedB.videoId)
@@ -240,7 +240,7 @@ final class WidgetDeliveryTests: XCTestCase {
         }
 
         loader.resumeNext(for: urlNilA, with: red)
-        try? await Task.sleep(for: .milliseconds(80))
+        await settleAsyncTasks(ticks: 16)
 
         let savedNilB = try XCTUnwrap(NowPlayingSnapshot.load(from: defaults2))
         XCTAssertEqual(savedNilB.videoId, nilB.videoId)
@@ -396,8 +396,8 @@ final class WidgetDeliveryTests: XCTestCase {
 
         let face = WidgetFace(nil)
         XCTAssertFalse(face.hasTrack)
-        XCTAssertEqual(face.title, L10n.widgetNothingPlayed)
-        XCTAssertEqual(face.pillTitle, L10n.widgetNothingPlayed)
+        XCTAssertEqual(face.title, tr(.widgetNothingPlayed))
+        XCTAssertEqual(face.pillTitle, tr(.widgetNothingPlayed))
         for action in WidgetTransportAction.allCases {
             XCTAssertEqual(face.opacity(action), WidgetFace.disabledOpacity, accuracy: 0.001, "\(action)")
         }

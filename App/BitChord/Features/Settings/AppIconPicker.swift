@@ -30,11 +30,11 @@ enum AppIconChoice: String, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .default: L10n.appIconDefault
-        case .monochrome: L10n.appIconMonochrome
-        case .glassDark: L10n.appIconLiquidGlassDark
-        case .glassClear: L10n.appIconLiquidGlassClear
-        case .glassClearDark: L10n.appIconLiquidGlassClearDark
+        case .default: tr(.appIconDefault)
+        case .monochrome: tr(.appIconMonochrome)
+        case .glassDark: tr(.appIconLiquidGlassDark)
+        case .glassClear: tr(.appIconLiquidGlassClear)
+        case .glassClearDark: tr(.appIconLiquidGlassClearDark)
         }
     }
 
@@ -52,7 +52,7 @@ struct AppIconPickerRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SettingsRow(symbol: "square.grid.2x2", title: L10n.appIcon)
+            SettingsRow(symbol: "square.grid.2x2", title: tr(.appIcon))
             ScrollView(.horizontal) {
                 HStack(alignment: .top, spacing: 12) {
                     ForEach(AppIconChoice.allCases) { tile($0) }

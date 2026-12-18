@@ -32,10 +32,10 @@ enum QueueSelection {
         var noticeText: String {
             var parts: [String] = []
             if let local {
-                parts.append(L10n.playlistDestinationLocalSummary(local.added, local.skipped, local.failed))
+                parts.append(tr(.playlistDestinationLocalSummary(local.added, local.skipped, local.failed)))
             }
             if let online {
-                parts.append(L10n.playlistDestinationOnlineSummary(online.added, online.skipped, online.failed))
+                parts.append(tr(.playlistDestinationOnlineSummary(online.added, online.skipped, online.failed)))
             }
             return parts.joined(separator: "\n")
         }

@@ -9,10 +9,7 @@ import XCTest
 @MainActor
 final class SettingsBackupTests: XCTestCase {
     private func makeStats() -> ReplayListeningStats {
-        let directory = FileManager.default.temporaryDirectory.appending(
-            path: "settings-replay-\(UUID().uuidString)", directoryHint: .isDirectory)
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        let directory = makeTemporaryDirectory(self)
         return ReplayListeningStats(store: JSONFileStore(directory: directory))
     }
 
@@ -21,7 +18,7 @@ final class SettingsBackupTests: XCTestCase {
     }
 
     /// The done criterion: a file exported on one iPhone restores stats (and settings) on another.
-    func testAFileExportedOnOnePhoneRestoresStatsAndSettingsOnAnother() throws {
+    func testAFileExportedOnOnePhoneRestoresStatsAndSettingsOnAnother() async throws {
         let phoneA = makeSettingsTestSettings()
         phoneA.crossfadeSeconds = 7
         phoneA.themeMode = .light
@@ -32,8 +29,10 @@ final class SettingsBackupTests: XCTestCase {
             ReplayStoredBucket(month: "2026-08", days: [3: 60_000]),
             ReplayStoredBucket(month: "2026-09", days: [1: 120_000])
         ])
-        let exported = try SettingsBackup(settings: phoneA, stats: statsA, searchHistory: history(), versionName: "2.0")
-            .export()
+        let exported = try await SettingsBackup(
+            settings: phoneA, stats: statsA, searchHistory: history(), versionName: "2.0"
+        )
+        .export()
         XCTAssertEqual(exported.months, 2)
         // Credentials never travel.
         let exportedText = String(repairingUTF8: exported.data)
@@ -52,7 +51,7 @@ final class SettingsBackupTests: XCTestCase {
         XCTAssertEqual(phoneB.themeMode, .light)
         XCTAssertEqual(phoneB.lastfmSessionKey, "")
         XCTAssertEqual(
-            SettingsBackup.importStatus(.success(summary)), L10n.importSucceeded(L10n.listeningMonthCount(2), "2.0"))
+            SettingsBackup.importStatus(.success(summary)), tr(.importSucceeded(tr(.listeningMonthCount(2)), "2.0")))
     }
 
     func testARefusedFileChangesNothingAndSaysWhy() throws {
@@ -67,35 +66,35 @@ final class SettingsBackupTests: XCTestCase {
         XCTAssertEqual(stats.exportAll().map(\.month), ["2026-07"])
         XCTAssertEqual(
             SettingsBackup.importStatus(result.map { $0 }),
-            L10n.importFailed("That doesn't look like a BitChord backup"))
+            tr(.importFailed("That doesn't look like a BitChord backup")))
     }
 
     func testTheRowsSayHowManyMonthsWent() {
-        XCTAssertEqual(SettingsBackup.exportStatus(.success(0)), L10n.exportSucceeded(L10n.noListeningHistory))
-        XCTAssertEqual(SettingsBackup.exportStatus(.success(3)), L10n.exportSucceeded(L10n.listeningMonthCount(3)))
+        XCTAssertEqual(SettingsBackup.exportStatus(.success(0)), tr(.exportSucceeded(tr(.noListeningHistory))))
+        XCTAssertEqual(SettingsBackup.exportStatus(.success(3)), tr(.exportSucceeded(tr(.listeningMonthCount(3)))))
     }
 
-    func testCancelledRestoreLeavesExportedBytesIdentical() throws {
+    func testCancelledRestoreLeavesExportedBytesIdentical() async throws {
         let settings = makeSettingsTestSettings()
         settings.crossfadeSeconds = 5
         settings.themeMode = .light
         let stats = makeStats()
         try stats.importAll([ReplayStoredBucket(month: "2026-08", days: [1: 45_000])])
         let backup = SettingsBackup(settings: settings, stats: stats, searchHistory: history(), versionName: "1.6")
-        let before = try backup.export().data
+        let before = try await backup.export().data
 
         let incomingSettings = makeSettingsTestSettings()
         incomingSettings.crossfadeSeconds = 11
         let incomingStats = makeStats()
         try incomingStats.importAll([ReplayStoredBucket(month: "2026-09", days: [2: 90_000])])
-        let incomingData = try SettingsBackup(
+        let incomingData = try await SettingsBackup(
             settings: incomingSettings, stats: incomingStats, searchHistory: history(), versionName: "2.0"
         ).export().data
 
         XCTAssertThrowsError(try backup.restore(from: incomingData, confirmed: false)) { error in
             XCTAssertEqual(error as? BackupRestoreError, .notConfirmed)
         }
-        let after = try backup.export().data
+        let after = try await backup.export().data
         XCTAssertEqual(after, before)
         XCTAssertEqual(settings.crossfadeSeconds, 5)
         XCTAssertEqual(stats.exportAll().map(\.month), ["2026-08"])

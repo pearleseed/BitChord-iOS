@@ -1,3 +1,4 @@
+import BitChordTestSupport
 import XCTest
 
 @testable import StreamResolution
@@ -9,6 +10,7 @@ extension StreamResolverTests {
     func testConcurrentResolvesOfOneTrackShareOneWalk() async throws {
         let youtube = FakeYouTube()
         youtube.delayPlayerAnswers(0.2)
+        let video = self.video
         let resolver = youtube.resolver()
         async let first = resolver.resolve(video)
         async let second = resolver.resolve(video)
@@ -22,10 +24,11 @@ extension StreamResolverTests {
     func testCancelledCallerDoesNotCancelTheSharedWalk() async throws {
         let youtube = FakeYouTube()
         youtube.delayPlayerAnswers(0.3)
+        let video = self.video
         let resolver = youtube.resolver()
-        let impatient = Task { try await resolver.resolve(self.video) }
-        try await Task.sleep(nanoseconds: 50_000_000)
-        let patient = Task { try await resolver.resolve(self.video) }
+        let impatient = Task { try await resolver.resolve(video) }
+        _ = await eventuallyOnMain { !youtube.playerRequests.isEmpty }
+        let patient = Task { try await resolver.resolve(video) }
         impatient.cancel()
         do {
             _ = try await impatient.value
@@ -42,16 +45,20 @@ extension StreamResolverTests {
     func testAbandonedWalkStillWarmsTheCache() async throws {
         let youtube = FakeYouTube()
         youtube.delayPlayerAnswers(0.2)
+        let video = self.video
         let resolver = youtube.resolver()
-        let abandoned = Task { try await resolver.resolve(self.video) }
-        try await Task.sleep(nanoseconds: 20_000_000)
+        let abandoned = Task { try await resolver.resolve(video) }
+        _ = await eventuallyOnMain { !youtube.playerRequests.isEmpty }
         abandoned.cancel()
         _ = try? await abandoned.value
-        try await Task.sleep(nanoseconds: 600_000_000)
         let requestsBefore = youtube.server.requests.count
+        _ = await eventuallyOnMain {
+            youtube.server.requests.count > requestsBefore
+        }
+        let cachedRequestsBefore = youtube.server.requests.count
         let stream = try await resolver.resolve(video)
         XCTAssertEqual(stream.profileId, "visionos")
-        XCTAssertEqual(youtube.server.requests.count, requestsBefore, "answered from the cache the walk filled")
+        XCTAssertEqual(youtube.server.requests.count, cachedRequestsBefore, "answered from the cache the walk filled")
         XCTAssertEqual(youtube.playerRequests.count, 1)
     }
 

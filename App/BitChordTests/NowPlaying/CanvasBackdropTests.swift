@@ -176,7 +176,7 @@ final class CanvasBackdropTests: XCTestCase {
         var frames = 0
         view.onRendered = { rendered.append($0) }
         view.onFrame = { _ in frames += 1 }
-        let missing = FileManager.default.temporaryDirectory.appending(path: "no-such-clip-\(UUID()).mp4")
+        let missing = makeTemporaryDirectory(self).appending(path: "no-such-clip-\(UUID()).mp4")
         view.mount(missing, fallback: nil)
         view.setPlaying(true)
         try await Task.sleep(for: .seconds(1.5))

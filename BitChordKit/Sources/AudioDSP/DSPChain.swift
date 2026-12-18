@@ -3,7 +3,7 @@ import os
 
 /// BitChord's audio processors in their canonical order, run in place on Float32 PCM:
 ///
-///     spatial widening → equaliser → transition filter → [silence detection] → loudness normalization
+///     spatial widening → equaliser → transition filter → loudness normalization
 ///
 /// Transition filtering comes last of the three filters: widening is a property
 /// of the track, and a bass swap that ran before it would have its own low end
@@ -12,10 +12,8 @@ import os
 /// the listener and the whole session, while the transition filter belongs to
 /// one handoff and has to have the last word on it.
 ///
-/// Silence detection sees the filtered signal and loudness normalization runs
-/// after everything, matching where Android's Media3 silence skipper (in the
-/// sink, after the DSP chain) and `LoudnessEnhancer` (a session effect, after
-/// the sink) sit.
+/// Loudness normalization runs after everything, matching where Android's
+/// `LoudnessEnhancer` sits (a session effect, after the sink).
 ///
 /// ## Staying out of the way
 ///
@@ -26,14 +24,14 @@ import os
 /// ## Use from a processing tap
 ///
 /// `configure` from the tap's prepare callback, `process(bufferList:...)` from
-/// its process callback, `reset` from unprepare — or let
-/// `makeAudioProcessingTap()` do that wiring. Settings (`apply`, and each
+/// its process callback, `reset` from unprepare. Settings (`apply`, and each
 /// stage's own setters) are safe from any thread at any time.
+///
+/// SAFETY: `format` is owned exclusively by the CoreAudio prepare/process/unprepare lifecycle; cross-thread state uses `AtomicWord`.
 public final class DSPChain: FloatAudioProcessor, @unchecked Sendable {
     public let spatial: SpatialAudioProcessor
     public let equalizer: EqualizerProcessor
     public let transition: TransitionFilterProcessor
-    public let silenceDetector: SilenceDetector
     public let loudness: LoudnessNormalizer
 
     struct Format {
@@ -54,19 +52,15 @@ public final class DSPChain: FloatAudioProcessor, @unchecked Sendable {
     /// The same, for any other thread: sample rate and channel count as two floats.
     private let formatWord = AtomicWord(0)
 
-    private static let log = Logger(subsystem: "com.music.bitchord", category: "AudioDSP")
-
     public init(
         spatial: SpatialAudioProcessor = SpatialAudioProcessor(),
         equalizer: EqualizerProcessor = EqualizerProcessor(),
         transition: TransitionFilterProcessor = TransitionFilterProcessor(),
-        silenceDetector: SilenceDetector = SilenceDetector(),
         loudness: LoudnessNormalizer = LoudnessNormalizer()
     ) {
         self.spatial = spatial
         self.equalizer = equalizer
         self.transition = transition
-        self.silenceDetector = silenceDetector
         self.loudness = loudness
         format = .allocate(capacity: 1)
         format.initialize(to: Format())
@@ -85,7 +79,6 @@ public final class DSPChain: FloatAudioProcessor, @unchecked Sendable {
         loudness.setMode(
             enabled: settings.loudnessNormalization,
             adjustmentMillibels: settings.loudnessAdjustmentMillibels)
-        silenceDetector.isEnabled = settings.skipSilence
     }
 
     /// Which stages are changing samples right now, for the audio pipeline
@@ -112,16 +105,7 @@ public final class DSPChain: FloatAudioProcessor, @unchecked Sendable {
         spatial.configure(sampleRate: sampleRate, channelCount: channelCount)
         equalizer.configure(sampleRate: sampleRate, channelCount: channelCount)
         transition.configure(sampleRate: sampleRate, channelCount: channelCount)
-        silenceDetector.configure(sampleRate: sampleRate, channelCount: channelCount)
         loudness.configure(sampleRate: sampleRate, channelCount: channelCount)
-        if channelCount != 2 {
-            Self.log.info(
-                """
-                DSP configured for \(channelCount) channel(s) at \(sampleRate) Hz; spatial widening\
-                 needs stereo and stays off
-                """
-            )
-        }
     }
 
     public func process(_ channels: DSPChannels) {
@@ -129,16 +113,14 @@ public final class DSPChain: FloatAudioProcessor, @unchecked Sendable {
     }
 
     /// Runs every stage over [channels]. [sourceFramePosition] is the first
-    /// frame's position in the item's timeline, when known; the silence
-    /// detector uses it to report spans in item time and to notice seeks.
+    /// frame's position in the item's timeline, when known.
     ///
     /// A block that doesn't start where the previous one ended follows a seek,
     /// and the filters are flushed before it, as Media3 flushes every audio
     /// processor on a seek: otherwise the cross-feed's delay line and the
     /// filters' integrators would carry audio from before the jump into the
-    /// first milliseconds after it. The silence detector and loudness stage
-    /// handle the jump themselves (Android's `LoudnessEnhancer` is a session
-    /// effect and is never flushed).
+    /// first milliseconds after it. The loudness stage handles the jump itself
+    /// (Android's `LoudnessEnhancer` is a session effect and is never flushed).
     public func process(_ channels: DSPChannels, sourceFramePosition: Int64?) {
         guard channels.frameCount > 0 else { return }
         let expected = format.pointee.nextSourceFrame
@@ -155,7 +137,6 @@ public final class DSPChain: FloatAudioProcessor, @unchecked Sendable {
         spatial.process(channels)
         equalizer.process(channels)
         transition.process(channels)
-        silenceDetector.process(channels, sourceFramePosition: sourceFramePosition)
         loudness.process(channels)
     }
 
@@ -185,16 +166,10 @@ public final class DSPChain: FloatAudioProcessor, @unchecked Sendable {
             sourceFramePosition: sourceFramePosition)
     }
 
-    /// End of the item's audio: closes a run-out silence.
-    public func finish() {
-        silenceDetector.finish()
-    }
-
     public func flush() {
         spatial.flush()
         equalizer.flush()
         transition.flush()
-        silenceDetector.flush()
         loudness.flush()
     }
 
@@ -204,14 +179,13 @@ public final class DSPChain: FloatAudioProcessor, @unchecked Sendable {
         spatial.reset()
         equalizer.reset()
         transition.reset()
-        silenceDetector.reset()
         loudness.reset()
     }
 }
 
 /// The listener settings the chain renders — Android's `AppSettings` fields
-/// for the equaliser, spatial audio, loudness normalization and skip silence,
-/// with Android's defaults.
+/// for the equaliser, spatial audio and loudness normalization, with
+/// Android's defaults.
 public struct AudioDSPSettings: Equatable, Sendable {
     public var equalizer: EqualizerSettings
 
@@ -223,20 +197,16 @@ public struct AudioDSPSettings: Equatable, Sendable {
     public var loudnessNormalization: Bool
     public var loudnessAdjustmentMillibels: Int
 
-    public var skipSilence: Bool
-
     public init(
         equalizer: EqualizerSettings = EqualizerSettings(),
         spatialAudio: Bool = false,
         loudnessNormalization: Bool = true,
-        loudnessAdjustmentMillibels: Int = 0,
-        skipSilence: Bool = false
+        loudnessAdjustmentMillibels: Int = 0
     ) {
         self.equalizer = equalizer
         self.spatialAudio = spatialAudio
         self.loudnessNormalization = loudnessNormalization
         self.loudnessAdjustmentMillibels = loudnessAdjustmentMillibels
-        self.skipSilence = skipSilence
     }
 }
 

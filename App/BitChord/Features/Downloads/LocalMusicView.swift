@@ -140,10 +140,10 @@ extension LocalMusicView {
         .background(Color(.systemBackground))
         .sheet(isPresented: $creatingPlaylist) {
             OfflinePlaylistNameSheet(
-                title: L10n.newPlaylist,
-                subtitle: L10n.savedOnThisDevice,
+                title: tr(.newPlaylist),
+                subtitle: tr(.savedOnThisDevice),
                 initialName: "",
-                actionLabel: L10n.createPlaylist,
+                actionLabel: tr(.createPlaylist),
                 fieldIdentifier: "localPlaylist.nameField",
                 buttonIdentifier: "localPlaylist.create"
             ) { name in
@@ -154,10 +154,10 @@ extension LocalMusicView {
         }
         .sheet(item: $renamingPlaylist) { playlist in
             OfflinePlaylistNameSheet(
-                title: L10n.renamePlaylist,
+                title: tr(.renamePlaylist),
                 subtitle: nil,
                 initialName: playlist.title,
-                actionLabel: L10n.saveName,
+                actionLabel: tr(.saveName),
                 fieldIdentifier: "localPlaylist.renameField",
                 buttonIdentifier: "localPlaylist.saveName"
             ) { name in
@@ -167,21 +167,21 @@ extension LocalMusicView {
             .presentationDragIndicator(.visible)
         }
         .confirmationDialog(
-            L10n.deletePlaylist,
+            tr(.deletePlaylist),
             isPresented: Binding(
                 get: { deletingPlaylist != nil },
                 set: { if !$0 { deletingPlaylist = nil } }
             ),
             presenting: deletingPlaylist
         ) { playlist in
-            Button(L10n.deletePlaylist, role: .destructive) {
+            Button(tr(.deletePlaylist), role: .destructive) {
                 let store = DownloadsContext.shared(for: model).service.localPlaylists
                 if store.deletePlaylist(id: playlist.id), state.drillDown?.playlistID == playlist.id {
                     state.leaveDrillDown()
                 }
                 deletingPlaylist = nil
             }
-            Button(L10n.cancel, role: .cancel) { deletingPlaylist = nil }
+            Button(tr(.cancel), role: .cancel) { deletingPlaylist = nil }
         } message: { playlist in
             Text(playlist.title)
         }
@@ -201,7 +201,7 @@ extension LocalMusicView {
                         Image(systemName: "chevron.backward")
                             .fontWeight(.semibold)
                     }
-                    .accessibilityLabel(L10n.back)
+                    .accessibilityLabel(tr(.back))
                     .accessibilityIdentifier("downloads.back")
                 }
             }
@@ -216,7 +216,7 @@ extension LocalMusicView {
             Image(systemName: AppSymbol.search)
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
-            TextField(L10n.searchThisFolder, text: $state.query)
+            TextField(tr(.searchThisFolder), text: $state.query)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .submitLabel(.search)
@@ -229,7 +229,7 @@ extension LocalMusicView {
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(L10n.clearSearch)
+                .accessibilityLabel(tr(.clearSearch))
             }
             Button {
                 Haptics.shared.play(.select)
@@ -248,7 +248,7 @@ extension LocalMusicView {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(viewType == .grid ? L10n.switchToListView : L10n.switchToGridView)
+            .accessibilityLabel(viewType == .grid ? tr(.switchToListView) : tr(.switchToGridView))
             .accessibilityIdentifier("downloads.viewType")
             Menu {
                 ForEach(LocalMusicSort.allCases, id: \.self) { option in
@@ -273,7 +273,7 @@ extension LocalMusicView {
                     .contentShape(Rectangle())
             }
             .tint(.secondary)
-            .accessibilityLabel(L10n.sortMusic)
+            .accessibilityLabel(tr(.sortMusic))
             .accessibilityIdentifier("downloads.sort")
             if let onRefresh {
                 Button(action: onRefresh) {
@@ -289,7 +289,7 @@ extension LocalMusicView {
                 }
                 .buttonStyle(.plain)
                 .disabled(isRefreshing)
-                .accessibilityLabel(L10n.syncSavedLists)
+                .accessibilityLabel(tr(.syncSavedLists))
                 .accessibilityIdentifier("downloads.refresh")
             }
         }
@@ -312,9 +312,9 @@ extension LocalMusicView {
                     .contentShape(Rectangle())
             }
             .disabled(state.allSelected(of: listing.sorted))
-            .accessibilityLabel(L10n.selectAll)
+            .accessibilityLabel(tr(.selectAll))
             .accessibilityIdentifier("downloads.selectAll")
-            Text("\(count) \(L10n.selected)")
+            Text(verbatim: "\(count) \(tr(.selected))")
                 .font(.subheadline.weight(.semibold))
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -326,11 +326,11 @@ extension LocalMusicView {
                     // Android's text button, falling back to its icon alone when "Upload to WebDAV"
                     // and "Delete" don't both fit (large text sizes); VoiceOver reads the label.
                     ViewThatFits(in: .horizontal) {
-                        Label(L10n.uploadToWebdav, systemImage: "square.and.arrow.up")
+                        Label(tr(.uploadToWebdav), systemImage: "square.and.arrow.up")
                             .font(.subheadline.weight(.semibold))
                             .lineLimit(1)
                             .fixedSize()
-                        Label(L10n.uploadToWebdav, systemImage: "square.and.arrow.up")
+                        Label(tr(.uploadToWebdav), systemImage: "square.and.arrow.up")
                             .labelStyle(.iconOnly)
                             .frame(width: 36, height: 40)
                     }
@@ -343,13 +343,13 @@ extension LocalMusicView {
                 let chosen = state.takeSelection(from: songs)
                 onDelete?(chosen)
             } label: {
-                Label(L10n.delete, systemImage: "trash")
+                Label(tr(.delete), systemImage: "trash")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Color(red: 1, green: 0x45 / 255, blue: 0x3A / 255))
             }
             .disabled(count == 0)
             .accessibilityIdentifier("downloads.delete")
-            Button(L10n.cancel) {
+            Button(tr(.cancel)) {
                 withAnimation(reduceMotion ? nil : .default) { state.clearSelection() }
             }
             .font(.subheadline.weight(.semibold))
@@ -409,7 +409,7 @@ private struct OfflinePlaylistNameSheet: View {
             SheetPanelHeader(title: title, subtitle: subtitle)
             SheetDivider()
             PillNameField(
-                placeholder: L10n.playlistName, text: $name, focused: $focused, showsClear: initialName.isEmpty,
+                placeholder: tr(.playlistName), text: $name, focused: $focused, showsClear: initialName.isEmpty,
                 onSubmit: submit
             )
             .accessibilityIdentifier(fieldIdentifier)

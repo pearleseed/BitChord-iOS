@@ -156,7 +156,7 @@ std::vector<double> HannWindow(size_t size) {
 }  // namespace
 
 BeatSpectrogram ComputeBeatSpectrogram(
-  const std::vector<float>& samples,
+  FloatView samples,
   double sample_rate
 ) {
   BeatSpectrogram result;

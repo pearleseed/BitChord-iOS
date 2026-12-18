@@ -4,12 +4,13 @@ import Foundation
 
 /// An `AVAssetResourceLoadingRequest` handed across tasks. Every call on it is made on the
 /// loader's serial queue, in the order the serving task issued them.
-final class LoadingRequest: @unchecked Sendable {
-    let request: AVAssetResourceLoadingRequest
+final class LoadingRequest: Sendable {
+    private let requestBox: UncheckedSendableBox<AVAssetResourceLoadingRequest>
+    var request: AVAssetResourceLoadingRequest { requestBox.value }
     let queue: DispatchQueue
 
     init(_ request: AVAssetResourceLoadingRequest, queue: DispatchQueue) {
-        self.request = request
+        self.requestBox = UncheckedSendableBox(request)
         self.queue = queue
     }
 

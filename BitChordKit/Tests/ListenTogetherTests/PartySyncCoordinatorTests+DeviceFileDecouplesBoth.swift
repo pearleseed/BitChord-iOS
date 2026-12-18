@@ -1,4 +1,5 @@
 import BitChordCore
+import BitChordTestSupport
 import XCTest
 
 @testable import ListenTogether
@@ -80,10 +81,13 @@ extension PartySyncCoordinatorTests {
         party.playback.isPlaying = false
         party.playback.positionMs = 9_000
         // Well inside the 4.5 s quiet window an unanswered control would hold.
-        for _ in 0..<40 where !bridge.commands.contains("seek:9000") {
-            await coordinator.reconcile(party: party)
-            try await Task.sleep(nanoseconds: 50_000_000)
+        let updatedParty = party
+        let synced = await eventually(timeout: .seconds(2), pollInterval: .milliseconds(25)) {
+            if bridge.commands.contains("seek:9000") { return true }
+            await coordinator.reconcile(party: updatedParty)
+            return bridge.commands.contains("seek:9000")
         }
+        XCTAssertTrue(synced)
         XCTAssertTrue(bridge.commands.contains("seek:9000"))
     }
 
@@ -91,11 +95,9 @@ extension PartySyncCoordinatorTests {
     /// rather than by iterations so a slow sleep cannot stretch it, so only a reconcile driven by
     /// the state change itself can satisfy it.
     private func commandWithinATick(_ command: String, on bridge: FakePartyBridge) async throws -> Bool {
-        let deadline = ProcessInfo.processInfo.systemUptime + 0.4
-        while !bridge.commands.contains(command), ProcessInfo.processInfo.systemUptime < deadline {
-            try await Task.sleep(nanoseconds: 20_000_000)
+        await eventually(timeout: .milliseconds(400), pollInterval: .milliseconds(20)) {
+            bridge.commands.contains(command)
         }
-        return bridge.commands.contains(command)
     }
 
     func testTheFirstPongStartsADeviceThatJoinedAPlayingPartyWithoutWaitingForATick() async throws {

@@ -60,7 +60,7 @@ extension VersionSwitchWiringTests {
         await waitUntil("the video is back") {
             harness.player.currentSong?.videoId == first.videoId && harness.engine.isPlaying
         }
-        try await Task.sleep(for: .milliseconds(300))
+        await settleAsyncTasks(ticks: 16)
         XCTAssertEqual(
             harness.player.currentSong?.videoId, first.videoId,
             "a video the listener switched back to is not converted again")
@@ -259,10 +259,19 @@ final class FakeUpgradeSearch: QualityUpgradeSearching, @unchecked Sendable {
     var log: [String] = []
     var delay: Duration = .zero
     var holding = false
+    private var waiters: [UUID: CheckedContinuation<Void, any Error>] = [:]
 
     /// Holds every answer until ``release()``, for a test that must act while the look is open.
     func hold() { lock.withLock { holding = true } }
-    func release() { lock.withLock { holding = false } }
+    func release() {
+        let pending: [CheckedContinuation<Void, any Error>] = lock.withLock {
+            holding = false
+            let list = Array(waiters.values)
+            waiters.removeAll(keepingCapacity: true)
+            return list
+        }
+        for waiter in pending { waiter.resume() }
+    }
 
     func answer(_ title: String, with stream: ResolvedStream) { lock.withLock { answers[title] = stream } }
     func answer(for title: String) -> ResolvedStream? { lock.withLock { answers[title] } }
@@ -286,8 +295,22 @@ final class FakeUpgradeSearch: QualityUpgradeSearching, @unchecked Sendable {
             steps.append("search")
             return answers[target.title]
         }
-        try await Task.sleep(for: delay)
-        while lock.withLock({ holding }) { try await Task.sleep(for: .milliseconds(20)) }
+        if delay > .zero { try await Task.sleep(for: delay) }
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                let result: Result<Void, any Error>? = lock.withLock {
+                    if !holding { return .success(()) }
+                    if Task.isCancelled { return .failure(CancellationError()) }
+                    waiters[id] = continuation
+                    return nil
+                }
+                if let result { continuation.resume(with: result) }
+            }
+        } onCancel: {
+            let pending = lock.withLock { waiters.removeValue(forKey: id) }
+            pending?.resume(throwing: CancellationError())
+        }
         return found.flatMap { isWorthSwapping($0) ? $0 : nil }
     }
 }

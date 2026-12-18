@@ -57,7 +57,7 @@ extension HomeFeedTests {
         let failing = makeStubbedRepository(routes: offline)
         let feed = HomeFeedModel()
         await feed.load(failing, listener: nil, signedIn: false)
-        XCTAssertEqual(feed.state.errorMessage, L10n.noInternetConnection)
+        XCTAssertEqual(feed.state.errorMessage, tr(.noInternetConnection))
 
         let working = makeStubbedRepository()
         await feed.load(working, listener: nil, signedIn: false)
@@ -72,7 +72,7 @@ extension HomeFeedTests {
             HomeFeed(shelves: [shelf("Quick picks", ["a"]), shelf("recents", ["old"])], continuation: nil)
         }
         catalog.recentAnswer = {
-            try await Task.sleep(for: .milliseconds(50))
+            await Task.yield()
             return shelf("Recents", ["r1", "r2"])
         }
         let feed = HomeFeedModel(supplementIds: [])
@@ -111,7 +111,7 @@ extension HomeFeedTests {
             HomeFeed(shelves: [shelf("Quick picks", ["a"]), shelf("New releases", ["b"])], continuation: "t1")
         }
         catalog.supplementAnswers["FEmusic_new_releases"] = {
-            try await Task.sleep(for: .milliseconds(30))
+            await Task.yield()
             return [shelf("new releases", ["c"]), shelf("Albums & singles", ["d"])]
         }
         let feed = HomeFeedModel(supplementIds: ["FEmusic_new_releases"])
@@ -124,12 +124,12 @@ extension HomeFeedTests {
         catalog.homeAnswer = { throw InnerTubeError.httpStatus(403, endpoint: "browse") }
         let feed = HomeFeedModel(supplementIds: [])
         await feed.load(catalog, listener: nil, signedIn: false)
-        XCTAssertEqual(feed.state.errorMessage, L10n.youtubeRequestRejected)
+        XCTAssertEqual(feed.state.errorMessage, tr(.youtubeRequestRejected))
 
         catalog.supplementAnswers["FEmusic_explore"] = { [shelf("Charts", ["x"])] }
         let withSupplement = HomeFeedModel(supplementIds: ["FEmusic_explore"])
         catalog.homeAnswer = {
-            try await Task.sleep(for: .milliseconds(50))
+            await Task.yield()
             throw URLError(.timedOut)
         }
         await withSupplement.load(catalog, listener: nil, signedIn: false)
@@ -145,7 +145,7 @@ extension HomeFeedTests {
         catalog.homeAnswer = { throw InnerTubeError.httpStatus(400, endpoint: "browse") }
         await feed.load(catalog, listener: nil, signedIn: false)
         XCTAssertEqual(feed.state.value?.map(\.title), ["Quick picks"])
-        XCTAssertEqual(feed.loadError, L10n.somethingWentWrong)
+        XCTAssertEqual(feed.loadError, tr(.somethingWentWrong))
 
         catalog.homeAnswer = { HomeFeed(shelves: [shelf("Fresh picks", ["b"])], continuation: nil) }
         await feed.load(catalog, listener: nil, signedIn: false)
@@ -185,14 +185,18 @@ extension HomeFeedTests {
         await feed.load(catalog, listener: nil, signedIn: false)
         XCTAssertEqual(feed.state.value?.map(\.title), ["Round 1"])
 
+        let refreshStarted = AppAsyncSignal()
+        let refreshGate = AsyncGate()
         catalog.homeAnswer = {
-            try await Task.sleep(for: .milliseconds(50))
+            await refreshStarted.signal()
+            await refreshGate.wait()
             return HomeFeed(shelves: [shelf("Round 2", ["b"])], continuation: nil)
         }
         let refresh = Task { await feed.refresh(catalog, listener: nil, signedIn: false) }
-        try await Task.sleep(for: .milliseconds(10))
+        await refreshStarted.wait()
         XCTAssertTrue(feed.refreshing)
         XCTAssertEqual(feed.state.value?.map(\.title), ["Round 1"], "no skeleton during a refresh")
+        await refreshGate.open()
         await refresh.value
         XCTAssertEqual(feed.state.value?.map(\.title), ["Round 2"])
         XCTAssertFalse(feed.refreshing)
@@ -204,13 +208,17 @@ extension HomeFeedTests {
         let feed = HomeFeedModel(supplementIds: [])
         await feed.load(catalog, listener: nil, signedIn: false)
 
+        let refreshStarted = AppAsyncSignal()
+        let refreshGate = AsyncGate()
         catalog.homeAnswer = {
-            try await Task.sleep(for: .milliseconds(50))
+            await refreshStarted.signal()
+            await refreshGate.wait()
             return HomeFeed(shelves: [shelf("Round 2", ["b"])], continuation: nil)
         }
         let pull = Task { await feed.refresh(catalog, listener: nil, signedIn: false) }
-        try await Task.sleep(for: .milliseconds(10))
+        await refreshStarted.wait()
         pull.cancel()
+        await refreshGate.open()
         await pull.value
         XCTAssertEqual(feed.state.value?.map(\.title), ["Round 2"])
         XCTAssertFalse(feed.refreshing)
@@ -218,15 +226,19 @@ extension HomeFeedTests {
 
     func testAnOlderLoadCannotOverwriteANewerOne() async throws {
         let catalog = ScriptedCatalog()
+        let loadStarted = AppAsyncSignal()
+        let loadGate = AsyncGate()
         catalog.homeAnswer = {
-            try await Task.sleep(for: .milliseconds(150))
+            await loadStarted.signal()
+            await loadGate.wait()
             return HomeFeed(shelves: [shelf("Old account", ["a"])], continuation: nil)
         }
         let feed = HomeFeedModel(supplementIds: [])
         let first = Task { await feed.load(catalog, listener: "old", signedIn: false) }
-        try await Task.sleep(for: .milliseconds(20))
+        await loadStarted.wait()
         catalog.homeAnswer = { HomeFeed(shelves: [shelf("New account", ["b"])], continuation: nil) }
         await feed.load(catalog, listener: "new", signedIn: false)
+        await loadGate.open()
         await first.value
         XCTAssertEqual(feed.state.value?.map(\.title), ["New account"])
     }

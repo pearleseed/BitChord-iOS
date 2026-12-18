@@ -1,5 +1,6 @@
 import BitChordCore
 import Foundation
+import os
 
 // Ports playback/PartyPersonalQueueStash.kt onto Core's JSONFileStore.
 
@@ -8,7 +9,7 @@ import Foundation
 ///
 /// On disk rather than in memory so the personal queue survives the app being killed mid-party:
 /// ``PlaybackQueueController/restore()`` prefers a stash over the ordinary restart snapshot.
-public final class PartyPersonalQueueStash: @unchecked Sendable {
+public final class PartyPersonalQueueStash: Sendable {
 
     public struct Snapshot: Hashable, Sendable {
         public var songs: [Song]
@@ -27,7 +28,7 @@ public final class PartyPersonalQueueStash: @unchecked Sendable {
     static let fileName = "party_queue_stash.json"
 
     private let store: JSONFileStore
-    private let lock = NSLock()
+    private let lock = OSAllocatedUnfairLock<Void>()
 
     public init(store: JSONFileStore) {
         self.store = store

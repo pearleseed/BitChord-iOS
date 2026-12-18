@@ -21,7 +21,7 @@ struct LibraryShowAllScreen: View {
     @Environment(AppSettings.self) private var settings
     @State private var remote: LoadState<[ShelfItem]> = .loading
 
-    private var store: CollectionsStore { CollectionsStore.shared(for: model) }
+    private var store: CollectionsStore { model.collectionsStore }
 
     private var isLibraryShelf: Bool { browseId.hasPrefix(LibraryShelves.keyPrefix) }
     private var shelfTitle: String { String(browseId.dropFirst(LibraryShelves.keyPrefix.count)) }
@@ -33,7 +33,7 @@ struct LibraryShowAllScreen: View {
         guard isLibraryShelf else {
             return remote.map { HomeShelf(title: title, items: $0) }
         }
-        if shelfTitle == L10n.onDevice {
+        if shelfTitle == tr(.onDevice) {
             return .success(
                 LibraryShelves.onDevice(settings: settings, downloadedPlaylists: store.service.downloadedPlaylists))
         }
@@ -60,18 +60,18 @@ struct LibraryShowAllScreen: View {
                 case .loading:
                     ListSkeleton()
                 case .error(let message):
-                    MessageState(message: message, actionLabel: L10n.retry) { Task { await reload() } }
+                    MessageState(message: message, actionLabel: tr(.retry)) { Task { await reload() } }
                 case .success(let loaded):
                     let sorted = loaded.pinnedFirst(settings.pinnedPlaylists).sortedForLibrary(settings.librarySort)
                     LazyVGrid(columns: columns, spacing: 20) {
                         if isPlaylists {
-                            NewShelfCard(label: L10n.newPlaylist, subtitle: L10n.savedToYoutubeMusic, width: nil) {
+                            NewShelfCard(label: tr(.newPlaylist), subtitle: tr(.savedToYoutubeMusic), width: nil) {
                                 model.router.present(.playlistPicker([]))
                             }
                         } else if isImportedPlaylists {
                             NewShelfCard(
-                                label: L10n.importSpotifyPlaylist,
-                                subtitle: L10n.spotifyPublicPlaylistSubtitle,
+                                label: tr(.importSpotifyPlaylist),
+                                subtitle: tr(.spotifyPublicPlaylistSubtitle),
                                 symbol: "square.and.arrow.down",
                                 identifier: "library.importSpotify",
                                 width: nil
@@ -114,7 +114,7 @@ struct LibraryShowAllScreen: View {
         remote = .loading
         do {
             let items = try await store.service.shelfItems(browseId)
-            remote = items.isEmpty ? .error(L10n.noTracksHere) : .success(items)
+            remote = items.isEmpty ? .error(tr(.noTracksHere)) : .success(items)
         } catch {
             remote = .error(error.localizedDescription)
         }

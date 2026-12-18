@@ -60,7 +60,11 @@ extension InnerTubeParser {
         parseSearchPage(response).rows
     }
 
-    static func parseSearchPage(_ response: InnerTubeJSON, includeVideos: Bool = false) -> SearchPage {
+    static func parseSearchPage(
+        _ response: InnerTubeJSON,
+        includeVideos: Bool = false,
+        uploads: PrivateUploadContext = .empty
+    ) -> SearchPage {
         let cards = collectRenderers(response, "musicCardShelfRenderer")
         // The "All" tab spreads results across several shelf types (card shelf for the top result,
         // then one shelf per category). Its promoted top result lives on the card itself, not in a
@@ -69,7 +73,7 @@ extension InnerTubeParser {
             includeVideos
             ? []
             : cards.compactMap { card in
-                if let song = parseCardShelfSong(card) { return .topTrack(song) }
+                if let song = parseCardShelfSong(card, uploads: uploads) { return .topTrack(song) }
                 if let item = parseCardShelfBrowse(card) { return .browse(item) }
                 return nil
             }
@@ -97,7 +101,9 @@ extension InnerTubeParser {
             // overlay, so checking for a track first would misread every album as a single song.
             if let browse = parseBrowseItem(renderer) {
                 if seen.insert("b:\(browse.browseId)").inserted { parsed.append(.browse(browse)) }
-            } else if let song = parseResponsiveListItem(renderer, fallback: cardCredit ?? Credits()) {
+            } else if let song = parseResponsiveListItem(
+                renderer, fallback: cardCredit ?? Credits(), uploads: uploads)
+            {
                 // The mixed All page stays music-only; the dedicated Videos filter is the one place
                 // music-video uploads belong.
                 if song.isVideo == includeVideos, seen.insert("v:\(song.videoId)").inserted {

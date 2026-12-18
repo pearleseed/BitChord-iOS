@@ -24,14 +24,14 @@ final class SourcesScreenModelTests: XCTestCase {
         let registry = makeSettingsTestRegistry()
         let editor = AddonEditorModel(registry: registry, config: SourceConfig(kind: .addon))
         XCTAssertTrue(editor.isNew)
-        XCTAssertEqual(editor.title, L10n.addAddon)
+        XCTAssertEqual(editor.title, tr(.addAddon))
         XCTAssertFalse(editor.canSubmit)
 
         editor.url = "https://addon.test/manifest.json"
         let stored = await editor.run(save: false)
         XCTAssertFalse(stored)
         XCTAssertTrue(editor.statusIsGood)
-        XCTAssertEqual(editor.status?.hasPrefix(L10n.connected), true)
+        XCTAssertEqual(editor.status?.hasPrefix(tr(.connected)), true)
         XCTAssertFalse(registry.configs.contains { $0.kind == .addon }, "Test must not store anything")
 
         // Editing the address clears a result that no longer describes it.
@@ -46,7 +46,7 @@ final class SourcesScreenModelTests: XCTestCase {
         again.url = "https://addon.test/"
         let savedAgain = await again.run(save: true)
         XCTAssertFalse(savedAgain)
-        XCTAssertEqual(again.status, L10n.sourceAlreadyAdded("Test Addon"))
+        XCTAssertEqual(again.status, tr(.sourceAlreadyAdded("Test Addon")))
         XCTAssertEqual(registry.configs.filter { $0.kind == .addon }.count, 1)
     }
 
@@ -76,13 +76,13 @@ final class SourcesScreenModelTests: XCTestCase {
 
     func testRowsSayWhatIsWrongOrWhatTheSourceIs() {
         let addon = SourceConfig(id: "a", kind: .addon, label: "A", baseUrl: "https://a.test")
-        XCTAssertEqual(SourcesModel.statusLine(addon, health: nil), L10n.checking)
+        XCTAssertEqual(SourcesModel.statusLine(addon, health: nil), tr(.checking))
         XCTAssertEqual(
             SourcesModel.statusLine(addon, health: .available(detail: "v2")), "v2 · FLAC · Lossless · Hi-Res")
         XCTAssertEqual(
-            SourcesModel.statusLine(addon, health: .unreachable("timed out")), L10n.sourceUnreachable("timed out"))
+            SourcesModel.statusLine(addon, health: .unreachable("timed out")), tr(.sourceUnreachable("timed out")))
         XCTAssertEqual(SourcesModel.statusLine(addon, health: .rejected("no stream resource")), "no stream resource")
-        XCTAssertEqual(SourcesModel.statusLine(SourceConfig(kind: .addon), health: nil), L10n.sourceSetupRequired)
+        XCTAssertEqual(SourcesModel.statusLine(SourceConfig(kind: .addon), health: nil), tr(.sourceSetupRequired))
         XCTAssertEqual(
             SourcesModel.statusLine(SourceConfig(kind: .youtube), health: nil), "Lossy · Full catalogue · Radio")
     }
@@ -109,12 +109,12 @@ final class SourcesScreenModelTests: XCTestCase {
         XCTAssertFalse(SourcesModel.skippedByQuality(addon, ceiling: .lossless))
         XCTAssertEqual(
             model.statusLine(addon, ceiling: .high, metered: true),
-            L10n.sourceSkippedByQuality(L10n.mobileData, L10n.high))
-        XCTAssertTrue(model.footer(ceiling: .high).hasSuffix(L10n.sourcesQualityCapped))
-        XCTAssertFalse(model.footer(ceiling: .lossless).contains(L10n.sourcesNoLossless))
+            tr(.sourceSkippedByQuality(tr(.mobileData), tr(.high))))
+        XCTAssertTrue(model.footer(ceiling: .high).hasSuffix(tr(.sourcesQualityCapped)))
+        XCTAssertFalse(model.footer(ceiling: .lossless).contains(tr(.sourcesNoLossless)))
         XCTAssertTrue(
             SourcesModel(registry: makeSettingsTestRegistry()).footer(ceiling: .lossless).hasSuffix(
-                L10n.sourcesNoLossless))
+                tr(.sourcesNoLossless)))
     }
 
     func testAnAddonCanBeSwitchedOffAndYouTubeCannot() {
@@ -133,7 +133,7 @@ final class SourcesScreenModelTests: XCTestCase {
         let model = SourcesModel(registry: makeSettingsTestRegistry())
         let jioSaavn = model.fixed.first { $0.kind == .jioSaavn }!
         XCTAssertFalse(jioSaavn.enabled, "off until opted into")
-        XCTAssertEqual(SourcesModel.statusLine(jioSaavn, health: nil), L10n.jiosaavnMismatchWarning)
+        XCTAssertEqual(SourcesModel.statusLine(jioSaavn, health: nil), tr(.jiosaavnMismatchWarning))
         XCTAssertTrue(model.setEnabled(jioSaavn, true), "needs the warning confirmed")
         XCTAssertEqual(model.registry.config(jioSaavn.id)?.enabled, false)
         model.confirmJioSaavn()
@@ -165,8 +165,8 @@ final class SourcesScreenModelTests: XCTestCase {
 
     func testServerEditorsOpenOnTheSavedValuesAndSaveTrimmed() {
         let settings = makeSettingsTestSettings()
-        XCTAssertEqual(RemoteLibraryKind.webDAV.summary(settings), L10n.webdavNotConfigured)
-        XCTAssertEqual(RemoteLibraryKind.smb.summary(settings), L10n.smbNotConfigured)
+        XCTAssertEqual(RemoteLibraryKind.webDAV.summary(settings), tr(.webdavNotConfigured))
+        XCTAssertEqual(RemoteLibraryKind.smb.summary(settings), tr(.smbNotConfigured))
 
         XCTAssertFalse(RemoteLibraryKind.smb.canSubmit(["nas.local", "", "", "", ""]))
         XCTAssertTrue(RemoteLibraryKind.smb.canSubmit(["nas.local", "Music", "", "", ""]))
@@ -186,10 +186,10 @@ final class SourcesScreenModelTests: XCTestCase {
     func testATestSaysConnectedOrWhyNot() async {
         struct Refused: LocalizedError { var errorDescription: String? { "login refused" } }
         let succeeded = await remoteLibraryTestResult(.smb, values: []) { _, _ in }
-        XCTAssertEqual(succeeded.message, L10n.connected)
+        XCTAssertEqual(succeeded.message, tr(.connected))
         XCTAssertTrue(succeeded.ok)
         let failed = await remoteLibraryTestResult(.webDAV, values: []) { _, _ in throw Refused() }
-        XCTAssertEqual(failed.message, L10n.webdavTestFailed("login refused"))
+        XCTAssertEqual(failed.message, tr(.webdavTestFailed("login refused")))
         XCTAssertFalse(failed.ok)
     }
 

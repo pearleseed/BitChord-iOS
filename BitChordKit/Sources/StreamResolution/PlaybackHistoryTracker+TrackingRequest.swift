@@ -1,5 +1,6 @@
 import BitChordCore
 import Foundation
+import os
 
 extension PlaybackHistoryTracker {
 
@@ -29,11 +30,16 @@ extension PlaybackHistoryTracker {
                 ] as [String: Any]
             ]
         ]
-        var components = URLComponents(string: "\(musicOrigin)/youtubei/v1/player")!
+        guard var components = URLComponents(string: "\(musicOrigin)/youtubei/v1/player") else {
+            throw StreamResolutionError.noPlayableStream(detail: "invalid tracking endpoint")
+        }
         components.queryItems = [
             URLQueryItem(name: "prettyPrint", value: "false"), URLQueryItem(name: "hl", value: language)
         ]
-        var request = URLRequest(url: components.url!)
+        guard let url = components.url else {
+            throw StreamResolutionError.noPlayableStream(detail: "invalid tracking URL")
+        }
+        var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.timeoutInterval = 15
         request.httpBody = try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
@@ -129,16 +135,16 @@ extension PlaybackHistoryTracker {
 /// Waiting is cancellable (Android's `Mutex.withLock` is too): a task cancelled while queued
 /// is dequeued and throws `CancellationError` instead of leaking a waiter that `run` and
 /// `waitUntilIdle` hang on.
-final class SerialGate: @unchecked Sendable {
-    private final class Ticket {
-        var continuation: CheckedContinuation<Void, Error>?
-        var granted = false
-        var cancelled = false
+final class SerialGate: Sendable {
+    private struct State: Sendable {
+        var busy = false
+        var order: [UUID] = []
+        var cancelled: Set<UUID> = []
+        var granted: Set<UUID> = []
+        var continuations: [UUID: CheckedContinuation<Void, Error>] = [:]
     }
 
-    private let lock = NSLock()
-    private var busy = false
-    private var waiters: [Ticket] = []
+    private let state = OSAllocatedUnfairLock(initialState: State())
 
     func run<T: Sendable>(_ body: @Sendable () async throws -> T) async throws -> T {
         try await acquire()
@@ -147,27 +153,23 @@ final class SerialGate: @unchecked Sendable {
     }
 
     private func acquire() async throws {
-        let ticket = Ticket()
-        let immediate: Bool = lock.withLock {
-            if busy {
-                waiters.append(ticket)
+        let id = UUID()
+        let immediate: Bool = state.withLock { state in
+            if state.busy {
+                state.order.append(id)
                 return false
             }
-            busy = true
+            state.busy = true
             return true
         }
         guard !immediate else { return }
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                // `release` may have dequeued this ticket between the enqueue above and now
-                // (`granted`), and `onCancel` may already have fired (`cancelled`, when the
-                // task was cancelled before it parked — the handler runs once and never again).
-                // Either way the grant is already decided and the continuation resumes at once.
-                enum Decision { case resume, resumeThrowing, park }
-                let decision: Decision = lock.withLock {
-                    if ticket.cancelled { return .resumeThrowing }
-                    if ticket.granted { return .resume }
-                    ticket.continuation = continuation
+                enum Decision: Sendable { case resume, resumeThrowing, park }
+                let decision: Decision = state.withLock { state in
+                    if state.cancelled.remove(id) != nil { return .resumeThrowing }
+                    if state.granted.remove(id) != nil { return .resume }
+                    state.continuations[id] = continuation
                     return .park
                 }
                 switch decision {
@@ -177,32 +179,27 @@ final class SerialGate: @unchecked Sendable {
                 }
             }
         } onCancel: {
-            let continuation: CheckedContinuation<Void, Error>? = lock.withLock {
-                // Already granted: `release` owns the resume. Already cancelled: the parker
-                // resumes itself. Otherwise dequeue so nobody ever resumes it, and resume
-                // here with cancellation.
-                if ticket.granted || ticket.cancelled { return nil }
-                ticket.cancelled = true
-                waiters.removeAll { $0 === ticket }
-                let pending = ticket.continuation
-                ticket.continuation = nil
-                return pending
+            let continuation: CheckedContinuation<Void, Error>? = state.withLock { state in
+                if state.granted.contains(id) || state.cancelled.contains(id) { return nil }
+                state.cancelled.insert(id)
+                state.order.removeAll { $0 == id }
+                return state.continuations.removeValue(forKey: id)
             }
             continuation?.resume(throwing: CancellationError())
         }
     }
 
     private func release() {
-        let next: CheckedContinuation<Void, Error>? = lock.withLock {
-            while !waiters.isEmpty {
-                let ticket = waiters.removeFirst()
-                ticket.granted = true
-                // Not yet parked in its continuation: `acquire` resumes it from the grant.
-                guard let continuation = ticket.continuation else { return nil }
-                ticket.continuation = nil
-                return continuation
+        let next: CheckedContinuation<Void, Error>? = state.withLock { state in
+            while !state.order.isEmpty {
+                let id = state.order.removeFirst()
+                if let continuation = state.continuations.removeValue(forKey: id) {
+                    return continuation
+                }
+                state.granted.insert(id)
+                return nil
             }
-            busy = false
+            state.busy = false
             return nil
         }
         next?.resume()

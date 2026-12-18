@@ -1,4 +1,5 @@
 import XCTest
+import os
 
 @testable import ListenTogether
 
@@ -22,14 +23,14 @@ final class PartyServerConfigTests: XCTestCase {
         assertValid(" my-server.com ", "https://my-server.com")
         assertValid("https://my-server.com/", "https://my-server.com")
         assertValid("https://my-server.com///", "https://my-server.com")
-        assertValid("HTTP://my-server.com", "http://my-server.com")
         assertValid("HTTP://LOCALHOST:8080", "http://localhost:8080")
         assertValid("HTTPS://EXAMPLE.COM", "https://example.com")
         assertValid("http://localhost", "http://localhost")
         assertValid("http://127.0.0.1:8080", "http://127.0.0.1:8080")
         assertValid("http://[::1]", "http://[::1]")
         assertValid("http://[::1]:8080", "http://[::1]:8080")
-        assertValid("HTTP://[2001:DB8::1]:8080", "http://[2001:db8::1]:8080")
+        assertValid("HTTP://[FD00::1]:8080", "http://[fd00::1]:8080")
+        assertValid("HTTPS://[2001:DB8::1]:8080", "https://[2001:db8::1]:8080")
         assertValid("https://example.com/path", "https://example.com/path")
         assertValid("https://example.com//path", "https://example.com/path")
         assertValid("https://example.com/path/to/party/", "https://example.com/path/to/party")
@@ -45,7 +46,7 @@ final class PartyServerConfigTests: XCTestCase {
     func testANormalizedAddressNormalizesToItself() {
         for input in [
             "https://example.com/my%20server", "example.com/a%3Fb", "https://example.com/caf%C3%A9/x/",
-            "HTTP://[2001:DB8::1]:8080", "http://192.168.1.50:8080/nested/path/"
+            "HTTPS://[2001:DB8::1]:8080", "http://192.168.1.50:8080/nested/path/"
         ] {
             guard case .valid(let normalized) = PartyServerConfig.parseAndNormalizeServerUrl(input) else {
                 XCTFail("'\(input)' should be valid")
@@ -64,6 +65,8 @@ final class PartyServerConfigTests: XCTestCase {
                 PartyServerConfig.parseAndNormalizeServerUrl(input),
                 "input '\(input)'", line: line)
         }
+        assertInvalid("http://my-server.com", .invalidScheme)
+        assertInvalid("http://[2001:db8::1]:8080", .invalidScheme)
         assertInvalid("http://foo bar.com", .whitespace)
         assertInvalid("random shit", .whitespace)
         assertInvalid("https://example.com/../etc", .invalidPath)
@@ -89,16 +92,16 @@ final class PartyServerConfigTests: XCTestCase {
     // MARK: Probe order invariants
 
     func testCustomSucceedsSkipsDefaultProbe() async {
-        var defaultProbed = false
+        let defaultProbed = OSAllocatedUnfairLock(initialState: false)
         let (effective, state) = await PartyServerConfig.resolveServerConnection(
             customServer: "https://healthy-custom.example.com",
             defaultServer: defaultServer,
             probeCustom: { PartyProbeResult(isOnline: true, latencyMs: 42) },
             probeDefault: {
-                defaultProbed = true
+                defaultProbed.withLock { $0 = true }
                 return PartyProbeResult(isOnline: true, latencyMs: 99)
             })
-        XCTAssertFalse(defaultProbed, "Default server must NEVER be probed when custom succeeds")
+        XCTAssertFalse(defaultProbed.withLock { $0 }, "Default server must NEVER be probed when custom succeeds")
         XCTAssertEqual("https://healthy-custom.example.com", effective)
         XCTAssertEqual(.customOnline(latencyMs: 42), state)
         XCTAssertEqual(42, state.latencyMs)
@@ -107,16 +110,16 @@ final class PartyServerConfigTests: XCTestCase {
     }
 
     func testCustomFailsProbesDefaultExactlyOnce() async {
-        var defaultProbeCount = 0
+        let defaultProbeCount = OSAllocatedUnfairLock(initialState: 0)
         let (effective, state) = await PartyServerConfig.resolveServerConnection(
             customServer: "https://failing-custom.example.com",
             defaultServer: defaultServer,
             probeCustom: { PartyProbeResult(isOnline: false) },
             probeDefault: {
-                defaultProbeCount += 1
+                defaultProbeCount.withLock { $0 += 1 }
                 return PartyProbeResult(isOnline: true, latencyMs: 115)
             })
-        XCTAssertEqual(1, defaultProbeCount)
+        XCTAssertEqual(1, defaultProbeCount.withLock { $0 })
         XCTAssertEqual(defaultServer, effective)
         XCTAssertEqual(.customFallback(latencyMs: 115), state)
         XCTAssertEqual(115, state.latencyMs)
@@ -125,21 +128,20 @@ final class PartyServerConfigTests: XCTestCase {
     }
 
     func testCustomEqualToDefaultProbesOnce() async {
-        var customProbeCount = 0
-        var defaultProbeCount = 0
+        let counts = OSAllocatedUnfairLock(initialState: (custom: 0, defaultCount: 0))
         let (effective, state) = await PartyServerConfig.resolveServerConnection(
             customServer: defaultServer,
             defaultServer: defaultServer,
             probeCustom: {
-                customProbeCount += 1
+                counts.withLock { $0.custom += 1 }
                 return PartyProbeResult(isOnline: true, latencyMs: 50)
             },
             probeDefault: {
-                defaultProbeCount += 1
+                counts.withLock { $0.defaultCount += 1 }
                 return PartyProbeResult(isOnline: true, latencyMs: 50)
             })
-        XCTAssertEqual(0, customProbeCount)
-        XCTAssertEqual(1, defaultProbeCount)
+        XCTAssertEqual(0, counts.withLock { $0.custom })
+        XCTAssertEqual(1, counts.withLock { $0.defaultCount })
         XCTAssertEqual(defaultServer, effective)
         XCTAssertEqual(.defaultOnline(latencyMs: 50), state)
         XCTAssertFalse(state.isFallback)
@@ -183,19 +185,19 @@ final class PartyServerConfigTests: XCTestCase {
     }
 
     func testHealthyCustomSkipsDefaultProbe() async {
-        var defaultProbed = false
+        let defaultProbed = OSAllocatedUnfairLock(initialState: false)
         let resolution = await PartyServerConfig.computeHealthResolution(
             customServer: "https://working-custom.example.com",
             defaultServer: defaultServer,
             probeCustom: { true },
             probeDefault: {
-                defaultProbed = true
+                defaultProbed.withLock { $0 = true }
                 return false
             })
         XCTAssertEqual("https://working-custom.example.com", resolution.resolvedServer)
         XCTAssertEqual(.online, resolution.health)
         XCTAssertFalse(resolution.isFallback)
-        XCTAssertFalse(defaultProbed)
+        XCTAssertFalse(defaultProbed.withLock { $0 })
     }
 
     func testNoCustomDefaultDownIsOffline() async {
@@ -280,5 +282,29 @@ final class PartyServerConfigTests: XCTestCase {
         XCTAssertEqual(
             "ws://localhost:8080",
             PartyServerConfig.wsBase(httpBase: "http://localhost:8080"))
+    }
+}
+
+final class PartyClientURLTests: XCTestCase {
+    func testPartyClientRejectsMalformedRequestURLsWithoutCrashing() async throws {
+        let (store, dir) = try PartyTestFixtures.makeStore()
+        defer { withExtendedLifetime(dir) {} }
+        let client = await MainActor.run { PartyTestFixtures.makeClient(store: store) }
+        do {
+            let _: PartyServerMessage = try await client.get("http://[::1")
+            XCTFail("Expected invalid URL error")
+        } catch let error as PartyClientError {
+            XCTAssertEqual(error.code, "__transport__")
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+        do {
+            let _: PartyServerMessage = try await client.post("http://[::1", body: ["k": "v"])
+            XCTFail("Expected invalid URL error")
+        } catch let error as PartyClientError {
+            XCTAssertEqual(error.code, "__transport__")
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
     }
 }

@@ -14,13 +14,13 @@ final class ScrobblingSettingsTests: XCTestCase {
         XCTAssertEqual(AccountScrobbling.listenBrainzSwitch(to: true, settings: settings), .openLogin)
         XCTAssertEqual(AccountScrobbling.lastfmSwitch(to: true, settings: settings), .openLogin)
         XCTAssertEqual(AccountScrobbling.listenBrainzSwitch(to: false, settings: settings), .set(false))
-        XCTAssertEqual(AccountScrobbling.listenBrainzSubtitle(settings), L10n.enterTokenToEnable)
-        XCTAssertEqual(AccountScrobbling.lastfmSubtitle(settings), L10n.tapToSignIn)
+        XCTAssertEqual(AccountScrobbling.listenBrainzSubtitle(settings), tr(.enterTokenToEnable))
+        XCTAssertEqual(AccountScrobbling.lastfmSubtitle(settings), tr(.tapToSignIn))
 
         settings.listenBrainzToken = "lb-token"
         XCTAssertEqual(AccountScrobbling.listenBrainzSwitch(to: true, settings: settings), .set(true))
         settings.listenBrainzEnabled = true
-        XCTAssertEqual(AccountScrobbling.listenBrainzSubtitle(settings), L10n.connected)
+        XCTAssertEqual(AccountScrobbling.listenBrainzSubtitle(settings), tr(.connected))
     }
 
     /// ListenBrainz gets a finished listen for a track that played to its end, never for a skip,
@@ -45,8 +45,7 @@ final class ScrobblingSettingsTests: XCTestCase {
         observer.playback(
             didStart: next, durationMs: 180_000, isPlaying: true, previous: ended, previousListened: true,
             previousPositionMs: 180_000)
-        let deadline = Date().addingTimeInterval(5)
-        while singles().isEmpty, Date() < deadline { try await Task.sleep(for: .milliseconds(50)) }
+        await waitUntil("a finished listen is submitted") { !singles().isEmpty }
         XCTAssertEqual(singles().count, 1, "a track that played to its end is")
     }
 
@@ -57,7 +56,7 @@ final class ScrobblingSettingsTests: XCTestCase {
         XCTAssertEqual(settings.lastfmUsername, "maya")
         XCTAssertTrue(settings.lastfmEnabled)
         XCTAssertTrue(AccountScrobbling.lastfmActive(settings), "the sub-switches and timing group show")
-        XCTAssertEqual(AccountScrobbling.lastfmSubtitle(settings), L10n.signedInAs("maya"))
+        XCTAssertEqual(AccountScrobbling.lastfmSubtitle(settings), tr(.signedInAs("maya")))
         XCTAssertEqual(AccountScrobbling.lastfmSwitch(to: false, settings: settings), .set(false))
     }
 
@@ -95,13 +94,13 @@ final class ScrobblingSettingsTests: XCTestCase {
 
     func testTheDiscordRowSaysWhetherPresenceIsShared() {
         let settings = makeAccountTestSettings()
-        XCTAssertEqual(AccountScrobbling.discordSubtitle(settings), L10n.tapToConnect)
+        XCTAssertEqual(AccountScrobbling.discordSubtitle(settings), tr(.tapToConnect))
         settings.discordToken = "t"
-        XCTAssertEqual(AccountScrobbling.discordSubtitle(settings), L10n.sharingListens)
+        XCTAssertEqual(AccountScrobbling.discordSubtitle(settings), tr(.sharingListens))
         settings.setDiscordAccount(username: "maya", name: "Maya", avatar: nil)
-        XCTAssertEqual(AccountScrobbling.discordSubtitle(settings), L10n.sharingAs("maya"))
+        XCTAssertEqual(AccountScrobbling.discordSubtitle(settings), tr(.sharingAs("maya")))
         settings.discordRpcEnabled = false
-        XCTAssertEqual(AccountScrobbling.discordSubtitle(settings), L10n.connectedPresenceOff)
+        XCTAssertEqual(AccountScrobbling.discordSubtitle(settings), tr(.connectedPresenceOff))
     }
 
     /// Android: `account?.email?.takeIf { it.isNotBlank() }`, so a blank email reads as none.
@@ -109,8 +108,8 @@ final class ScrobblingSettingsTests: XCTestCase {
         let named = Account(name: "Maya", email: "maya@example.com", thumbnailUrl: nil)
         XCTAssertEqual(AccountCard.subtitle(signedIn: true, account: named), "maya@example.com")
         let blank = Account(name: "Maya", email: " ", thumbnailUrl: nil)
-        XCTAssertEqual(AccountCard.subtitle(signedIn: true, account: blank), L10n.youtubeMusicAccount)
-        XCTAssertEqual(AccountCard.subtitle(signedIn: false, account: nil), L10n.tapToSignInGoogle)
+        XCTAssertEqual(AccountCard.subtitle(signedIn: true, account: blank), tr(.youtubeMusicAccount))
+        XCTAssertEqual(AccountCard.subtitle(signedIn: false, account: nil), tr(.tapToSignInGoogle))
     }
 
     func testTheAccountScreenRendersSignedOutAndWithEveryScrobblerOn() {

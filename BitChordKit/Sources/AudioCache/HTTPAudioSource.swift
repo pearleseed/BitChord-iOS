@@ -1,5 +1,6 @@
 import BitChordCore
 import Foundation
+import os
 
 // Ports playback/ChunkedDataSource.kt, PlayerClient.rangeBytesFor and the refusal hand-back to
 // StreamResolver.onPlaybackRefused.
@@ -39,7 +40,7 @@ import Foundation
 /// **Lazy resolving.** Built with ``init(session:chunkBytes:onRefused:resolve:)`` the URL is only
 /// resolved when bytes are actually missing, so a track the cache already holds never costs a
 /// resolve (on Android the cache sat outside the resolving data source for the same reason).
-public final class HTTPAudioSource: AudioRangeDataSource, @unchecked Sendable {
+public final class HTTPAudioSource: AudioRangeDataSource, Sendable {
 
     /// Upper bound per googlevideo range (Android's `STREAM_CHUNK_BYTES`); ``rangeBytes(for:)``
     /// narrows it per client.
@@ -60,16 +61,19 @@ public final class HTTPAudioSource: AudioRangeDataSource, @unchecked Sendable {
     let resolver: Resolver?
     let onRefused: RefusalHandler?
 
-    let lock = NSLock()
-    var current: ResolvedStream?
-    var resolving: Task<ResolvedStream, Error>?
-    var knownLength: Int64?
-    /// The length the cache recorded for the entry being filled (``expectContentLength(_:)``).
-    var expectedLength: Int64?
-    var primed: (start: Int64, data: Data)?
-    var rangesUnsupported = false
-    /// Every range requested, for tests and the nerd-stats log.
-    var requestLog: [Range<Int64>] = []
+    struct State: Sendable {
+        var current: ResolvedStream?
+        var resolving: Task<ResolvedStream, Error>?
+        var knownLength: Int64?
+        /// The length the cache recorded for the entry being filled (``expectContentLength(_:)``).
+        var expectedLength: Int64?
+        var primed: (start: Int64, data: Data)?
+        var rangesUnsupported = false
+        /// Every range requested, for tests and the nerd-stats log.
+        var requestLog: [Range<Int64>] = []
+    }
+
+    let lockedState: OSAllocatedUnfairLock<State>
 
     /// A stream already resolved. `refresh` re-mints it when refused or expired.
     public init(
@@ -83,8 +87,12 @@ public final class HTTPAudioSource: AudioRangeDataSource, @unchecked Sendable {
         self.chunkBytes = max(1, chunkBytes)
         self.resolver = refresh
         self.onRefused = onRefused
-        self.current = stream
-        self.knownLength = stream.contentLength ?? Self.declaredLength(of: stream.url)
+        self.lockedState = OSAllocatedUnfairLock(
+            initialState: State(
+                current: stream,
+                knownLength: stream.contentLength ?? Self.declaredLength(of: stream.url)
+            )
+        )
     }
 
     /// A stream resolved on first use (and again when refused or expired).
@@ -98,6 +106,7 @@ public final class HTTPAudioSource: AudioRangeDataSource, @unchecked Sendable {
         self.chunkBytes = max(1, chunkBytes)
         self.resolver = resolve
         self.onRefused = onRefused
+        self.lockedState = OSAllocatedUnfairLock(initialState: State())
     }
 
     static let category = "AudioCache"
@@ -150,18 +159,20 @@ extension HTTPAudioSource {
     }
 
     /// The stream currently in use, if one has been resolved.
-    public var resolvedStream: ResolvedStream? { lock.withLock { current } }
+    public var resolvedStream: ResolvedStream? { lockedState.withLock { $0.current } }
 
     public func expectContentLength(_ length: Int64?) {
-        lock.withLock { expectedLength = length }
+        lockedState.withLock { $0.expectedLength = length }
     }
 
     /// What the stream in hand says, never a response's total: a source still to resolve states nothing.
     public var statedContentLength: Int64? {
-        lock.withLock { current.flatMap { $0.contentLength ?? Self.declaredLength(of: $0.url) } }
+        lockedState.withLock { state in
+            state.current.flatMap { $0.contentLength ?? Self.declaredLength(of: $0.url) }
+        }
     }
 
-    var requestedRanges: [Range<Int64>] { lock.withLock { requestLog } }
+    var requestedRanges: [Range<Int64>] { lockedState.withLock { $0.requestLog } }
 
     // MARK: AudioRangeDataSource
 
@@ -174,12 +185,12 @@ extension HTTPAudioSource {
     /// which time the stream is resolved). YouTube's Opus renditions pass through the same flag
     /// and are unaffected: with no `moov` the patch changes nothing.
     public var requiresYouTubeDurationFix: Bool {
-        lock.withLock { current?.origin == .youtube }
+        lockedState.withLock { $0.current?.origin == .youtube }
     }
 
     /// The range size requests are split into for the current URL (`Int64.max`: not split).
     public var requestRangeBytes: Int64 {
-        guard let url = lock.withLock({ current?.url }) else { return chunkBytes }
+        guard let url = lockedState.withLock({ $0.current?.url }) else { return chunkBytes }
         return splitBytes(for: url)
     }
 
@@ -194,7 +205,7 @@ extension HTTPAudioSource {
     public func contentInfo() async throws -> AudioContentInfo {
         let stream = try await currentStream()
         guard !stream.isHLS else { throw AudioCacheError.notProgressive }
-        let length = lock.withLock { knownLength }
+        let length = lockedState.withLock { $0.knownLength }
         if let length, let mime = stream.mimeType {
             return AudioContentInfo(
                 contentLength: length, mimeType: mime,
@@ -206,8 +217,8 @@ extension HTTPAudioSource {
         let reader = RangeReader(source: self, range: 0..<probeEnd, usesPrimed: false)
         var data = Data()
         while let piece = try await reader.next() { data.append(piece) }
-        lock.withLock { primed = (0, data) }
-        guard let total = lock.withLock({ knownLength }) else {
+        lockedState.withLock { [data] in $0.primed = (0, data) }
+        guard let total = lockedState.withLock({ $0.knownLength }) else {
             throw AudioCacheError.badResponse("no length for \(stream.url.host() ?? "stream")")
         }
         let mime = stream.mimeType ?? reader.responseMimeType

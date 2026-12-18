@@ -79,7 +79,7 @@ final class ListenTogetherFlowTests: XCTestCase {
         XCTAssertEqual(model.state.code, "NEW123")
         XCTAssertEqual(
             model.shareMessage,
-            "https://bitchord.kushagrasingh.in/invite/NEW123\n\n" + L10n.listenTogetherShareText("NEW123"))
+            "https://bitchord.kushagrasingh.in/invite/NEW123\n\n" + tr(.listenTogetherShareText("NEW123")))
     }
 
     func testAnInviteLinkOpensTheConfirmSheetWithoutJoining() async {
@@ -221,13 +221,13 @@ final class ListenTogetherFlowTests: XCTestCase {
 
     func testTheNowPlayingLineAndTheActivityLog() {
         var state = FakePartyService.party(code: "ABC123", host: true)
-        XCTAssertEqual(PartyText.nowPlayingSubtitle(state, positionMs: 0), L10n.listenTogetherInSync(12))
+        XCTAssertEqual(PartyText.nowPlayingSubtitle(state, positionMs: 0), tr(.listenTogetherInSync(12)))
         state.playback.track = PartyTrack(videoId: "v", title: "Song", artist: "Artist", durationMs: 200_000)
         XCTAssertEqual(
             PartyText.nowPlayingSubtitle(state, positionMs: 61_500),
-            "Artist · 1:01 / 3:20\n" + L10n.listenTogetherInSync(12))
+            "Artist · 1:01 / 3:20\n" + tr(.listenTogetherInSync(12)))
         state.connection = .connecting
-        XCTAssertTrue(PartyText.nowPlayingSubtitle(state, positionMs: 0).hasSuffix(L10n.listenTogetherReconnecting))
+        XCTAssertTrue(PartyText.nowPlayingSubtitle(state, positionMs: 0).hasSuffix(tr(.listenTogetherReconnecting)))
 
         let entry = PartyActivity(action: "skip", by: "Sam", atMs: 3_723_000, detail: "")
         XCTAssertEqual(PartyText.activityLine(entry, timeZone: TimeZone(identifier: "UTC")!), "[01:02:03] Sam: skip")
@@ -236,10 +236,10 @@ final class ListenTogetherFlowTests: XCTestCase {
     func testTheMembersDrawerSaysWhoIsHostYouAndAway() {
         let host = PartyMember(memberId: "a", displayName: "A", isHost: true, connected: true)
         let away = PartyMember(memberId: "b", displayName: "B", connected: false)
-        XCTAssertEqual(PartyMembersDrawer.subtitle(for: host, isYou: true), L10n.listenTogetherHost)
-        XCTAssertEqual(PartyMembersDrawer.subtitle(for: away, isYou: true), L10n.listenTogetherYou)
-        XCTAssertEqual(PartyMembersDrawer.subtitle(for: away, isYou: false), L10n.listenTogetherAway)
-        XCTAssertEqual(PartyMembersDrawer.subtitle(for: host, isYou: false), L10n.listenTogetherHost)
+        XCTAssertEqual(PartyMembersDrawer.subtitle(for: host, isYou: true), tr(.listenTogetherHost))
+        XCTAssertEqual(PartyMembersDrawer.subtitle(for: away, isYou: true), tr(.listenTogetherYou))
+        XCTAssertEqual(PartyMembersDrawer.subtitle(for: away, isYou: false), tr(.listenTogetherAway))
+        XCTAssertEqual(PartyMembersDrawer.subtitle(for: host, isYou: false), tr(.listenTogetherHost))
     }
 
     func testTheInviteQRCodeDrawsOneDotPerDarkModule() throws {
@@ -263,7 +263,7 @@ final class PartyServerEditorTests: XCTestCase {
         editor.input = "ftp://party.example.com"
         let closed = await editor.save()
         XCTAssertTrue(closed == nil, "the card stays open")
-        XCTAssertEqual(editor.status?.message, L10n.listenTogetherInvalidServerUrl)
+        XCTAssertEqual(editor.status?.message, tr(.listenTogetherInvalidServerUrl))
         XCTAssertEqual(editor.status?.good, false)
         XCTAssertTrue(service.savedServers.isEmpty)
         editor.input = "https://party.example.com"
@@ -275,14 +275,14 @@ final class PartyServerEditorTests: XCTestCase {
         let editor = PartyServerEditorModel(service: service)
         editor.input = "https://party.example.com"
         await editor.test()
-        XCTAssertEqual(editor.status?.message, L10n.listenTogetherServerOnline(33))
+        XCTAssertEqual(editor.status?.message, tr(.listenTogetherServerOnline(33)))
         XCTAssertEqual(editor.status?.good, true)
         service.probeResult = PartyProbeResult(isOnline: false)
         await editor.test()
-        XCTAssertEqual(editor.status?.message, L10n.listenTogetherServerOffline)
+        XCTAssertEqual(editor.status?.message, tr(.listenTogetherServerOffline))
 
         let toast = await editor.save()
-        XCTAssertEqual(toast, .some(L10n.listenTogetherCustomServerConnected))
+        XCTAssertEqual(toast, .some(tr(.listenTogetherCustomServerConnected)))
         XCTAssertEqual(service.savedServers, ["https://party.example.com"])
     }
 
@@ -295,7 +295,7 @@ final class PartyServerEditorTests: XCTestCase {
         XCTAssertFalse(PartyServerEditorModel(service: service).canRemove, "never under a live membership")
         service.state = PartySessionState()
         let toast = await PartyServerEditorModel(service: service).remove()
-        XCTAssertEqual(toast, L10n.listenTogetherSwitchedToDefault)
+        XCTAssertEqual(toast, tr(.listenTogetherSwitchedToDefault))
         XCTAssertEqual(service.savedServers, [""])
     }
 }

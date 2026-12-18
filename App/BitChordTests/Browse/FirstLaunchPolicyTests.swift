@@ -207,10 +207,10 @@ final class FirstLaunchPolicyTests: XCTestCase {
         let model = makeOnboardingApp(self, settings: settings)
         let hosted = await host(OnboardingView(coordinator: model.firstLaunch), app: model, timeout: 0.5)
 
-        let skipButton = await hosted.view.control(identifier: "onboarding.skip", label: L10n.onboardingSkip)
-        let signInButton = await hosted.view.control(identifier: "onboarding.signIn", label: L10n.signInYoutubeMusic)
+        let skipButton = await hosted.view.control(identifier: "onboarding.skip", label: tr(.onboardingSkip))
+        let signInButton = await hosted.view.control(identifier: "onboarding.signIn", label: tr(.signInYoutubeMusic))
         let continueButton = await hosted.view.control(
-            identifier: "onboarding.continue", label: L10n.onboardingContinue)
+            identifier: "onboarding.continue", label: tr(.onboardingContinue))
         XCTAssertNotNil(skipButton)
         XCTAssertNotNil(signInButton)
         XCTAssertNotNil(continueButton)
@@ -230,10 +230,10 @@ final class FirstLaunchPolicyTests: XCTestCase {
 
         let hosted = await host(OnboardingView(coordinator: model.firstLaunch), app: model, timeout: 0.5)
         let foundSignInButton = await hosted.view.control(
-            identifier: "onboarding.signIn", label: L10n.signInYoutubeMusic)
+            identifier: "onboarding.signIn", label: tr(.signInYoutubeMusic))
         let signInButton = try XCTUnwrap(foundSignInButton)
         XCTAssertTrue(signInButton.accessibilityActivate())
-        try? await Task.sleep(for: .milliseconds(300))
+        await settleAsyncTasks(ticks: 16)
 
         let activity = NSUserActivity(activityType: NSUserActivityTypeBrowsingWeb)
         activity.webpageURL = try XCTUnwrap(URL(string: "https://music.youtube.com/search?q=justice"))

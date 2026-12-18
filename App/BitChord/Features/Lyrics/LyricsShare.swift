@@ -264,12 +264,12 @@ struct LyricsPickBar: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            PickAction(title: L10n.cancel, symbol: "xmark", accent: false, enabled: true) {
+            PickAction(title: tr(.cancel), symbol: "xmark", accent: false, enabled: true) {
                 Haptics.shared.play(.tap)
                 onCancel()
             }
             .accessibilityIdentifier("lyrics.pick.cancel")
-            PickAction(title: L10n.share, symbol: "square.and.arrow.up", accent: true, enabled: shareEnabled) {
+            PickAction(title: tr(.share), symbol: "square.and.arrow.up", accent: true, enabled: shareEnabled) {
                 Haptics.shared.play(.select)
                 onShare()
             }
@@ -305,7 +305,7 @@ private struct PickAction: View {
         Button(action: action) {
             HStack(spacing: 10) {
                 Image(systemName: symbol)
-                    .font(.system(size: 19, weight: .semibold))
+                    .font(.title3.weight(.semibold))
                 Text(title)
                     .font(.headline.weight(.bold))
                     .lineLimit(1)

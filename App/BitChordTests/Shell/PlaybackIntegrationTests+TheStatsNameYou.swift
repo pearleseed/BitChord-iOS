@@ -108,7 +108,7 @@ extension ReadAheadWiringTests {
 
         quick.release()
         await cache.prefetch(factory.prefetchItems(for: [song]))
-        try await Task.sleep(for: .milliseconds(800))
+        await settleAsyncTasks(ticks: 16)
         XCTAssertNil(
             factory.readAheadStreams.stream(for: song.videoId, request: .playback(.lossless), atmosAllowed: true),
             "the late answer isn't kept")
@@ -167,11 +167,8 @@ extension ReadAheadWiringTests {
     func waitForBytes(
         _ cache: AudioStreamCache, _ key: AudioCacheKey, atLeast bytes: Int64, timeout: TimeInterval = 15
     ) async -> Int64 {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            let held = await heldBytes(cache, key)
-            if held >= bytes { return held }
-            try? await Task.sleep(for: .milliseconds(50))
+        await pollAsync(timeout: timeout, step: .milliseconds(50)) {
+            await self.heldBytes(cache, key) >= bytes
         }
         return await heldBytes(cache, key)
     }
@@ -258,15 +255,14 @@ extension ReadAheadWiringTests {
         await waitUntil("the next track is being resolved", timeout: 30) {
             harness.resolver.requestedIds.contains(next.videoId)
         }
-        // A turn for the read-ahead's own resolve to reach the gate too (the engine's preload may
-        // have been the first caller).
-        try await Task.sleep(for: .milliseconds(300))
+        // the read-ahead's wait ends synchronously on cancel
+        await settleAsyncTasks(ticks: 16)
 
         harness.queue.setItems([], startIndex: 0, playback: .pause)
         await waitUntil("playback stopped") { !harness.engine.isPlaying }
 
         gate.open()
-        try await Task.sleep(for: .seconds(1))
+        await settleAsyncTasks(ticks: 16)
         let cached = await cache.isFullyCached(.youtube(videoId: next.videoId))
         XCTAssertFalse(cached, "a read-ahead cancelled by the stop writes nothing")
     }

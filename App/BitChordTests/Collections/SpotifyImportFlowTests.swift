@@ -95,13 +95,13 @@ final class SpotifyImportFlowTests: XCTestCase {
         await waitUntil("preview button enables") {
             guard
                 let button = host.view.accessibleControls(
-                    identifier: "spotify.previewButton", label: L10n.spotifyPreviewTracks
+                    identifier: "spotify.previewButton", label: tr(.spotifyPreviewTracks)
                 ).first
             else { return false }
             return !button.accessibilityTraits.contains(.notEnabled)
         }
         let previewControl = await host.view.control(
-            identifier: "spotify.previewButton", label: L10n.spotifyPreviewTracks)
+            identifier: "spotify.previewButton", label: tr(.spotifyPreviewTracks))
         let previewButton = try XCTUnwrap(previewControl, "preview button missing: \(host.view.renderedLabels)")
         XCTAssertFalse(previewButton.accessibilityTraits.contains(.notEnabled))
         XCTAssertTrue(previewButton.accessibilityActivate())
@@ -137,7 +137,7 @@ final class SpotifyImportFlowTests: XCTestCase {
         XCTAssertEqual(importModel.preview?.confirmedVideoIDs, ["yt1", "yt2b"])
 
         // Cancel before confirming writes nothing anywhere.
-        let cancelControl = await host.view.control(identifier: "spotify.cancel", label: L10n.cancel)
+        let cancelControl = await host.view.control(identifier: "spotify.cancel", label: tr(.cancel))
         let cancelButton = try XCTUnwrap(cancelControl)
         XCTAssertTrue(cancelButton.accessibilityActivate())
         await waitUntil("cancel dismisses sheet") { model.router.sheet == nil }
@@ -225,7 +225,7 @@ final class SpotifyImportFlowTests: XCTestCase {
         // Signed-out LibraryScreen renders the Imported playlists shelf with the import tile and saved card.
         let libraryHost = await host(LibraryScreen(), model: model, inScene: true, settle: 0.5)
         let importTile = await libraryHost.view.control(
-            identifier: "library.importSpotify", label: L10n.importSpotifyPlaylist)
+            identifier: "library.importSpotify", label: tr(.importSpotifyPlaylist))
         XCTAssertNotNil(importTile)
         XCTAssertTrue(libraryHost.view.renderedLabels.contains { $0.contains("Late Night Synth") })
 
@@ -247,18 +247,18 @@ final class SpotifyImportFlowTests: XCTestCase {
             settle: 0.4
         )
         let renameControl = await browseActionsHost.view.control(
-            identifier: "browseActions.rename", label: L10n.rename)
+            identifier: "browseActions.rename", label: tr(.rename))
         XCTAssertNotNil(renameControl)
         store.renameImportedCataloguePlaylist(saved, to: "Night Drive")
         XCTAssertEqual(store.importedCataloguePlaylist(saved.browseId)?.title, "Night Drive")
 
         let deleteControl = await browseActionsHost.view.control(
-            identifier: "browseActions.delete", label: L10n.deletePlaylist)
+            identifier: "browseActions.delete", label: tr(.deletePlaylist))
         let deleteButton = try XCTUnwrap(deleteControl)
         XCTAssertTrue(deleteButton.accessibilityActivate())
         let confirmControl = await browseActionsHost.view.control(
             identifier: "browseActions.confirmDelete",
-            label: L10n.deletePlaylistConfirmation(saved.title)
+            label: tr(.deletePlaylistConfirmation(saved.title))
         )
         let confirmButton = try XCTUnwrap(confirmControl)
         XCTAssertTrue(confirmButton.accessibilityActivate())
@@ -318,15 +318,17 @@ final class SpotifyImportFlowTests: XCTestCase {
 
     func testCancellingInFlightPreviewWritesNothing() async {
         let service = FakeCollectionsService()
+        let started = AppAsyncSignal()
         service.onFetchSpotifyPlaylist = { _ in
-            try await Task.sleep(for: .seconds(5))
+            await started.signal()
+            try await SyncSignal().wait()
             throw CancellationError()
         }
         let (_, store, _) = makeCollectionsTestModel(self, service: service)
         let importModel = SpotifyImportModel(store: store)
         importModel.linkInput = "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M"
         importModel.startPreview()
-        try? await Task.sleep(for: .milliseconds(30))
+        await started.wait()
         importModel.cancel()
 
         XCTAssertEqual(importModel.phase, .input)
@@ -347,10 +349,10 @@ final class SpotifyImportFlowTests: XCTestCase {
             settle: 0.4
         )
         let importControl = await host.view.control(
-            identifier: "picker.importSpotify", label: L10n.importSpotifyPlaylist)
+            identifier: "picker.importSpotify", label: tr(.importSpotifyPlaylist))
         let importButton = try XCTUnwrap(importControl, "picker.importSpotify missing: \(host.view.renderedLabels)")
         XCTAssertTrue(importButton.accessibilityActivate())
-        let linkField = await host.view.control(identifier: "spotify.previewButton", label: L10n.spotifyPreviewTracks)
+        let linkField = await host.view.control(identifier: "spotify.previewButton", label: tr(.spotifyPreviewTracks))
         XCTAssertNotNil(linkField)
     }
 
@@ -360,7 +362,7 @@ final class SpotifyImportFlowTests: XCTestCase {
         let fetchEntered = expectation(description: "preview fetch entered")
         service.onFetchSpotifyPlaylist = { _ in
             fetchEntered.fulfill()
-            try await Task.sleep(for: .seconds(10))
+            try await SyncSignal().wait()
             throw CancellationError()
         }
         let (model, store, _) = makeCollectionsTestModel(self, service: service)

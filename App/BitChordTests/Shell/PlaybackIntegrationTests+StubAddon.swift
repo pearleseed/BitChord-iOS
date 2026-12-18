@@ -66,7 +66,7 @@ final class HeldAddon: MusicSource, @unchecked Sendable {
     let row: Song
     let url: URL
     let lock = NSLock()
-    var released = false
+    private let releaseSignal = SyncSignal()
     var asked = 0
 
     init(serving song: Song, at url: URL) {
@@ -77,14 +77,13 @@ final class HeldAddon: MusicSource, @unchecked Sendable {
     }
 
     var searches: Int { lock.withLock { asked } }
-    func release() { lock.withLock { released = true } }
+    func release() { releaseSignal.signal() }
 
     func health() async -> SourceHealth { .available() }
 
     func search(_ query: String, limit: Int, waitForAll: Bool, tier: StreamRequest.Tier?) async throws -> [Song] {
         lock.withLock { asked += 1 }
-        // Polled, so a search the race cancels ends at once instead of holding the race open.
-        while !lock.withLock({ released }) { try await Task.sleep(for: .milliseconds(20)) }
+        try await releaseSignal.wait()
         return [row]
     }
 

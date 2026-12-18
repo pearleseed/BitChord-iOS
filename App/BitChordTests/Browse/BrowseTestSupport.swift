@@ -300,11 +300,7 @@ extension XCTestCase {
         window.makeKeyAndVisible()
         controller.view.setNeedsLayout()
         controller.view.layoutIfNeeded()
-        let deadline = Date().addingTimeInterval(timeout)
-        while !until(), Date() < deadline {
-            try? await Task.sleep(for: .milliseconds(50))
-            controller.view.layoutIfNeeded()
-        }
+        await pollOnMain(timeout: timeout, step: .milliseconds(50), layout: controller.view, until)
         controller.view.layoutIfNeeded()
         XCTAssertGreaterThan(controller.view.bounds.height, 0)
         addTeardownBlock { @MainActor in window.isHidden = true }

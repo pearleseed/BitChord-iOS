@@ -1,5 +1,7 @@
 # Porting BitChord to iOS
 
+For the current iOS release, see the [1.2 changes](../CHANGELOG.md), [feature map](FEATURES.md) and [local validation](MODERNIZATION-VALIDATION.md). The dated evidence below describes each phase at the time it was tested.
+
 **64 of 71 baseline features are checked.** Seven have working code but still need device, account, or signing checks. The [December audit](#7-december-2026-parity-audit) adds 43 follow-ups against Android 1.10.1.
 
 [Feature checklist](#2-feature-checklist) · [Open integrations](#open-integrations) · [Prioritized backlog](#backlog) · [Phase roadmap](superpowers/plans/2026-12-12-feature-checklist.md#phase-roadmap) · [Verification](#verification) · [Platform decisions](#4-platform-gaps)
@@ -42,7 +44,7 @@ Use the [execution order and dependencies](superpowers/plans/2026-12-12-feature-
 | Need | Start here |
 | --- | --- |
 | Find the Swift implementation | [Module map](../BitChordKit/Package.swift) · [SwiftUI screens](../App/BitChord/Features) · [App services](../App/BitChord/Services) |
-| Check integration wiring | [App configuration](../App/Config) · [Shared extension code](../App/Shared) · [CarPlay](../App/BitChord/CarPlay) · [Intents](../App/BitChord/Intents) |
+| Check integration wiring | [App configuration](../App/Config) · [Shared core](../App/SharedCore) · [Widget code](../App/SharedWidget) · [CarPlay](../App/BitChord/CarPlay) · [Intents](../App/BitChord/Intents) |
 | Find test coverage | [Package tests](../BitChordKit/Tests) · [App tests](../App/BitChordTests) · [UI tests](../App/BitChordUITests) |
 | Understand platform choices | [Exclusions](#3-out-of-scope) · [Platform equivalents](#4-platform-gaps) · [Dependencies](#5-dependencies) · [Risks and Q1–Q15](#6-risks-and-open-questions) |
 

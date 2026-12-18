@@ -75,7 +75,7 @@ final class DownloadsScreenTests: XCTestCase {
             thumbnailUrl: "https://example.com/ram.jpg", playlist: false, songs: [songs[1], songs[0]])
         let withRelease = LocalMusicListing(songs: songs, collections: [ram], sort: .titleAsc, query: "")
         XCTAssertEqual(withRelease.albums.map(\.key), ["asked:MPREb_1", "tagged:After Hours"])
-        XCTAssertEqual(albumCredit(withRelease.albums[0]), "Daft Punk · " + L10n.songCountPlural(2))
+        XCTAssertEqual(albumCredit(withRelease.albums[0]), "Daft Punk · " + tr(.songCountPlural(2)))
     }
 
     /// A new download landing at the top of "newest first" leaves every other row's identity alone,
@@ -314,19 +314,19 @@ final class DownloadsScreenTests: XCTestCase {
         let sheet = await host(
             SongActionsSheet(song: localSong), model: model, inNavigation: false, inScene: true, settle: 0.8)
         let labels = sheet.view.renderedLabels
-        XCTAssertFalse(labels.contains(L10n.like), "YouTube Like stays hidden on local tracks: \(labels)")
-        XCTAssertFalse(labels.contains(L10n.dislike), "YouTube Dislike stays hidden on local tracks: \(labels)")
-        XCTAssertFalse(labels.contains(L10n.addToPlaylist), "YouTube playlist picker stays hidden: \(labels)")
-        XCTAssertFalse(labels.contains(L10n.share), "YouTube Share stays hidden on local tracks: \(labels)")
+        XCTAssertFalse(labels.contains(tr(.like)), "YouTube Like stays hidden on local tracks: \(labels)")
+        XCTAssertFalse(labels.contains(tr(.dislike)), "YouTube Dislike stays hidden on local tracks: \(labels)")
+        XCTAssertFalse(labels.contains(tr(.addToPlaylist)), "YouTube playlist picker stays hidden: \(labels)")
+        XCTAssertFalse(labels.contains(tr(.share)), "YouTube Share stays hidden on local tracks: \(labels)")
 
         let favControl = await sheet.view.control(
-            identifier: "songActions.localFavorite", label: L10n.addToLocalFavorites)
+            identifier: "songActions.localFavorite", label: tr(.addToLocalFavorites))
         let favButton = try XCTUnwrap(favControl, "Local favorite toggle missing: \(labels)")
         XCTAssertTrue(favButton.accessibilityActivate())
         XCTAssertTrue(context.isLocalFavorite(localSong))
 
         let playlistsControl = await sheet.view.control(
-            identifier: "songActions.localPlaylists", label: L10n.addToOfflinePlaylist)
+            identifier: "songActions.localPlaylists", label: tr(.addToOfflinePlaylist))
         let playlistsButton = try XCTUnwrap(playlistsControl, "Offline playlists row missing: \(labels)")
         XCTAssertTrue(playlistsButton.accessibilityActivate())
 
@@ -345,7 +345,7 @@ final class DownloadsScreenTests: XCTestCase {
         let drillSheet = await host(
             SongActionsSheet(song: localSong), model: model, inNavigation: false, inScene: true, settle: 0.8)
         let removeControl = await drillSheet.view.control(
-            identifier: "songActions.removeFromLocalPlaylist", label: L10n.removeFromPlaylist)
+            identifier: "songActions.removeFromLocalPlaylist", label: tr(.removeFromPlaylist))
         let removeButton = try XCTUnwrap(
             removeControl, "Remove from offline playlist missing: \(drillSheet.view.renderedLabels)")
         XCTAssertTrue(removeButton.accessibilityActivate())
@@ -377,27 +377,29 @@ final class DownloadsScreenTests: XCTestCase {
         let (model, _) = makeDownloadsTestModel(self, service: service)
 
         let view = LocalMusicView(
-            title: L10n.localMusic,
+            title: tr(.localMusic),
             browseId: LocalBrowseID.all,
             songs: songs,
             isDownloads: false,
             showsPlaylists: true
         )
         let host = await host(view, model: model, inScene: true, settle: 0.8)
-        let tab = await host.view.control(identifier: "downloads.tab.playlists", label: L10n.playlists)
+        let tab = await host.view.control(identifier: "downloads.tab.playlists", label: tr(.playlists))
         let playlistsTab = try XCTUnwrap(tab, "Playlists tab missing: \(host.view.renderedLabels)")
         XCTAssertTrue(playlistsTab.accessibilityActivate())
-        try await Task.sleep(for: .milliseconds(300))
+        await pollOnMain(timeout: 2, step: .milliseconds(50)) {
+            host.view.renderedLabels.contains { $0.contains(tr(.localFavorites)) }
+        }
 
         let labels = host.view.renderedLabels
-        let favIndex = labels.firstIndex { $0.contains(L10n.localFavorites) }
+        let favIndex = labels.firstIndex { $0.contains(tr(.localFavorites)) }
         let namedIndex = labels.firstIndex { $0.contains("Weekend") }
         XCTAssertNotNil(favIndex, "Local Favorites missing: \(labels)")
         XCTAssertNotNil(namedIndex, "Named playlist missing: \(labels)")
         if let favIndex, let namedIndex {
             XCTAssertLessThan(favIndex, namedIndex, "Local Favorites must appear first")
         }
-        let newButton = await host.view.control(identifier: "downloads.newPlaylist", label: L10n.newPlaylist)
+        let newButton = await host.view.control(identifier: "downloads.newPlaylist", label: tr(.newPlaylist))
         let unwrappedNew = try XCTUnwrap(newButton, "New playlist button missing: \(host.view.renderedLabels)")
         XCTAssertTrue(unwrappedNew.accessibilityActivate())
 
@@ -414,7 +416,7 @@ final class DownloadsScreenTests: XCTestCase {
         let emptyFavoritesHost = await host(
             DrillDownHeader(
                 drill: LocalMusicState.DrillDown(
-                    label: L10n.localFavorites, songs: [], artworkUrl: nil, kind: .favorites,
+                    label: tr(.localFavorites), songs: [], artworkUrl: nil, kind: .favorites,
                     playlistID: LocalPlaylist.favoritesID),
                 onBack: {},
                 onMore: {},
@@ -425,18 +427,18 @@ final class DownloadsScreenTests: XCTestCase {
             ),
             model: model, inNavigation: false, inScene: true, settle: 0.4
         )
-        let emptyBack = await emptyFavoritesHost.view.control(identifier: "downloads.drillDown.back", label: L10n.back)
+        let emptyBack = await emptyFavoritesHost.view.control(identifier: "downloads.drillDown.back", label: tr(.back))
         XCTAssertNotNil(emptyBack)
         XCTAssertFalse(emptyFavoritesHost.view.renderedIdentifiers.contains("downloads.drillDown.more"))
-        XCTAssertFalse(emptyFavoritesHost.view.renderedLabels.contains(L10n.more))
+        XCTAssertFalse(emptyFavoritesHost.view.renderedLabels.contains(tr(.more)))
         let emptyMore = await emptyFavoritesHost.view.control(
-            identifier: "downloads.drillDown.more", label: L10n.more, timeout: 0.2)
+            identifier: "downloads.drillDown.more", label: tr(.more), timeout: 0.2)
         XCTAssertNil(emptyMore)
 
         let filledFavoritesHost = await host(
             DrillDownHeader(
                 drill: LocalMusicState.DrillDown(
-                    label: L10n.localFavorites, songs: [DownloadsFixtures.song("f1", "Liked")],
+                    label: tr(.localFavorites), songs: [DownloadsFixtures.song("f1", "Liked")],
                     artworkUrl: nil, kind: .favorites, playlistID: LocalPlaylist.favoritesID),
                 onBack: {},
                 onMore: {},
@@ -448,7 +450,7 @@ final class DownloadsScreenTests: XCTestCase {
             model: model, inNavigation: false, inScene: true, settle: 0.4
         )
         let filledMore = await filledFavoritesHost.view.control(
-            identifier: "downloads.drillDown.more", label: L10n.more)
+            identifier: "downloads.drillDown.more", label: tr(.more))
         XCTAssertNotNil(
             filledMore, "filled favorites should show More menu: \(filledFavoritesHost.view.renderedLabels)")
 
@@ -466,7 +468,7 @@ final class DownloadsScreenTests: XCTestCase {
             model: model, inNavigation: false, inScene: true, settle: 0.4
         )
         let emptyNamedMore = await emptyNamedHost.view.control(
-            identifier: "downloads.drillDown.more", label: L10n.more)
+            identifier: "downloads.drillDown.more", label: tr(.more))
         XCTAssertNotNil(
             emptyNamedMore, "empty editable named playlist should show More menu: \(emptyNamedHost.view.renderedLabels)"
         )
@@ -731,7 +733,7 @@ final class DownloadsScreenTests: XCTestCase {
             close: { closeCount += 1 }
         )
         XCTAssertEqual(notices.count, 1)
-        XCTAssertEqual(notices[0].0, L10n.exportFailed(ioError.localizedDescription))
+        XCTAssertEqual(notices[0].0, tr(.exportFailed(ioError.localizedDescription)))
         XCTAssertEqual(notices[0].1, AppSymbol.error)
         XCTAssertEqual(closeCount, 1)
     }

@@ -15,7 +15,7 @@ extension DiscordGatewaySocket {
             await sendHeartbeat()
         case .heartbeatAck:
             awaitingAck = false
-            lastAckAt = Date()
+            lastAckAt = .now
         case .reconnect:
             immediateRetry = true
             await dropSocket(why: "gateway asked us to reconnect")
@@ -134,10 +134,11 @@ extension DiscordGatewaySocket {
     private func startHeartbeatJob(intervalMs: Int64) {
         heartbeatTask?.cancel()
         awaitingAck = false
-        lastAckAt = Date()
-        heartbeatTask = Task {
+        lastAckAt = .now
+        heartbeatTask = Task { [weak self] in
             let intervalNs = UInt64(max(intervalMs, 0)) * 1_000_000
             while !Task.isCancelled {
+                guard let self else { return }
                 if await self.takeHeartbeatTurn() == false { return }
                 try? await Task.sleep(nanoseconds: intervalNs)
             }
@@ -157,7 +158,10 @@ extension DiscordGatewaySocket {
 
     func isStale() -> Bool {
         guard heartbeatIntervalMs > 0, let lastAck = lastAckAt else { return false }
-        let sinceAckNs = UInt64(Date().timeIntervalSince(lastAck) * 1_000_000_000)
-        return sinceAckNs > UInt64(heartbeatIntervalMs) * 1_000_000 + configuration.staleGraceNanoseconds
+        let elapsed = ContinuousClock.now - lastAck
+        let staleWindow =
+            Duration.milliseconds(heartbeatIntervalMs)
+            + .nanoseconds(configuration.staleGraceNanoseconds)
+        return elapsed > staleWindow
     }
 }

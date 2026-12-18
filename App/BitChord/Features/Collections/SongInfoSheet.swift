@@ -30,7 +30,7 @@ final class SongInfoLoader {
         } catch {
             guard generation == requestGeneration, activeVideoId == videoId else { return }
             let message = error.localizedDescription.trimmingCharacters(in: .whitespacesAndNewlines)
-            state = .error(message.isEmpty ? L10n.songInfoLoadFailed : message)
+            state = .error(message.isEmpty ? tr(.songInfoLoadFailed) : message)
         }
     }
 
@@ -84,7 +84,7 @@ struct SongInfoPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SheetPanelHeader(
-                title: L10n.songInfo, subtitle: headerSubtitle.isEmpty ? nil : headerSubtitle, onBack: onBack)
+                title: tr(.songInfo), subtitle: headerSubtitle.isEmpty ? nil : headerSubtitle, onBack: onBack)
             SheetDivider(color: divider)
 
             switch loader.state {
@@ -108,7 +108,7 @@ struct SongInfoPanel: View {
             ProgressView()
                 .controlSize(.small)
                 .tint(accent)
-            Text(L10n.songInfoLoading)
+            Text(tr(.songInfoLoading))
                 .font(CollectionsType.body)
                 .foregroundStyle(.secondary)
         }
@@ -123,7 +123,7 @@ struct SongInfoPanel: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
                 Image(systemName: "exclamationmark.circle")
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(accent)
                     .accessibilityHidden(true)
                 Text(message)
@@ -134,7 +134,7 @@ struct SongInfoPanel: View {
             Button {
                 Task { await loader.retry(using: resolvedFetch) }
             } label: {
-                Text(L10n.retry)
+                Text(tr(.retry))
                     .font(CollectionsType.title)
                     .frame(maxWidth: .infinity)
             }
@@ -150,34 +150,34 @@ struct SongInfoPanel: View {
 
     @ViewBuilder
     private func contentBody(info: SongInfo) -> some View {
-        let unavailable = L10n.songInfoUnavailable
+        let unavailable = tr(.songInfoUnavailable)
         let albumText = nonBlank(info.album) ?? nonBlank(song.albumName) ?? unavailable
         let releaseText = nonBlank(info.releaseDate) ?? unavailable
         let locale = LanguageBundle.locale
 
-        factRow(label: L10n.songInfoAlbum, value: albumText, identifier: "songInfo.album")
-        factRow(label: L10n.songInfoReleaseDate, value: releaseText, identifier: "songInfo.releaseDate")
+        factRow(label: tr(.songInfoAlbum), value: albumText, identifier: "songInfo.album")
+        factRow(label: tr(.songInfoReleaseDate), value: releaseText, identifier: "songInfo.releaseDate")
         factRow(
-            label: L10n.songInfoViews,
+            label: tr(.songInfoViews),
             value: SongFacts.metricLabel(count: info.viewCount, unavailable: unavailable, locale: locale),
             identifier: "songInfo.views"
         )
         factRow(
-            label: L10n.songInfoLikes,
+            label: tr(.songInfoLikes),
             value: SongFacts.metricLabel(count: info.likeCount, unavailable: unavailable, locale: locale),
             identifier: "songInfo.likes"
         )
         factRow(
-            label: L10n.songInfoComments,
+            label: tr(.songInfoComments),
             value: SongFacts.metricLabel(count: info.commentCount, unavailable: unavailable, locale: locale),
             identifier: "songInfo.comments"
         )
 
         SheetDivider(color: divider, vertical: 6)
-        SheetHeading(text: L10n.songInfoCredits)
+        SheetHeading(text: tr(.songInfoCredits))
 
         if info.creditGroups.isEmpty {
-            Text(L10n.songInfoNoCredits)
+            Text(tr(.songInfoNoCredits))
                 .font(CollectionsType.bodySmall)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)

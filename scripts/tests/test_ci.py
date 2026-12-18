@@ -61,14 +61,28 @@ class CIStageTests(unittest.TestCase):
         self.assertEqual(result.returncode, 65)
         args = (self.root / "args").read_text()
         self.assertIn("BitChord_BitChord_iphonesimulator.xctestrun", args)
-        self.assertIn("-retry-tests-on-failure -test-iterations 2", args)
+        self.assertNotIn("-retry-tests-on-failure", args)
+        self.assertIn("-collect-test-diagnostics on-failure", args)
         self.assertNotIn("E2E", args)
         self.assertNotIn("-only-testing", args)
         self.assertNotIn("-skip-testing", args)
         self.assertIn("first attempt", (self.root / "xctest.log").read_text())
 
+    def test_offline_and_sanitizer_jobs_use_the_workspace_and_selected_xcode(self):
+        workflow = Path(".github/workflows/tests.yml").read_text()
+        offline, sanitizer = workflow.split("  ui-tests-offline:")[1].split("  sanitizers:")
+        for job, plan in [(offline, "BitChordE2E"), (sanitizer, "BitChordSanitizers")]:
+            self.assertIn("runs-on: xcode-27", job)
+            self.assertIn("-workspace BitChord.xcworkspace", job)
+            self.assertIn(f"-testPlan {plan}", job)
+        self.assertIn("--sanitize=thread", sanitizer)
+        self.assertIn("-enableThreadSanitizer YES", sanitizer)
+
     def test_both_startup_orders_share_the_same_full_test_step(self):
         workflow = Path(".github/workflows/tests.yml").read_text()
+        self.assertIn("scripts/lint.sh", workflow)
+        self.assertIn("scripts/tests", workflow)
+        self.assertIn("scripts/kit-test.sh", workflow)
         self.assertIn("default: serial", workflow)
         self.assertIn("max-parallel: 1", workflow)
         self.assertIn("fail-fast: false", workflow)

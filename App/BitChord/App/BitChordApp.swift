@@ -117,9 +117,3 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         }
     }
 #endif
-
-/// Carries a non-Sendable closure UIKit hands over across an isolation boundary it doesn't cross.
-struct UncheckedSendableBox<Value>: @unchecked Sendable {
-    let value: Value
-    init(_ value: Value) { self.value = value }
-}

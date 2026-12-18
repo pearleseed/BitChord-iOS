@@ -18,6 +18,15 @@ final class VoiceDeliveryTests: XCTestCase {
         artistName: String? = nil,
         albumName: String? = nil
     ) -> INPlayMediaIntent {
+        Self.buildIntent(mediaType: mediaType, mediaName: mediaName, artistName: artistName, albumName: albumName)
+    }
+
+    nonisolated private static func buildIntent(
+        mediaType: INMediaItemType = .music,
+        mediaName: String? = nil,
+        artistName: String? = nil,
+        albumName: String? = nil
+    ) -> sending INPlayMediaIntent {
         INPlayMediaIntent(
             mediaSearch: INMediaSearch(
                 mediaType: mediaType,
@@ -217,7 +226,7 @@ final class VoiceDeliveryTests: XCTestCase {
         RecordingIntentHandler.outcome = .searchFailed
 
         let intentResponse = await PlayMediaIntentHandler().handle(
-            intent: intent(mediaType: .artist, artistName: "Daft Punk"))
+            intent: Self.buildIntent(mediaType: .artist, artistName: "Daft Punk"))
         XCTAssertEqual(intentResponse.code, .failure)
 
         do {
@@ -265,7 +274,7 @@ final class VoiceDeliveryTests: XCTestCase {
         SystemAppAccess.override = nil
         XCTAssertNil(AppModel.current)
         let unavailableResponse = await PlayMediaIntentHandler().handle(
-            intent: intent(mediaType: .artist, artistName: "Daft Punk"))
+            intent: Self.buildIntent(mediaType: .artist, artistName: "Daft Punk"))
         XCTAssertEqual(unavailableResponse.code, .failure)
         let directUnavailable = await SystemIntentHandler.play(request: "Daft Punk")
         XCTAssertEqual(directUnavailable, .unavailable)
@@ -274,12 +283,12 @@ final class VoiceDeliveryTests: XCTestCase {
         SystemIntentBridge.handlerOverride = RecordingIntentHandler.self
         RecordingIntentHandler.outcome = .showedSearch
         let continuedResponse = await PlayMediaIntentHandler().handle(
-            intent: intent(mediaType: .artist, artistName: "zzzz"))
+            intent: Self.buildIntent(mediaType: .artist, artistName: "zzzz"))
         XCTAssertEqual(continuedResponse.code, .continueInApp)
         XCTAssertNotEqual(continuedResponse.code, .success)
 
         do {
-            try await PlayIntentRunner.run("zzzz")
+            try await PlayIntentRunner.run("zzzz", intent: PlayMusicIntent(query: "zzzz"))
             XCTFail("PlayIntentRunner.run should throw continuation error on .showedSearch")
         } catch {
             XCTAssertFalse(error is NothingPlayedError, "continuation must remain distinct from NothingPlayedError")
@@ -449,7 +458,7 @@ final class VoiceDeliveryTests: XCTestCase {
             await waitUntil("cold named playback runs and restoreListener finishes") {
                 namedApp.engine.isPlaying && namedApp.listenerRestored && namedApp.restoreTask == nil
             }
-            try? await Task.sleep(for: .milliseconds(100))
+            await settleAsyncTasks(ticks: 16)
             XCTAssertEqual(namedApp.player.currentSong?.videoId, "khnokW3Mw24")
             XCTAssertTrue(namedApp.engine.isPlaying)
         }

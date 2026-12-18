@@ -1,4 +1,5 @@
 import AVFoundation
+import BitChordCore
 import CryptoKit
 import Foundation
 import ImageIO
@@ -234,10 +235,6 @@ enum NowPlayingInfoBuilder {
             }
         }
 
-        /// The system's animated artwork for the clip: the preview handler answers with the clip's
-        /// own first frame, and the video handler with the local file. Built per publish — the
-        /// system only re-reads the assets it does not already hold, and a re-offered URL costs
-        /// nothing next to the tick it sits inside.
         @available(iOS 26.0, *)
         static func mediaItemAnimatedArtwork(
             _ animated: NowPlayingAnimatedArtwork, previewing still: MPMediaItemArtwork?
@@ -248,11 +245,14 @@ enum NowPlayingInfoBuilder {
                 // square still cover under a 3:4 clip is what the iPhone's tall lock screen refused.
                 // The still stands in only for a square clip whose frame can't be read.
                 previewImageRequestHandler: { size, completion in
+                    let completionBox = UncheckedSendableBox(completion)
+                    let stillBox = UncheckedSendableBox(still)
                     Task {
                         if let frame = await firstFrame(of: animated.fileURL, fitting: size) {
-                            completion(UIImage(cgImage: frame))
+                            completionBox.value(UIImage(cgImage: frame))
                         } else {
-                            completion(clipShape(of: animated.pixels) == .square ? still?.image(at: size) : nil)
+                            completionBox.value(
+                                clipShape(of: animated.pixels) == .square ? stillBox.value?.image(at: size) : nil)
                         }
                     }
                 },

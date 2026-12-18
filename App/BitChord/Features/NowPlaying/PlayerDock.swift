@@ -285,13 +285,20 @@ final class PlayerDock {
     @ObservationIgnored var slide: Slide?
     @ObservationIgnored var pendingOpenVelocity: CGFloat?
     @ObservationIgnored var layoutWait: Task<Void, Never>?
-    @ObservationIgnored var link: CADisplayLink?
+    @ObservationIgnored var layoutSettleTask: Task<Void, Never>?
+    @ObservationIgnored nonisolated(unsafe) var link: CADisplayLink?
     @ObservationIgnored let reduced: @MainActor () -> Bool
     @ObservationIgnored let drivesFrames: Bool
 
     init(reduced: @escaping @MainActor () -> Bool = PlayerDock.systemReduced, drivesFrames: Bool = true) {
         self.reduced = reduced
         self.drivesFrames = drivesFrames
+    }
+
+    deinit {
+        link?.invalidate()
+        layoutWait?.cancel()
+        layoutSettleTask?.cancel()
     }
 
     #if DEBUG

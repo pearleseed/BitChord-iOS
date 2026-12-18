@@ -1,5 +1,6 @@
 import BitChordCore
 import Foundation
+import os
 
 // Ports data/sources/AddonSource.kt. iOS difference: where Android declared a DASH transport to
 // ExoPlayer, this converts the manifest (``DashToHLS``), because AVPlayer can't play DASH.
@@ -9,7 +10,7 @@ import Foundation
 /// The config's `baseUrl` is the addon's own URL, token and all. This class is the translation
 /// between what the addon says and what the rest of the app understands. One addon is one
 /// catalogue and one search; a user wanting two catalogues adds two addons.
-public final class AddonSource: MusicSource, @unchecked Sendable {
+public final class AddonSource: MusicSource, Sendable {
     public var config: SourceConfig? {
         var current = sourceConfig
         let metadata = client.currentMetadata
@@ -29,9 +30,12 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
     /// Rows this addon recently handed over, by their own id: their claimed runtime (checked before
     /// a substitute is cut into a playing track) and their own `streamURL` (the fallback when
     /// `/stream` has nothing). Bounded and cleared wholesale: a miss costs metadata, not a track.
-    private let rowsLock = NSLock()
-    private var rows: [String: AddonTrack] = [:]
-    private var rowOrder: [String] = []
+    private struct RowsState: Sendable {
+        var rows: [String: AddonTrack] = [:]
+        var rowOrder: [String] = []
+    }
+
+    private let rowsState = OSAllocatedUnfairLock(initialState: RowsState())
     private static let maxRows = 256
 
     public init(config: SourceConfig, environment: SourceEnvironment) {
@@ -50,7 +54,7 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
 
     func refreshManifest() async {
         await client.manifests.clearCompleted()
-        client.quietLock.withLock { client.settingsMemo.removeAll() }
+        client.resetSettingsMemo()
     }
 
     /// Whether this addon is there and usable. The manifest answers reachable, well formed and
@@ -167,7 +171,7 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
     /// (the row's URL comes with none of the routing metadata) but worth having as a fallback: an
     /// addon serving permanent direct links may treat `/stream` as optional.
     private func fromRow(_ trackId: String, _ tierName: String) async throws -> ResolvedStream? {
-        guard let row = rowsLock.withLock({ rows[trackId] }), let url = row.streamURL?.nonBlank else { return nil }
+        guard let row = rowsState.withLock({ $0.rows[trackId] }), let url = row.streamURL?.nonBlank else { return nil }
         SourcesLog.d("\(displayName): using the search row's own URL for \(trackId)")
         return try await openable(url, AddonStream(url: url, format: row.format), trackId: trackId, tierName: tierName)
     }
@@ -198,7 +202,7 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
             return nil
         }
         guard let streamURL = URL(string: url) else { return nil }
-        let duration = rowsLock.withLock { rows[trackId]?.durationSec }
+        let duration = rowsState.withLock { $0.rows[trackId]?.durationSec }
         var stream = ResolvedStream(
             url: streamURL,
             origin: .addon,
@@ -275,9 +279,9 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
 
     /// Dropped along with the source it belongs to.
     public func release() {
-        rowsLock.withLock {
-            rows.removeAll()
-            rowOrder.removeAll()
+        rowsState.withLock { state in
+            state.rows.removeAll()
+            state.rowOrder.removeAll()
         }
         let client = client
         Task { await client.clear() }
@@ -288,15 +292,15 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
     }
 
     private func remember(_ tracks: [AddonTrack]) {
-        rowsLock.withLock {
+        rowsState.withLock { state in
             for track in tracks {
-                let previous = rows.updateValue(track, forKey: track.id)
-                if previous == nil { rowOrder.append(track.id) }
+                let previous = state.rows.updateValue(track, forKey: track.id)
+                if previous == nil { state.rowOrder.append(track.id) }
             }
-            if rows.count > Self.maxRows {
-                let excess = rows.count - Self.maxRows
-                for id in rowOrder.prefix(excess) { rows[id] = nil }
-                rowOrder.removeFirst(excess)
+            if state.rows.count > Self.maxRows {
+                let excess = state.rows.count - Self.maxRows
+                for id in state.rowOrder.prefix(excess) { state.rows[id] = nil }
+                state.rowOrder.removeFirst(excess)
             }
         }
     }

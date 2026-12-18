@@ -1,3 +1,4 @@
+import BitChordTestSupport
 import XCTest
 
 @testable import Lyrics
@@ -161,10 +162,7 @@ final class EmbeddedLyricsTests: XCTestCase {
     }
 
     private func packageDirectory(_ files: [String: String]) throws -> URL {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(
-            "offline-" + UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        let root = try makeTemporaryDirectory()
         try "#EXTM3U\n#EXT-X-ENDLIST\n".write(
             to: root.appendingPathComponent("playlist.m3u8"), atomically: true, encoding: .utf8)
         for (name, text) in files {

@@ -221,8 +221,8 @@ final class LiveCollectionsService: CollectionsService {
     func replayCards() async -> (cards: [ReplayHeroCard], memberSince: String?) {
         let stats = replayStats()
         let labels = ReplayHeroCardLabels(
-            minutesListened: L10n.minutesListened, topSong: L10n.topSong,
-            topArtist: L10n.topArtist, topAlbum: L10n.topAlbum)
+            minutesListened: tr(.minutesListened), topSong: tr(.topSong),
+            topArtist: tr(.topArtist), topAlbum: tr(.topAlbum))
         // Merging the month files is disk work; kept off the main thread.
         return await Task.detached(priority: .utility) {
             let summary = stats.summary(for: .thisYear)

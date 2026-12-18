@@ -55,6 +55,7 @@ actor InnerTubeStreamExtractor {
 
     /// What each minted URL was, so its fetch can be dressed and its refusal attributed.
     private var minted: [URL: ExtractedStream] = [:]
+    private var mintedOrder: [URL] = []
     /// Clients refused a track mid-playback, by videoId, and until when.
     private var excluded: [String: [String: Date]] = [:]
     /// Tracks whose Premium rendition was refused mid-playback, and until when.
@@ -137,12 +138,15 @@ extension InnerTubeStreamExtractor {
             let response: PlayerResponse
             do {
                 response = try await requestPlayer(profile, videoId: videoId, auth: authSession)
+            } catch is CancellationError {
+                break
             } catch {
+                if Task.isCancelled { break }
                 details.append("\(profile.id): \(error.localizedDescription)")
                 streamLog.warning(
                     """
-                    \(profile.id, privacy: .public) player request failed for \(videoId, privacy: .public):\
-                     \(error.localizedDescription, privacy: .public)
+                    \(profile.id, privacy: .public) player request failed for \(videoId, privacy: .private):\
+                     \(error.localizedDescription, privacy: .private)
                     """
                 )
                 // No network, or one that stopped answering: every other client would fail the
@@ -187,12 +191,15 @@ extension InnerTubeStreamExtractor {
                     let stream = try await makeStream(format, response: response, profile: profile, videoId: videoId)
                     remember(stream)
                     return .found(stream)
+                } catch is CancellationError {
+                    break
                 } catch {
+                    if Task.isCancelled { break }
                     details.append("\(profile.id): \(error.localizedDescription)")
                     streamLog.warning(
                         """
-                        \(profile.id, privacy: .public) format for \(videoId, privacy: .public) unusable:\
-                         \(error.localizedDescription, privacy: .public)
+                        \(profile.id, privacy: .public) format for \(videoId, privacy: .private) unusable:\
+                         \(error.localizedDescription, privacy: .private)
                         """
                     )
                 }
@@ -245,7 +252,7 @@ extension InnerTubeStreamExtractor {
     }
 
     private func refusePremium(videoId: String) {
-        streamLog.warning("Premium audio refused for \(videoId, privacy: .public); falling back to standard")
+        streamLog.warning("Premium audio refused for \(videoId, privacy: .private); falling back to standard")
         if premiumRefused.count >= Self.maxRemembered, premiumRefused[videoId] == nil {
             let current = now()
             premiumRefused = premiumRefused.filter { $0.value > current }
@@ -271,7 +278,7 @@ extension InnerTubeStreamExtractor {
 
     func exclude(videoId: String, profileId: String) {
         streamLog.warning(
-            "\(profileId, privacy: .public) refused \(videoId, privacy: .public); skipping it for this track")
+            "\(profileId, privacy: .public) refused \(videoId, privacy: .private); skipping it for this track")
         if excluded.count >= Self.maxRemembered, excluded[videoId] == nil {
             let current = now()
             excluded = excluded.filter { entry in entry.value.values.contains { $0 > current } }
@@ -292,6 +299,7 @@ extension InnerTubeStreamExtractor {
         excluded.removeAll()
         premiumRefused.removeAll()
         minted.removeAll()
+        mintedOrder.removeAll()
         benchedUntil.removeAll()
         consecutiveProbeFailures.removeAll()
     }
@@ -307,14 +315,22 @@ extension InnerTubeStreamExtractor {
             return
         }
         let failures = (consecutiveProbeFailures[profileId] ?? 0) + 1
-        if consecutiveProbeFailures.count >= Self.maxRemembered { consecutiveProbeFailures.removeAll() }
+        if consecutiveProbeFailures.count >= Self.maxRemembered, consecutiveProbeFailures[profileId] == nil,
+            let victim = consecutiveProbeFailures.min(by: { $0.value < $1.value })?.key
+        {
+            consecutiveProbeFailures.removeValue(forKey: victim)
+        }
         consecutiveProbeFailures[profileId] = failures
         if failures >= Self.benchAfterFailures {
             streamLog.warning("\(profileId, privacy: .public) benched after \(failures) refused URLs in a row")
-            if benchedUntil.count >= Self.maxRemembered {
+            if benchedUntil.count >= Self.maxRemembered, benchedUntil[profileId] == nil {
                 let current = now()
                 benchedUntil = benchedUntil.filter { $0.value > current }
-                if benchedUntil.count >= Self.maxRemembered { benchedUntil.removeAll() }
+                if benchedUntil.count >= Self.maxRemembered,
+                    let earliestExpiry = benchedUntil.min(by: { $0.value < $1.value })?.key
+                {
+                    benchedUntil.removeValue(forKey: earliestExpiry)
+                }
             }
             benchedUntil[profileId] = now().addingTimeInterval(Self.benchDuration)
             consecutiveProbeFailures[profileId] = 0
@@ -337,7 +353,28 @@ extension InnerTubeStreamExtractor {
     }
 
     private func remember(_ stream: ExtractedStream) {
-        if minted.count >= Self.maxRemembered { minted.removeAll() }
+        let current = now()
+        if minted[stream.url] != nil {
+            mintedOrder.removeAll { $0 == stream.url }
+        }
         minted[stream.url] = stream
+        mintedOrder.append(stream.url)
+        if minted.count > Self.maxRemembered {
+            // Evict expired streams first, then oldest-inserted entries up to the capacity bound.
+            var remaining: [URL] = []
+            remaining.reserveCapacity(mintedOrder.count)
+            for url in mintedOrder {
+                if let exp = minted[url]?.expiresAt, exp <= current {
+                    minted.removeValue(forKey: url)
+                } else {
+                    remaining.append(url)
+                }
+            }
+            while minted.count > Self.maxRemembered, !remaining.isEmpty {
+                let oldest = remaining.removeFirst()
+                minted.removeValue(forKey: oldest)
+            }
+            mintedOrder = remaining
+        }
     }
 }

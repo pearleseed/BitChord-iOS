@@ -161,8 +161,8 @@ final class LoopbackHTTPServer: @unchecked Sendable {
     /// The first bytes of every connection, in hex, whether or not it became a request.
     var connectionOpenings: [String] { lock.withLock { opened } }
 
-    /// Starts listening and stops again when the test ends.
-    func start(for test: XCTestCase) async throws {
+    /// Starts listening on an ephemeral loopback port.
+    func start() async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             let once = OnceFlag()
             listener.stateUpdateHandler = { [weak self] state in
@@ -182,6 +182,15 @@ final class LoopbackHTTPServer: @unchecked Sendable {
             }
             listener.start(queue: queue)
         }
+    }
+
+    func stop() {
+        listener.cancel()
+    }
+
+    /// Starts listening and stops again when the test ends.
+    func start(for test: XCTestCase) async throws {
+        try await start()
         let listener = self.listener
         test.addTeardownBlock { listener.cancel() }
     }

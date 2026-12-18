@@ -8,7 +8,8 @@ extension YTMusicRepository {
     /// EPs) is fetched in full.
     public func artistPage(browseId: String) async throws -> ArtistPage {
         try await call("artist:\(browseId)") {
-            var page = InnerTubeParser.parseArtistPage(try await self.client.browse(browseId))
+            let (response, uploads) = try await self.client.browseWithUploads(browseId)
+            var page = InnerTubeParser.parseArtistPage(response, uploads: uploads)
             let moreSongs = page.moreSongsBrowseId
             async let fullSongs: [Song]? = self.fullSongList(moreSongs)
             let sections = page.sections

@@ -385,7 +385,7 @@ final class SpotifyLibrarySessionTests: XCTestCase {
         let accountHost = await host(AccountScreen(), model: app, inScene: true, settle: 0.4)
         let disconnectButton = await accountHost.view.control(
             identifier: "account.spotify.disconnect",
-            label: L10n.disconnectSpotify
+            label: tr(.disconnectSpotify)
         )
         XCTAssertNotNil(disconnectButton)
 
@@ -413,7 +413,7 @@ final class SpotifyLibrarySessionTests: XCTestCase {
         let gatedHost = await host(AccountScreen(), model: app, inScene: true, settle: 0.4)
         let connectElement = await gatedHost.view.control(
             identifier: "account.spotify.connect",
-            label: L10n.connectSpotify
+            label: tr(.connectSpotify)
         )
         let connectButton = try XCTUnwrap(connectElement, "missing connect control: \(gatedHost.view.renderedLabels)")
         XCTAssertTrue(connectButton.accessibilityTraits.contains(.notEnabled))
@@ -535,7 +535,7 @@ final class SpotifyLibrarySessionTests: XCTestCase {
         )
         let saveControl = await screenHost.view.control(
             identifier: "spotifyLibrary.saveImport",
-            label: L10n.spotifySaveImportedPlaylist
+            label: tr(.spotifySaveImportedPlaylist)
         )
         let saveButton = try XCTUnwrap(saveControl, "missing saveImport control: \(screenHost.view.renderedLabels)")
         XCTAssertTrue(saveButton.accessibilityActivate())

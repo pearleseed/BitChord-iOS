@@ -159,7 +159,7 @@ extension PortraitPlayer {
                     .contentShape(Rectangle())
                     .onTapGesture { withAnimation(NowPlayingMotion.collapse) { model.panes.showMain() } }
                     .accessibilityElement()
-                    .accessibilityLabel(L10n.nowPlaying)
+                    .accessibilityLabel(tr(.nowPlaying))
                     .accessibilityAddTraits(.isButton)
                     .accessibilityAction { withAnimation(NowPlayingMotion.collapse) { model.panes.showMain() } }
                     .accessibilityIdentifier("nowPlaying.thumbnail")
@@ -289,7 +289,7 @@ extension PortraitPlayer {
             Haptics.shared.play(.skipPrevious)
             player.previous()
         case .blocked:
-            player.notice = QueueNotice(message: L10n.listenTogetherHostOnlyNotice, symbol: nil)
+            player.notice = QueueNotice(message: tr(.listenTogetherHostOnlyNotice), symbol: nil)
         case .none:
             break
         }
@@ -346,7 +346,7 @@ extension AnyTransition {
 /// natural height and is drawn from its top, so its top slides down off the foot of the screen
 /// while the panel above takes the freed height in step. A slide alone kept the full height until
 /// the last frame; a slide and a resize as two motions drifted apart.
-struct PlayerDeckReveal: ViewModifier, Animatable {
+struct PlayerDeckReveal: ViewModifier, @preconcurrency Animatable {
     var reveal: CGFloat
 
     var animatableData: CGFloat {

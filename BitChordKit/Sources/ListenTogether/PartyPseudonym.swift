@@ -1,6 +1,7 @@
 import BitChordCore
 import CryptoKit
 import Foundation
+import os
 
 enum PartyPseudonym {
     static func derive(secret: String, server: String, subject: String) -> String {
@@ -26,7 +27,7 @@ enum PartyPseudonym {
         return authority + path
     }
 
-    private static let keyLock = NSLock()
+    private static let keyLock = OSAllocatedUnfairLock()
 
     static func secret(in credentials: any CredentialStoring) throws -> String {
         try keyLock.withLock {

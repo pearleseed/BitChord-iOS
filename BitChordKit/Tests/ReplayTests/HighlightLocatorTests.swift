@@ -1,16 +1,14 @@
 import Foundation
 import Replay
-import XCTest
+import Testing
 
 /// Ports Android's `ReplayBestPartTest.kt`: pins where a song's highlight starts — the bump in
 /// YouTube's "Most replayed" curve, else the chorus in timed lyrics, else a fallback — and verifies
 /// that flat or unconfident curves produce no shortcut.
-final class HighlightLocatorTests: XCTestCase {
-    /// A four-minute song in YouTube's hundred equal segments.
+@Suite("Highlight Locator")
+struct HighlightLocatorTests {
     private let segment: Int64 = 2_400
 
-    /// How a real curve looks: hot at the very start, sagging as people drift off, with the chorus
-    /// standing up out of the sag at `bumpRange`.
     private func decaying(bumpRange: ClosedRange<Int>? = nil) -> HighlightHeatmap {
         HighlightHeatmap(
             segmentMs: segment,
@@ -34,7 +32,6 @@ final class HighlightLocatorTests: XCTestCase {
             "frameworkUpdates": [
                 "entityBatchUpdate": [
                     "mutations": [
-                        // A chapters entity first: same shape and must be skipped.
                         [
                             "payload": [
                                 "macroMarkersListEntity": [
@@ -77,102 +74,107 @@ final class HighlightLocatorTests: XCTestCase {
         HighlightLyricCue(timeMs: 114_000, text: "Never let go")
     ]
 
-    func testFlatCurve() {
-        XCTAssertEqual(HighlightLocator.peakIndex(samples: [0.5, 0.5, 0.5]), nil)
+    @Test("Flat curve produces nil peak index")
+    func flatCurve() {
+        #expect(HighlightLocator.peakIndex(samples: [0.5, 0.5, 0.5]) == nil)
+        #expect(HighlightLocator.peakIndex(samples: Array(repeating: 0.4, count: 100)) == nil)
     }
 
-    func testPeakIndexHidesLongFlatCurveAndFindsChorusBump() {
-        XCTAssertNil(HighlightLocator.peakIndex(samples: Array(repeating: 0.4, count: 100)))
-        let index = HighlightLocator.peakIndex(samples: decaying(bumpRange: 40...50).intensity)
-        XCTAssertNotNil(index)
-        XCTAssertTrue((38...41).contains(index ?? -1), "started at \(String(describing: index))")
+    @Test("Peak index finds chorus bump out of decaying opening")
+    func peakIndexFindsChorusBump() throws {
+        let index = try #require(HighlightLocator.peakIndex(samples: decaying(bumpRange: 40...50).intensity))
+        #expect((38...41).contains(index), "started at \(index)")
     }
 
-    func testTheHeatMarkersAreReadOutOfTheNextAnswer() throws {
-        let heat = HighlightLocator.parseHeatmap(
-            data: try nextAnswerData(markers: decaying(bumpRange: 40...50).intensity))
-        XCTAssertNotNil(heat)
-        XCTAssertEqual(heat?.segmentMs, segment)
-        XCTAssertEqual(heat?.intensity.count, 100)
-        XCTAssertEqual(heat?.intensity.first ?? -1, 1.0, accuracy: 0.0001)
-    }
-
-    func testAnAnswerWithoutHeatMarkersHasNoCurve() throws {
-        XCTAssertNil(
+    @Test("Heat markers are parsed from web next answer")
+    func heatMarkersAreReadOutOfTheNextAnswer() throws {
+        let heat = try #require(
             HighlightLocator.parseHeatmap(
-                data: try nextAnswerData(markers: decaying().intensity, type: "MARKER_TYPE_CHAPTERS")))
+                data: try nextAnswerData(markers: decaying(bumpRange: 40...50).intensity)))
+        #expect(heat.segmentMs == segment)
+        #expect(heat.intensity.count == 100)
+        #expect(abs((heat.intensity.first ?? -1) - 1.0) < 0.0001)
+    }
+
+    @Test("Answers without valid heatmap markers return nil")
+    func invalidHeatmapAnswersReturnNil() throws {
+        #expect(
+            HighlightLocator.parseHeatmap(
+                data: try nextAnswerData(markers: decaying().intensity, type: "MARKER_TYPE_CHAPTERS")) == nil)
         let empty = try JSONSerialization.data(withJSONObject: ["contents": "nothing"])
-        XCTAssertNil(HighlightLocator.parseHeatmap(data: empty))
-    }
-
-    func testAVideoWithTooFewMarkersHasNoCurve() throws {
-        XCTAssertNil(
+        #expect(HighlightLocator.parseHeatmap(data: empty) == nil)
+        #expect(
             HighlightLocator.parseHeatmap(
-                data: try nextAnswerData(markers: Array(repeating: 0.5, count: 6))))
+                data: try nextAnswerData(markers: Array(repeating: 0.5, count: 6))) == nil)
     }
 
-    func testTheChorusBumpWinsOverTheHotOpening() {
-        let start = HighlightLocator.peakMs(heat: decaying(bumpRange: 40...50), durationMs: 240_000)
-        XCTAssertNotNil(start)
-        // Where the bump starts climbing, not its middle and not the opening.
-        XCTAssertTrue((38 * segment...41 * segment).contains(start ?? -1), "started at \(String(describing: start))")
+    @Test("Chorus bump wins over hot opening")
+    func chorusBumpWinsOverHotOpening() throws {
+        let start = try #require(HighlightLocator.peakMs(heat: decaying(bumpRange: 40...50), durationMs: 240_000))
+        #expect((38 * segment...41 * segment).contains(start), "started at \(start)")
     }
 
-    func testAFlatCurveHasNoBestPart() {
-        XCTAssertNil(
-            HighlightLocator.peakMs(
-                heat: HighlightHeatmap(segmentMs: segment, intensity: Array(repeating: 0.4, count: 100)),
-                durationMs: 240_000))
+    @Test(
+        "Unusable heatmaps produce nil peakMs",
+        arguments: [
+            (Array(repeating: 0.4, count: 100), nil as ClosedRange<Int>?, Int64(240_000)),
+            ([], 40...50, Int64(50_000)),
+            ([], 97...99, Int64(240_000))
+        ]
+    )
+    func unusableHeatmapReturnsNil(customSamples: [Double], bump: ClosedRange<Int>?, durationMs: Int64) {
+        let heatmap =
+            customSamples.isEmpty
+            ? decaying(bumpRange: bump)
+            : HighlightHeatmap(segmentMs: segment, intensity: customSamples)
+        #expect(HighlightLocator.peakMs(heat: heatmap, durationMs: durationMs) == nil)
     }
 
-    func testAShortSongHasNoBestPart() {
-        XCTAssertNil(HighlightLocator.peakMs(heat: decaying(bumpRange: 40...50), durationMs: 50_000))
-    }
-
-    func testABumpInTheLastHalfMinuteDoesNotCount() {
-        // 97..99 is the final seven seconds of a four-minute song.
-        XCTAssertNil(HighlightLocator.peakMs(heat: decaying(bumpRange: 97...99), durationMs: 240_000))
-    }
-
-    func testTheChorusIsWhereTheMostRepeatedLinesFirstCome() {
-        XCTAssertEqual(HighlightLocator.chorusMs(cues: lyrics, durationMs: 180_000), 30_000)
-    }
-
-    func testWordsThatNeverRepeatHaveNoChorus() {
+    @Test("Chorus detection finds most repeated block and ignores unrepeated verses")
+    func chorusAndNonRepeatingVerses() {
+        #expect(HighlightLocator.chorusMs(cues: lyrics, durationMs: 180_000) == 30_000)
         let verses = lyrics.filter { !$0.text.contains("Hold") && !$0.text.contains("Never") }
-        XCTAssertNil(HighlightLocator.chorusMs(cues: verses, durationMs: 180_000))
+        #expect(HighlightLocator.chorusMs(cues: verses, durationMs: 180_000) == nil)
     }
 
-    func testTheStartIsPulledBackToALineBeginning() {
-        // The earlier line is preferred over a slightly nearer later one.
-        XCTAssertEqual(HighlightLocator.snap(targetMs: 96_000, lineStarts: [95_200, 96_500]), 94_950)
-        // No line nearby: a second early.
-        XCTAssertEqual(HighlightLocator.snap(targetMs: 96_000, lineStarts: [10_000, 200_000]), 95_000)
+    @Test(
+        "Start snaps back to earlier line or one second before target",
+        arguments: [
+            (Int64(96_000), [Int64(95_200), 96_500], Int64(94_950)),
+            (Int64(96_000), [Int64(10_000), 200_000], Int64(95_000))
+        ]
+    )
+    func snapTargetToLine(targetMs: Int64, lineStarts: [Int64], expected: Int64) {
+        #expect(HighlightLocator.snap(targetMs: targetMs, lineStarts: lineStarts) == expected)
     }
 
-    func testTheCurveIsTrustedBeforeTheWordsAndTheWordsBeforeTheFallback() {
+    @Test("Curve outranks lyrics, lyrics outrank fallback")
+    func priorityOrder() {
         let heat = decaying(bumpRange: 40...50)
-        XCTAssertEqual(HighlightLocator.pick(heat: heat, cues: lyrics, durationMs: 240_000).source, .heatmap)
-        XCTAssertEqual(HighlightLocator.pick(heat: nil, cues: lyrics, durationMs: 240_000).source, .lyrics)
-        XCTAssertEqual(
+        #expect(HighlightLocator.pick(heat: heat, cues: lyrics, durationMs: 240_000).source == .heatmap)
+        #expect(HighlightLocator.pick(heat: nil, cues: lyrics, durationMs: 240_000).source == .lyrics)
+        #expect(
             HighlightLocator.pick(
                 heat: HighlightHeatmap(segmentMs: segment, intensity: Array(repeating: 0.4, count: 100)),
                 cues: lyrics,
                 durationMs: 240_000
-            ).source,
-            .lyrics
+            ).source == .lyrics
         )
         let nothing = HighlightLocator.pick(heat: nil, cues: [], durationMs: 200_000)
-        XCTAssertEqual(nothing.source, .fallback)
-        XCTAssertEqual(nothing.startMs, 60_000)
+        #expect(nothing.source == .fallback)
+        #expect(nothing.startMs == 60_000)
     }
 
-    func testTheFallbackIsPastTheIntroAndBeforeTheEnd() {
-        XCTAssertEqual(HighlightLocator.fallbackMs(durationMs: 0), 45_000)
-        XCTAssertEqual(HighlightLocator.fallbackMs(durationMs: 40_000), 0)
-        // A minute-long song: 30% would be inside the intro, so it's held at 20 s.
-        XCTAssertEqual(HighlightLocator.fallbackMs(durationMs: 61_000), 20_000)
-        // A long one: 30% in, still well clear of the last half minute.
-        XCTAssertEqual(HighlightLocator.fallbackMs(durationMs: 300_000), 90_000)
+    @Test(
+        "Fallback offset stays past intro and clear of ending",
+        arguments: [
+            (Int64(0), Int64(45_000)),
+            (Int64(40_000), Int64(0)),
+            (Int64(61_000), Int64(20_000)),
+            (Int64(300_000), Int64(90_000))
+        ]
+    )
+    func fallbackMs(durationMs: Int64, expected: Int64) {
+        #expect(HighlightLocator.fallbackMs(durationMs: durationMs) == expected)
     }
 }

@@ -190,7 +190,7 @@ public actor ScrobbleOutbox {
             guard let row = eligible.first(where: { $0.due <= now() }) else {
                 return eligible.map(\.due).min().map { max(0, $0 - now()) }
             }
-            let outcome = await deliver(row, state: state)
+            let outcome = try await deliver(row, state: state)
             guard let index = rows.firstIndex(where: { $0.key == row.key }) else { continue }
             let attempts = row.attempts + 1
             if case .retry(let after) = outcome, attempts < Self.attemptLimit {
@@ -213,7 +213,7 @@ public actor ScrobbleOutbox {
         case retry(TimeInterval?)
     }
 
-    private func deliver(_ row: Row, state: ScrobbleSession) async -> Outcome {
+    private func deliver(_ row: Row, state: ScrobbleSession) async throws -> Outcome {
         let key = row.key
         switch key.provider {
         case .lastFM:
@@ -222,6 +222,8 @@ public actor ScrobbleOutbox {
                     artist: key.artist, track: key.title, timestamp: key.timestamp,
                     album: row.album, durationSeconds: row.durationSeconds)
                 return .sent
+            } catch is CancellationError {
+                throw CancellationError()
             } catch let error as LastFMError {
                 switch error.code {
                 case 29, 429: return .retry(900)
@@ -229,6 +231,7 @@ public actor ScrobbleOutbox {
                 default: return .permanent
                 }
             } catch {
+                if Task.isCancelled { throw CancellationError() }
                 return .retry(nil)
             }
         case .listenBrainz:
@@ -238,7 +241,9 @@ public actor ScrobbleOutbox {
                     song: song, startMs: row.startMs, endMs: row.endMs, nowSeconds: key.timestamp,
                     durationMsOverride: Int64(row.durationSeconds) * 1000)
             else { return .permanent }
-            switch await ListenBrainzClient(session: session).status(token: state.listenBrainzToken, body: body) {
+            let code = await ListenBrainzClient(session: session).status(token: state.listenBrainzToken, body: body)
+            try Task.checkCancellation()
+            switch code {
             case 200...299: return .sent
             case 429: return .retry(900)
             case 408: return .retry(nil)

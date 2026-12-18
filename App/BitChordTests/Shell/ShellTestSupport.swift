@@ -30,7 +30,7 @@ func makeTestSettings() -> AppSettings {
 
 /// A fresh directory under the temporary directory, removed when the test ends.
 func makeTemporaryDirectory(_ test: XCTestCase) -> URL {
-    let url = FileManager.default.temporaryDirectory.appending(
+    let url = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true).appending(
         path: "shell-tests-\(UUID().uuidString)", directoryHint: .isDirectory)
     try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     test.addTeardownBlock { try? FileManager.default.removeItem(at: url) }
@@ -260,10 +260,12 @@ final class FakeRadioSource: AutoplayRadioSource, @unchecked Sendable {
 /// Stands in for MPRemoteCommandCenter: the test fires commands the way the lock screen would.
 @MainActor
 final class FakeRemoteCommandCenter: RemoteCommandRegistering {
-    private var handler: ((RemoteCommand) -> RemoteCommandResult)?
+    private var handler: (@MainActor @Sendable (RemoteCommand) -> RemoteCommandResult)?
     private(set) var feedback: (liked: Bool, disliked: Bool) = (false, false)
 
-    func activate(handler: @escaping @MainActor (RemoteCommand) -> RemoteCommandResult) { self.handler = handler }
+    func activate(handler: @escaping @MainActor @Sendable (RemoteCommand) -> RemoteCommandResult) {
+        self.handler = handler
+    }
     func deactivate() { handler = nil }
     func updateFeedback(isLiked: Bool, isDisliked: Bool) { feedback = (isLiked, isDisliked) }
 
@@ -349,14 +351,10 @@ struct PlayerHarness {
         origin: StreamOrigin = .addon
     ) throws -> Song {
         let url = try TestAudio.tone(seconds: seconds, format: format, in: directory, name: id)
-        resolver.serve(
-            id, from: url,
-            format: streamFormat
-                ?? (format == .wav ? StreamFormat(codec: "wav") : StreamFormat(codec: "aac", kbps: 128)),
-            origin: origin)
-        return Song(
-            videoId: id, title: "Title \(id)", artist: "Artist \(id)",
-            durationText: DurationText.format(seconds: Int(seconds)))
+        let fallback = format == .wav ? StreamFormat(codec: "wav") : StreamFormat(codec: "aac", kbps: 128)
+        resolver.serve(id, from: url, format: streamFormat ?? fallback, origin: origin)
+        let duration = DurationText.format(seconds: Int(seconds))
+        return Song(videoId: id, title: "Title \(id)", artist: "Artist \(id)", durationText: duration)
     }
 }
 
@@ -366,14 +364,119 @@ extension XCTestCase {
     func waitUntil(
         _ description: String, timeout: TimeInterval = 10, _ condition: @escaping @MainActor () -> Bool
     ) async {
-        let deadline = Date().addingTimeInterval(timeout)
-        while !condition() {
-            if Date() > deadline {
-                XCTFail("timed out waiting for: \(description)")
-                return
-            }
-            try? await Task.sleep(for: .milliseconds(50))
+        let matched = await pollOnMain(timeout: timeout, step: .milliseconds(50), condition)
+        if !matched {
+            XCTFail("timed out waiting for: \(description)")
         }
+    }
+}
+
+/// Deterministic async signal for `App/BitChordTests`.
+actor AppAsyncSignal {
+    private var signalled = false
+    private var waiters: [UUID: CheckedContinuation<Void, Never>] = [:]
+
+    func signal() {
+        signalled = true
+        let pending = Array(waiters.values)
+        waiters.removeAll(keepingCapacity: true)
+        for waiter in pending { waiter.resume() }
+    }
+
+    func wait() async {
+        if signalled || Task.isCancelled { return }
+        let id = UUID()
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                if signalled || Task.isCancelled {
+                    continuation.resume()
+                } else {
+                    waiters[id] = continuation
+                }
+            }
+        } onCancel: {
+            Task { await self.cancelWaiter(id: id) }
+        }
+    }
+
+    private func cancelWaiter(id: UUID) {
+        waiters.removeValue(forKey: id)?.resume()
+    }
+}
+
+/// Thread-safe signal with synchronous ``signal()`` and cancellable async ``wait()``.
+final class SyncSignal: @unchecked Sendable {
+    private let lock = NSLock()
+    private var signalled = false
+    private var waiters: [UUID: CheckedContinuation<Void, any Error>] = [:]
+
+    func signal() {
+        let pending: [CheckedContinuation<Void, any Error>] = lock.withLock {
+            signalled = true
+            let list = Array(waiters.values)
+            waiters.removeAll(keepingCapacity: true)
+            return list
+        }
+        for waiter in pending { waiter.resume() }
+    }
+
+    func wait() async throws {
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                let result: Result<Void, any Error>? = lock.withLock {
+                    if signalled { return .success(()) }
+                    if Task.isCancelled { return .failure(CancellationError()) }
+                    waiters[id] = continuation
+                    return nil
+                }
+                if let result { continuation.resume(with: result) }
+            }
+        } onCancel: {
+            let pending = lock.withLock { waiters.removeValue(forKey: id) }
+            pending?.resume(throwing: CancellationError())
+        }
+    }
+}
+
+/// Polls a main-actor condition until it returns `true` or `timeout` elapses.
+@MainActor
+@discardableResult
+func pollOnMain(
+    timeout: TimeInterval = 5,
+    step: Duration = .milliseconds(25),
+    layout view: UIView? = nil,
+    _ condition: @MainActor () -> Bool
+) async -> Bool {
+    let deadline = Date().addingTimeInterval(timeout)
+    while !condition() {
+        if Date() >= deadline { return condition() }
+        try? await Task.sleep(for: step)
+        view?.layoutIfNeeded()
+    }
+    return true
+}
+
+/// Polls an async condition until it returns `true` or `timeout` elapses.
+@discardableResult
+func pollAsync(
+    isolation: isolated (any Actor)? = #isolation,
+    timeout: TimeInterval = 10,
+    step: Duration = .milliseconds(25),
+    _ condition: () async -> Bool
+) async -> Bool {
+    let deadline = Date().addingTimeInterval(timeout)
+    while !(await condition()) {
+        if Date() >= deadline { return await condition() }
+        try? await Task.sleep(for: step)
+    }
+    return true
+}
+
+/// Yields the cooperative executor enough times for pending MainActor/actor hops to drain.
+func settleAsyncTasks(ticks: Int = 8) async {
+    for _ in 0..<ticks {
+        await Task.yield()
     }
 }
 
@@ -381,13 +484,10 @@ extension XCTestCase {
 /// the machine's disk. The production read-ahead delay is kept by default; read-ahead tests pass
 /// `.zero` so the next track's bytes land as soon as the queue wires them.
 func makeTestCache(in directory: URL, prefetchDelay: Duration = .seconds(8)) throws -> AudioStreamCache {
-    try AudioStreamCache(
-        configuration: .init(
-            directory: directory.appending(path: "cache", directoryHint: .isDirectory),
-            minimumFreeBytes: 0,
-            prefetchDelay: prefetchDelay,
-            availableCapacity: { _ in nil }
-        ))
+    let config = AudioStreamCache.Configuration(
+        directory: directory.appending(path: "cache", directoryHint: .isDirectory),
+        minimumFreeBytes: 0, prefetchDelay: prefetchDelay, availableCapacity: { _ in nil })
+    return try AudioStreamCache(configuration: config)
 }
 
 extension AudioStreamCache {
@@ -395,8 +495,8 @@ extension AudioStreamCache {
     /// without resolving — the path the cached-track quality upgrade exists for.
     @discardableResult
     func fillFullyCachedYouTube(_ videoId: String, from file: URL, mimeType: String = "audio/mp4") async -> Bool {
-        await cacheCompletely(
-            .youtube(videoId: videoId),
-            source: InMemoryAudioSource(data: (try? Data(contentsOf: file)) ?? Data(), mimeType: mimeType))
+        let data = (try? Data(contentsOf: file)) ?? Data()
+        return await cacheCompletely(
+            .youtube(videoId: videoId), source: InMemoryAudioSource(data: data, mimeType: mimeType))
     }
 }

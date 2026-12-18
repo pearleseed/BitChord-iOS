@@ -217,12 +217,14 @@ extension PlayerDock {
     /// Starts a waiting open once the layout has been quiet for `layoutQuiet`; `layoutWait` still
     /// starts it at the latest.
     private func startOnceLayoutSettles() {
-        Task { [weak self] in
-            while let self, self.pendingOpenVelocity != nil,
+        layoutSettleTask?.cancel()
+        layoutSettleTask = Task { [weak self] in
+            while let self, !Task.isCancelled, self.pendingOpenVelocity != nil,
                 ContinuousClock.now - self.lastLayoutChange < PlayerDockMotion.layoutQuiet
             {
                 try? await Task.sleep(for: .milliseconds(20))
             }
+            guard !Task.isCancelled else { return }
             self?.startPendingOpen()
         }
     }
@@ -237,6 +239,8 @@ extension PlayerDock {
         pendingOpenVelocity = nil
         layoutWait?.cancel()
         layoutWait = nil
+        layoutSettleTask?.cancel()
+        layoutSettleTask = nil
     }
 
     private func finishClose() {
@@ -294,7 +298,7 @@ extension PlayerDock {
         guard link == nil else { return }
         let clock = FrameClock { [weak self] timestamp in self?.step(to: timestamp) }
         let link = CADisplayLink(target: clock, selector: #selector(FrameClock.fire(_:)))
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 80)
         link.add(to: .main, forMode: .common)
         self.link = link
     }

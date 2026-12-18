@@ -1,3 +1,4 @@
+import BitChordTestSupport
 import XCTest
 
 @testable import Lyrics
@@ -20,8 +21,8 @@ final class LyricsProviderPickerTests: XCTestCase {
         return LyricsSession(repository: repository, embedded: embedded)
     }
 
-    private func settle(_ session: LyricsSession, until condition: () -> Bool) async {
-        for _ in 0..<400 where !condition() { try? await Task.sleep(nanoseconds: 10_000_000) }
+    private func settle(_ session: LyricsSession, until condition: @MainActor () -> Bool) async {
+        _ = await eventuallyOnMain(condition)
     }
 
     private var preferences: LyricsPreferences {
@@ -182,8 +183,11 @@ final class LyricsProviderPickerTests: XCTestCase {
     }
 
     func testANewTrackDiscardsTheOldLookup() async {
+        let oldGate = AsyncSignal()
         let byVideo = FakeLyricsProvider { request in
-            if request.videoId == "4D7u5KF7SP8" { try await Task.sleep(nanoseconds: 300_000_000) }
+            if request.videoId == "4D7u5KF7SP8" {
+                try? await oldGate.wait()
+            }
             return LyricsProviderAnswer(lines: lineSynced("for " + request.videoId))
         }
         let session = session([.lrcLib: byVideo])
@@ -193,7 +197,8 @@ final class LyricsProviderPickerTests: XCTestCase {
         next.videoId = "dQw4w9WgXcQ"
         session.load(next, preferences: settings)
         await settle(session) { session.isChecked }
-        try? await Task.sleep(nanoseconds: 400_000_000)
+        await oldGate.signal()
+        for _ in 0..<8 { await Task.yield() }
         XCTAssertEqual(session.lines?.map(\.text), ["for dQw4w9WgXcQ"], "the old track's late answer never lands")
         session.reset()
         XCTAssertNil(session.lines)

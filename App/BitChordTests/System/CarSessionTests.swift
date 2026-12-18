@@ -225,6 +225,7 @@ private func makeSong(_ id: String, title: String? = nil) -> Song {
     Song(videoId: id, title: title ?? "Song \(id)", artist: "Artist \(id)")
 }
 
+@MainActor
 private func itemTexts(in template: CPListTemplate) -> [String] {
     template.sections.flatMap(\.items).compactMap { ($0 as? CPListItem)?.text }
 }
@@ -258,7 +259,7 @@ final class CarSessionTests: XCTestCase {
 
         let root = coordinator.makeRootTemplate(maximumTabCount: 3)
         let tabs = root.templates.compactMap { $0 as? CPListTemplate }
-        XCTAssertEqual(tabs.map(\.tabTitle), [L10n.autoQuickPicks, L10n.autoRecents, L10n.more])
+        XCTAssertEqual(tabs.map(\.tabTitle), [tr(.autoQuickPicks), tr(.autoRecents), tr(.more)])
 
         let quickPicksTab = tabs[0]
         let recentsTab = tabs[1]
@@ -267,16 +268,16 @@ final class CarSessionTests: XCTestCase {
         await waitUntil("More lists overflow + offline folders") { moreTab.sections.first?.items.count == 4 }
         XCTAssertEqual(
             itemTexts(in: moreTab),
-            [L10n.playlists, L10n.autoLiked, L10n.downloads, L10n.localMusic])
+            [tr(.playlists), tr(.autoLiked), tr(.downloads), tr(.localMusic)])
 
         await waitUntil("Account A recents load suspended in flight") { !source.pendingRecents.isEmpty }
         XCTAssertTrue(itemTexts(in: recentsTab).isEmpty)
 
-        let likedTemplate = coordinator.makeList(for: CarNodeID.liked, title: L10n.autoLiked)
-        let playlistsTemplate = coordinator.makeList(for: CarNodeID.playlists, title: L10n.playlists)
+        let likedTemplate = coordinator.makeList(for: CarNodeID.liked, title: tr(.autoLiked))
+        let playlistsTemplate = coordinator.makeList(for: CarNodeID.playlists, title: tr(.playlists))
         let nestedPlaylistTemplate = coordinator.makeList(for: "playlist:PL_A", title: "Account A Mix")
-        let downloadsTemplate = coordinator.makeList(for: CarNodeID.downloads, title: L10n.downloads)
-        let localTemplate = coordinator.makeList(for: CarNodeID.localMusic, title: L10n.localMusic)
+        let downloadsTemplate = coordinator.makeList(for: CarNodeID.downloads, title: tr(.downloads))
+        let localTemplate = coordinator.makeList(for: CarNodeID.localMusic, title: tr(.localMusic))
 
         await waitUntil("Account A lists loaded") {
             itemTexts(in: likedTemplate) == ["Song A_liked"]
@@ -308,7 +309,7 @@ final class CarSessionTests: XCTestCase {
                 && itemTexts(in: recentsTab) == ["Song B_recent"]
                 && itemTexts(in: quickPicksTab) == ["Song B_quick"]
         }
-        try? await Task.sleep(for: .milliseconds(50))
+        await settleAsyncTasks()
 
         let accountATitles = ["Song A_liked", "Song A_recent", "Song A_quick", "Song A_pl_song", "Account A Mix"]
         for template in [likedTemplate, playlistsTemplate, recentsTab, quickPicksTab, nestedPlaylistTemplate] {
@@ -322,7 +323,7 @@ final class CarSessionTests: XCTestCase {
         XCTAssertNil(library.song(for: "A_pl_song"))
         XCTAssertEqual(
             itemTexts(in: moreTab),
-            [L10n.playlists, L10n.autoLiked, L10n.downloads, L10n.localMusic])
+            [tr(.playlists), tr(.autoLiked), tr(.downloads), tr(.localMusic)])
         XCTAssertEqual(itemTexts(in: downloadsTemplate), ["Song offline_dl"])
         XCTAssertEqual(itemTexts(in: localTemplate), ["Song offline_local"])
 
@@ -336,8 +337,8 @@ final class CarSessionTests: XCTestCase {
         coordinator.handleAccountChange()
 
         await waitUntil("signed-out prompts and offline browsing") {
-            itemTexts(in: likedTemplate) == [L10n.autoLoginTitle]
-                && itemTexts(in: playlistsTemplate) == [L10n.autoLoginTitle]
+            itemTexts(in: likedTemplate) == [tr(.autoLoginTitle)]
+                && itemTexts(in: playlistsTemplate) == [tr(.autoLoginTitle)]
                 && !itemTexts(in: recentsTab).contains("Song B_recent")
                 && !itemTexts(in: quickPicksTab).contains("Song B_quick")
         }
@@ -350,7 +351,7 @@ final class CarSessionTests: XCTestCase {
         XCTAssertNil(library.song(for: "B_quick"))
         XCTAssertEqual(
             itemTexts(in: moreTab),
-            [L10n.playlists, L10n.autoLiked, L10n.downloads, L10n.localMusic])
+            [tr(.playlists), tr(.autoLiked), tr(.downloads), tr(.localMusic)])
         XCTAssertEqual(itemTexts(in: downloadsTemplate), ["Song offline_dl"])
         XCTAssertEqual(itemTexts(in: localTemplate), ["Song offline_local"])
         let signedOutDownloads = await library.children(of: CarNodeID.downloads)
@@ -386,7 +387,7 @@ final class CarSessionTests: XCTestCase {
         source.holdPlaylists = true
 
         coordinator.refresh(recentsTemplate)
-        let playlistsTemplate = coordinator.makeList(for: CarNodeID.playlists, title: L10n.playlists)
+        let playlistsTemplate = coordinator.makeList(for: CarNodeID.playlists, title: tr(.playlists))
 
         await waitUntil("both delayed folder load and background refresh in flight") {
             source.pendingRecents.count == 1
@@ -403,7 +404,7 @@ final class CarSessionTests: XCTestCase {
         source.resumePendingPlaylists(with: [
             ShelfItem(title: "Late PL", subtitle: "Playlist", thumbnailUrl: nil, videoId: nil, browseId: "VLPL_LATE")
         ])
-        try? await Task.sleep(for: .milliseconds(50))
+        await settleAsyncTasks()
 
         XCTAssertTrue(itemTexts(in: playlistsTemplate).isEmpty, "detached folder template must remain untouched")
         XCTAssertEqual(itemTexts(in: recentsTemplate), ["Song r_old"], "detached recents must not refresh")
@@ -427,18 +428,18 @@ final class CarSessionTests: XCTestCase {
         let tabs = reconnectedRoot.templates.compactMap { $0 as? CPListTemplate }
         XCTAssertEqual(
             tabs.map(\.tabTitle),
-            [L10n.autoQuickPicks, L10n.autoRecents, L10n.playlists, L10n.autoLiked, L10n.more])
+            [tr(.autoQuickPicks), tr(.autoRecents), tr(.playlists), tr(.autoLiked), tr(.more)])
 
         await waitUntil("all reconnected tabs load cleanly") {
             itemTexts(in: tabs[0]) == ["Song qp_fresh"]
                 && itemTexts(in: tabs[1]) == ["Song r_fresh"]
                 && itemTexts(in: tabs[2]) == ["Fresh PL"]
                 && itemTexts(in: tabs[3]) == ["Song liked_fresh"]
-                && itemTexts(in: tabs[4]) == [L10n.downloads, L10n.localMusic]
+                && itemTexts(in: tabs[4]) == [tr(.downloads), tr(.localMusic)]
         }
 
-        let downloadsTemplate = coordinator.makeList(for: CarNodeID.downloads, title: L10n.downloads)
-        let localTemplate = coordinator.makeList(for: CarNodeID.localMusic, title: L10n.localMusic)
+        let downloadsTemplate = coordinator.makeList(for: CarNodeID.downloads, title: tr(.downloads))
+        let localTemplate = coordinator.makeList(for: CarNodeID.localMusic, title: tr(.localMusic))
         await waitUntil("offline folders load on reconnect") {
             itemTexts(in: downloadsTemplate) == ["Song dl_fresh"]
                 && itemTexts(in: localTemplate) == ["Song local_fresh"]
@@ -454,190 +455,190 @@ final class CarSessionTests: XCTestCase {
     func testNowPlayingButtonsPreserveControlStateAcrossRouteChanges() async throws {
         addTeardownBlock { @MainActor in
             AudioOutputStatus.shared.reset()
-            OriginalVersion.shared.unpin("ytCarNowPlay1")
         }
-        OriginalVersion.shared.unpin("ytCarNowPlay1")
+        try await OriginalVersion.$current.withValue(OriginalVersion(defaults: nil)) {
+            let harness = PlayerHarness(test: self)
+            let coordinator = CarPlayCoordinator(
+                library: CarLibrary(source: SessionCarSource()), player: harness.player)
+            addTeardownBlock { @MainActor in coordinator.disconnect() }
+            coordinator.startObserving()
 
-        let harness = PlayerHarness(test: self)
-        let coordinator = CarPlayCoordinator(library: CarLibrary(source: SessionCarSource()), player: harness.player)
-        addTeardownBlock { @MainActor in coordinator.disconnect() }
-        coordinator.startObserving()
+            // 1. Empty state.
+            XCTAssertEqual(coordinator.nowPlayingButtons(), [.favorite(liked: false), .shuffle(enabled: false)])
+            await waitUntil("empty Now Playing buttons applied") {
+                CPNowPlayingTemplate.shared.nowPlayingButtons.count == 2
+            }
 
-        // 1. Empty state.
-        XCTAssertEqual(coordinator.nowPlayingButtons(), [.favorite(liked: false), .shuffle(enabled: false)])
-        await waitUntil("empty Now Playing buttons applied") {
-            CPNowPlayingTemplate.shared.nowPlayingButtons.count == 2
+            // 2. Unpinned YouTube track with CarPlay -> Bluetooth -> .outputDeviceUnavailable -> Speaker -> CarPlay.
+            let ytSong = try harness.song("ytCarNowPlay1", seconds: 8)
+            AudioOutputStatus.shared.publishRoute(
+                ports: [AudioRouting.Port(type: .carAudio, name: "CarPlay", uid: "car-1")],
+                hardwareSampleRateHz: 48_000, outputChannels: 2)
+
+            harness.player.play([ytSong], startAt: 0)
+            await waitUntil("YouTube track playing") {
+                harness.engine.isPlaying && harness.player.currentSong?.videoId == ytSong.videoId
+            }
+            _ = harness.player.toggleLike()
+            harness.player.toggleShuffle()
+
+            let expectedUnpinned: [CarNowPlayingButton] = [
+                .favorite(liked: true), .shuffle(enabled: true), .radio, .revert
+            ]
+            XCTAssertEqual(coordinator.nowPlayingButtons(), expectedUnpinned)
+            await waitUntil("Now Playing shows 4 buttons") {
+                CPNowPlayingTemplate.shared.nowPlayingButtons.count == 4
+            }
+
+            AudioOutputStatus.shared.publishRoute(
+                ports: [AudioRouting.Port(type: .bluetoothA2DP, name: "Car BT", uid: "bt-1")],
+                hardwareSampleRateHz: 44_100, outputChannels: 2)
+            XCTAssertEqual(AudioOutputStatus.shared.current.routeKind, .bluetooth)
+            XCTAssertEqual(coordinator.nowPlayingButtons(), expectedUnpinned)
+
+            harness.engine.handleAudioSessionEvent(.outputDeviceUnavailable)
+            AudioOutputStatus.shared.publishRoute(
+                ports: [AudioRouting.Port(type: .builtInSpeaker, name: "Speaker", uid: "spk-1")],
+                hardwareSampleRateHz: 48_000, outputChannels: 2)
+            XCTAssertEqual(AudioOutputStatus.shared.current.routeKind, .phone)
+            XCTAssertEqual(coordinator.nowPlayingButtons(), expectedUnpinned)
+
+            AudioOutputStatus.shared.publishRoute(
+                ports: [AudioRouting.Port(type: .carAudio, name: "CarPlay", uid: "car-2")],
+                hardwareSampleRateHz: 48_000, outputChannels: 2)
+            XCTAssertEqual(AudioOutputStatus.shared.current.routeKind, .car)
+            XCTAssertEqual(coordinator.nowPlayingButtons(), expectedUnpinned)
+            XCTAssertEqual(CPNowPlayingTemplate.shared.nowPlayingButtons.count, 4)
+
+            // 3. Pinned YouTube track omits Revert across route switches.
+            OriginalVersion.shared.pin(ytSong.videoId)
+            let expectedPinned: [CarNowPlayingButton] = [.favorite(liked: true), .shuffle(enabled: true), .radio]
+            XCTAssertEqual(coordinator.nowPlayingButtons(), expectedPinned)
+            await waitUntil("pinned drops Revert button") {
+                CPNowPlayingTemplate.shared.nowPlayingButtons.count == 3
+            }
+            AudioOutputStatus.shared.publishRoute(
+                ports: [AudioRouting.Port(type: .builtInSpeaker, name: "Speaker", uid: "spk-2")],
+                hardwareSampleRateHz: 48_000, outputChannels: 2)
+            AudioOutputStatus.shared.publishRoute(
+                ports: [AudioRouting.Port(type: .carAudio, name: "CarPlay", uid: "car-3")],
+                hardwareSampleRateHz: 48_000, outputChannels: 2)
+            XCTAssertEqual(coordinator.nowPlayingButtons(), expectedPinned)
+
+            // 4. Local file omits Radio and Revert across route switches.
+            let localURL = try TestAudio.tone(seconds: 8, in: harness.directory, name: "car-local")
+            let localId = localURL.absoluteString
+            let localSong = Song(videoId: localId, title: "Local", artist: "Artist", localUri: localId)
+            harness.resolver.serve(localId, from: localURL)
+            harness.player.play([localSong], startAt: 0)
+            await waitUntil("local file playing") {
+                harness.engine.isPlaying && harness.player.currentSong?.videoId == localId
+            }
+            let expectedLocal: [CarNowPlayingButton] = [.favorite(liked: false), .shuffle(enabled: true)]
+            XCTAssertEqual(coordinator.nowPlayingButtons(), expectedLocal)
+            await waitUntil("local file drops Radio and Revert") {
+                CPNowPlayingTemplate.shared.nowPlayingButtons.count == 2
+            }
+            AudioOutputStatus.shared.publishRoute(
+                ports: [AudioRouting.Port(type: .bluetoothA2DP, name: "Car BT", uid: "bt-2")],
+                hardwareSampleRateHz: 44_100, outputChannels: 2)
+            harness.engine.handleAudioSessionEvent(.outputDeviceUnavailable)
+            AudioOutputStatus.shared.publishRoute(
+                ports: [AudioRouting.Port(type: .builtInSpeaker, name: "Speaker", uid: "spk-3")],
+                hardwareSampleRateHz: 48_000, outputChannels: 2)
+            AudioOutputStatus.shared.publishRoute(
+                ports: [AudioRouting.Port(type: .carAudio, name: "CarPlay", uid: "car-4")],
+                hardwareSampleRateHz: 48_000, outputChannels: 2)
+            XCTAssertEqual(coordinator.nowPlayingButtons(), expectedLocal)
+            XCTAssertEqual(CPNowPlayingTemplate.shared.nowPlayingButtons.count, 2)
         }
-
-        // 2. Unpinned YouTube track with CarPlay -> Bluetooth -> .outputDeviceUnavailable -> Speaker -> CarPlay.
-        let ytSong = try harness.song("ytCarNowPlay1", seconds: 8)
-        AudioOutputStatus.shared.publishRoute(
-            ports: [AudioRouting.Port(type: .carAudio, name: "CarPlay", uid: "car-1")],
-            hardwareSampleRateHz: 48_000, outputChannels: 2)
-
-        harness.player.play([ytSong], startAt: 0)
-        await waitUntil("YouTube track playing") {
-            harness.engine.isPlaying && harness.player.currentSong?.videoId == ytSong.videoId
-        }
-        _ = harness.player.toggleLike()
-        harness.player.toggleShuffle()
-
-        let expectedUnpinned: [CarNowPlayingButton] = [
-            .favorite(liked: true), .shuffle(enabled: true), .radio, .revert
-        ]
-        XCTAssertEqual(coordinator.nowPlayingButtons(), expectedUnpinned)
-        await waitUntil("Now Playing shows 4 buttons") {
-            CPNowPlayingTemplate.shared.nowPlayingButtons.count == 4
-        }
-
-        AudioOutputStatus.shared.publishRoute(
-            ports: [AudioRouting.Port(type: .bluetoothA2DP, name: "Car BT", uid: "bt-1")],
-            hardwareSampleRateHz: 44_100, outputChannels: 2)
-        XCTAssertEqual(AudioOutputStatus.shared.current.routeKind, .bluetooth)
-        XCTAssertEqual(coordinator.nowPlayingButtons(), expectedUnpinned)
-
-        harness.engine.handleAudioSessionEvent(.outputDeviceUnavailable)
-        AudioOutputStatus.shared.publishRoute(
-            ports: [AudioRouting.Port(type: .builtInSpeaker, name: "Speaker", uid: "spk-1")],
-            hardwareSampleRateHz: 48_000, outputChannels: 2)
-        XCTAssertEqual(AudioOutputStatus.shared.current.routeKind, .phone)
-        XCTAssertEqual(coordinator.nowPlayingButtons(), expectedUnpinned)
-
-        AudioOutputStatus.shared.publishRoute(
-            ports: [AudioRouting.Port(type: .carAudio, name: "CarPlay", uid: "car-2")],
-            hardwareSampleRateHz: 48_000, outputChannels: 2)
-        XCTAssertEqual(AudioOutputStatus.shared.current.routeKind, .car)
-        XCTAssertEqual(coordinator.nowPlayingButtons(), expectedUnpinned)
-        XCTAssertEqual(CPNowPlayingTemplate.shared.nowPlayingButtons.count, 4)
-
-        // 3. Pinned YouTube track omits Revert across route switches.
-        OriginalVersion.shared.pin(ytSong.videoId)
-        let expectedPinned: [CarNowPlayingButton] = [.favorite(liked: true), .shuffle(enabled: true), .radio]
-        XCTAssertEqual(coordinator.nowPlayingButtons(), expectedPinned)
-        await waitUntil("pinned drops Revert button") {
-            CPNowPlayingTemplate.shared.nowPlayingButtons.count == 3
-        }
-        AudioOutputStatus.shared.publishRoute(
-            ports: [AudioRouting.Port(type: .builtInSpeaker, name: "Speaker", uid: "spk-2")],
-            hardwareSampleRateHz: 48_000, outputChannels: 2)
-        AudioOutputStatus.shared.publishRoute(
-            ports: [AudioRouting.Port(type: .carAudio, name: "CarPlay", uid: "car-3")],
-            hardwareSampleRateHz: 48_000, outputChannels: 2)
-        XCTAssertEqual(coordinator.nowPlayingButtons(), expectedPinned)
-
-        // 4. Local file omits Radio and Revert across route switches.
-        let localURL = try TestAudio.tone(seconds: 8, in: harness.directory, name: "car-local")
-        let localId = localURL.absoluteString
-        let localSong = Song(videoId: localId, title: "Local", artist: "Artist", localUri: localId)
-        harness.resolver.serve(localId, from: localURL)
-        harness.player.play([localSong], startAt: 0)
-        await waitUntil("local file playing") {
-            harness.engine.isPlaying && harness.player.currentSong?.videoId == localId
-        }
-        let expectedLocal: [CarNowPlayingButton] = [.favorite(liked: false), .shuffle(enabled: true)]
-        XCTAssertEqual(coordinator.nowPlayingButtons(), expectedLocal)
-        await waitUntil("local file drops Radio and Revert") {
-            CPNowPlayingTemplate.shared.nowPlayingButtons.count == 2
-        }
-        AudioOutputStatus.shared.publishRoute(
-            ports: [AudioRouting.Port(type: .bluetoothA2DP, name: "Car BT", uid: "bt-2")],
-            hardwareSampleRateHz: 44_100, outputChannels: 2)
-        harness.engine.handleAudioSessionEvent(.outputDeviceUnavailable)
-        AudioOutputStatus.shared.publishRoute(
-            ports: [AudioRouting.Port(type: .builtInSpeaker, name: "Speaker", uid: "spk-3")],
-            hardwareSampleRateHz: 48_000, outputChannels: 2)
-        AudioOutputStatus.shared.publishRoute(
-            ports: [AudioRouting.Port(type: .carAudio, name: "CarPlay", uid: "car-4")],
-            hardwareSampleRateHz: 48_000, outputChannels: 2)
-        XCTAssertEqual(coordinator.nowPlayingButtons(), expectedLocal)
-        XCTAssertEqual(CPNowPlayingTemplate.shared.nowPlayingButtons.count, 2)
     }
 
     func testInCarVoiceSearchReusesT07VoicePathAndClearsSearchCacheOnAccountSwitch() async throws {
         addTeardownBlock { @MainActor in
             SystemIntentBridge.handlerOverride = nil
             SystemAppAccess.override = nil
-            OriginalVersion.shared.unpin("khnokW3Mw24")
         }
-        OriginalVersion.shared.unpin("khnokW3Mw24")
 
-        let searchData = try BrowseFixtures.data("search_songs.json")
-        let http = HTTPRecordingStub { request in
-            if request.path == "/youtubei/v1/search" {
-                return StubbedHTTPResponse(
-                    status: 200, headers: ["Content-Type": "application/json"], body: searchData)
+        try await OriginalVersion.$current.withValue(OriginalVersion(defaults: nil)) {
+            let searchData = try BrowseFixtures.data("search_songs.json")
+            let http = HTTPRecordingStub { request in
+                if request.path == "/youtubei/v1/search" {
+                    return StubbedHTTPResponse(
+                        status: 200, headers: ["Content-Type": "application/json"], body: searchData)
+                }
+                return .status(404)
             }
-            return .status(404)
+            let client = InnerTubeClient(session: http.session, language: { "en" }, retryBaseDelay: .milliseconds(1))
+            let app = makeAppModel(self, innerTube: client)
+            let toneURL = try TestAudio.tone(seconds: 8, in: makeTemporaryDirectory(self), name: "car-voice-daft")
+            app.player.sources.savedFile = { song in
+                song.videoId == "khnokW3Mw24" ? SavedAudioFile(url: toneURL, isYouTubeOrigin: false) : nil
+            }
+
+            SystemIntentBridge.handlerOverride = nil
+            SystemAppAccess.override = app
+
+            let source = SessionCarSource()
+            addTeardownBlock { @MainActor in source.drainPending() }
+            source.recentSongs = [
+                Song(videoId: "khnokW3Mw24", title: "Get Lucky", artist: "Daft Punk"),
+                makeSong("otherCarTrack")
+            ]
+            let library = CarLibrary(source: source)
+            let coordinator = CarPlayCoordinator(library: library, player: app.player)
+            addTeardownBlock { @MainActor in coordinator.disconnect() }
+
+            let recentsList = coordinator.makeList(for: CarNodeID.recents, title: tr(.autoRecents))
+            await waitUntil("recents rows drawn before voice intent") { recentsList.sections.first?.items.count == 2 }
+            coordinator.startObserving()
+
+            let intent = INPlayMediaIntent(
+                mediaSearch: INMediaSearch(mediaType: .song, mediaName: "Get Lucky", artistName: "Daft Punk"))
+            let response = await PlayMediaIntentHandler().handle(intent: intent)
+            XCTAssertEqual(response.code, .success)
+            XCTAssertEqual(http.requests(toPath: "/youtubei/v1/search").count, 1)
+            XCTAssertEqual(app.player.currentSong?.videoId, "khnokW3Mw24")
+            XCTAssertEqual(app.player.playingFromSource?.type, .search)
+
+            await waitUntil("voice track plays and coordinator updates markPlaying + Now Playing") {
+                let items = recentsList.sections.first?.items as? [CPListItem]
+                return app.engine.isPlaying
+                    && items?.first?.isPlaying == true
+                    && items?.last?.isPlaying == false
+                    && CPNowPlayingTemplate.shared.nowPlayingButtons.count == 4
+            }
+            XCTAssertEqual(
+                coordinator.nowPlayingButtons(),
+                [.favorite(liked: false), .shuffle(enabled: false), .radio, .revert])
+
+            // Search cache for Account A must be invalidated on account switch to Account B.
+            source.accountKey = "account:a"
+            source.results = [.track(makeSong("searchA1"))]
+            let firstA = await library.search("daft punk")
+            let cachedA = await library.search("daft punk")
+            XCTAssertEqual(firstA.map(\.id), ["searchA1"])
+            XCTAssertEqual(cachedA.map(\.id), ["searchA1"])
+            XCTAssertEqual(source.calls.filter { $0 == "search:daft punk" }.count, 1)
+
+            source.accountKey = "account:b"
+            source.results = [.track(makeSong("searchB1"))]
+            let freshB = await library.search("daft punk")
+            XCTAssertEqual(freshB.map(\.id), ["searchB1"])
+            XCTAssertEqual(source.calls.filter { $0 == "search:daft punk" }.count, 2)
+            XCTAssertNil(library.song(for: "searchA1"))
+
+            // In-flight search must drop late results after account switch.
+            source.holdSearch = true
+            let inFlightSearch = Task { await library.search("ambient") }
+            await waitUntil("in-flight search suspended") { source.pendingSearch.count == 1 }
+            source.accountKey = "account:c"
+            coordinator.handleAccountChange()
+            source.resumePendingSearch(with: [.track(makeSong("lateSearchB"))])
+            let dropped = await inFlightSearch.value
+            XCTAssertTrue(dropped.isEmpty)
+            XCTAssertNil(library.song(for: "lateSearchB"))
         }
-        let client = InnerTubeClient(session: http.session, language: { "en" }, retryBaseDelay: .milliseconds(1))
-        let app = makeAppModel(self, innerTube: client)
-        let toneURL = try TestAudio.tone(seconds: 8, in: makeTemporaryDirectory(self), name: "car-voice-daft")
-        app.player.sources.savedFile = { song in
-            song.videoId == "khnokW3Mw24" ? SavedAudioFile(url: toneURL, isYouTubeOrigin: false) : nil
-        }
-
-        SystemIntentBridge.handlerOverride = nil
-        SystemAppAccess.override = app
-
-        let source = SessionCarSource()
-        addTeardownBlock { @MainActor in source.drainPending() }
-        source.recentSongs = [
-            Song(videoId: "khnokW3Mw24", title: "Get Lucky", artist: "Daft Punk"),
-            makeSong("otherCarTrack")
-        ]
-        let library = CarLibrary(source: source)
-        let coordinator = CarPlayCoordinator(library: library, player: app.player)
-        addTeardownBlock { @MainActor in coordinator.disconnect() }
-
-        let recentsList = coordinator.makeList(for: CarNodeID.recents, title: L10n.autoRecents)
-        await waitUntil("recents rows drawn before voice intent") { recentsList.sections.first?.items.count == 2 }
-        coordinator.startObserving()
-
-        let intent = INPlayMediaIntent(
-            mediaSearch: INMediaSearch(mediaType: .song, mediaName: "Get Lucky", artistName: "Daft Punk"))
-        let response = await PlayMediaIntentHandler().handle(intent: intent)
-        XCTAssertEqual(response.code, .success)
-        XCTAssertEqual(http.requests(toPath: "/youtubei/v1/search").count, 1)
-        XCTAssertEqual(app.player.currentSong?.videoId, "khnokW3Mw24")
-        XCTAssertEqual(app.player.playingFromSource?.type, .search)
-
-        await waitUntil("voice track plays and coordinator updates markPlaying + Now Playing") {
-            let items = recentsList.sections.first?.items as? [CPListItem]
-            return app.engine.isPlaying
-                && items?.first?.isPlaying == true
-                && items?.last?.isPlaying == false
-                && CPNowPlayingTemplate.shared.nowPlayingButtons.count == 4
-        }
-        XCTAssertEqual(
-            coordinator.nowPlayingButtons(),
-            [.favorite(liked: false), .shuffle(enabled: false), .radio, .revert])
-
-        // Search cache for Account A must be invalidated on account switch to Account B.
-        source.accountKey = "account:a"
-        source.results = [.track(makeSong("searchA1"))]
-        let firstA = await library.search("daft punk")
-        let cachedA = await library.search("daft punk")
-        XCTAssertEqual(firstA.map(\.id), ["searchA1"])
-        XCTAssertEqual(cachedA.map(\.id), ["searchA1"])
-        XCTAssertEqual(source.calls.filter { $0 == "search:daft punk" }.count, 1)
-
-        source.accountKey = "account:b"
-        source.results = [.track(makeSong("searchB1"))]
-        let freshB = await library.search("daft punk")
-        XCTAssertEqual(freshB.map(\.id), ["searchB1"])
-        XCTAssertEqual(source.calls.filter { $0 == "search:daft punk" }.count, 2)
-        XCTAssertNil(library.song(for: "searchA1"))
-
-        // In-flight search must drop late results after account switch.
-        source.holdSearch = true
-        let inFlightSearch = Task { await library.search("ambient") }
-        await waitUntil("in-flight search suspended") { source.pendingSearch.count == 1 }
-        source.accountKey = "account:c"
-        coordinator.handleAccountChange()
-        source.resumePendingSearch(with: [.track(makeSong("lateSearchB"))])
-        let dropped = await inFlightSearch.value
-        XCTAssertTrue(dropped.isEmpty)
-        XCTAssertNil(library.song(for: "lateSearchB"))
     }
 
     func testSceneManifestDeclaresCarPlaySceneDelegate() throws {
@@ -747,14 +748,14 @@ final class CarSessionTests: XCTestCase {
 
         coordinator.templateDidDisappear(poppedInFlight, animated: true)
         source.resumePendingPages(with: [makeSong("late_pop_song")])
-        try? await Task.sleep(for: .milliseconds(50))
+        await settleAsyncTasks()
         XCTAssertTrue(itemTexts(in: poppedInFlight).isEmpty)
 
         source.holdPages = false
         source.pages["VLPL_POP"] = [makeSong("refreshed_pop_song")]
         let callsBeforeRefresh = source.calls.count
         coordinator.refresh(poppedInFlight)
-        try? await Task.sleep(for: .milliseconds(50))
+        await settleAsyncTasks()
         XCTAssertEqual(source.calls.count, callsBeforeRefresh, "pruned template must not refresh")
         XCTAssertTrue(itemTexts(in: poppedInFlight).isEmpty)
 

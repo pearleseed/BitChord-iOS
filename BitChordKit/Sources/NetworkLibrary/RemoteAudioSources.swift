@@ -73,8 +73,6 @@ public struct SmbAudioSource: Sendable {
         guard let path = SmbConfig.relativePath(streamURL, share: client.share) else {
             throw SmbError.notAFile(streamURL)
         }
-        let handle = await client.openFile(path)
-        defer { Task { await handle.close() } }
         // The length comes from the file entry, which is what makes the
         // seek bar determinate.
         let size = try await readSize(path: path)

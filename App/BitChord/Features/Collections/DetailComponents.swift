@@ -173,10 +173,28 @@ struct DetailArtworkHeaderBackground: View {
 struct CircleIconButton: View {
     let symbol: String
     let label: String
-    var size: CGFloat = 50
+    @ScaledMetric private var scaledGlyph: CGFloat
+    private let boxSize: CGFloat
     var haptic: Haptic = .tap
     var identifier: String?
     let action: () -> Void
+
+    init(
+        symbol: String,
+        label: String,
+        size: CGFloat = 50,
+        haptic: Haptic = .tap,
+        identifier: String? = nil,
+        action: @escaping () -> Void
+    ) {
+        self.symbol = symbol
+        self.label = label
+        self.boxSize = size
+        _scaledGlyph = ScaledMetric(wrappedValue: size * 0.38, relativeTo: .body)
+        self.haptic = haptic
+        self.identifier = identifier
+        self.action = action
+    }
 
     var body: some View {
         Button {
@@ -184,9 +202,9 @@ struct CircleIconButton: View {
             action()
         } label: {
             Image(systemName: symbol)
-                .font(.system(size: size * 0.38, weight: .semibold))
+                .font(.system(size: scaledGlyph, weight: .semibold))
                 .foregroundStyle(.primary)
-                .frame(width: size, height: size)
+                .frame(width: boxSize, height: boxSize)
                 .modifier(
                     ControlSurface(shape: Circle(), legacy: .ultraThinMaterial, border: Color.white.opacity(0.10))
                 )
@@ -205,6 +223,14 @@ struct PlayPill: View {
     var iconOnly = false
     var size: CGFloat = 50
     let action: () -> Void
+    @ScaledMetric private var scaledIconOnly: CGFloat
+
+    init(iconOnly: Bool = false, size: CGFloat = 50, action: @escaping () -> Void) {
+        self.iconOnly = iconOnly
+        self.size = size
+        _scaledIconOnly = ScaledMetric(wrappedValue: size * 0.4, relativeTo: .headline)
+        self.action = action
+    }
 
     var body: some View {
         Button {
@@ -213,9 +239,9 @@ struct PlayPill: View {
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: AppSymbol.play)
-                    .font(.system(size: iconOnly ? size * 0.4 : 17, weight: .bold))
+                    .font(iconOnly ? .system(size: scaledIconOnly, weight: .bold) : .body.weight(.bold))
                 if !iconOnly {
-                    Text(L10n.play).font(CollectionsType.title)
+                    Text(tr(.play)).font(CollectionsType.title)
                 }
             }
             .foregroundStyle(.black)
@@ -225,7 +251,7 @@ struct PlayPill: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(L10n.play)
+        .accessibilityLabel(tr(.play))
         .accessibilityIdentifier("detail.play")
     }
 }
@@ -244,7 +270,7 @@ struct DetailSectionHeading: View {
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 12)
             if let onShowAll {
-                Button(L10n.showAll, action: onShowAll)
+                Button(tr(.showAll), action: onShowAll)
                     .font(CollectionsType.titleSmall)
                     .foregroundStyle(palette.accentColor)
                     .buttonStyle(.plain)
@@ -288,7 +314,7 @@ struct AboutSection: View {
                 .contentShape(Rectangle())
                 .onTapGesture { if clipped || expanded { toggle() } }
             if clipped || expanded {
-                Button(expanded ? L10n.less : L10n.more, action: toggle)
+                Button(expanded ? tr(.less) : tr(.more), action: toggle)
                     .font(CollectionsType.label)
                     .foregroundStyle(palette.accentColor)
                     .buttonStyle(.plain)

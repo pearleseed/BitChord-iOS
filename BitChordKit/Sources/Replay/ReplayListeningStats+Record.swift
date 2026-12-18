@@ -18,10 +18,11 @@ extension ReplayListeningStats {
     public func replayRecord(_ song: Song, playedMs: Int64, countsAsPlay: Bool, at date: Date) {
         if playedMs <= 0 && !countsAsPlay { return }
         if song.videoId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return }
-        lock.withLock {
+        let month = ReplayMonth(date, calendar: calendar)
+        preloadBucketIfNeeded(month)
+        let needsMonthPrune = state.withLock { state -> Bool in
             let timestamp = date
-            let month = ReplayMonth(timestamp, calendar: calendar)
-            let bucket = bucketFor(month)
+            var bucket = openOrCreateBucketLocked(month, state: &state)
             var track =
                 bucket.tracks[song.videoId]
                 ?? ReplayTrackEntry(
@@ -75,28 +76,27 @@ extension ReplayListeningStats {
             if playedMs > 0 {
                 bucket.dayTracks[day, default: [:]][song.videoId, default: 0] += playedMs
             }
-            dirty.insert(bucket.key)
+            state.open[bucket.key] = bucket
+            state.knownMonths.insert(month)
+            state.dirty.insert(bucket.key)
+            trimOpenBucketsLocked(state: &state)
+            return state.knownMonths.count > Self.keepMonths
+        }
+        if needsMonthPrune {
+            ioQueue.sync { pruneOverflowMonthsOnIOQueue() }
         }
     }
 
-    /// Backfills metadata for a track whose lookup has just landed (the artist page, the album),
-    /// in every month that holds the track.
-    ///
-    /// The player asks this same question while its screen is up, but most listening happens with
-    /// the phone in a pocket — exactly the listening that would otherwise go uncredited on the
-    /// album chart. The app calls this when its track-links lookup resolves. Totals are untouched;
-    /// only missing metadata fills in, and a track whose album arrives late contributes the
-    /// minutes it already banked to that album's row — as if the album had been known when they
-    /// played. Calling twice is a no-op: only nil fields fill.
     public func noteMetadata(_ song: Song) {
-        lock.withLock {
-            for key in monthsLocked() {
-                let bucket = bucketFor(key)
-                guard var track = bucket.tracks[song.videoId] else { continue }
+        let keysToLoad = months()
+        for month in keysToLoad {
+            preloadBucketIfNeeded(month)
+        }
+        state.withLock { state in
+            for month in keysToLoad {
+                guard var bucket = state.open[month.key], var track = bucket.tracks[song.videoId] else { continue }
                 if track.album == nil, let album = song.albumName {
                     track.album = album
-                    // The minutes were banked before the album was known; move them onto the
-                    // album's own row now, creating it when this track is its first.
                     let albumKey = replayAlbumKey(name: album, artist: track.artist)
                     var row =
                         bucket.albums[albumKey]
@@ -108,16 +108,14 @@ extension ReplayListeningStats {
                     if row.id == nil { row.id = song.albumId ?? track.albumId }
                     if row.art == nil { row.art = song.thumbnailUrl ?? track.art }
                     bucket.albums[albumKey] = row
-                    dirty.insert(bucket.key)
+                    state.dirty.insert(bucket.key)
                 }
                 if track.albumId == nil, let albumId = song.albumId {
                     track.albumId = albumId
-                    dirty.insert(bucket.key)
+                    state.dirty.insert(bucket.key)
                 }
                 if track.artistId == nil, let artistId = song.artistId {
                     track.artistId = artistId
-                    // The artist row exists already (it is keyed by name, which was always
-                    // known); it just never got a page to open.
                     if let lead = replayLeadArtist(of: track.artist) {
                         let artistKey = lead.lowercased()
                         if var row = bucket.artists[artistKey], row.id == nil {
@@ -125,17 +123,17 @@ extension ReplayListeningStats {
                             bucket.artists[artistKey] = row
                         }
                     }
-                    dirty.insert(bucket.key)
+                    state.dirty.insert(bucket.key)
                 }
                 if track.art == nil, let art = song.thumbnailUrl {
                     track.art = art
-                    dirty.insert(bucket.key)
+                    state.dirty.insert(bucket.key)
                 }
                 bucket.tracks[song.videoId] = track
+                state.open[bucket.key] = bucket
             }
-            // monthsLocked also covers open buckets with no file yet.
-            for (key, bucket) in open where bucket.tracks[song.videoId] != nil {
-                dirty.insert(key)
+            for (key, bucket) in state.open where bucket.tracks[song.videoId] != nil {
+                state.dirty.insert(key)
             }
         }
     }
@@ -148,42 +146,84 @@ extension ReplayListeningStats {
     }
 
     public func replayFlush() {
-        let pending: [(String, ReplayStoredBucket)] = lock.withLock {
-            let keys = dirty
-            dirty.removeAll()
-            return keys.compactMap { key -> (String, ReplayStoredBucket)? in
-                guard var bucket = open[key] else { return nil }
-                if bucket.unread, let month = ReplayMonth(key: key) { bucket = bucketFor(month) }
-                if bucket.unread {
-                    // Still unreadable: saving now would put these plays alone over the month on
-                    // disk. They stay dirty and are written once the file reads.
-                    dirty.insert(key)
-                    return nil
+        ioQueue.sync {
+            ensureDiskPreparedOnIOQueue()
+            let dirtyKeys = state.withLock { state -> [String] in
+                let keys = Array(state.dirty)
+                state.dirty.removeAll()
+                return keys
+            }
+            var snapshots: [(String, ReplayStoredBucket)] = []
+            for key in dirtyKeys {
+                let held = state.withLock { $0.open[key] }
+                guard var bucket = held else { continue }
+                if bucket.unread, ReplayMonth(key: key) != nil {
+                    if let loaded = try? load(key) {
+                        var refreshed = OpenBucket(key: key, stored: loaded)
+                        refreshed.absorb(bucket)
+                        bucket = refreshed
+                        let refreshedSnapshot = refreshed
+                        state.withLock { $0.open[key] = refreshedSnapshot }
+                    } else {
+                        state.withLock { _ = $0.dirty.insert(key) }
+                        continue
+                    }
                 }
-                return (key, bucket.snapshot())
+                snapshots.append((key, bucket.snapshot()))
+            }
+
+            var wrote = false
+            if !snapshots.isEmpty, let db = openDatabase() {
+                let encoder = JSONEncoder()
+                let nowSec = Date().timeIntervalSince1970
+                do {
+                    try db.transaction { conn in
+                        for (key, snapshot) in snapshots {
+                            let data = try encoder.encode(snapshot)
+                            try conn.execute(
+                                """
+                                INSERT OR REPLACE INTO replay_months (month_key, payload, updated_at)
+                                VALUES (?, ?, ?)
+                                """,
+                                bindings: [.text(key), .blob(data), .real(nowSec)]
+                            )
+                        }
+                    }
+                    wrote = true
+                    for (key, _) in snapshots where store.exists("\(key).json") {
+                        try? store.remove("\(key).json")
+                    }
+                } catch {
+                    for (key, _) in snapshots {
+                        state.withLock { _ = $0.dirty.insert(key) }
+                    }
+                }
+            } else {
+                for (key, snapshot) in snapshots {
+                    do {
+                        try store.save(snapshot, to: "\(key).json")
+                        wrote = true
+                    } catch {
+                        state.withLock { _ = $0.dirty.insert(key) }
+                    }
+                }
+            }
+            pruneOverflowMonthsOnIOQueue()
+            if wrote {
+                state.withLock { state in
+                    state.version += 1
+                }
             }
         }
-        var wrote = false
-        for (key, snapshot) in pending {
-            do {
-                try store.save(snapshot, to: "\(key).json")
-                wrote = true
-            } catch {
-                // A failed write re-dirties so the numbers aren't silently dropped; the next
-                // flush retries. (Logging lives in the app; this module has no Logger of its own.)
-                lock.withLock { _ = dirty.insert(key) }
-            }
-        }
-        if wrote { lock.withLock { version += 1 } }
     }
 
     // MARK: Reading
 
     /// Invalidates cached Replay summaries after synced peer listening is updated or cleared.
     public func peersChanged() {
-        lock.withLock {
-            version += 1
-            cached = nil
+        state.withLock { state in
+            state.version += 1
+            state.cached = nil
         }
     }
 
@@ -202,13 +242,13 @@ extension ReplayListeningStats {
             calendar.component(.month, from: today),
             calendar.component(.day, from: today))
         let factsRevision = facts?.replayFactsRevision ?? 0
-        let (startVersion, cachedSummary): (Int64, ReplaySummary?) = lock.withLock {
-            if let cached, cached.period == period, cached.version == version,
+        let (startVersion, cachedSummary): (Int64, ReplaySummary?) = state.withLock { state in
+            if let cached = state.cached, cached.period == period, cached.version == state.version,
                 cached.facts == factsRevision, cached.day == dayKey
             {
-                return (version, cached.summary)
+                return (state.version, cached.summary)
             }
-            return (version, nil)
+            return (state.version, nil)
         }
         if let cachedSummary { return cachedSummary }
 
@@ -220,8 +260,8 @@ extension ReplayListeningStats {
         }
         let summary = merger.toSummary(
             period: period, label: period.label(today: today, calendar: calendar), facts: facts)
-        lock.withLock {
-            cached = Cached(
+        state.withLock {
+            $0.cached = Cached(
                 period: period, version: startVersion, facts: factsRevision, day: dayKey, summary: summary)
         }
         return summary
@@ -260,15 +300,9 @@ extension ReplayListeningStats {
         }
         let summary = merger.toSummary(period: .thisYear, label: String(year), facts: facts)
         let busiestDaySong = Self.busiestDaySong(
-            for: summary.busiestDay,
-            bucketsByMonth: combinedByMonth,
-            mergedTracks: merger.tracks)
+            for: summary.busiestDay, bucketsByMonth: combinedByMonth, mergedTracks: merger.tracks)
         return ReplayYearData(
-            year: year,
-            summary: summary,
-            dayMs: merger.days,
-            monthTops: monthTops,
-            busiestDaySong: busiestDaySong)
+            year: year, summary: summary, dayMs: merger.days, monthTops: monthTops, busiestDaySong: busiestDaySong)
     }
 
     /// Local bucket first, then every synced peer's copy of `month`.
@@ -316,7 +350,12 @@ extension ReplayListeningStats {
     /// Every local month with a file, oldest first. Unparseable files are ignored, never deleted here.
     /// Used by `exportAll()` and Drive push so only this device's own listening is exported/uploaded.
     public func months() -> [ReplayMonth] {
-        lock.withLock { monthsLocked() }
+        ioQueue.sync {
+            ensureDiskPreparedOnIOQueue()
+            return state.withLock { state in
+                state.knownMonths.union(state.open.keys.compactMap(ReplayMonth.init(key:))).sorted()
+            }
+        }
     }
 
     /// Union of local months and synced peer months, oldest first. Used when reading Replay views.
@@ -328,39 +367,66 @@ extension ReplayListeningStats {
         return combined.sorted()
     }
 
-    private func monthsLocked() -> [ReplayMonth] {
-        var months = Set(open.keys.compactMap(ReplayMonth.init(key:)))
-        if let names = try? store.fileNames() {
-            for name in names {
-                if let month = ReplayMonth(fileName: name) { months.insert(month) }
+    private func preloadBucketIfNeeded(_ month: ReplayMonth) {
+        let needsLoad = state.withLock { state -> Bool in
+            guard let held = state.open[month.key] else { return true }
+            return held.unread
+        }
+        guard needsLoad else { return }
+        ioQueue.sync {
+            ensureDiskPreparedOnIOQueue()
+            let alreadyLoaded = state.withLock { state -> Bool in
+                guard let held = state.open[month.key] else { return false }
+                return !held.unread
+            }
+            if alreadyLoaded { return }
+            var loadedBucket: OpenBucket
+            do {
+                loadedBucket = OpenBucket(
+                    key: month.key, stored: try load(month.key) ?? ReplayStoredBucket(month: month.key))
+            } catch {
+                loadedBucket = OpenBucket(key: month.key)
+                loadedBucket.unread = true
+            }
+            let loadedSnapshot = loadedBucket
+            state.withLock { state in
+                var merged = loadedSnapshot
+                if let held = state.open[month.key] {
+                    if !held.unread { return }
+                    merged.absorb(held)
+                }
+                state.open[month.key] = merged
+                state.knownMonths.insert(month)
+                trimOpenBucketsLocked(state: &state)
             }
         }
-        return months.sorted()
     }
 
-    private func bucketFor(_ month: ReplayMonth) -> OpenBucket {
-        let held = open[month.key]
-        if let held, !held.unread { return held }
-        let bucket: OpenBucket
-        do {
-            bucket = OpenBucket(key: month.key, stored: try load(month.key) ?? ReplayStoredBucket(month: month.key))
-        } catch {
-            // The file is there but can't be read right now (file protection before the first
-            // unlock, a passing file-system error). Taking it for an empty month would write that
-            // over it on the next flush, so plays are held apart until a later call reads it.
-            if let held { return held }
-            bucket = OpenBucket(key: month.key)
-            bucket.unread = true
-        }
-        if let held { bucket.absorb(held) }
-        open[month.key] = bucket
-        prune()
+    private func openOrCreateBucketLocked(_ month: ReplayMonth, state: inout State) -> OpenBucket {
+        if let held = state.open[month.key] { return held }
+        let bucket = OpenBucket(key: month.key)
+        state.open[month.key] = bucket
+        state.knownMonths.insert(month)
         return bucket
     }
 
-    /// The month on disk, or nil when it has no file or the file is corrupt. Throws when the file
+    /// The month on disk, or nil when it has no record or is corrupt. Throws when a legacy file
     /// is there but can't be read, so a caller can tell that apart from an empty month.
     func load(_ key: String) throws -> ReplayStoredBucket? {
+        if let db = openDatabase() {
+            // A read error must leave the bucket unread so the next flush can merge existing plays.
+            let rows = try db.query(
+                "SELECT payload FROM replay_months WHERE month_key = ? LIMIT 1",
+                bindings: [.text(key)]
+            ) { $0.data(0) }
+            if let data = rows.first {
+                do {
+                    return try JSONDecoder().decode(ReplayStoredBucket.self, from: data)
+                } catch is DecodingError {
+                    return nil
+                }
+            }
+        }
         do {
             return try store.load(ReplayStoredBucket.self, from: "\(key).json")
         } catch is DecodingError {
@@ -374,19 +440,42 @@ extension ReplayListeningStats {
         try? load(key)
     }
 
-    /// Keeps the folder to `keepMonths` and each open bucket to its entry caps.
-    private func prune() {
-        let existing = monthsLocked()
-        if existing.count > Self.keepMonths {
-            for stale in existing.prefix(existing.count - Self.keepMonths) {
-                try? store.remove("\(stale.key).json")
-                open.removeValue(forKey: stale.key)
+    private func pruneOverflowMonthsOnIOQueue() {
+        let staleMonths = state.withLock { state -> [ReplayMonth] in
+            let existing = state.knownMonths.union(state.open.keys.compactMap(ReplayMonth.init(key:))).sorted()
+            guard existing.count > Self.keepMonths else { return [] }
+            let stale = Array(existing.prefix(existing.count - Self.keepMonths))
+            for month in stale {
+                state.knownMonths.remove(month)
+                state.open.removeValue(forKey: month.key)
+                state.dirty.remove(month.key)
+            }
+            return stale
+        }
+        guard !staleMonths.isEmpty else { return }
+        if let db = openDatabase() {
+            try? db.transaction { conn in
+                for stale in staleMonths {
+                    try conn.execute(
+                        "DELETE FROM replay_months WHERE month_key = ?",
+                        bindings: [.text(stale.key)]
+                    )
+                }
             }
         }
-        for bucket in open.values {
+        for stale in staleMonths {
+            try? store.remove("\(stale.key).json")
+            try? store.remove("\(stale.key).json.migrated")
+        }
+    }
+
+    private func trimOpenBucketsLocked(state: inout State) {
+        for key in Array(state.open.keys) {
+            guard var bucket = state.open[key] else { continue }
             trim(&bucket.tracks, limit: Self.maxTracks) { $0.milliseconds }
             trim(&bucket.artists, limit: Self.maxNames) { $0.milliseconds }
             trim(&bucket.albums, limit: Self.maxNames) { $0.milliseconds }
+            state.open[key] = bucket
         }
     }
 
@@ -394,45 +483,5 @@ extension ReplayListeningStats {
         if map.count <= limit { return }
         let victims = map.sorted { weight($0.value) < weight($1.value) }.prefix(map.count - limit)
         for victim in victims { map.removeValue(forKey: victim.key) }
-    }
-}
-
-extension ReplayListeningStats {
-
-    // MARK: Backup
-
-    /// Every bucket, for `ReplayBackup`.
-    public func exportAll() -> [ReplayStoredBucket] {
-        flush()
-        return months().compactMap { read($0.key) }
-    }
-
-    /// Replaces everything held with `buckets`.
-    ///
-    /// A replace rather than a merge, and deliberately so: an import is a restore onto a new
-    /// device, and two copies of the same month added together would silently double every number
-    /// on the page with no way to tell afterwards.
-    ///
-    /// Throws on the first month it cannot write, so a restore that fell short says so instead of
-    /// reporting success.
-    public func importAll(_ buckets: [ReplayStoredBucket]) throws {
-        try lock.withLock {
-            open.removeAll()
-            dirty.removeAll()
-            version += 1
-            cached = nil
-            // Written before anything is removed, so a restore cut short leaves too much rather
-            // than nothing; the months the backup lacks go only once every month is on disk.
-            var written: Set<String> = []
-            for bucket in buckets {
-                guard ReplayMonth(key: bucket.month) != nil else { continue }
-                let name = "\(bucket.month).json"
-                try store.save(bucket, to: name)
-                written.insert(name)
-            }
-            for name in (try? store.fileNames()) ?? [] where !written.contains(name) {
-                try? store.remove(name)
-            }
-        }
     }
 }

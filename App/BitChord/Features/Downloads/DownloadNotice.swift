@@ -22,18 +22,18 @@ enum DownloadNotice {
     ///   repeat tap during a hold queues nothing new by itself, but its hold is still what it
     ///   means — Android checks the gate again at every tap).
     static func make(for outcome: DownloadRequestOutcome, requested: Int, queueHoldingForWiFi: Bool = false) -> Line? {
-        if outcome.waitingForWiFi { return Line(message: L10n.wifiOnlyDownloadRefusal, symbol: "wifi.slash") }
+        if outcome.waitingForWiFi { return Line(message: tr(.wifiOnlyDownloadRefusal), symbol: "wifi.slash") }
         let asked = outcome.queued + outcome.alreadyQueued
-        if queueHoldingForWiFi, asked > 0 { return Line(message: L10n.wifiOnlyDownloadRefusal, symbol: "wifi.slash") }
+        if queueHoldingForWiFi, asked > 0 { return Line(message: tr(.wifiOnlyDownloadRefusal), symbol: "wifi.slash") }
         guard requested > 1 else { return nil }
         return asked == 0
-            ? Line(message: L10n.alreadyDownloaded, symbol: nil)
-            : Line(message: L10n.downloadingSongCount(asked), symbol: "arrow.down.circle")
+            ? Line(message: tr(.alreadyDownloaded), symbol: nil)
+            : Line(message: tr(.downloadingSongCount(asked)), symbol: "arrow.down.circle")
     }
 
     /// A queued row's label (the song menu's Download row and the manager sheet's row alike): a
     /// queue holding for Wi-Fi says so; anything else just says queued.
     static func queuedRowLabel(waitingForWiFi: Bool) -> String {
-        waitingForWiFi ? wifiOnlyWaitingMessage : L10n.queued
+        waitingForWiFi ? wifiOnlyWaitingMessage : tr(.queued)
     }
 }

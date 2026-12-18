@@ -1,5 +1,6 @@
 import BitChordCore
 import XCTest
+import os
 
 @testable import PlaybackQueue
 
@@ -127,22 +128,23 @@ final class PartyAutoplayTests: XCTestCase {
         let radio = FakeRadioSource()
         radio.setStation("now", station("r", count: 2))
         let controller = PlaybackQueueController(settings: makeSettings(), radioSource: radio)
-        var accept = false
-        var offers = 0
+        let state = OSAllocatedUnfairLock(initialState: (accept: false, offers: 0))
         controller.partyAutoplaySupplier = { _ in
-            offers += 1
-            return accept
+            state.withLock {
+                $0.offers += 1
+                return $0.accept
+            }
         }
         controller.party = party([member("me", host: true)])
         controller.setItems([testSong("now")], startIndex: 0)
         await controller.waitForAutoplay()
-        XCTAssertEqual(offers, 1)
+        XCTAssertEqual(state.withLock { $0.offers }, 1)
 
         // Any later edit re-arms it because the seed was released, not latched.
-        accept = true
+        state.withLock { $0.accept = true }
         controller.insertItems([testSong("x", tier: .userQueue)], at: 0)
         await controller.waitForAutoplay()
-        XCTAssertEqual(offers, 2)
+        XCTAssertEqual(state.withLock { $0.offers }, 2)
     }
 
     @MainActor
@@ -150,20 +152,20 @@ final class PartyAutoplayTests: XCTestCase {
         let radio = FakeRadioSource()
         radio.setStation("now", station("r", count: 2))
         let controller = PlaybackQueueController(settings: makeSettings(), radioSource: radio)
-        var offers = 0
+        let offers = OSAllocatedUnfairLock(initialState: 0)
         controller.partyAutoplaySupplier = { _ in
-            offers += 1
+            offers.withLock { $0 += 1 }
             return true
         }
         controller.party = party([member("host", host: true), member("me")], you: member("me"))
         controller.setItems([testSong("now")], startIndex: 0)
         await controller.waitForAutoplay()
-        XCTAssertEqual(offers, 0)
+        XCTAssertEqual(offers.withLock { $0 }, 0)
 
         // The host drops off; "me" is now the lowest connected member.
         controller.party = party([member("host", host: true, connected: false), member("me")], you: member("me"))
         await controller.waitForAutoplay()
-        XCTAssertEqual(offers, 1)
+        XCTAssertEqual(offers.withLock { $0 }, 1)
     }
 
     /// Nobody elected (the only members are offline) and this device doesn't know its own member id

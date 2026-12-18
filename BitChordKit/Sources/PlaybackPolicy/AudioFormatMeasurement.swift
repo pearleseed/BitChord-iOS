@@ -175,22 +175,34 @@ public enum AudioFormatMeasurement {
     ///
     /// Call it when the item becomes ready to play, on `AVPlayerItemNewAccessLogEntry`, and when the
     /// item's tracks change (an HLS variant switch).
+    @MainActor
     public static func measure(playerItem item: AVPlayerItem) async -> MeasuredAudioFormat? {
-        let playing = await MainActor.run { () -> AVAssetTrack? in
-            item.tracks.first { $0.isEnabled && $0.assetTrack?.mediaType == .audio }?.assetTrack
-        }
+        let playing = item.tracks.first { $0.isEnabled && $0.assetTrack?.mediaType == .audio }?.assetTrack
         var measured: MeasuredAudioFormat?
-        if let playing {
-            measured = try? await measure(track: playing)
+        if let playing, let (descriptions, dataRate) = try? await playing.load(.formatDescriptions, .estimatedDataRate)
+        {
+            measured = measure(formatDescriptions: descriptions, dataRate: dataRate)
         }
-        if measured == nil {
-            measured = try? await measure(asset: item.asset)
+        if measured == nil, let track = try? await item.asset.loadTracks(withMediaType: .audio).first,
+            let (descriptions, dataRate) = try? await track.load(.formatDescriptions, .estimatedDataRate)
+        {
+            measured = measure(formatDescriptions: descriptions, dataRate: dataRate)
         }
-        let log = await MainActor.run { item.accessLog()?.events.last.map(AccessLogFigures.init) }
+        let log = item.accessLog()?.events.last.map(AccessLogFigures.init)
         guard var result = measured ?? (log != nil ? MeasuredAudioFormat() : nil) else { return nil }
         if result.bitrateKbps == nil { result.bitrateKbps = log?.audioBitrateKbps }
         result.networkThroughputKbps = log?.throughputKbps
         return result
+    }
+
+    private static func measure(formatDescriptions descriptions: [CMFormatDescription], dataRate: Float)
+        -> MeasuredAudioFormat?
+    {
+        let kbps = dataRate.isFinite && dataRate > 0 ? Int((Double(dataRate) / 1_000).rounded()) : nil
+        for description in descriptions {
+            if let measured = measure(description, bitrateKbps: kbps) { return measured }
+        }
+        return nil
     }
 
     // MARK: Pieces

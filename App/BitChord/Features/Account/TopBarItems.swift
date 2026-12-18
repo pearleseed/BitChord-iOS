@@ -67,7 +67,7 @@ private struct AppTopBarItems: ViewModifier {
 
     private var hidesForPlaylistReorder: Bool {
         guard case .playlist(let browseId, _) = placement.route, let model else { return false }
-        return CollectionsStore.shared(for: model).isReordering(browseId)
+        return model.collectionsStore.isReordering(browseId)
     }
 
     func body(content: Content) -> some View {
@@ -80,7 +80,7 @@ private struct AppTopBarItems: ViewModifier {
                         } label: {
                             Image(systemName: AppSymbol.history)
                         }
-                        .accessibilityLabel(L10n.listeningHistory)
+                        .accessibilityLabel(tr(.listeningHistory))
                         .accessibilityIdentifier("topBar.history")
                     }
                     switch placement.sortButton {
@@ -130,7 +130,7 @@ struct TopBarAccountButton: View {
                     }
             )
             .accessibilityElement()
-            .accessibilityLabel(L10n.switchAccount)
+            .accessibilityLabel(tr(.switchAccount))
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { tap(signedIn: identity.signedIn) }
             .accessibilityAdjustableAction { direction in
@@ -225,7 +225,7 @@ struct DownloadBatchIndicator: View {
                             .animation(.easeInOut(duration: 0.3), value: state.fraction)
                     }
                     Image(systemName: DownloadBatchIndicator.symbol(for: state))
-                        .font(.system(size: state.busy ? 11 : 17, weight: .semibold))
+                        .font(state.busy ? .caption2.weight(.semibold) : .body.weight(.semibold))
                         .foregroundStyle(tint)
                 }
                 .frame(width: 26, height: 26)
@@ -242,9 +242,9 @@ struct DownloadBatchIndicator: View {
     }
 
     static func accessibilityLabel(for state: DownloadSession.State) -> String {
-        if state.busy { return L10n.downloadsProgress(Int(state.fraction * 100)) }
-        if state.failed > 0 { return L10n.downloadsFailedCount(state.failed) }
-        return L10n.downloadsFinished
+        if state.busy { return tr(.downloadsProgress(Int(state.fraction * 100))) }
+        if state.failed > 0 { return tr(.downloadsFailedCount(state.failed)) }
+        return tr(.downloadsFinished)
     }
 }
 

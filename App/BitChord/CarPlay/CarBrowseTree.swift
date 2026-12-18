@@ -118,11 +118,11 @@ extension CarLibrary {
     /// The five tabs, in Android Auto's order (AndroidAutoMediaLibraryTest.testGetTopLevelChildren).
     var rootFolders: [CarNode] {
         [
-            .folder(id: CarNodeID.quickPicks, title: L10n.autoQuickPicks),
-            .folder(id: CarNodeID.recents, title: L10n.autoRecents),
-            .folder(id: CarNodeID.playlists, title: L10n.playlists),
-            .folder(id: CarNodeID.liked, title: L10n.autoLiked),
-            .folder(id: CarNodeID.more, title: L10n.more)
+            .folder(id: CarNodeID.quickPicks, title: tr(.autoQuickPicks)),
+            .folder(id: CarNodeID.recents, title: tr(.autoRecents)),
+            .folder(id: CarNodeID.playlists, title: tr(.playlists)),
+            .folder(id: CarNodeID.liked, title: tr(.autoLiked)),
+            .folder(id: CarNodeID.more, title: tr(.more))
         ]
     }
 
@@ -136,8 +136,8 @@ extension CarLibrary {
             return rootFolders
         case CarNodeID.more:
             return [
-                .folder(id: CarNodeID.downloads, title: L10n.downloads),
-                .folder(id: CarNodeID.localMusic, title: L10n.localMusic)
+                .folder(id: CarNodeID.downloads, title: tr(.downloads)),
+                .folder(id: CarNodeID.localMusic, title: tr(.localMusic))
             ]
         case CarNodeID.recents:
             let songs = await recents()
@@ -145,8 +145,8 @@ extension CarLibrary {
             return songs.isEmpty
                 ? [
                     .info(
-                        id: "msg:empty_recents", title: L10n.autoEmptyRecentsTitle,
-                        subtitle: L10n.autoEmptyRecentsSubtitle)
+                        id: "msg:empty_recents", title: tr(.autoEmptyRecentsTitle),
+                        subtitle: tr(.autoEmptyRecentsSubtitle))
                 ]
                 : rows(songs)
         case CarNodeID.quickPicks:
@@ -155,8 +155,8 @@ extension CarLibrary {
             return songs.isEmpty
                 ? [
                     .info(
-                        id: "msg:empty_quick_picks", title: L10n.autoEmptyQuickPicksTitle,
-                        subtitle: L10n.autoEmptyQuickPicksSubtitle)
+                        id: "msg:empty_quick_picks", title: tr(.autoEmptyQuickPicksTitle),
+                        subtitle: tr(.autoEmptyQuickPicksSubtitle))
                 ]
                 : rows(songs)
         case CarNodeID.liked:
@@ -166,7 +166,7 @@ extension CarLibrary {
             let songs = await liked()
             guard isValid(generation: generation, accountKey: expectedAccountKey) else { return [] }
             return songs.isEmpty
-                ? [.info(id: "msg:empty_liked", title: L10n.autoEmptyLikedTitle, subtitle: L10n.autoEmptyLikedSubtitle)]
+                ? [.info(id: "msg:empty_liked", title: tr(.autoEmptyLikedTitle), subtitle: tr(.autoEmptyLikedSubtitle))]
                 : rows(songs)
         case CarNodeID.playlists:
             let signedIn = await source.isSignedIn()
@@ -177,8 +177,8 @@ extension CarLibrary {
             return playlists.isEmpty
                 ? [
                     .info(
-                        id: "msg:empty_playlists", title: L10n.autoEmptyPlaylistsTitle,
-                        subtitle: L10n.autoEmptyPlaylistsSubtitle)
+                        id: "msg:empty_playlists", title: tr(.autoEmptyPlaylistsTitle),
+                        subtitle: tr(.autoEmptyPlaylistsSubtitle))
                 ]
                 : playlists.map(Self.playlistFolder)
         case CarNodeID.downloads:
@@ -186,8 +186,8 @@ extension CarLibrary {
             return songs.isEmpty
                 ? [
                     .info(
-                        id: "msg:empty_downloads", title: L10n.autoEmptyOfflineTitle,
-                        subtitle: L10n.autoEmptyOfflineSubtitle)
+                        id: "msg:empty_downloads", title: tr(.autoEmptyOfflineTitle),
+                        subtitle: tr(.autoEmptyOfflineSubtitle))
                 ]
                 : rows(songs)
         case CarNodeID.localMusic:
@@ -195,8 +195,8 @@ extension CarLibrary {
             return songs.isEmpty
                 ? [
                     .info(
-                        id: "msg:empty_local", title: L10n.autoEmptyOfflineTitle,
-                        subtitle: L10n.autoEmptyOfflineSubtitle)
+                        id: "msg:empty_local", title: tr(.autoEmptyOfflineTitle),
+                        subtitle: tr(.autoEmptyOfflineSubtitle))
                 ]
                 : rows(songs)
         default:
@@ -252,7 +252,7 @@ extension CarLibrary {
     // MARK: - Rows
 
     private var loginPrompt: CarNode {
-        .info(id: CarNodeID.loginRequired, title: L10n.autoLoginTitle, subtitle: L10n.autoLoginSubtitle)
+        .info(id: CarNodeID.loginRequired, title: tr(.autoLoginTitle), subtitle: tr(.autoLoginSubtitle))
     }
 
     private func rows(_ songs: [Song]) -> [CarNode] {

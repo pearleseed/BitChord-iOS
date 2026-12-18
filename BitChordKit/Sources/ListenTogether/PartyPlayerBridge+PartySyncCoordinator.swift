@@ -99,22 +99,14 @@ extension PartySyncCoordinator {
     public func start() {
         stop()
         lastReconcileKey = nil
-        // The tick alone leaves a remote control, or the first pong that lets a device joining a
-        // playing party start, waiting out the rest of the tick. (Ports the state collector in
-        // `PartySync.start()`.)
+        // Subscribe to client state transitions and only run the 700 ms clock/drift tick loop
+        // while actively in a party (zero idle wakeups otherwise).
         stateTask = Task { [weak self] in
             guard let self else { return }
             for await state in await self.client.stateStream() {
                 if Task.isCancelled { return }
+                await self.updateTickLoop(inParty: state.inParty)
                 await self.reconcileIfChanged(state)
-            }
-        }
-        tickTask = Task { [weak self] in
-            guard let self else { return }
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: UInt64(PartyLimits.tickMs) * 1_000_000)
-                if Task.isCancelled { return }
-                await self.tick()
             }
         }
     }
@@ -126,6 +118,23 @@ extension PartySyncCoordinator {
         stateTask = nil
         publishTask?.cancel()
         startTask?.cancel()
+    }
+
+    private func updateTickLoop(inParty: Bool) {
+        if inParty {
+            guard tickTask == nil else { return }
+            tickTask = Task { [weak self] in
+                guard let self else { return }
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: UInt64(PartyLimits.tickMs) * 1_000_000)
+                    if Task.isCancelled { return }
+                    await self.tick()
+                }
+            }
+        } else {
+            tickTask?.cancel()
+            tickTask = nil
+        }
     }
 
     private func reconcileIfChanged(_ state: PartySessionState) async {

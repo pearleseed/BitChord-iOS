@@ -16,45 +16,45 @@ struct SpotifyCanvasSetupScreen: View {
         @Bindable var settings = settings
         List {
             Section {
-                Text(L10n.spotifyCanvasSetupDescription)
+                Text(tr(.spotifyCanvasSetupDescription))
                     .font(.body)
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 8, trailing: 4))
             }
             Section {
                 SettingsToggleRow(
-                    title: L10n.tr("disable_spotify_canvas"), isOn: $settings.disableSpotifyCanvas)
+                    title: tr(.disableSpotifyCanvas), isOn: $settings.disableSpotifyCanvas)
                 SettingsToggleRow(
-                    title: L10n.spotifyCanvasAutoHide, subtitle: L10n.spotifyCanvasAutoHideSubtitle,
+                    title: tr(.spotifyCanvasAutoHide), subtitle: tr(.spotifyCanvasAutoHideSubtitle),
                     enabled: !settings.disableSpotifyCanvas, isOn: $settings.spotifyCanvasAutoHide)
                 SettingsToggleRow(
-                    title: L10n.prioritizeSpotifyCanvas, subtitle: L10n.prioritizeSpotifyCanvasSubtitle,
+                    title: tr(.prioritizeSpotifyCanvas), subtitle: tr(.prioritizeSpotifyCanvasSubtitle),
                     enabled: !settings.disableSpotifyCanvas, isOn: $settings.prioritizeSpotifyCanvas)
             } footer: {
-                Text(L10n.spotifyCanvasSetupSteps)
+                Text(tr(.spotifyCanvasSetupSteps))
             }
             Section {
-                SecureField(L10n.spdcToken, text: $tokenInput)
+                SecureField(tr(.spdcToken), text: $tokenInput)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .textContentType(.password)
                     .accessibilityIdentifier("spotifyCanvas.token")
             } header: {
-                Text(L10n.spdcToken)
+                Text(tr(.spdcToken))
             }
             Section {
                 Button {
                     settings.spotifySpdcToken = tokenInput.trimmingCharacters(in: .whitespacesAndNewlines)
                     dismiss()
                 } label: {
-                    Text(L10n.save)
+                    Text(tr(.save))
                         .fontWeight(.semibold)
                         .frame(maxWidth: .infinity)
                 }
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle(L10n.spotifyCanvasSetup)
+        .navigationTitle(tr(.spotifyCanvasSetup))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             guard !loaded else { return }

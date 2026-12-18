@@ -37,26 +37,26 @@ extension EmbeddedArt {
     /// offsets; both are just (offset, length) reads here.
     public protocol Reader: Sendable {
         var size: Int64 { get }
-        func read(offset: Int64, length: Int) -> Data
-        func close()
+        func read(offset: Int64, length: Int) async -> Data
+        func close() async
     }
 
     /// The embedded picture in the file behind `reader`, or nil when there is
     /// none (or the file is not a tagged format this reader knows).
-    public static func extract(_ reader: Reader) -> Picture? {
-        let magic = [UInt8](reader.read(offset: 0, length: 12))
+    public static func extract(_ reader: Reader) async -> Picture? {
+        let magic = [UInt8](await reader.read(offset: 0, length: 12))
         guard magic.count >= 12 else { return nil }
         if magic[0] == ascii("I"), magic[1] == ascii("D"), magic[2] == ascii("3") {
-            return id3(reader, magic: magic)
+            return await id3(reader, magic: magic)
         }
         if magic[0] == ascii("f"), magic[1] == ascii("L"), magic[2] == ascii("a"), magic[3] == ascii("C") {
-            return flac(reader)
+            return await flac(reader)
         }
         if magic[4] == ascii("f"), magic[5] == ascii("t"), magic[6] == ascii("y"), magic[7] == ascii("p") {
-            return mp4(reader)
+            return await mp4(reader)
         }
         if magic[0] == ascii("O"), magic[1] == ascii("g"), magic[2] == ascii("g"), magic[3] == ascii("S") {
-            return ogg(reader)
+            return await ogg(reader)
         }
         return nil
     }
@@ -77,13 +77,13 @@ extension EmbeddedArt {
 
         func seek(_ offset: Int64) { position = offset }
 
-        func bytes(_ length: Int) -> [UInt8] {
+        func bytes(_ length: Int) async -> [UInt8] {
             precondition(length >= 0)
             if position < windowStart || position + Int64(length) > windowStart + Int64(window.count) {
                 let remaining = max(reader.size - position, 0)
                 let fetch = min(max(Int64(length), 64 * 1024), remaining)
                 windowStart = position
-                window = fetch > 0 ? [UInt8](reader.read(offset: position, length: Int(fetch))) : []
+                window = fetch > 0 ? [UInt8](await reader.read(offset: position, length: Int(fetch))) : []
             }
             let from = Int(position - windowStart)
             let endOffset = min(from + length, window.count)
@@ -100,13 +100,13 @@ extension EmbeddedArt {
 
     // MARK: - ID3v2 (MP3)
 
-    private static func id3(_ reader: Reader, magic: [UInt8]) -> Picture? {
+    private static func id3(_ reader: Reader, magic: [UInt8]) async -> Picture? {
         let version = Int(magic[3])
         guard (2...4).contains(version) else { return nil }
         let unsync = magic[5] & 0x80 != 0
         let tagSize = syncsafe(magic, at: 6)
         guard tagSize > 0, tagSize <= maxWalkBytes else { return nil }
-        let tag = [UInt8](reader.read(offset: 10, length: tagSize))
+        let tag = [UInt8](await reader.read(offset: 10, length: tagSize))
         guard tag.count >= tagSize else { return nil }
         var pos = 0
         // Extended header: the declared size counts itself on v2.4 and not on
@@ -226,12 +226,12 @@ extension EmbeddedArt {
 
     // MARK: - FLAC
 
-    private static func flac(_ reader: Reader) -> Picture? {
+    private static func flac(_ reader: Reader) async -> Picture? {
         let cursor = Cursor(reader)
         cursor.seek(4)
         var walked: Int64 = 0
         while true {
-            let head = cursor.bytes(4)
+            let head = await cursor.bytes(4)
             guard head.count >= 4 else { return nil }
             let last = head[0] & 0x80 != 0
             let type = head[0] & 0x7F
@@ -240,7 +240,7 @@ extension EmbeddedArt {
             walked += 4
             guard walked <= Int64(maxWalkBytes) else { return nil }
             if type == 6 {
-                return flacPicture(reader, at: cursor.position, length: Int(length))
+                return await flacPicture(reader, at: cursor.position, length: Int(length))
             }
             cursor.skip(length)
             if last { return nil }
@@ -248,8 +248,8 @@ extension EmbeddedArt {
     }
 
     /// A PICTURE block body: metadata, then the image at a known extent.
-    static func flacPicture(_ reader: Reader, at localOffset: Int64, length: Int) -> Picture? {
-        let head = [UInt8](reader.read(offset: localOffset, length: min(length, 64)))
+    static func flacPicture(_ reader: Reader, at localOffset: Int64, length: Int) async -> Picture? {
+        let head = [UInt8](await reader.read(offset: localOffset, length: min(length, 64)))
         guard head.count >= 8 else { return nil }
         var pos = 0
         func u32at() -> Int {
@@ -267,7 +267,7 @@ extension EmbeddedArt {
         pos += descLen + 16 // description, width, height, depth, colors
         let dataLen = u32at()
         guard dataLen > 0, dataLen <= maxPictureBytes else { return nil }
-        let data = reader.read(offset: localOffset + Int64(pos), length: dataLen)
+        let data = await reader.read(offset: localOffset + Int64(pos), length: dataLen)
         guard data.count == dataLen else { return nil }
         return picture(data, mime: mime.isEmpty ? nil : mime)
     }

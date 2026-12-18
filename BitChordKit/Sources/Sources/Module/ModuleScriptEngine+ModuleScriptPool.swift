@@ -13,12 +13,18 @@ actor ModuleScriptPool {
     static let maxModules = 12
     static let enginesPerModule = 3
 
+    private struct Waiter {
+        let id: UUID
+        let continuation: CheckedContinuation<ModuleScriptEngine?, Error>
+    }
+
     private struct Pool {
         let jsCode: String
         let fetchBase: String
         var free: [ModuleScriptEngine] = []
         var started = 0
-        var waiters: [CheckedContinuation<ModuleScriptEngine?, Never>] = []
+        var waiters: [Waiter] = []
+        var cancelledWaiters: Set<UUID> = []
     }
 
     let session: URLSession
@@ -69,14 +75,18 @@ actor ModuleScriptPool {
             return .failure(error)
         }
         let result = await engine.call(function, argumentsJSON: argumentsJSON, timeout: timeout)
-        giveBack(engine, to: moduleId)
+        if case .failure(let error) = result, case ModuleScriptError.timedOut = error {
+            await retire(moduleId)
+        } else {
+            giveBack(engine, to: moduleId)
+        }
         return result
     }
 
     func unload(_ moduleId: String) {
         guard let pool = pools.removeValue(forKey: moduleId) else { return }
         order.removeAll { $0 == moduleId }
-        for waiter in pool.waiters { waiter.resume(returning: nil) }
+        for waiter in pool.waiters { waiter.continuation.resume(returning: nil) }
         SourcesLog.d("ModuleScriptPool.unload(\(moduleId))")
     }
 
@@ -105,8 +115,33 @@ actor ModuleScriptPool {
                 throw error
             }
         }
-        return await withCheckedContinuation { continuation in
-            pools[moduleId]?.waiters.append(continuation)
+        let waiterId = UUID()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                if Task.isCancelled || pools[moduleId]?.cancelledWaiters.remove(waiterId) != nil {
+                    continuation.resume(throwing: CancellationError())
+                    return
+                }
+                guard pools[moduleId] != nil else {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                pools[moduleId]?.waiters.append(Waiter(id: waiterId, continuation: continuation))
+            }
+        } onCancel: {
+            Task { await self.cancelWaiter(waiterId, for: moduleId) }
+        }
+    }
+
+    private func cancelWaiter(_ id: UUID, for moduleId: String) {
+        guard var pool = pools[moduleId] else { return }
+        if let index = pool.waiters.firstIndex(where: { $0.id == id }) {
+            let waiter = pool.waiters.remove(at: index)
+            pools[moduleId] = pool
+            waiter.continuation.resume(throwing: CancellationError())
+        } else {
+            pool.cancelledWaiters.insert(id)
+            pools[moduleId] = pool
         }
     }
 
@@ -115,10 +150,37 @@ actor ModuleScriptPool {
         if !pool.waiters.isEmpty {
             let waiter = pool.waiters.removeFirst()
             pools[moduleId] = pool
-            waiter.resume(returning: engine)
+            waiter.continuation.resume(returning: engine)
         } else {
             pool.free.append(engine)
             pools[moduleId] = pool
+        }
+    }
+
+    private func retire(_ moduleId: String) async {
+        guard var pool = pools[moduleId] else { return }
+        pool.started = max(0, pool.started - 1)
+        if pool.waiters.isEmpty {
+            pools[moduleId] = pool
+            return
+        }
+        let waiter = pool.waiters.removeFirst()
+        guard pool.started < Self.enginesPerModule else {
+            pools[moduleId] = pool
+            waiter.continuation.resume(returning: nil)
+            return
+        }
+        pool.started += 1
+        let (code, base, session) = (pool.jsCode, pool.fetchBase, session)
+        pools[moduleId] = pool
+        do {
+            let replacement = try await Task.detached {
+                try ModuleScriptEngine(jsCode: code, fetchBase: base, session: session)
+            }.value
+            waiter.continuation.resume(returning: pools[moduleId] != nil ? replacement : nil)
+        } catch {
+            pools[moduleId]?.started = max(0, (pools[moduleId]?.started ?? 1) - 1)
+            waiter.continuation.resume(returning: nil)
         }
     }
 

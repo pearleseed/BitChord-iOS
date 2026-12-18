@@ -254,6 +254,7 @@ final class DownloadLibraryStorageTests: XCTestCase {
             "not a file:// URL: can't tell, so not missing")
 
         // The record is on disk too: a relaunch doesn't bring it back.
+        await harness.library.flushPersistence()
         let reopened = DownloadLibrary(store: harness.library.store)
         XCTAssertNil(reopened.records["a"])
         XCTAssertNotNil(reopened.records["b"])

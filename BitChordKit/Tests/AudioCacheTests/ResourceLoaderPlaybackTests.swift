@@ -105,7 +105,7 @@ extension ResourceLoaderPlaybackTests {
         let loader = AudioCacheResourceLoader(
             key: key, source: source, store: cache.store, retryDelays: [.milliseconds(100), .milliseconds(100)])
         Task {
-            try? await Task.sleep(for: .milliseconds(50))
+            for _ in 0..<8 { await Task.yield() }
             source.failing = false
         }
 
@@ -122,50 +122,57 @@ extension ResourceLoaderPlaybackTests {
     /// A -1005 partway through a read. The read carries on from the byte reached and gets
     /// every byte; nothing ends where the bytes stopped.
     func testAConnectionDroppedMidReadResumesAtTheByteReached() async throws {
-        let cache = try makeCache()
-        let source = DroppingAudioSource(patternData(count: 3_000_000), dropAt: 1_200_000, drops: 1)
-        let key = AudioCacheKey.youtube(videoId: "drop279once")
-        let loader = AudioCacheResourceLoader(
-            key: key, source: source, store: cache.store, retryDelays: [.milliseconds(20), .milliseconds(20)])
+        try await TrackLog.$current.withValue(TrackLog(writesDiagnosticLog: false)) {
+            let cache = try makeCache()
+            let source = DroppingAudioSource(patternData(count: 3_000_000), dropAt: 1_200_000, drops: 1)
+            let key = AudioCacheKey.youtube(videoId: "drop279once")
+            let loader = AudioCacheResourceLoader(
+                key: key, source: source, store: cache.store, retryDelays: [.milliseconds(20), .milliseconds(20)])
 
-        var received = Data()
-        try await loader.serveBytes(1_000_000..<1_400_000) { received.append($0) }
+            var received = Data()
+            try await loader.serveBytes(1_000_000..<1_400_000) { received.append($0) }
 
-        XCTAssertEqual(received, source.data.subdata(in: 1_000_000..<1_400_000), "every byte")
-        XCTAssertEqual(
-            source.reads.map(\.lowerBound).filter { $0 >= 1_000_000 }, [1_000_000, 1_200_000],
-            "the retry asks from the byte reached")
-        let length = await cache.contentLength(of: key)
-        XCTAssertEqual(length, 3_000_000, "the known length is unchanged")
-        let log = lines(about: "drop279once")
-        XCTAssertTrue(
-            log.contains { $0.contains("[1000000, 1400000) at 1200000") && $0.contains("retry 1 of 2") }, "\(log)")
-        XCTAssertTrue(log.contains { $0.contains("[1000000, 1400000) resumed at 1200000 after 1 retry") }, "\(log)")
+            XCTAssertEqual(received, source.data.subdata(in: 1_000_000..<1_400_000), "every byte")
+            XCTAssertEqual(
+                source.reads.map(\.lowerBound).filter { $0 >= 1_000_000 }, [1_000_000, 1_200_000],
+                "the retry asks from the byte reached")
+            let length = await cache.contentLength(of: key)
+            XCTAssertEqual(length, 3_000_000, "the known length is unchanged")
+            let log = lines(about: "drop279once")
+            XCTAssertTrue(
+                log.contains { $0.contains("[1000000, 1400000) at 1200000") && $0.contains("retry 1 of 2") }, "\(log)")
+            XCTAssertTrue(log.contains { $0.contains("[1000000, 1400000) resumed at 1200000 after 1 retry") }, "\(log)")
+        }
     }
 
     /// A connection that keeps dropping fails the read with its error once the retries are
     /// spent. It never returns as if the resource ended where the bytes stopped.
     func testAConnectionThatKeepsDroppingFailsTheReadRatherThanEndingIt() async throws {
-        let cache = try makeCache()
-        let source = DroppingAudioSource(patternData(count: 3_000_000), dropAt: 1_200_000, drops: .max)
-        let key = AudioCacheKey.youtube(videoId: "drop279always")
-        let loader = AudioCacheResourceLoader(
-            key: key, source: source, store: cache.store, retryDelays: [.milliseconds(20), .milliseconds(20)])
+        try await TrackLog.$current.withValue(TrackLog(writesDiagnosticLog: false)) {
+            let cache = try makeCache()
+            let source = DroppingAudioSource(patternData(count: 3_000_000), dropAt: 1_200_000, drops: .max)
+            let key = AudioCacheKey.youtube(videoId: "drop279always")
+            let loader = AudioCacheResourceLoader(
+                key: key, source: source, store: cache.store, retryDelays: [.milliseconds(20), .milliseconds(20)])
 
-        var received = Data()
-        do {
-            try await loader.serveBytes(1_000_000..<1_400_000) { received.append($0) }
-            XCTFail("a read that can't be finished must not return as finished")
-        } catch {
-            XCTAssertEqual((error as? URLError)?.code, .networkConnectionLost)
+            var received = Data()
+            do {
+                try await loader.serveBytes(1_000_000..<1_400_000) { received.append($0) }
+                XCTFail("a read that can't be finished must not return as finished")
+            } catch {
+                XCTAssertEqual((error as? URLError)?.code, .networkConnectionLost)
+            }
+
+            XCTAssertEqual(
+                received, source.data.subdata(in: 1_000_000..<1_200_000), "what arrived, and nothing past it")
+            XCTAssertEqual(
+                source.reads.filter { $0.lowerBound >= 1_000_000 }.count, 3, "asked once, then once per retry")
+            let length = await cache.contentLength(of: key)
+            XCTAssertEqual(length, 3_000_000, "the known length is unchanged")
+            let log = lines(about: "drop279always")
+            XCTAssertTrue(
+                log.contains { $0.contains("[1000000, 1400000) gave up at 1200000 after 2 retries") }, "\(log)")
         }
-
-        XCTAssertEqual(received, source.data.subdata(in: 1_000_000..<1_200_000), "what arrived, and nothing past it")
-        XCTAssertEqual(source.reads.filter { $0.lowerBound >= 1_000_000 }.count, 3, "asked once, then once per retry")
-        let length = await cache.contentLength(of: key)
-        XCTAssertEqual(length, 3_000_000, "the known length is unchanged")
-        let log = lines(about: "drop279always")
-        XCTAssertTrue(log.contains { $0.contains("[1000000, 1400000) gave up at 1200000 after 2 retries") }, "\(log)")
     }
 
     /// AVFoundation often has two requests waiting on the same bytes. Through a drop and its
@@ -197,19 +204,26 @@ extension ResourceLoaderPlaybackTests {
     /// A retry that ends because nobody wants the bytes any more (a skip) says so: every retry's
     /// lines end in how it ended.
     func testARetryCancelledByASkipIsLogged() async throws {
-        let cache = try makeCache()
-        let source = DroppingAudioSource(patternData(count: 3_000_000), dropAt: 1_200_000, drops: .max)
-        let key = AudioCacheKey.youtube(videoId: "drop279skip")
-        let loader = AudioCacheResourceLoader(key: key, source: source, store: cache.store, retryDelays: [.seconds(30)])
+        let trackLog = TrackLog(writesDiagnosticLog: false)
+        try await TrackLog.$current.withValue(trackLog) {
+            let cache = try makeCache()
+            let source = DroppingAudioSource(patternData(count: 3_000_000), dropAt: 1_200_000, drops: .max)
+            let key = AudioCacheKey.youtube(videoId: "drop279skip")
+            let loader = AudioCacheResourceLoader(
+                key: key, source: source, store: cache.store, retryDelays: [.seconds(30)])
 
-        let read = Task { try await loader.serveBytes(1_000_000..<1_400_000) { _ in } }
-        await eventually { self.lines(about: "drop279skip").contains { $0.contains("retry 1 of 1") } }
-        read.cancel()
-        let result = await read.result
+            let read = Task { try await loader.serveBytes(1_000_000..<1_400_000) { _ in } }
+            await eventually {
+                trackLog.heldLines.contains { $0.track == "drop279skip" && $0.text.contains("retry 1 of 1") }
+            }
+            read.cancel()
+            let result = await read.result
 
-        XCTAssertThrowsError(try result.get())
-        let log = lines(about: "drop279skip")
-        XCTAssertTrue(log.contains { $0.contains("[1000000, 1400000) at 1200000: cancelled while retrying") }, "\(log)")
+            XCTAssertThrowsError(try result.get())
+            let log = lines(about: "drop279skip")
+            XCTAssertTrue(
+                log.contains { $0.contains("[1000000, 1400000) at 1200000: cancelled while retrying") }, "\(log)")
+        }
     }
 
     func testFullyCachedTrackDecodesCompletelyInAirplaneMode() async throws {

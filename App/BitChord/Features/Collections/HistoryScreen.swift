@@ -12,7 +12,7 @@ struct HistoryScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(PlayerController.self) private var player
 
-    private var store: CollectionsStore { CollectionsStore.shared(for: model) }
+    private var store: CollectionsStore { model.collectionsStore }
 
     var body: some View {
         let store = store
@@ -22,14 +22,14 @@ struct HistoryScreen: View {
                 case .loading:
                     ForEach(0..<10, id: \.self) { _ in SongRowSkeleton() }
                 case .error(let message):
-                    MessageState(message: message, actionLabel: L10n.tryAgain) {
+                    MessageState(message: message, actionLabel: tr(.tryAgain)) {
                         Task { await store.loadHistory() }
                     }
                 case .success(let entries):
                     let songs = entries.map(\.song)
                     ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                         CollectionsSongRow(song: entry.song) {
-                            player.play(songs, startAt: index, source: QueueSource(title: L10n.history, type: .history))
+                            player.play(songs, startAt: index, source: QueueSource(title: tr(.history), type: .history))
                         } onMore: {
                             model.router.present(.historySongActions(entry.song, entry.id))
                         }
@@ -40,7 +40,7 @@ struct HistoryScreen: View {
             }
         }
         .collectionsListBottomInset()
-        .navigationTitle(L10n.history)
+        .navigationTitle(tr(.history))
         .navigationBarTitleDisplayMode(.inline)
         .task(id: store.service.listenerKey) { await store.loadHistory() }
         .accessibilityElement(children: .contain)

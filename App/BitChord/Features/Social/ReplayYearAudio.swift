@@ -5,6 +5,7 @@ import Foundation
 import PlaybackPolicy
 import Replay
 import Sources
+import os
 
 // Ports Android's ui/replay/year/ReplayYearAudio.kt with strict isolation from main playback:
 // - Uses two private AVPlayer instances for clip crossfades (never touches PlayerController,
@@ -14,18 +15,19 @@ import Sources
 //   interruption, or a newer user playback command are discarded and never override newer playback.
 
 /// A resolved audio clip ready for the isolated annual Replay deck.
-struct YearClipAsset: @unchecked Sendable {
-    let asset: AVAsset
+struct YearClipAsset: Sendable {
+    private let assetBox: UncheckedSendableBox<AVAsset>
+    var asset: AVAsset { assetBox.value }
     /// Known track duration in milliseconds, when available.
     let durationMs: Int?
 
     init(url: URL, durationMs: Int? = nil) {
-        self.asset = AVURLAsset(url: url)
+        self.assetBox = UncheckedSendableBox(AVURLAsset(url: url))
         self.durationMs = durationMs
     }
 
     init(asset: AVAsset, durationMs: Int? = nil) {
-        self.asset = asset
+        self.assetBox = UncheckedSendableBox(asset)
         self.durationMs = durationMs
     }
 }
@@ -52,7 +54,7 @@ final class YearClipPlayer {
     private var clipPlayStartedAt: ContinuousClock.Instant?
     private var playbackCommandObserverId: UUID?
     private weak var observedMainPlayer: PlayerController?
-    nonisolated(unsafe) private var interruptionObserver: NSObjectProtocol?
+    private let interruptionObserver = OSAllocatedUnfairLock<UncheckedSendableBox<NSObjectProtocol>?>(initialState: nil)
 
     private(set) var guardState = YearStoryPlaybackGuard()
     private(set) var activeVideoId: String?
@@ -76,8 +78,11 @@ final class YearClipPlayer {
     }
 
     deinit {
-        if let token = interruptionObserver {
-            NotificationCenter.default.removeObserver(token)
+        if let box = interruptionObserver.withLock({
+            defer { $0 = nil }
+            return $0
+        }) {
+            NotificationCenter.default.removeObserver(box.value)
         }
     }
 
@@ -147,7 +152,7 @@ final class YearClipPlayer {
                 self?.handleUserPlaybackTakeover()
             }
         }
-        interruptionObserver = NotificationCenter.default.addObserver(
+        let token = NotificationCenter.default.addObserver(
             forName: AVAudioSession.interruptionNotification,
             object: nil,
             queue: .main
@@ -165,6 +170,15 @@ final class YearClipPlayer {
                     break
                 }
             }
+        }
+        let box = UncheckedSendableBox(token)
+        let previous = interruptionObserver.withLock { state -> UncheckedSendableBox<NSObjectProtocol>? in
+            let prev = state
+            state = box
+            return prev
+        }
+        if let previous {
+            NotificationCenter.default.removeObserver(previous.value)
         }
     }
 
@@ -263,9 +277,11 @@ final class YearClipPlayer {
             playbackCommandObserverId = nil
         }
         observedMainPlayer = nil
-        if let token = interruptionObserver {
-            NotificationCenter.default.removeObserver(token)
-            interruptionObserver = nil
+        if let box = interruptionObserver.withLock({
+            defer { $0 = nil }
+            return $0
+        }) {
+            NotificationCenter.default.removeObserver(box.value)
         }
     }
 

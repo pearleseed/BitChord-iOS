@@ -23,7 +23,7 @@ struct BrowseActionsSheet: View {
     @State private var confirmingDelete = false
     @State private var confirmingDeleteDownload = false
 
-    private var store: CollectionsStore { CollectionsStore.shared(for: model) }
+    private var store: CollectionsStore { model.collectionsStore }
 
     /// The page's own rows, when the page's More circle opened this (see
     /// ``CollectionsStore/pageMenuContext``).
@@ -101,18 +101,18 @@ struct BrowseActionsSheet: View {
         BrowseSheetHeader(item: item, songCount: songs.count)
         SheetDivider()
         if fromCard {
-            SheetActionRow(symbol: AppSymbol.play, label: L10n.play, identifier: "browseActions.play") {
+            SheetActionRow(symbol: AppSymbol.play, label: tr(.play), identifier: "browseActions.play") {
                 act { player.play($0, startAt: 0, source: source) }
             }
-            SheetActionRow(symbol: AppSymbol.shuffle, label: L10n.shuffle, identifier: "browseActions.shuffle") {
+            SheetActionRow(symbol: AppSymbol.shuffle, label: tr(.shuffle), identifier: "browseActions.shuffle") {
                 // Shuffle goes on before the queue is built, so it is built shuffled.
                 act { player.shufflePlay($0, source: source) }
             }
         }
-        SheetActionRow(symbol: AppSymbol.playNext, label: L10n.playNext, identifier: "browseActions.playNext") {
+        SheetActionRow(symbol: AppSymbol.playNext, label: tr(.playNext), identifier: "browseActions.playNext") {
             act { player.playNext($0) }
         }
-        SheetActionRow(symbol: AppSymbol.addToQueue, label: L10n.addToQueue, identifier: "browseActions.addToQueue") {
+        SheetActionRow(symbol: AppSymbol.addToQueue, label: tr(.addToQueue), identifier: "browseActions.addToQueue") {
             act { player.addToQueue($0) }
         }
         if remote {
@@ -131,7 +131,7 @@ struct BrowseActionsSheet: View {
             let url = DetailText.shareURL(browseId: item.browseId, type: item.type)
         {
             ShareLink(item: url, subject: Text(item.title)) {
-                SheetActionRowLabel(symbol: AppSymbol.share, label: L10n.share)
+                SheetActionRowLabel(symbol: AppSymbol.share, label: tr(.share))
             }
             .buttonStyle(SheetRowButtonStyle())
             .accessibilityIdentifier("browseActions.share")
@@ -139,7 +139,7 @@ struct BrowseActionsSheet: View {
         if let pinnableId {
             let pinned = settings.pinnedPlaylists.contains(pinnableId)
             SheetActionRow(
-                symbol: pinned ? "pin.slash" : AppSymbol.pin, label: pinned ? L10n.unpin : L10n.pin,
+                symbol: pinned ? "pin.slash" : AppSymbol.pin, label: pinned ? tr(.unpin) : tr(.pin),
                 identifier: "browseActions.pin"
             ) {
                 // Pinning touches only this device's Library order, never the account. Past the cap
@@ -147,7 +147,7 @@ struct BrowseActionsSheet: View {
                 let nowPinned = settings.togglePinnedPlaylist(pinnableId)
                 if !nowPinned && !pinned {
                     player.notice = QueueNotice(
-                        message: L10n.pinnedPlaylistLimit(AppSettings.maxPinnedPlaylists), symbol: AppSymbol.pin)
+                        message: tr(.pinnedPlaylistLimit(AppSettings.maxPinnedPlaylists)), symbol: AppSymbol.pin)
                 }
                 close()
             }
@@ -156,7 +156,7 @@ struct BrowseActionsSheet: View {
             let ready = store.canBeginPlaylistReorder(item.browseId)
             SheetActionRow(
                 symbol: "line.3.horizontal",
-                label: L10n.editOrder,
+                label: tr(.editOrder),
                 value: ready ? nil : store.reorderUnavailableReason(item.browseId),
                 enabled: ready,
                 identifier: "browseActions.editOrder"
@@ -166,10 +166,10 @@ struct BrowseActionsSheet: View {
             }
         }
         if playlist != nil || importedPlaylist != nil {
-            SheetActionRow(symbol: "pencil", label: L10n.rename, identifier: "browseActions.rename") { renaming = true }
+            SheetActionRow(symbol: "pencil", label: tr(.rename), identifier: "browseActions.rename") { renaming = true }
             if confirmingDelete {
                 SheetActionRow(
-                    symbol: "trash.fill", label: L10n.deletePlaylistConfirmation(item.title), tint: .red,
+                    symbol: "trash.fill", label: tr(.deletePlaylistConfirmation(item.title)), tint: .red,
                     identifier: "browseActions.confirmDelete"
                 ) {
                     close()
@@ -180,7 +180,7 @@ struct BrowseActionsSheet: View {
                     }
                 }
             } else {
-                SheetActionRow(symbol: "trash", label: L10n.deletePlaylist, identifier: "browseActions.delete") {
+                SheetActionRow(symbol: "trash", label: tr(.deletePlaylist), identifier: "browseActions.delete") {
                     withAnimation { confirmingDelete = true }
                 }
             }
@@ -188,14 +188,14 @@ struct BrowseActionsSheet: View {
         if let downloadId {
             if confirmingDeleteDownload {
                 SheetActionRow(
-                    symbol: "trash.fill", label: L10n.deleteDownloadConfirmation(item.title), tint: .red,
+                    symbol: "trash.fill", label: tr(.deleteDownloadConfirmation(item.title)), tint: .red,
                     identifier: "browseActions.confirmDeleteDownload"
                 ) {
                     close()
                     store.service.deleteDownloadedCollection(downloadId)
                 }
             } else {
-                SheetActionRow(symbol: "trash", label: L10n.deleteDownload, identifier: "browseActions.deleteDownload")
+                SheetActionRow(symbol: "trash", label: tr(.deleteDownload), identifier: "browseActions.deleteDownload")
                 {
                     withAnimation { confirmingDeleteDownload = true }
                 }
@@ -213,8 +213,8 @@ struct BrowseActionsSheet: View {
         let downloaded = !waiting && !songs.isEmpty && songs.allSatisfy { service.isDownloaded($0.videoId) }
         return SheetActionRow(
             symbol: waiting ? AppSymbol.clock : downloaded ? AppSymbol.check : AppSymbol.download,
-            label: L10n.downloadAll,
-            value: waiting ? L10n.downloading : downloaded ? L10n.downloaded : nil,
+            label: tr(.downloadAll),
+            value: waiting ? tr(.downloading) : downloaded ? tr(.downloaded) : nil,
             identifier: "browseActions.downloadAll"
         ) {
             act { store.downloadAll($0, item: item) }
@@ -276,6 +276,6 @@ struct BrowseSheetHeader: View {
     private var subtitle: String {
         if !item.subtitle.isEmpty { return item.subtitle }
         if let noun = DetailText.label(of: item.type) { return noun.capitalized(with: LanguageBundle.locale) }
-        return songCount > 0 ? L10n.songCountPlural(songCount) : ""
+        return songCount > 0 ? tr(.songCountPlural(songCount)) : ""
     }
 }

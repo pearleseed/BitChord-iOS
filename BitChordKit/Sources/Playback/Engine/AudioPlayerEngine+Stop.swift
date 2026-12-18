@@ -10,7 +10,7 @@ extension AudioPlayerEngine {
         crossfade.onSkipRequested()
         crossfade.release()
         loadGeneration += 1
-        for task in [loadTask, preloadTask, armTask, statsTask] { task?.cancel() }
+        tasks.cancelPlayback()
         active.pause()
         active.clear()
         standby.retire(rate: rate)
@@ -57,8 +57,7 @@ extension AudioPlayerEngine {
     // MARK: - Sleep timer
 
     public func startSleepTimer(_ request: SleepTimerRequest, fadeOut: Bool = false) {
-        sleepTask?.cancel()
-        sleepTask = nil
+        tasks.cancelSleep()
         switch request {
         case .minutes(let minutes):
             sleepTimer = SleepTimerState(presetMinutes: minutes, deadline: clock.now + TimeInterval(minutes) * 60)
@@ -72,8 +71,7 @@ extension AudioPlayerEngine {
     }
 
     public func cancelSleepTimer() {
-        sleepTask?.cancel()
-        sleepTask = nil
+        tasks.cancelSleep()
         sleepTimer = nil
         applySleepGain(1)
         updateAdvancePolicy()
@@ -93,7 +91,7 @@ extension AudioPlayerEngine {
 
     /// Enabling or disabling the fade never moves the original deadline.
     public func setTimedFadeEnabled(_ enabled: Bool) {
-        sleepTask?.cancel()
+        tasks.sleep?.cancel()
         guard let deadline = sleepTimer?.deadline else {
             applySleepGain(1)
             return
@@ -101,7 +99,7 @@ extension AudioPlayerEngine {
         let remaining = deadline - clock.now
         applySleepGain(Float(TimedFade.gain(remainingMs: remaining * 1_000, enabled: enabled)))
         let clock = self.clock
-        sleepTask = Task { [weak self] in
+        tasks.sleep = Task { [weak self] in
             while !Task.isCancelled {
                 let left = deadline - clock.now
                 guard left > 0 else { break }
@@ -166,7 +164,8 @@ extension AudioPlayerEngine {
         if playing, let item = currentItem, let opened = awaitingFirstAudio, opened.itemID == item.id,
             active.current?.playerItem.status == .readyToPlay
         {
-            PlaybackLog.info(
+            trackLog.log(
+                .info, PlaybackLog.category,
                 "first audio for \(item.id) \(TrackLog.ms(since: opened.since))ms after it was asked for",
                 about: item.trackID)
             awaitingFirstAudio = nil
@@ -195,8 +194,8 @@ extension AudioPlayerEngine {
     func sampleStats() {
         guard let entry = active.current, entry.item.id == currentItem?.id else { return }
         publishPipelineFacts(for: entry)
-        statsTask?.cancel()
-        statsTask = Task { [weak self] in
+        tasks.stats?.cancel()
+        tasks.stats = Task { [weak self] in
             let sampled = await PlaybackStatsSampler.sample(
                 itemID: entry.item.id,
                 playerItem: entry.playerItem,

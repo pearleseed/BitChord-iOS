@@ -20,39 +20,39 @@ final class DownloadManagerTests: XCTestCase {
 
     func testTheSummaryCountsWhatIsWaitingDoneAndFailed() {
         let session = DownloadSession()
-        XCTAssertEqual(DownloadManagerSummary.text(for: session.state), L10n.nothingDownloading)
+        XCTAssertEqual(DownloadManagerSummary.text(for: session.state), tr(.nothingDownloading))
         _ = batch(session)
         XCTAssertEqual(
             DownloadManagerSummary.text(for: session.state),
-            [L10n.downloadWaitingCount(2), L10n.downloadDoneCount(1), L10n.downloadFailedCount(1)].joined(
+            [tr(.downloadWaitingCount(2)), tr(.downloadDoneCount(1)), tr(.downloadFailedCount(1))].joined(
                 separator: " · "))
         session.done("v2")
         session.done("v4")
         XCTAssertEqual(
             DownloadManagerSummary.text(for: session.state),
-            [L10n.downloadDoneCount(3), L10n.downloadFailedCount(1)].joined(separator: " · "))
+            [tr(.downloadDoneCount(3)), tr(.downloadFailedCount(1))].joined(separator: " · "))
         session.done("v3")
-        XCTAssertEqual(DownloadManagerSummary.text(for: session.state), L10n.allSongsDownloaded(4))
+        XCTAssertEqual(DownloadManagerSummary.text(for: session.state), tr(.allSongsDownloaded(4)))
 
-        XCTAssertEqual(DownloadManagerSummary.status(of: .running(fraction: 0)), L10n.starting)
-        XCTAssertEqual(DownloadManagerSummary.status(of: .running(fraction: 0.42)), L10n.downloadingProgress(42))
+        XCTAssertEqual(DownloadManagerSummary.status(of: .running(fraction: 0)), tr(.starting))
+        XCTAssertEqual(DownloadManagerSummary.status(of: .running(fraction: 0.42)), tr(.downloadingProgress(42)))
         XCTAssertEqual(DownloadManagerSummary.status(of: .failed(reason: "Nope")), "Nope")
 
         // A queued row on a queue holding for Wi-Fi says why it is sitting still, not a "Queued"
         // that reads as stalled (Android says it in the tap's toast, the row carries it).
-        XCTAssertEqual(DownloadManagerSummary.status(of: .queued), L10n.queued)
+        XCTAssertEqual(DownloadManagerSummary.status(of: .queued), tr(.queued))
         XCTAssertEqual(DownloadManagerSummary.status(of: .queued, waitingForWiFi: true), wifiOnlyWaitingMessage)
         XCTAssertEqual(
             DownloadNotice.queuedRowLabel(waitingForWiFi: true), wifiOnlyWaitingMessage,
             "the song menu's held row says it too (one label for both sheets)")
         XCTAssertEqual(
             DownloadManagerSummary.status(of: .running(fraction: 0.4), waitingForWiFi: true),
-            L10n.downloadingProgress(40), "a running row keeps its percentage")
+            tr(.downloadingProgress(40)), "a running row keeps its percentage")
 
         // The sheet's rows read the same flag the song menu's row does (the service is the seam).
         let fakeService = FakeDownloadsService(library: makeTestDownloadLibrary(self))
         XCTAssertEqual(
-            DownloadManagerSummary.status(of: .queued, waitingForWiFi: fakeService.isWaitingForWiFi), L10n.queued)
+            DownloadManagerSummary.status(of: .queued, waitingForWiFi: fakeService.isWaitingForWiFi), tr(.queued))
         fakeService.isWaitingForWiFi = true
         XCTAssertEqual(
             DownloadManagerSummary.status(of: .queued, waitingForWiFi: fakeService.isWaitingForWiFi),

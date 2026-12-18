@@ -409,7 +409,7 @@ final class CarPlayCoordinator: NSObject {
             }
             return item
         }
-        return CPListTemplate(title: L10n.upNext, sections: [CPListSection(items: items)])
+        return CPListTemplate(title: tr(.upNext), sections: [CPListSection(items: items)])
     }
 
     /// The rows the car can show: a car caps a list (as low as a dozen rows), so a long queue is

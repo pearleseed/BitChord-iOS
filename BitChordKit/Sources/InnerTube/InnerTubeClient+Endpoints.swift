@@ -8,9 +8,15 @@ extension InnerTubeClient {
     // MARK: - Reads
 
     public func browse(_ browseId: String, params: String? = nil) async throws -> InnerTubeJSON {
+        try await browseWithUploads(browseId, params: params).json
+    }
+
+    func browseWithUploads(
+        _ browseId: String, params: String? = nil
+    ) async throws -> (json: InnerTubeJSON, uploads: PrivateUploadContext) {
         var body = InnerTubeJSONObject(["browseId": .string(browseId)])
         if let params { body["params"] = .string(params) }
-        return try await postMusic("browse", body: body)
+        return try await postMusicWithUploads("browse", body: body)
     }
 
     func browseHome() async throws -> InnerTubeJSON {
@@ -22,7 +28,13 @@ extension InnerTubeClient {
     /// rows at a time. The web client passes the token in the body and the older query-string form
     /// is still honoured; both are sent so either is enough.
     public func browseContinuation(_ token: String) async throws -> InnerTubeJSON {
-        try await postMusic(
+        try await browseContinuationWithUploads(token).json
+    }
+
+    func browseContinuationWithUploads(
+        _ token: String
+    ) async throws -> (json: InnerTubeJSON, uploads: PrivateUploadContext) {
+        try await postMusicWithUploads(
             "browse", query: continuationQuery(token), body: InnerTubeJSONObject(["continuation": .string(token)]))
     }
 
@@ -146,14 +158,26 @@ extension InnerTubeClient {
     }
 
     public func search(_ query: String, params: String? = nil) async throws -> InnerTubeJSON {
+        try await searchWithUploads(query, params: params).json
+    }
+
+    func searchWithUploads(
+        _ query: String, params: String? = nil
+    ) async throws -> (json: InnerTubeJSON, uploads: PrivateUploadContext) {
         var body = InnerTubeJSONObject(["query": .string(query)])
         if let params { body["params"] = .string(params) }
-        return try await postMusic("search", body: body)
+        return try await postMusicWithUploads("search", body: body)
     }
 
     /// The next page of a filtered search result.
     public func searchContinuation(_ token: String) async throws -> InnerTubeJSON {
-        try await postMusic(
+        try await searchContinuationWithUploads(token).json
+    }
+
+    func searchContinuationWithUploads(
+        _ token: String
+    ) async throws -> (json: InnerTubeJSON, uploads: PrivateUploadContext) {
+        try await postMusicWithUploads(
             "search", query: continuationQuery(token), body: InnerTubeJSONObject(["continuation": .string(token)]))
     }
 

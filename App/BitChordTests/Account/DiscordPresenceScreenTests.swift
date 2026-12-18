@@ -72,7 +72,7 @@ final class DiscordPresenceScreenTests: XCTestCase {
 
         settings.discordActivityType = "playing"
         settings.discordActivityName = "Night Drive"
-        XCTAssertEqual(DiscordCard.heading(settings), "\(L10n.verbPlaying) Night Drive".uppercased())
+        XCTAssertEqual(DiscordCard.heading(settings), "\(tr(.verbPlaying)) Night Drive".uppercased())
 
         let song = Song(videoId: "khnokW3Mw24", title: "Instant Crush", artist: "Daft Punk")
         XCTAssertEqual(
@@ -116,14 +116,14 @@ final class DiscordPresenceScreenTests: XCTestCase {
         accountHostAndLayOut(DiscordTokenAlert(onDismiss: {}, fetchUser: { _ in nil }).accountTestEnvironment(app))
         accountHostAndLayOut(
             ChoiceAlert(
-                title: L10n.status, message: L10n.statusDialogMessage,
+                title: tr(.status), message: tr(.statusDialogMessage),
                 options: DiscordPresenceStatus.allCases, selected: .idle,
                 label: \.label, detail: { $0.detail },
                 onSelect: { _ in }, onDismiss: {}
             ).accountTestEnvironment(app))
         accountHostAndLayOut(
             TextValueAlert(
-                title: L10n.name, message: "", placeholder: "BitChord", initial: "",
+                title: tr(.name), message: "", placeholder: "BitChord", initial: "",
                 onSave: { _ in }, onDismiss: {}
             ).accountTestEnvironment(app))
         accountHostAndLayOut(DiscordLoginScreen(startsLoading: false).accountTestEnvironment(app))

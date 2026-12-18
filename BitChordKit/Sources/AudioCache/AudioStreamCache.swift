@@ -84,6 +84,7 @@ public final class AudioStreamCache: Sendable {
         Task { await store.applyLimitNow() }
     }
 
+    // SAFETY: Unique process-wide pointer key passed to objc_getAssociatedObject / objc_setAssociatedObject.
     nonisolated(unsafe) private static var loaderAssociation: UInt8 = 0
 
 }

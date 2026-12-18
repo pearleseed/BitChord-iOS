@@ -83,8 +83,8 @@ struct PlayerThinSlider: View {
         // mirrored, the fill grew from the right while the finger was still read from the left.
         .environment(\.layoutDirection, .leftToRight)
         .frame(height: activeHeight + 22)
-        .animation(.spring(response: 0.35, dampingFraction: 0.6), value: dragging)
-        .animation(.easeInOut(duration: 0.45), value: loading)
+        .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.6), value: dragging)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.45), value: loading)
     }
 }
 
@@ -123,6 +123,7 @@ struct PlayerScrubberView: View {
     var showTotalTime = false
 
     @Environment(PlayerController.self) var player
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
     var body: some View {
         let duration = max(player.duration, 0)
@@ -152,17 +153,17 @@ struct PlayerScrubberView: View {
                     Text(trailing)
                 }
                 .font(.caption.weight(.medium).monospacedDigit())
-                .foregroundStyle(.white.opacity(0.55))
+                .foregroundStyle(.white.opacity(AppTheme.foregroundOpacity(0.55, contrast: colorSchemeContrast)))
                 if let badge {
-                    PlayerQualityBadgeView(badge: badge)
+                    PlayerQualityBadgeView(badge: badge, isPlaying: player.playWhenReady)
                         .padding(.horizontal, 44)
                 }
             }
             .offset(y: -9)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(badge.map { "\(L10n.nowPlaying), \($0.playerLabel)" } ?? L10n.nowPlaying)
-        .accessibilityValue("\(labels.elapsed), \(trailing)")
+        .accessibilityLabel(badge.map { "\(tr(.nowPlaying)), \($0.playerLabel)" } ?? tr(.nowPlaying))
+        .accessibilityValue(Text(verbatim: "\(labels.elapsed), \(trailing)"))
         .accessibilityAdjustableAction { direction in
             let step: TimeInterval = 10
             let target = direction == .increment ? player.position + step : max(player.position - step, 0)
@@ -182,18 +183,27 @@ struct PlayerScrubberView: View {
 /// plain labels.
 struct PlayerQualityBadgeView: View {
     let badge: PlaybackQualityBadge
+    var isPlaying = true
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
     var body: some View {
+        let symbolAlpha = AppTheme.foregroundOpacity(badge.shimmers ? 0.7 : 0.45, contrast: colorSchemeContrast)
+        let textAlpha = AppTheme.foregroundOpacity(0.45, contrast: colorSchemeContrast)
         HStack(spacing: 4) {
             Image(systemName: badge.playerSymbol)
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(.white.opacity(badge.shimmers ? 0.7 : 0.45))
+                .foregroundStyle(.white.opacity(symbolAlpha))
             if badge.shimmers {
-                PlayerShimmerText(text: badge.playerLabel, font: .caption.weight(.semibold))
+                PlayerShimmerText(
+                    text: badge.playerLabel,
+                    font: .caption.weight(.semibold),
+                    baseAlpha: AppTheme.foregroundOpacity(0.55, contrast: colorSchemeContrast),
+                    active: isPlaying
+                )
             } else {
                 Text(badge.playerLabel)
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(.white.opacity(0.45))
+                    .foregroundStyle(.white.opacity(textAlpha))
             }
         }
         .lineLimit(1)
@@ -207,15 +217,19 @@ struct PlayerShimmerText: View {
     let text: String
     var font: Font = .caption.weight(.semibold)
     var baseAlpha: Double = 0.55
+    var active = true
 
     @Environment(\.prefersReducedMotion) var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+
+    private var shouldAnimate: Bool { active && !reduceMotion && scenePhase == .active }
 
     var body: some View {
         Text(text)
             .font(font)
             .foregroundStyle(.white.opacity(baseAlpha))
             .overlay {
-                if !reduceMotion {
+                if shouldAnimate {
                     TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
                         GeometryReader { proxy in
                             let width = proxy.size.width
@@ -255,10 +269,18 @@ struct PlayerTransportRow: View {
     var onPlayPause: () -> Void
     var onNext: () -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+    @ScaledMetric(relativeTo: .largeTitle) private var compactSkip: CGFloat = 30
+    @ScaledMetric(relativeTo: .largeTitle) private var regularSkip: CGFloat = 36
+    @ScaledMetric(relativeTo: .largeTitle) private var compactPlay: CGFloat = 40
+    @ScaledMetric(relativeTo: .largeTitle) private var regularPlay: CGFloat = 50
+
     var body: some View {
-        let skip: CGFloat = compact ? 30 : 36
-        let play: CGFloat = compact ? 40 : 50
+        let skip: CGFloat = compact ? compactSkip : regularSkip
+        let play: CGFloat = compact ? compactPlay : regularPlay
         let touch: CGFloat = compact ? 64 : 84
+        let disabledAlpha = colorSchemeContrast == .increased ? 0.55 : 0.3
         HStack {
             Spacer(minLength: 0)
             Button {
@@ -269,8 +291,8 @@ struct PlayerTransportRow: View {
                     width: touch * 0.75, height: touch)
             }
             .disabled(!previousEnabled)
-            .opacity(previousEnabled ? 1 : 0.3)
-            .accessibilityLabel(L10n.widgetPrevious)
+            .opacity(previousEnabled ? 1 : disabledAlpha)
+            .accessibilityLabel(tr(.widgetPrevious))
             .accessibilityIdentifier("nowPlaying.previous")
             Spacer(minLength: 0)
             ZStack {
@@ -283,10 +305,10 @@ struct PlayerTransportRow: View {
                     } label: {
                         Image(systemName: isPlaying ? AppSymbol.pause : AppSymbol.play)
                             .font(.system(size: play))
-                            .contentTransition(.symbolEffect(.replace))
+                            .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                             .frame(width: touch, height: touch)
                     }
-                    .accessibilityLabel(isPlaying ? L10n.pause : L10n.play)
+                    .accessibilityLabel(isPlaying ? tr(.pause) : tr(.play))
                     .accessibilityIdentifier("nowPlaying.playPause")
                 }
             }
@@ -299,20 +321,22 @@ struct PlayerTransportRow: View {
                 Image(systemName: AppSymbol.next).font(.system(size: skip)).frame(width: touch * 0.75, height: touch)
             }
             .disabled(!nextEnabled)
-            .opacity(nextEnabled ? 1 : 0.3)
-            .accessibilityLabel(L10n.widgetNext)
+            .opacity(nextEnabled ? 1 : disabledAlpha)
+            .accessibilityLabel(tr(.widgetNext))
             .accessibilityIdentifier("nowPlaying.next")
             Spacer(minLength: 0)
         }
         .buttonStyle(PlayerGlyphButtonStyle())
         .foregroundStyle(.white)
-        .animation(.easeOut(duration: 0.2), value: previousEnabled)
-        .animation(.easeOut(duration: 0.2), value: nextEnabled)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: previousEnabled)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: nextEnabled)
     }
 }
 
 /// A glyph that dips when pressed, with a soft disc behind it, as Apple Music's transport does.
 struct PlayerGlyphButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .background(
@@ -320,8 +344,10 @@ struct PlayerGlyphButtonStyle: ButtonStyle {
                     .fill(Color.white.opacity(configuration.isPressed ? 0.12 : 0))
                     .padding(6)
             )
-            .scaleEffect(configuration.isPressed ? 0.86 : 1)
-            .animation(.spring(response: 0.3, dampingFraction: 0.6), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.86 : 1)
+            .animation(
+                reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.6), value: configuration.isPressed
+            )
             .contentShape(Rectangle())
     }
 }

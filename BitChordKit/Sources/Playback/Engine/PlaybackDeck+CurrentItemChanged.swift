@@ -33,16 +33,17 @@ extension PlaybackDeck {
                     }
                 }
             },
-            // Bytes arriving while the player waits are what lets it start (see `startIfBuffered`).
+            // Bytes arriving while the player waits let it start (`startIfBuffered`) or end a hold (`resumeIfBytesArrived`).
             entry.playerItem.observe(\.loadedTimeRanges, options: [.new]) { [weak self] _, _ in
-                DispatchQueue.main.async { MainActor.assumeIsolated { self?.startIfBuffered() } }
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        guard let self else { return }
+                        self.startIfBuffered()
+                        self.resumeIfBytesArrived()
+                    }
+                }
             }
         ]
-        // Bytes arriving are what ends a hold.
-        itemObservations[key]?.append(
-            entry.playerItem.observe(\.loadedTimeRanges, options: [.new]) { [weak self] _, _ in
-                DispatchQueue.main.async { MainActor.assumeIsolated { self?.resumeIfBytesArrived() } }
-            })
         let center = NotificationCenter.default
         itemNotifications[key] = [
             center.addObserver(

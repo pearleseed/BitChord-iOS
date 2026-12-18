@@ -1,4 +1,5 @@
 import AVFoundation
+import BitChordTestSupport
 import Foundation
 import XCTest
 
@@ -223,11 +224,7 @@ enum SyntheticAudio {
 
     /// A fresh temporary directory for one test, removed by the test case's teardown block.
     static func temporaryDirectory(for testCase: XCTestCase) throws -> URL {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("AutomixTests-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        testCase.addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
-        return directory
+        try testCase.makeTemporaryDirectory()
     }
 
     /// Zero crossings per second / 2: the dominant frequency of a clean tone.

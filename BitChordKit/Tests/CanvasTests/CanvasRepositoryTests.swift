@@ -157,11 +157,11 @@ final class CanvasRepositoryTests: XCTestCase {
         let (repository, _) = try await self.repository(stub)
         // Slow enough that the second ask arrives while the first is still on the wire.
         stub.register(host: appleHost) { _ in
-            Thread.sleep(forTimeInterval: 0.2)
-            return .text(try CanvasFixture.text("apple-search-inline.json"))
+            .text(try CanvasFixture.text("apple-search-inline.json"), delay: 0.2)
         }
-        async let first = repository.canvasFor(blindingLights)
-        async let second = repository.canvasFor(blindingLights)
+        let track = self.blindingLights
+        async let first = repository.canvasFor(track)
+        async let second = repository.canvasFor(track)
         let found = await [first, second]
 
         XCTAssertNotNil(found[0])
@@ -179,12 +179,11 @@ final class CanvasRepositoryTests: XCTestCase {
             if request.url?.query?.contains("After") == true {
                 return .text(try CanvasFixture.text("apple-search-inline.json"))
             }
-            Thread.sleep(forTimeInterval: 0.4)
-            return .status(404)
+            return .status(404, delay: 0.4)
         }
         let withoutAlbum = Song(videoId: "vid123", title: "Blinding Lights", artist: "The Weeknd")
         let blind = Task { await repository.canvasFor(withoutAlbum) }
-        try await Task.sleep(for: .milliseconds(100))
+        await eventually { stub.requests.contains { $0.url?.host == "amp-api.music.apple.com" } }
 
         let aware = await repository.canvasFor(blindingLights)
         XCTAssertNotNil(aware)

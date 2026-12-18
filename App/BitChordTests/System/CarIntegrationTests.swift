@@ -67,7 +67,7 @@ final class CarIntegrationTests: XCTestCase {
         let root = await library.children(of: CarNodeID.root)
         XCTAssertEqual(root.map(\.id), ["quick_picks", "recents", "playlists", "liked", "more"])
         XCTAssertEqual(
-            root.map(\.title), [L10n.autoQuickPicks, L10n.autoRecents, L10n.playlists, L10n.autoLiked, L10n.more])
+            root.map(\.title), [tr(.autoQuickPicks), tr(.autoRecents), tr(.playlists), tr(.autoLiked), tr(.more)])
         let more = await library.children(of: CarNodeID.more)
         XCTAssertEqual(more.map(\.id), ["downloads", "local_music"])
     }
@@ -78,7 +78,7 @@ final class CarIntegrationTests: XCTestCase {
         let library = CarLibrary(source: source)
         let liked = await library.children(of: CarNodeID.liked)
         XCTAssertEqual(
-            liked, [.info(id: CarNodeID.loginRequired, title: L10n.autoLoginTitle, subtitle: L10n.autoLoginSubtitle)])
+            liked, [.info(id: CarNodeID.loginRequired, title: tr(.autoLoginTitle), subtitle: tr(.autoLoginSubtitle))])
         let playlists = await library.children(of: CarNodeID.playlists)
         XCTAssertEqual(playlists.map(\.id), [CarNodeID.loginRequired])
         XCTAssertFalse(source.calls.contains("liked"), "nothing is fetched for a signed-out account")
@@ -89,10 +89,10 @@ final class CarIntegrationTests: XCTestCase {
         let recents = await library.children(of: CarNodeID.recents)
         XCTAssertEqual(
             recents,
-            [.info(id: "msg:empty_recents", title: L10n.autoEmptyRecentsTitle, subtitle: L10n.autoEmptyRecentsSubtitle)]
+            [.info(id: "msg:empty_recents", title: tr(.autoEmptyRecentsTitle), subtitle: tr(.autoEmptyRecentsSubtitle))]
         )
         let downloads = await library.children(of: CarNodeID.downloads)
-        XCTAssertEqual(downloads.first?.title, L10n.autoEmptyOfflineTitle)
+        XCTAssertEqual(downloads.first?.title, tr(.autoEmptyOfflineTitle))
     }
 
     func testQuickPicksLeaveOutRecentsAndFallBackToTheHomeFeed() async {
@@ -239,23 +239,23 @@ final class CarIntegrationTests: XCTestCase {
         let root = coordinator.makeRootTemplate()
         let tabs = root.templates.compactMap { $0 as? CPListTemplate }
         XCTAssertEqual(tabs.count, min(5, max(2, CPTabBarTemplate.maximumTabCount)))
-        XCTAssertEqual(tabs.first?.tabTitle, L10n.autoQuickPicks)
-        XCTAssertEqual(tabs.last?.tabTitle, L10n.more)
+        XCTAssertEqual(tabs.first?.tabTitle, tr(.autoQuickPicks))
+        XCTAssertEqual(tabs.last?.tabTitle, tr(.more))
 
-        let recents = coordinator.makeList(for: CarNodeID.recents, title: L10n.autoRecents)
+        let recents = coordinator.makeList(for: CarNodeID.recents, title: tr(.autoRecents))
         await waitUntil("recents filled in") { recents.sections.first?.items.count == 2 }
         XCTAssertEqual((recents.sections.first?.items.first as? CPListItem)?.text, "Song r1")
 
-        let liked = coordinator.makeList(for: CarNodeID.liked, title: L10n.autoLiked)
+        let liked = coordinator.makeList(for: CarNodeID.liked, title: tr(.autoLiked))
         await waitUntil("the sign-in row") { liked.sections.first?.items.count == 1 }
         let prompt = try XCTUnwrap(liked.sections.first?.items.first as? CPListItem)
-        XCTAssertEqual(prompt.text, L10n.autoLoginTitle)
+        XCTAssertEqual(prompt.text, tr(.autoLoginTitle))
         XCTAssertFalse(prompt.isEnabled)
 
         XCTAssertEqual(coordinator.nowPlayingButtons(), [.favorite(liked: false), .shuffle(enabled: false)])
         XCTAssertTrue(coordinator.makeButton(.shuffle(enabled: true)) is CPNowPlayingShuffleButton)
         XCTAssertTrue(coordinator.makeButton(.radio) is CPNowPlayingImageButton)
-        XCTAssertEqual(coordinator.makeUpNextTemplate().title, L10n.upNext)
+        XCTAssertEqual(coordinator.makeUpNextTemplate().title, tr(.upNext))
     }
 
     /// CarPlay keeps a tab alive for the whole drive; coming back to it re-reads the folder (Android
@@ -267,9 +267,9 @@ final class CarIntegrationTests: XCTestCase {
         source.liked = [song("l1"), song("l2")]
         let coordinator = CarPlayCoordinator(
             library: CarLibrary(source: source), player: harness.player, isPinnedToOriginal: { _ in false })
-        let liked = coordinator.makeList(for: CarNodeID.liked, title: L10n.autoLiked)
+        let liked = coordinator.makeList(for: CarNodeID.liked, title: tr(.autoLiked))
         await waitUntil("the sign-in row") {
-            (liked.sections.first?.items.first as? CPListItem)?.text == L10n.autoLoginTitle
+            (liked.sections.first?.items.first as? CPListItem)?.text == tr(.autoLoginTitle)
         }
 
         source.signedIn = true
@@ -288,7 +288,7 @@ final class CarIntegrationTests: XCTestCase {
         let chosen = try harness.song("cccccccccc1")
         let coordinator = CarPlayCoordinator(
             library: CarLibrary(source: FakeCarSource()), player: harness.player, isPinnedToOriginal: { _ in false })
-        coordinator.play(chosen, from: L10n.autoRecents, folderId: CarNodeID.recents)
+        coordinator.play(chosen, from: tr(.autoRecents), folderId: CarNodeID.recents)
         XCTAssertEqual(harness.player.currentSong?.videoId, chosen.videoId)
         await waitUntil("playing") { harness.engine.isPlaying }
         XCTAssertEqual(CarPlayCoordinator.sourceType(CarNodeID.recents), .history)

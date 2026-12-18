@@ -6,6 +6,7 @@ import XCTest
 /// `xcodebuild test -workspace BitChord.xcworkspace -scheme BitChord -testPlan BitChordE2E
 /// -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:BitChordUITests/PlayerDockVerifyTests`.
 /// A song comes from the live YouTube Music; the mini player appears whether or not it streams.
+@MainActor
 final class PlayerDockVerifyTests: XCTestCase {
 
 }
@@ -82,7 +83,7 @@ extension PlayerDockVerifyTests {
 
         var seen: [Double] = []
         for step in 0..<8 {
-            Thread.sleep(forTimeInterval: 0.7)
+            RunLoop.current.run(until: Date().addingTimeInterval(0.7))
             if let progress = number("t", in: probe(app)) { seen.append(progress) }
             capture(app, "slow-open-\(step)")
         }
@@ -106,7 +107,7 @@ extension PlayerDockVerifyTests {
         XCTAssertTrue(
             waitForProbe(app, "presented=1 t=1.000", timeout: 20), "the player never came to rest open: \(probe(app))")
         app.buttons["nowPlaying.lyrics"].firstMatch.tap()
-        Thread.sleep(forTimeInterval: 2)
+        _ = waitForProbe(app, "thumb", timeout: 3)
         capture(app, "lyrics-up")
         app.buttons["nowPlaying.close"].firstMatch.tap()
         XCTAssertTrue(
@@ -117,7 +118,7 @@ extension PlayerDockVerifyTests {
         XCTAssertTrue(
             waitForProbe(app, "presented=1 t=1.000", timeout: 20), "the player never came to rest open: \(probe(app))")
         app.buttons["nowPlaying.thumbnail"].firstMatch.tap()
-        Thread.sleep(forTimeInterval: 3)
+        RunLoop.current.run(until: Date().addingTimeInterval(2.5))
         app.buttons["nowPlaying.close"].firstMatch.tap()
         XCTAssertTrue(
             waitForProbe(app, "presented=0", timeout: 30), "the handle did not close the player: \(probe(app))")
@@ -131,10 +132,10 @@ extension PlayerDockVerifyTests {
         mini(app).coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5)).tap()
         XCTAssertTrue(
             waitForProbe(app, "presented=1 t=1.000", timeout: 20), "the player never came to rest open: \(probe(app))")
-        Thread.sleep(forTimeInterval: 3)
+        RunLoop.current.run(until: Date().addingTimeInterval(2.5))
         if app.buttons["nowPlaying.thumbnail"].exists {
             app.buttons["nowPlaying.thumbnail"].firstMatch.tap()
-            Thread.sleep(forTimeInterval: 3)
+            RunLoop.current.run(until: Date().addingTimeInterval(2.5))
         }
         capture(app, "banner-at-rest")
         let landing = try XCTUnwrap(DockSample(probe(app)).art, "no art at rest: \(probe(app))")
@@ -153,7 +154,7 @@ extension PlayerDockVerifyTests {
         try playASong(app)
         XCUIDevice.shared.orientation = .landscapeLeft
         addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
-        Thread.sleep(forTimeInterval: 3)
+        RunLoop.current.run(until: Date().addingTimeInterval(2.0))
         XCTAssertTrue(mini(app).waitForExistence(timeout: 10), "no mini player in landscape")
         capture(app, "landscape-mini")
         let landing = try assertFlightsOnOpenAndClose(app, label: "landscape")
@@ -277,7 +278,7 @@ extension PlayerDockVerifyTests {
             samples.append(sample)
             capture(app, "\(label)-\(step)")
             if end.split(separator: " ").allSatisfy({ sample.raw.contains($0) }) { break }
-            Thread.sleep(forTimeInterval: 0.15)
+            RunLoop.current.run(until: Date().addingTimeInterval(0.15))
         }
         return samples
     }
@@ -298,13 +299,13 @@ extension PlayerDockVerifyTests {
     }
 
     private func waitForProbe(_ app: XCUIApplication, _ needle: String, timeout: TimeInterval = 10) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            let value = probe(app).components(separatedBy: " | ")[0]
-            if needle.split(separator: " ").allSatisfy({ value.contains($0) }) { return true }
-            Thread.sleep(forTimeInterval: 0.2)
+        let tokens = needle.split(separator: " ")
+        let predicate = NSPredicate { _, _ in
+            let value = self.probe(app).components(separatedBy: " | ")[0]
+            return tokens.allSatisfy { value.contains($0) }
         }
-        return false
+        return XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: nil)], timeout: timeout)
+            == .completed
     }
 
     /// A probe value such as `t=0.430 mini=28,700,40,40 art=30,120,330,330 covered=1 presented=1 …`.

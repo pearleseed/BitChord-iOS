@@ -81,7 +81,7 @@ final class PresenceResumeTests: XCTestCase {
         try await eventually("only Track B presence is published") {
             await gateway.allSentPresences().contains { $0.activities?.first??.details == "Track B" }
         }
-        try await Task.sleep(nanoseconds: 100_000_000)
+        await settleAsyncTasks()
 
         let phase1Presences = await gateway.allSentPresences()
         let phase1Titles = phase1Presences.compactMap { $0.activities?.first??.details }
@@ -89,7 +89,7 @@ final class PresenceResumeTests: XCTestCase {
 
         let publishedB = try XCTUnwrap(phase1Presences.last)
         XCTAssertEqual(publishedB.status, "idle")
-        let activityB = try XCTUnwrap(publishedB.activities?.first ?? nil)
+        let activityB = try XCTUnwrap(publishedB.activities?.compactMap { $0 }.first)
         XCTAssertEqual(activityB.name, "Night Drive")
         XCTAssertEqual(activityB.state, "Artist B")
         XCTAssertEqual(activityB.statusDisplayType, DiscordStatusDisplayType.details.rawValue)
@@ -123,7 +123,7 @@ final class PresenceResumeTests: XCTestCase {
 
         artworkGate.release(urlContaining: "c.jpg")
         await gateway.deliverReady(on: 1)
-        try await Task.sleep(nanoseconds: 150_000_000)
+        await settleAsyncTasks(ticks: 16)
 
         let postDisableActivities = await gateway.allSentPresences().flatMap { $0.activities ?? [] }
         XCTAssertTrue(
@@ -154,7 +154,7 @@ final class PresenceResumeTests: XCTestCase {
         }
         observer.playback(progress: songB, positionMs: 50_000, durationMs: 240_000, isPlaying: true)
         observer.reconcileForeground()
-        try await Task.sleep(nanoseconds: 150_000_000)
+        await settleAsyncTasks(ticks: 16)
 
         let postLogoutActivities = await gateway.allSentPresences().flatMap { $0.activities ?? [] }
         XCTAssertTrue(postLogoutActivities.isEmpty, "no activity may be published after logout")
@@ -225,7 +225,7 @@ final class PresenceResumeTests: XCTestCase {
         await gateway.deliverHello(on: connIdx5)
         try await gateway.waitForOp(.resume, on: connIdx5)
         await gateway.deliverResumed(on: connIdx5)
-        try await Task.sleep(nanoseconds: 150_000_000)
+        await settleAsyncTasks(ticks: 16)
 
         let pausedReconcileActivities = await gateway.sentPresences(on: connIdx5).flatMap { $0.activities ?? [] }
         XCTAssertTrue(pausedReconcileActivities.isEmpty, "foreground reconcile while paused must stay cleared")
@@ -278,7 +278,7 @@ final class PresenceResumeTests: XCTestCase {
         }
         let updatedPresence = await gateway.sentPresences(on: 0).last
         let updated = try XCTUnwrap(updatedPresence)
-        let activity = try XCTUnwrap(updated.activities?.first ?? nil)
+        let activity = try XCTUnwrap(updated.activities?.compactMap { $0 }.first)
         XCTAssertEqual(activity.statusDisplayType, DiscordStatusDisplayType.details.rawValue)
         XCTAssertEqual(activity.buttons, [DiscordPresenceClient.defaultButton2])
     }
@@ -367,7 +367,7 @@ final class PresenceResumeTests: XCTestCase {
             await gateway.sentPresences(on: 0).contains { $0.activities?.first??.details == "Track B" }
         }
         await gateway.failHeldSends()
-        try await Task.sleep(nanoseconds: 50_000_000)
+        await settleAsyncTasks()
         let lastTitle = await gateway.sentPresences(on: 0).last?.activities?.first??.details
         XCTAssertEqual(lastTitle, "Track B")
     }
@@ -415,7 +415,7 @@ final class PresenceResumeTests: XCTestCase {
         await gateway.deliverHello(on: 1)
         try await gateway.waitForOp(.resume, on: 1)
         await gateway.deliverResumed(on: 1)
-        try await Task.sleep(nanoseconds: 80_000_000)
+        await settleAsyncTasks()
 
         let replayed = await gateway.sentPresences(on: 1)
         XCTAssertTrue(replayed.isEmpty, "RESUMED while Track B artwork is in flight must not replay Track A")
@@ -461,7 +461,7 @@ final class PresenceResumeTests: XCTestCase {
         try await eventually("Track A published") {
             await gateway.sentPresences(on: 0).contains { $0.activities?.first??.details == "Track A" }
         }
-        try await Task.sleep(nanoseconds: 150_000_000)
+        await settleAsyncTasks()
 
         let presences = await gateway.sentPresences(on: 0)
         XCTAssertEqual(
@@ -498,7 +498,7 @@ final class PresenceResumeTests: XCTestCase {
         // Disable triggers synchronous tearDownClient() -> beginTeardown(); immediately release artwork.
         settings.discordRpcEnabled = false
         artworkGate.release(urlContaining: "a.jpg")
-        try await Task.sleep(nanoseconds: 150_000_000)
+        await settleAsyncTasks(ticks: 16)
 
         let activities = await gateway.allSentPresences().flatMap { $0.activities ?? [] }
         XCTAssertTrue(activities.isEmpty, "suspended Track A must never publish after synchronous beginTeardown")
@@ -511,15 +511,25 @@ final class PresenceResumeTests: XCTestCase {
         timeout: TimeInterval = 5,
         file: StaticString = #filePath,
         line: UInt = #line,
+        _ condition: @escaping @Sendable () async -> Bool
+    ) async throws {
+        try await PresenceResumePoll.until(what, timeout: timeout, file: file, line: line, condition)
+    }
+}
+
+private enum PresenceResumePoll {
+    static func until(
+        isolation: isolated (any Actor)? = #isolation,
+        _ what: String,
+        timeout: TimeInterval = 5,
+        file: StaticString = #filePath,
+        line: UInt = #line,
         _ condition: () async -> Bool
     ) async throws {
-        let deadline = Date().addingTimeInterval(timeout)
-        while !(await condition()) {
-            if Date() > deadline {
-                XCTFail("timed out waiting for \(what)", file: file, line: line)
-                throw CancellationError()
-            }
-            try await Task.sleep(nanoseconds: 15_000_000)
+        let matched = await pollAsync(timeout: timeout, step: .milliseconds(10), condition)
+        if !matched {
+            XCTFail("timed out waiting for \(what)", file: file, line: line)
+            throw CancellationError()
         }
     }
 }
@@ -544,7 +554,7 @@ private actor ControllableGateway {
                 staleGraceNanoseconds: 60_000_000_000
             ),
             makeTransport: { [self] _ in try await self.dial(token: token) },
-            backoffSleep: { ns in try? await Task.sleep(nanoseconds: ns) }
+            backoffSleep: { _ in await Task.yield() }
         )
     }
 
@@ -566,14 +576,9 @@ private actor ControllableGateway {
     func waitForConnectionCount(
         _ count: Int, file: StaticString = #filePath, line: UInt = #line
     ) async throws {
-        let deadline = Date().addingTimeInterval(5)
-        while transports.count < count {
-            if Date() > deadline {
-                XCTFail("timed out waiting for \(count) connections (got \(transports.count))", file: file, line: line)
-                throw CancellationError()
-            }
-            try await Task.sleep(nanoseconds: 10_000_000)
-        }
+        try await PresenceResumePoll.until(
+            "\(count) connections", file: file, line: line
+        ) { self.connectionCount() >= count }
     }
 
     func deliverHello(on index: Int) async {
@@ -607,13 +612,8 @@ private actor ControllableGateway {
     {
         try await waitForConnectionCount(index + 1, file: file, line: line)
         let transport = transports[index]
-        let deadline = Date().addingTimeInterval(5)
-        while !(await transport.sentOps().contains(op)) {
-            if Date() > deadline {
-                XCTFail("timed out waiting for op \(op) on \(index)", file: file, line: line)
-                throw CancellationError()
-            }
-            try await Task.sleep(nanoseconds: 10_000_000)
+        try await PresenceResumePoll.until("op \(op) on \(index)", file: file, line: line) {
+            await transport.sentOps().contains(op)
         }
     }
 
@@ -781,14 +781,9 @@ private final class ControllableArtworkProtocol: URLProtocol {
         func waitForSuspended(
             urlContaining substring: String, file: StaticString = #filePath, line: UInt = #line
         ) async throws {
-            let deadline = Date().addingTimeInterval(5)
-            while lock.withLock({ !held.contains { $0.bodyURL.contains(substring) } }) {
-                if Date() > deadline {
-                    XCTFail("timed out waiting for suspended artwork '\(substring)'", file: file, line: line)
-                    throw CancellationError()
-                }
-                try await Task.sleep(nanoseconds: 10_000_000)
-            }
+            try await PresenceResumePoll.until(
+                "suspended artwork '\(substring)'", file: file, line: line
+            ) { self.lock.withLock { self.held.contains { $0.bodyURL.contains(substring) } } }
         }
 
         func release(urlContaining substring: String) {

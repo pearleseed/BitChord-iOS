@@ -84,7 +84,7 @@ extension PartyClient {
             // longer knows this device — it would keep dialling for as long as the app
             // is open. The ordinary way here is the server having restarted.
             if frame.error == "bad_token" || frame.error == "no_such_party" {
-                Task { await self.leaveParty() }
+                Task { [weak self] in await self?.leaveParty() }
             }
         case .bye:
             // The server has let this membership go. Reconnecting would be answered with
@@ -94,27 +94,40 @@ extension PartyClient {
             if frame.reason == "kicked", let code = storedState.code {
                 store.recordKick(code: code)
             }
-            Task { await self.leaveParty() }
+            Task { [weak self] in await self?.leaveParty() }
         }
+    }
+
+    private struct SyncQueueFrame: Encodable {
+        let type = "syncQueue"
     }
 
     private func sendSyncQueue() {
         // `onFrame` is synchronous; the request goes out on the socket task.
-        guard let socket = webSocket else { return }
-        Task { try? await socket.send(.string("{\"type\":\"syncQueue\"}")) }
+        guard let socket = webSocket,
+            let data = try? JSONEncoder().encode(SyncQueueFrame()),
+            let text = String(data: data, encoding: .utf8)
+        else { return }
+        Task { try? await socket.send(.string(text)) }
     }
 
     // MARK: - REST plumbing
 
     func get<Value: Decodable>(_ urlString: String, token: String? = nil) async throws -> Value {
-        var request = URLRequest(url: URL(string: urlString)!)
+        guard let url = URL(string: urlString) else {
+            throw PartyClientError(code: "__transport__", message: "Invalid party server URL.")
+        }
+        var request = URLRequest(url: url)
         request.httpMethod = "GET"
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         return try await perform(request)
     }
 
     func post<Body: Encodable, Value: Decodable>(_ urlString: String, body: Body) async throws -> Value {
-        var request = URLRequest(url: URL(string: urlString)!)
+        guard let url = URL(string: urlString) else {
+            throw PartyClientError(code: "__transport__", message: "Invalid party server URL.")
+        }
+        var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try encoder.encode(body)

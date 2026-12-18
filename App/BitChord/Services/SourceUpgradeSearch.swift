@@ -7,7 +7,7 @@ import Sources
 /// `upgradeFor` applies its own worth-swapping bar against the floor the policy hands over (as
 /// Android's `lookAgain` passes `waiting.playing`), and the policy's own verdict is applied to the
 /// answer as well.
-final class SourceUpgradeSearch: QualityUpgradeSearching, @unchecked Sendable {
+final class SourceUpgradeSearch: QualityUpgradeSearching, Sendable {
     private let resolver: SourceResolver
     private let registry: SourceRegistry
     private let request: @Sendable () -> StreamRequest

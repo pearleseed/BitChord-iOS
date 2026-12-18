@@ -99,8 +99,8 @@ extension Array where Element == Song {
     var playtime: String? {
         let minutes = reduce(0) { $0 + DetailText.seconds($1.durationText) } / 60
         if minutes <= 0 { return nil }
-        if minutes < 60 { return L10n.minutesShort(minutes) }
-        return L10n.hoursMinutesShort(minutes / 60, minutes % 60)
+        if minutes < 60 { return tr(.minutesShort(minutes)) }
+        return tr(.hoursMinutesShort(minutes / 60, minutes % 60))
     }
 }
 
@@ -141,10 +141,10 @@ struct DetailTrackList {
 /// all there already, else that it didn't work.
 enum PlaylistBatchNotice {
     static func text(added: Int, alreadyThere: Int, failed: Int) -> String {
-        if added > 1 { return L10n.addedToPlaylistsNotice(added) }
-        if added == 1 { return L10n.songAddedToPlaylist }
-        if alreadyThere > 0 && failed == 0 { return L10n.songAlreadyInPlaylist }
-        return L10n.failed
+        if added > 1 { return tr(.addedToPlaylistsNotice(added)) }
+        if added == 1 { return tr(.songAddedToPlaylist) }
+        if alreadyThere > 0 && failed == 0 { return tr(.songAlreadyInPlaylist) }
+        return tr(.failed)
     }
 }
 
@@ -183,7 +183,7 @@ enum DetailText {
         let year = parts.last { $0.count == 4 && $0.allSatisfy(\.isNumber) }
         let kind = parts.first { kindWords.contains($0.lowercased()) }
         let credit = parts.filter { $0 != year && $0 != kind }.joined(separator: ", ")
-        let meta = [kind ?? label(of: type), year, trackCount > 0 ? L10n.trackCountPlural(trackCount) : nil, playtime]
+        let meta = [kind ?? label(of: type), year, trackCount > 0 ? tr(.trackCountPlural(trackCount)) : nil, playtime]
             .compactMap { $0 }
             .joined(separator: " • ")
             .uppercased(with: LanguageBundle.locale)
@@ -192,9 +192,9 @@ enum DetailText {
 
     static func label(of type: BrowseType) -> String? {
         switch type {
-        case .album: return L10n.album
-        case .playlist: return L10n.playlist
-        case .artist: return L10n.artist
+        case .album: return tr(.album)
+        case .playlist: return tr(.playlist)
+        case .artist: return tr(.artist)
         case .other: return nil
         }
     }
@@ -202,10 +202,10 @@ enum DetailText {
     /// "Open album" / "Open artist" / "Open playlist" / "Open" (BrowseActionsSheet.kt).
     static func openLabel(of type: BrowseType) -> String {
         switch type {
-        case .album: return L10n.openAlbum
-        case .artist: return L10n.openArtist
-        case .playlist: return L10n.openPlaylist
-        case .other: return L10n.open
+        case .album: return tr(.openAlbum)
+        case .artist: return tr(.openArtist)
+        case .playlist: return tr(.openPlaylist)
+        case .other: return tr(.open)
         }
     }
 

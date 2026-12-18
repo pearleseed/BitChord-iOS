@@ -39,15 +39,13 @@ extension AudioCacheStore {
         guard length > 0, fetch.persist, let entry = entries[fetch.key], entry.generation == fetch.generation else {
             return
         }
-        let localDescriptor = descriptor(for: entry)
-        if localDescriptor >= 0 {
-            // Bytes before the index that describes them.
-            _ = fcntl(localDescriptor, F_BARRIERFSYNC)
-        }
+        entry.needsBarrierSync = true
         let span = AudioCacheSpan(key: fetch.key, start: fetch.fragmentStart, length: length, touched: timestamp())
         let index = entry.spans.firstIndex(where: { $0.start > span.start }) ?? entry.spans.count
         entry.spans.insert(span, at: index)
-        markDirty(entry, persistNow: true)
+        // Defer barrier fsync and JSON index persistence off hot fragment commits so cold playback
+        // delivers initial frames immediately; flushDirty() issues F_BARRIERFSYNC before index save.
+        markDirty(entry, persistNow: false)
         remove(evicted: evictor.spanAdded(span))
     }
 

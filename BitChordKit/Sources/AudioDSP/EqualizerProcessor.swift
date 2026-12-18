@@ -1,3 +1,4 @@
+import Accelerate
 import Foundation
 import os
 
@@ -34,6 +35,8 @@ import os
 /// path loops with `while` rather than `for … in` a range: unoptimised builds
 /// heap-allocate a range iterator per step, and a Debug build of the app still
 /// runs this code on the audio thread.
+///
+/// SAFETY: Control/render hand-off uses `FloatTripleBuffer`; raw render buffers are touched only by the audio thread.
 public final class EqualizerProcessor: FloatAudioProcessor, @unchecked Sendable {
 
     // Target layout inside a triple-buffer slot.
@@ -61,12 +64,43 @@ public final class EqualizerProcessor: FloatAudioProcessor, @unchecked Sendable 
     /// Which sections are worth running this sub-block, and whether each ran last time.
     let activeSlots: UnsafeMutablePointer<Int>
     let running: UnsafeMutablePointer<Bool>
+    let biquadSetup: vDSP_biquad_Setup?
+    let biquadCoeffs: UnsafeMutablePointer<Float>
+    let biquadDelay: UnsafeMutablePointer<Float>
+    let biquadScratch: UnsafeMutablePointer<Float>
+    static let biquadDelayPerChannel = EqualizerLayout.slotCount * 2 + 2
+    static let biquadScratchCapacity = 4_096
+
+    static let preallocatedChannelCapacity = 8
 
     public init() {
         let slots = EqualizerLayout.slotCount
         targets = FloatTripleBuffer(initial: Self.encode(.off))
         render = .allocate(capacity: 1)
-        render.initialize(to: RenderState())
+        var initial = RenderState()
+        let filterCap = Self.preallocatedChannelCapacity * slots * 2
+        initial.filterState = .allocate(capacity: filterCap)
+        initial.filterState?.initialize(repeating: 0, count: filterCap)
+        initial.filterStateCapacity = filterCap
+        initial.channelGain = .allocate(capacity: Self.preallocatedChannelCapacity)
+        initial.channelGain?.initialize(repeating: 1, count: Self.preallocatedChannelCapacity)
+        initial.channelGainCapacity = Self.preallocatedChannelCapacity
+        render.initialize(to: initial)
+        var initialDoubleCoeffs = [Double](repeating: 0, count: slots * 5)
+        for slot in 0..<slots {
+            initialDoubleCoeffs[slot * 5] = 1
+        }
+        biquadSetup = vDSP_biquad_CreateSetup(initialDoubleCoeffs, vDSP_Length(slots))
+        biquadCoeffs = .allocate(capacity: slots * 5)
+        biquadCoeffs.initialize(repeating: 0, count: slots * 5)
+        for slot in 0..<slots {
+            biquadCoeffs[slot * 5] = 1
+        }
+        let delayTotal = Self.preallocatedChannelCapacity * Self.biquadDelayPerChannel
+        biquadDelay = .allocate(capacity: delayTotal)
+        biquadDelay.initialize(repeating: 0, count: delayTotal)
+        biquadScratch = .allocate(capacity: Self.biquadScratchCapacity)
+        biquadScratch.initialize(repeating: 0, count: Self.biquadScratchCapacity)
         slotBank = .allocate(capacity: slots * 9)
         slotBank.initialize(repeating: 0, count: slots * 9)
         slotFrequency = slotBank
@@ -91,6 +125,10 @@ public final class EqualizerProcessor: FloatAudioProcessor, @unchecked Sendable 
     }
 
     deinit {
+        if let biquadSetup { vDSP_biquad_DestroySetup(biquadSetup) }
+        biquadCoeffs.deallocate()
+        biquadDelay.deallocate()
+        biquadScratch.deallocate()
         render.pointee.filterState?.deallocate()
         render.pointee.channelGain?.deallocate()
         render.deallocate()

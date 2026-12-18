@@ -17,23 +17,25 @@ struct AddonEditorSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("https://my-addon.example.com", text: $model.url)
-                        .keyboardType(.URL)
-                        .textContentType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .disabled(model.busy)
-                        .submitLabel(.done)
-                        .onSubmit { save() }
-                        .accessibilityIdentifier("addonEditor.url")
+                    TextField(text: $model.url, prompt: Text(verbatim: "https://my-addon.example.com")) {
+                        EmptyView()
+                    }
+                    .keyboardType(.URL)
+                    .textContentType(.URL)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .disabled(model.busy)
+                    .submitLabel(.done)
+                    .onSubmit { save() }
+                    .accessibilityIdentifier("addonEditor.url")
                 } footer: {
                     EditorStatus(
-                        status: model.status, isGood: model.statusIsGood, description: L10n.addonUrlDescription)
+                        status: model.status, isGood: model.statusIsGood, description: tr(.addonUrlDescription))
                 }
                 if model.hasQualityChoices {
                     Section {
-                        Picker(L10n.addonQuality, selection: $model.selectedQuality) {
-                            Text(L10n.addonQualityAutomatic).tag(String?.none)
+                        Picker(tr(.addonQuality), selection: $model.selectedQuality) {
+                            Text(tr(.addonQualityAutomatic)).tag(String?.none)
                             ForEach(model.qualityOptions) { option in
                                 Text(option.displayLabel).tag(Optional(option.value))
                             }
@@ -41,16 +43,16 @@ struct AddonEditorSheet: View {
                         .disabled(model.busy)
                         .accessibilityIdentifier("addonEditor.quality")
                     } footer: {
-                        Text(L10n.addonQualityFooter)
+                        Text(tr(.addonQualityFooter))
                     }
                 }
                 Section {
-                    Button(model.busy ? L10n.testing : L10n.test) {
+                    Button(model.busy ? tr(.testing) : tr(.test)) {
                         Task { await model.run(save: false) }
                     }
                     .disabled(!model.canSubmit)
                     if !model.isNew {
-                        Button(L10n.removeSource, role: .destructive) {
+                        Button(tr(.removeSource), role: .destructive) {
                             model.remove()
                             dismiss()
                             onDone()
@@ -63,10 +65,10 @@ struct AddonEditorSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.cancel) { dismiss() }.disabled(model.busy)
+                    Button(tr(.cancel)) { dismiss() }.disabled(model.busy)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.save) { save() }.disabled(!model.canSubmit)
+                    Button(tr(.save)) { save() }.disabled(!model.canSubmit)
                 }
             }
             .interactiveDismissDisabled(model.busy)
@@ -122,7 +124,7 @@ struct ServerEditorSheet: View {
                     EditorStatus(status: status, isGood: statusIsGood, description: kind.description)
                 }
                 Section {
-                    Button(testing ? L10n.testing : L10n.test) {
+                    Button(testing ? tr(.testing) : tr(.test)) {
                         guard let test else { return }
                         testing = true
                         status = nil
@@ -140,10 +142,10 @@ struct ServerEditorSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.cancel) { dismiss() }.disabled(testing)
+                    Button(tr(.cancel)) { dismiss() }.disabled(testing)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.save) {
+                    Button(tr(.save)) {
                         onSave(values)
                         dismiss()
                     }

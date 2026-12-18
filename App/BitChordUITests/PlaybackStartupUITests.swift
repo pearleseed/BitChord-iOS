@@ -1,6 +1,7 @@
 import XCTest
 
 /// Run on a fresh, signed-out simulator. The second pass keeps the same process and caches.
+@MainActor
 final class PlaybackStartupUITests: XCTestCase {
     func testTwentySearchHitsStartWithinThreeSeconds() {
         let app = XCUIApplication()

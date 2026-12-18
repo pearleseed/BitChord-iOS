@@ -93,7 +93,8 @@ final class NetworkSourceWiringTests: XCTestCase {
                 headers: headers.merging(["Content-Range": "bytes \(bounds[0])-\(end)/\(audio.count)"]) { $1 },
                 body: audio.subdata(in: bounds[0]..<(end + 1)))
         }
-        try await server.start(for: self)
+        try await server.start()
+        addTeardownBlock { server.stop() }
         let settings = makeTestSettings()
         let app = makeAppModel(self, settings: settings)
         let row = WebDavConfig.songFor(

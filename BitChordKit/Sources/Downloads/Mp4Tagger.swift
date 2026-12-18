@@ -77,6 +77,227 @@ public enum Mp4Tagger {
         return Data(output)
     }
 
+    /// Streams an M4A/MP4 file from `source` to `destination` using constant memory (copying large
+    /// `mdat` payloads in 256 KB `FileHandle` chunks instead of double-buffering the whole file in
+    /// RAM), while computing the exact same `udta`/`stco`/`co64`/`tfhd`/`tfra` rewrite as `tag(_:)`.
+    public static func tagStreaming(
+        from source: URL,
+        to destination: URL,
+        title: String,
+        artist: String,
+        album: String?,
+        lyrics: String?,
+        cover: Data?,
+        coverIsPng: Bool,
+        wordLyrics: String? = nil
+    ) -> Bool {
+        let items = buildItems(
+            title: title, artist: artist, album: album, lyrics: lyrics, cover: cover,
+            coverIsPng: coverIsPng, wordLyrics: wordLyrics)
+        guard !items.isEmpty else { return false }
+        guard let reader = try? FileHandle(forReadingFrom: source) else { return false }
+        defer { try? reader.close() }
+        guard let endPos = try? reader.seekToEnd() else { return false }
+        let totalSize = Int(endPos)
+        guard totalSize >= 8 else { return false }
+
+        // Read top-level box headers only (8-16 bytes each) to locate `moov` and sparse `moof`/`mfra`.
+        let topBoxes = parseTopLevelStream(reader: reader, totalSize: totalSize)
+        guard let moov = topBoxes.first(where: { $0.type == "moov" }) else { return false }
+        guard moov.size <= 32 * 1024 * 1024 else { return false }
+        guard let moovData = readSlice(reader: reader, offset: moov.offset, length: moov.size) else { return false }
+        let moovBytes = [UInt8](moovData)
+
+        let localMoov = BoxRef(
+            offset: 0, headerLen: moov.headerLen, size: moov.size, rawSize32: moov.rawSize32, type: moov.type)
+        let children = parseBoxes(moovBytes, localMoov.contentOffset, localMoov.end)
+        let existing = children.first { $0.type == "udta" }
+        var keptChildren: [UInt8] = []
+        var keptItems: [[UInt8]] = []
+        if let existing {
+            for child in parseBoxes(moovBytes, existing.contentOffset, existing.end) {
+                if child.type == "meta" {
+                    keptItems = existingItems(moovBytes, meta: child)
+                } else {
+                    keptChildren += moovBytes[child.offset..<child.end]
+                }
+            }
+        }
+        let udta = box("udta", keptChildren + metaAtom(ilstAtom(keptItems + items)))
+
+        let localReplaceStart = existing?.offset ?? localMoov.end
+        let localReplaceEnd = existing?.end ?? localMoov.end
+        let replaceEnd = moov.offset + localReplaceEnd
+        let delta = udta.count - (localReplaceEnd - localReplaceStart)
+
+        var newMoov = [UInt8]()
+        newMoov.reserveCapacity(moovBytes.count + max(delta, 0))
+        newMoov += moovBytes[0..<localReplaceStart]
+        newMoov += udta
+        newMoov += moovBytes[localReplaceEnd...]
+
+        if moov.rawSize32 != 0 {
+            let newSize = Int64(moov.size) + Int64(delta)
+            if moov.headerLen == 16 {
+                writeU64(&newMoov, 8, UInt64(newSize))
+            } else {
+                guard newSize <= Int64(UInt32.max) else { return false }
+                writeU32(&newMoov, 0, UInt32(newSize))
+            }
+        }
+
+        let threshold = UInt64(replaceEnd)
+        func movedInMoov(_ localPos: Int) -> Int {
+            localPos < localReplaceStart ? localPos : localPos + delta
+        }
+        func shifted(_ value: UInt64) -> UInt64 {
+            value >= threshold ? UInt64(Int64(value) + Int64(delta)) : value
+        }
+
+        var offsetBoxes: [BoxRef] = []
+        collectOffsetBoxes(moovBytes, localMoov, &offsetBoxes)
+        for table in offsetBoxes {
+            let base = table.contentOffset + 4
+            guard base + 4 <= table.end else { continue }
+            let count = Int(readU32(moovBytes, base))
+            var point = base + 4
+            let width = table.type == "co64" ? 8 : 4
+            guard count >= 0, point + count * width <= table.end else { return false }
+            for _ in 0..<count {
+                if width == 4 {
+                    let value = shifted(UInt64(readU32(moovBytes, point)))
+                    guard value <= UInt64(UInt32.max) else { return false }
+                    writeU32(&newMoov, movedInMoov(point), UInt32(value))
+                } else {
+                    writeU64(&newMoov, movedInMoov(point), shifted(readU64(moovBytes, point)))
+                }
+                point += width
+            }
+        }
+
+        // Collect patched sparse offsets for `moof`/`mfra` boxes appearing after `moov`.
+        var patchedPostMoovBoxes: [(offset: Int, bytes: [UInt8])] = []
+        for top in topBoxes where top.offset >= moov.end && (top.type == "moof" || top.type == "mfra") {
+            guard top.size <= 32 * 1024 * 1024,
+                let rawTop = readSlice(reader: reader, offset: top.offset, length: top.size)
+            else { return false }
+            var topBytes = [UInt8](rawTop)
+            let localTop = BoxRef(
+                offset: 0, headerLen: top.headerLen, size: top.size, rawSize32: top.rawSize32, type: top.type)
+            if top.type == "moof" {
+                for traf in parseBoxes(topBytes, localTop.contentOffset, localTop.end) where traf.type == "traf" {
+                    for tfhd in parseBoxes(topBytes, traf.contentOffset, traf.end) where tfhd.type == "tfhd" {
+                        let flags = readU32(topBytes, tfhd.contentOffset) & 0x00FF_FFFF
+                        let field = tfhd.contentOffset + 8
+                        if flags & 0x1 != 0, field + 8 <= tfhd.end {
+                            writeU64(&topBytes, field, shifted(readU64(topBytes, field)))
+                        }
+                    }
+                }
+            } else {
+                let originalTopBytes = topBytes
+                for tfra in parseBoxes(originalTopBytes, localTop.contentOffset, localTop.end) where tfra.type == "tfra"
+                {
+                    let ok = patchTfra(originalTopBytes, tfra, into: &topBytes, moved: { $0 }, shifted: shifted)
+                    guard ok else { return false }
+                }
+            }
+            patchedPostMoovBoxes.append((top.offset, topBytes))
+        }
+
+        FileManager.default.createFile(atPath: destination.path(percentEncoded: false), contents: nil)
+        guard let writer = try? FileHandle(forWritingTo: destination) else { return false }
+        defer { try? writer.close() }
+
+        let chunkSize = 256 * 1024
+        do {
+            try copyRange(reader: reader, writer: writer, start: 0, end: moov.offset, chunkSize: chunkSize)
+            try writer.write(contentsOf: newMoov)
+            var cursor = moov.end
+            for patched in patchedPostMoovBoxes {
+                if patched.offset > cursor {
+                    try copyRange(
+                        reader: reader, writer: writer, start: cursor, end: patched.offset, chunkSize: chunkSize)
+                }
+                try writer.write(contentsOf: patched.bytes)
+                cursor = patched.offset + patched.bytes.count
+            }
+            if cursor < totalSize {
+                try copyRange(reader: reader, writer: writer, start: cursor, end: totalSize, chunkSize: chunkSize)
+            }
+            try writer.synchronize()
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private static func buildItems(
+        title: String,
+        artist: String,
+        album: String?,
+        lyrics: String?,
+        cover: Data?,
+        coverIsPng: Bool,
+        wordLyrics: String?
+    ) -> [[UInt8]] {
+        var items: [[UInt8]] = []
+        if !title.isBlank { items.append(textItem("\u{A9}nam", title)) }
+        if !artist.isBlank { items.append(textItem("\u{A9}ART", artist)) }
+        if let album, !album.isBlank { items.append(textItem("\u{A9}alb", album)) }
+        if let lyrics, !lyrics.isBlank { items.append(textItem("\u{A9}lyr", lyrics)) }
+        if let wordLyrics, !wordLyrics.isBlank { items.append(freeformItem(name: wordLyricsField, text: wordLyrics)) }
+        if let cover, !cover.isEmpty { items.append(coverItem([UInt8](cover), isPng: coverIsPng)) }
+        return items
+    }
+
+    private static func parseTopLevelStream(reader: FileHandle, totalSize: Int) -> [BoxRef] {
+        var out: [BoxRef] = []
+        var pos = 0
+        while pos + 8 <= totalSize {
+            guard let header = readSlice(reader: reader, offset: pos, length: min(16, totalSize - pos)),
+                header.count >= 8
+            else { break }
+            let hdrBytes = [UInt8](header)
+            let size32 = readU32(hdrBytes, 0)
+            let type = fourCC(hdrBytes, 4)
+            var headerLen = 8
+            var size = UInt64(size32)
+            if size32 == 1 {
+                if hdrBytes.count < 16 { break }
+                size = readU64(hdrBytes, 8)
+                headerLen = 16
+            } else if size32 == 0 {
+                size = UInt64(totalSize - pos)
+            }
+            if size < UInt64(headerLen) || size > UInt64(totalSize - pos) { break }
+            out.append(BoxRef(offset: pos, headerLen: headerLen, size: Int(size), rawSize32: size32, type: type))
+            pos += Int(size)
+        }
+        return out
+    }
+
+    private static func readSlice(reader: FileHandle, offset: Int, length: Int) -> Data? {
+        guard length >= 0, (try? reader.seek(toOffset: UInt64(offset))) != nil else { return nil }
+        return try? reader.read(upToCount: length)
+    }
+
+    private static func copyRange(
+        reader: FileHandle, writer: FileHandle, start: Int, end: Int, chunkSize: Int
+    ) throws {
+        guard end > start else { return }
+        try reader.seek(toOffset: UInt64(start))
+        var remaining = end - start
+        while remaining > 0 {
+            let count = min(remaining, chunkSize)
+            guard let chunk = try reader.read(upToCount: count), !chunk.isEmpty else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            try writer.write(contentsOf: chunk)
+            remaining -= chunk.count
+        }
+    }
+
     // MARK: Rewrite
 
     private static func rewrite(_ bytes: [UInt8], moov: BoxRef, items: [[UInt8]]) -> [UInt8]? {

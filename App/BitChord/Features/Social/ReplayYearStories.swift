@@ -356,7 +356,7 @@ struct ReplayYearStories: View {
             VStack(spacing: 14) {
                 ProgressView()
                     .tint(.white)
-                Text(L10n.replayYearBuilding)
+                Text(tr(.replayYearBuilding))
                     .font(.headline.weight(.semibold))
                     .foregroundStyle(.white)
             }
@@ -389,22 +389,22 @@ struct ReplayYearStories: View {
                     story.toggleMuted()
                 } label: {
                     Image(systemName: story.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.callout.weight(.semibold))
                         .foregroundStyle(.white)
-                        .frame(width: 40, height: 40)
+                        .frame(width: 44, height: 44)
                         .background(.black.opacity(0.35), in: Circle())
                 }
-                .accessibilityLabel(story.muted ? L10n.replayYearUnmute : L10n.replayYearMute)
+                .accessibilityLabel(story.muted ? tr(.replayYearUnmute) : tr(.replayYearMute))
                 .accessibilityIdentifier("replayYear.mute")
 
                 Button(action: onClose) {
                     Image(systemName: "xmark")
-                        .font(.system(size: 16, weight: .bold))
+                        .font(.callout.weight(.bold))
                         .foregroundStyle(.white)
-                        .frame(width: 40, height: 40)
+                        .frame(width: 44, height: 44)
                         .background(.black.opacity(0.35), in: Circle())
                 }
-                .accessibilityLabel(L10n.close)
+                .accessibilityLabel(tr(.close))
                 .accessibilityIdentifier("replayYear.close")
             }
             .padding(.horizontal, 16)
@@ -418,12 +418,12 @@ struct ReplayYearStories: View {
                     shareSlide = story.slide
                 } label: {
                     Image(systemName: "square.and.arrow.up")
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.body.weight(.semibold))
                         .foregroundStyle(.white)
                         .frame(width: 44, height: 44)
                         .background(.black.opacity(0.4), in: Circle())
                 }
-                .accessibilityLabel(L10n.share)
+                .accessibilityLabel(tr(.share))
                 .accessibilityIdentifier("replayYear.share")
             }
             .padding(.horizontal, 18)
@@ -520,7 +520,7 @@ struct ReplayYearButton: View {
                     .font(.caption.weight(.black))
                     .tracking(0.6)
                 Image(systemName: "play.fill")
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.caption2.weight(.bold))
             }
             .foregroundStyle(.white)
             .padding(.horizontal, 11)
@@ -534,7 +534,7 @@ struct ReplayYearButton: View {
             )
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(L10n.replayYearOpen(String(year)))
+        .accessibilityLabel(tr(.replayYearOpen(String(year))))
         .accessibilityIdentifier("home.replayYearButton")
     }
 }

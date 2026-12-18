@@ -91,7 +91,7 @@ func makeSettingsTestRegistry(
         deviceCodecs: .fixed(true),
         dolbyAtmosEnabled: { true },
         manifestFiles: SourceManifestFiles(
-            directory: FileManager.default.temporaryDirectory
+            directory: URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
                 .appending(path: "settings-manifests-\(UUID().uuidString)", directoryHint: .isDirectory))
     )
     let registry = SourceRegistry(store: nil, environment: environment)
@@ -197,11 +197,9 @@ extension UIView {
 /// a setting changed) a moment to report `expected`.
 @MainActor
 func settledRenderedValues<V: View>(_ host: UIHostingController<V>, until expected: String) async -> [String] {
-    for _ in 0..<20 {
-        host.view.layoutIfNeeded()
-        let values = host.view.renderedValues
-        if values.contains(expected) { return values }
-        try? await Task.sleep(for: .milliseconds(100))
+    host.view.layoutIfNeeded()
+    _ = await pollOnMain(timeout: 2, step: .milliseconds(50), layout: host.view) {
+        host.view.renderedValues.contains(expected)
     }
     return host.view.renderedValues
 }

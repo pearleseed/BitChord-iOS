@@ -20,7 +20,7 @@ struct ExploreScreen: View {
                 case .loading:
                     ExploreSkeleton()
                 case .error(let message):
-                    BrowseMessage(message: message, actionTitle: L10n.retry) { reload() }
+                    BrowseMessage(message: message, actionTitle: tr(.retry)) { reload() }
                 case .success(let sections):
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(sections, id: \.title) { section in
@@ -37,7 +37,7 @@ struct ExploreScreen: View {
                 if let first, BrowseDebugLaunch.take("moodGenre") != nil { model.router.open(.moodGenre(first)) }
             }
         #endif
-        .navigationTitle(L10n.explore)
+        .navigationTitle(tr(.explore))
         .navigationBarTitleDisplayMode(.large)
         .task {
             guard !explore.hasLoaded else { return }

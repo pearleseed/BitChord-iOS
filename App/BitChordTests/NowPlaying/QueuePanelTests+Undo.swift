@@ -50,9 +50,9 @@ extension QueuePanelTests {
         XCTAssertEqual(player.songs.compactMap(\.queueEntryId), Array(expectedEntryIds.prefix(3)))
         XCTAssertEqual(try XCTUnwrap(player.queueUndo?.entryIds), [expectedEntryIds[3]])
 
-        let undoButton = await host.view.control(identifier: "queue.undo", label: L10n.undo)
+        let undoButton = await host.view.control(identifier: "queue.undo", label: tr(.undo))
         let button = try XCTUnwrap(undoButton, "undo button not rendered: \(host.view.renderedLabels)")
-        XCTAssertTrue(host.view.renderedLabels.contains(L10n.queueUndoRemovedSong(dupContext.title)))
+        XCTAssertTrue(host.view.renderedLabels.contains(tr(.queueUndoRemovedSong(dupContext.title))))
         XCTAssertTrue(button.accessibilityActivate(), "tapping the Undo button failed")
 
         await waitUntil("undo restores the second duplicate") {
@@ -92,11 +92,11 @@ extension QueuePanelTests {
         // Clear user queue -> localized bar -> tap Undo -> restored intact.
         XCTAssertEqual(player.clearQueue(), .done)
         XCTAssertTrue(player.sections.user.isEmpty)
-        let clearControl = await host.view.control(identifier: "queue.undo", label: L10n.undo)
+        let clearControl = await host.view.control(identifier: "queue.undo", label: tr(.undo))
         let clearUndoButton = try XCTUnwrap(
             clearControl,
             "clear undo button missing: \(host.view.renderedLabels)")
-        XCTAssertTrue(host.view.renderedLabels.contains(L10n.queueUndoClearedQueue))
+        XCTAssertTrue(host.view.renderedLabels.contains(tr(.queueUndoClearedQueue)))
         XCTAssertTrue(clearUndoButton.accessibilityActivate())
         await waitUntil("clear undo restores user queue") {
             player.queueUndo == nil && player.songs.count == 4
@@ -110,11 +110,11 @@ extension QueuePanelTests {
         // Bulk remove -> localized count -> tap Undo -> restored intact.
         XCTAssertEqual(player.remove(at: IndexSet([1, 3])), .done)
         XCTAssertEqual(player.songs.count, 2)
-        let bulkControl = await host.view.control(identifier: "queue.undo", label: L10n.undo)
+        let bulkControl = await host.view.control(identifier: "queue.undo", label: tr(.undo))
         let bulkUndoButton = try XCTUnwrap(
             bulkControl,
             "bulk undo button missing: \(host.view.renderedLabels)")
-        XCTAssertTrue(host.view.renderedLabels.contains(L10n.queueUndoRemovedCount(2)))
+        XCTAssertTrue(host.view.renderedLabels.contains(tr(.queueUndoRemovedCount(2))))
         XCTAssertTrue(bulkUndoButton.accessibilityActivate())
         await waitUntil("bulk undo restores both removed rows") {
             player.queueUndo == nil && player.songs.count == 4
@@ -133,11 +133,11 @@ extension QueuePanelTests {
         let withHistoryEntryIds = player.songs.compactMap(\.queueEntryId)
         XCTAssertEqual(player.clearPlayedHistory(), .done)
         XCTAssertEqual(player.currentIndex, 0)
-        let historyControl = await host.view.control(identifier: "queue.undo", label: L10n.undo)
+        let historyControl = await host.view.control(identifier: "queue.undo", label: tr(.undo))
         let historyUndoButton = try XCTUnwrap(
             historyControl,
             "history undo button missing: \(host.view.renderedLabels)")
-        XCTAssertTrue(host.view.renderedLabels.contains(L10n.queueUndoClearedHistory))
+        XCTAssertTrue(host.view.renderedLabels.contains(tr(.queueUndoClearedHistory)))
         XCTAssertTrue(historyUndoButton.accessibilityActivate())
         await waitUntil("history undo restores played entry") {
             player.queueUndo == nil && player.currentIndex == 1

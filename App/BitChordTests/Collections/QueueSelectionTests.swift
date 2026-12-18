@@ -160,8 +160,9 @@ final class QueueSelectionTests: XCTestCase {
         CollectionsStore.install(store, for: model)
 
         // 1) Pre-cancelled save task writes nothing to either store.
+        let gate = AppAsyncSignal()
         let cancelledTask = Task {
-            try? await Task.sleep(for: .milliseconds(100))
+            await gate.wait()
             return await QueueSelection.save(
                 songs: [onlineSong, localSong],
                 toOnlinePlaylists: [targetOnline],
@@ -173,6 +174,7 @@ final class QueueSelectionTests: XCTestCase {
             )
         }
         cancelledTask.cancel()
+        await gate.signal()
         _ = await cancelledTask.value
 
         XCTAssertTrue(fakeCollections.added.isEmpty)
@@ -197,7 +199,7 @@ final class QueueSelectionTests: XCTestCase {
         XCTAssertTrue(fakeCollections.added.isEmpty)
         XCTAssertTrue(context.service.localPlaylists.playlist(id: targetLocal.id)?.trackIDs.isEmpty ?? false)
 
-        let cancelControl = await host.view.control(identifier: "picker.cancel", label: L10n.cancel)
+        let cancelControl = await host.view.control(identifier: "picker.cancel", label: tr(.cancel))
         let cancelButton = try XCTUnwrap(cancelControl, "cancel button missing: \(host.view.renderedLabels)")
         XCTAssertTrue(cancelButton.accessibilityActivate())
         await waitUntil("cancel closes sheet") { model.router.sheet == nil }
@@ -245,11 +247,11 @@ final class QueueSelectionTests: XCTestCase {
         let onlineRow = try XCTUnwrap(onlineControl)
         XCTAssertTrue(onlineRow.accessibilityActivate())
 
-        let addControl = await host.view.control(identifier: "picker.add", label: L10n.addToPlaylistsCount(2))
+        let addControl = await host.view.control(identifier: "picker.add", label: tr(.addToPlaylistsCount(2)))
         let addButton = try XCTUnwrap(addControl, "add button missing: \(host.view.renderedLabels)")
         XCTAssertTrue(addButton.accessibilityActivate())
 
-        let doneControl = await host.view.control(identifier: "picker.done", label: L10n.done)
+        let doneControl = await host.view.control(identifier: "picker.done", label: tr(.done))
         let doneButton = try XCTUnwrap(
             doneControl, "summary panel did not render: \(host.view.renderedLabels)")
 
@@ -260,15 +262,15 @@ final class QueueSelectionTests: XCTestCase {
 
         // Separate distinct counts: Local (1 added, 3 skipped, 0 failed) vs Online (2 added, 2 skipped, 0 failed).
         let labels = host.view.renderedLabels.joined(separator: " | ")
-        XCTAssertTrue(labels.contains(L10n.offlinePlaylists), "missing offline heading in \(labels)")
-        XCTAssertTrue(labels.contains(L10n.onlinePlaylists), "missing online heading in \(labels)")
-        XCTAssertTrue(labels.contains(L10n.playlistSaveCounts(1, 3, 0)), "missing local counts in \(labels)")
-        XCTAssertTrue(labels.contains(L10n.playlistSaveCounts(2, 2, 0)), "missing online counts in \(labels)")
+        XCTAssertTrue(labels.contains(tr(.offlinePlaylists)), "missing offline heading in \(labels)")
+        XCTAssertTrue(labels.contains(tr(.onlinePlaylists)), "missing online heading in \(labels)")
+        XCTAssertTrue(labels.contains(tr(.playlistSaveCounts(1, 3, 0))), "missing local counts in \(labels)")
+        XCTAssertTrue(labels.contains(tr(.playlistSaveCounts(2, 2, 0))), "missing online counts in \(labels)")
         XCTAssertEqual(
             model.player.notice?.message,
             [
-                L10n.playlistDestinationLocalSummary(1, 3, 0),
-                L10n.playlistDestinationOnlineSummary(2, 2, 0)
+                tr(.playlistDestinationLocalSummary(1, 3, 0)),
+                tr(.playlistDestinationOnlineSummary(2, 2, 0))
             ].joined(separator: "\n")
         )
 
@@ -299,22 +301,22 @@ final class QueueSelectionTests: XCTestCase {
             model: model, inNavigation: false, inScene: true, settle: 0.6
         )
 
-        let favControl = await host.view.control(identifier: "picker.localPlaylist", label: L10n.localFavorites)
+        let favControl = await host.view.control(identifier: "picker.localPlaylist", label: tr(.localFavorites))
         let favRow = try XCTUnwrap(favControl, "Local Favorites missing: \(host.view.renderedLabels)")
         XCTAssertTrue(favRow.accessibilityActivate())
 
-        let addControl = await host.view.control(identifier: "picker.add", label: L10n.addToPlaylistsCount(1))
+        let addControl = await host.view.control(identifier: "picker.add", label: tr(.addToPlaylistsCount(1)))
         let addButton = try XCTUnwrap(addControl)
         XCTAssertTrue(addButton.accessibilityActivate())
 
-        let doneControl = await host.view.control(identifier: "picker.done", label: L10n.done)
+        let doneControl = await host.view.control(identifier: "picker.done", label: tr(.done))
         _ = try XCTUnwrap(doneControl, "summary did not render: \(host.view.renderedLabels)")
 
         XCTAssertEqual(downloadsService.localPlaylists.favorites.trackIDs, [localSong.videoId])
         XCTAssertTrue(fakeCollections.added.isEmpty)
         let labels = host.view.renderedLabels.joined(separator: " | ")
-        XCTAssertTrue(labels.contains(L10n.playlistSaveCounts(1, 1, 0)), "missing signed-out counts in \(labels)")
-        XCTAssertFalse(labels.contains(L10n.playlistSaveCounts(0, 0, 1)), "unexpected failure in \(labels)")
+        XCTAssertTrue(labels.contains(tr(.playlistSaveCounts(1, 1, 0))), "missing signed-out counts in \(labels)")
+        XCTAssertFalse(labels.contains(tr(.playlistSaveCounts(0, 0, 1))), "unexpected failure in \(labels)")
     }
 
     func testAddQueueSongsAndAddToPlaylistFetchAllSongsOnPartialPageAndFailOnTransientNetworkError() async throws {

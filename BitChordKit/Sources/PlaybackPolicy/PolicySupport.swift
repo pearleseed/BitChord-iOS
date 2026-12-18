@@ -1,3 +1,4 @@
+import BitChordCore
 import Foundation
 import Observation
 
@@ -31,92 +32,7 @@ func onMainThread(_ body: @escaping @Sendable () -> Void) {
     }
 }
 
-/// Waits for `task`'s value, but gives up and returns nil as soon as the *waiting* task is
-/// cancelled, leaving `task` itself running.
-///
-/// Kotlin's `Deferred.await()` behaves like this and `Task.value` does not: awaiting a task's value
-/// cannot be interrupted, so a second look that inherited a slow lookup would hold its caller for
-/// as long as the lookup took even after the queue had moved on. The lookup is not cancelled here
-/// on purpose — it belongs to whoever started it (see ``QualityUpgrade/forget(_:)``).
-func awaitUnlessCancelled<T: Sendable>(_ task: Task<T?, Never>) async -> T? {
-    if Task.isCancelled { return nil }
-    let gate = ResumeOnce<T?>()
-    return await withTaskCancellationHandler {
-        await withCheckedContinuation { (continuation: CheckedContinuation<T?, Never>) in
-            gate.install(continuation)
-            Task { gate.resume(returning: await task.value) }
-        }
-    } onCancel: {
-        gate.resume(returning: nil)
-    }
-}
-
-/// A continuation that is resumed exactly once, by whichever of its two resumers gets there first,
-/// even if that happens before the continuation exists.
-private final class ResumeOnce<Value: Sendable>: @unchecked Sendable {
-    private enum Early {
-        case none
-        case value(Value)
-    }
-
-    private let lock = NSLock()
-    private var continuation: CheckedContinuation<Value, Never>?
-    private var early = Early.none
-    private var finished = false
-
-    func install(_ continuation: CheckedContinuation<Value, Never>) {
-        lock.lock()
-        if case .value(let value) = early {
-            finished = true
-            lock.unlock()
-            continuation.resume(returning: value)
-            return
-        }
-        self.continuation = continuation
-        lock.unlock()
-    }
-
-    func resume(returning value: Value) {
-        lock.lock()
-        guard !finished else {
-            lock.unlock()
-            return
-        }
-        if let continuation {
-            self.continuation = nil
-            finished = true
-            lock.unlock()
-            continuation.resume(returning: value)
-            return
-        }
-        if case .none = early { early = .value(value) }
-        lock.unlock()
-    }
-}
-
-/// The `src:<configId>::<trackId>` key a source-backed queue row carries as its video id.
-///
-/// Android's `SourceRegistry.trackKey`/`parseTrackKey`, which belongs to the Sources module; this
-/// module cannot depend on that, and needs the parse in three places (the stats source lookup,
-/// ``PlaybackFallback/hasYouTubeOriginal(_:)`` and ``PlaybackURI/forStreaming(_:pinnedToOriginal:)``).
-/// Must agree with the Sources module's format character for character; see the report for the
-/// request to move it into BitChordCore.
-enum SourceTrackKey {
-    static let prefix = "src:"
-    static let separator = "::"
-
-    static func make(configId: String, trackId: String) -> String {
-        "\(prefix)\(configId)\(separator)\(trackId)"
-    }
-
-    /// The `(configId, trackId)` inside a key, or nil for an ordinary YouTube id.
-    static func parse(_ key: String) -> (configId: String, trackId: String)? {
-        guard key.hasPrefix(prefix) else { return nil }
-        let body = key.dropFirst(prefix.count)
-        guard let cut = body.range(of: separator), cut.lowerBound > body.startIndex else { return nil }
-        return (String(body[..<cut.lowerBound]), String(body[cut.upperBound...]))
-    }
-}
+typealias SourceTrackKey = BitChordCore.SourceTrackKey
 
 extension StringProtocol {
     /// Kotlin's `substringBefore(delimiter)`: everything before the first occurrence, or the whole

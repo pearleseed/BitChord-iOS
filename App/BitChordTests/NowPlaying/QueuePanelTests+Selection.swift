@@ -35,14 +35,13 @@ extension QueuePanelTests {
         await waitUntil("manual duplicate queued") { player.sections.user.count == 1 }
 
         let host = hostInScene(QueuePanel().padding().nowPlayingEnvironment(app: app, harness: harness), test: self)
-        try? await Task.sleep(for: .milliseconds(400))
 
-        let selectControl = await host.view.control(identifier: "queue.select", label: L10n.select)
+        let selectControl = await host.view.control(identifier: "queue.select", label: tr(.select))
         let selectButton = try XCTUnwrap(selectControl, "Select button missing: \(host.view.renderedLabels)")
         XCTAssertTrue(selectButton.accessibilityActivate())
 
         let saveDisabledControl = await host.view.control(
-            identifier: "queue.saveToPlaylist", label: L10n.saveToPlaylist)
+            identifier: "queue.saveToPlaylist", label: tr(.saveToPlaylist))
         let saveDisabled = try XCTUnwrap(saveDisabledControl, "Save button missing: \(host.view.renderedLabels)")
         XCTAssertTrue(saveDisabled.accessibilityTraits.contains(.notEnabled))
 
@@ -64,10 +63,10 @@ extension QueuePanelTests {
         XCTAssertTrue(dupElements[0].accessibilityActivate())
 
         await waitUntil("3 rows selected") {
-            host.view.renderedLabels.contains("3 \(L10n.selected)")
+            host.view.renderedLabels.contains("3 \(tr(.selected))")
         }
 
-        let saveEnabledControl = await host.view.control(identifier: "queue.saveToPlaylist", label: L10n.saveToPlaylist)
+        let saveEnabledControl = await host.view.control(identifier: "queue.saveToPlaylist", label: tr(.saveToPlaylist))
         let saveEnabled = try XCTUnwrap(saveEnabledControl)
         XCTAssertFalse(saveEnabled.accessibilityTraits.contains(.notEnabled))
         XCTAssertTrue(saveEnabled.accessibilityActivate())
@@ -104,10 +103,9 @@ extension QueuePanelTests {
         let entryIDsBefore = player.songs.compactMap(\.queueEntryId)
 
         let host = hostInScene(QueuePanel().padding().nowPlayingEnvironment(app: app, harness: harness), test: self)
-        try? await Task.sleep(for: .milliseconds(400))
 
         // Enter selection, pick a row, tap Cancel -> exits selection, touches nothing.
-        let select1Control = await host.view.control(identifier: "queue.select", label: L10n.select)
+        let select1Control = await host.view.control(identifier: "queue.select", label: tr(.select))
         let select1 = try XCTUnwrap(select1Control)
         XCTAssertTrue(select1.accessibilityActivate())
         await waitUntil("next row appears in accessibility tree") {
@@ -115,7 +113,7 @@ extension QueuePanelTests {
         }
         let row1 = try XCTUnwrap(elements(in: host.view, labelContaining: next.title).first)
         XCTAssertTrue(row1.accessibilityActivate())
-        let cancelControl = await host.view.control(identifier: "queue.cancelSelection", label: L10n.cancel)
+        let cancelControl = await host.view.control(identifier: "queue.cancelSelection", label: tr(.cancel))
         let cancel = try XCTUnwrap(cancelControl)
         XCTAssertTrue(cancel.accessibilityActivate())
         await waitUntil("selection exited on cancel") {
@@ -123,12 +121,12 @@ extension QueuePanelTests {
         }
 
         // Enter selection, pick a row, tap Done -> exits selection, touches nothing.
-        let select2Control = await host.view.control(identifier: "queue.select", label: L10n.select)
+        let select2Control = await host.view.control(identifier: "queue.select", label: tr(.select))
         let select2 = try XCTUnwrap(select2Control)
         XCTAssertTrue(select2.accessibilityActivate())
         let row2 = try XCTUnwrap(elements(in: host.view, labelContaining: next.title).first)
         XCTAssertTrue(row2.accessibilityActivate())
-        let doneControl = await host.view.control(identifier: "queue.done", label: L10n.done)
+        let doneControl = await host.view.control(identifier: "queue.done", label: tr(.done))
         let done = try XCTUnwrap(doneControl)
         XCTAssertTrue(done.accessibilityActivate())
         await waitUntil("selection exited on done") {

@@ -111,7 +111,7 @@ final class DetailPageLogicTests: XCTestCase {
 
         let bare = DetailText.headerLines(subtitle: "Travis Scott", type: .playlist, trackCount: 0)
         XCTAssertEqual(bare.credit, "Travis Scott")
-        XCTAssertEqual(bare.meta, L10n.playlist.uppercased(with: LanguageBundle.locale))
+        XCTAssertEqual(bare.meta, tr(.playlist).uppercased(with: LanguageBundle.locale))
     }
 
     /// DetailScreen.kt's `playtime`: the rows' durations summed, "41 min" under an hour and
@@ -188,8 +188,8 @@ final class LibraryShelfLogicTests: XCTestCase {
                 LocalBrowseID.downloads, LocalBrowseID.all, LocalBrowseID.offlineBackup,
                 LocalBrowseID.webDAV, LocalBrowseID.smb, LocalBrowseID.playlistPrefix + "VLPLx"
             ])
-        XCTAssertEqual(shelf.items[3].subtitle, L10n.webdavNotConfigured)
-        XCTAssertEqual(shelf.items[5].subtitle, L10n.downloadedPlaylist)
+        XCTAssertEqual(shelf.items[3].subtitle, tr(.webdavNotConfigured))
+        XCTAssertEqual(shelf.items[5].subtitle, tr(.downloadedPlaylist))
         // Card → destination: each On device card opens its own page, and the Local music card
         // (`local:all`) opens Local music, not the Downloads folder.
         let destinations: [(browseId: String, route: AppRoute)] = [

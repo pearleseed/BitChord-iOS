@@ -44,7 +44,7 @@ extension TrackAnalyzer {
             guard let length = await AutomixAudioDecoder.containerDuration(of: rendition.fileURL), length > 0 else {
                 Self.logger.debug(
                     """
-                    Head rendition \(rendition.key, privacy: .public) for \(trackId, privacy: .public) has\
+                    Head rendition \(rendition.key, privacy: .private) for \(trackId, privacy: .private) has\
                      no readable duration yet
                     """
                 )
@@ -53,8 +53,8 @@ extension TrackAnalyzer {
             if abs(length - durationSeconds) > Self.renditionDurationTolerance {
                 Self.logger.debug(
                     """
-                    Head rendition \(rendition.key, privacy: .public) rejected for\
-                     \(trackId, privacy: .public): \(length)s against \(durationSeconds)s expected
+                    Head rendition \(rendition.key, privacy: .private) rejected for\
+                     \(trackId, privacy: .private): \(length)s against \(durationSeconds)s expected
                     """
                 )
                 _ = withLock { badRenditions.insert(rendition.key) }
@@ -69,8 +69,8 @@ extension TrackAnalyzer {
             if !stopped {
                 Self.logger.debug(
                     """
-                    Head pass for \(trackId, privacy: .public) could not decode rendition\
-                     \(rendition.key, privacy: .public)
+                    Head pass for \(trackId, privacy: .private) could not decode rendition\
+                     \(rendition.key, privacy: .private)
                     """
                 )
             }
@@ -79,7 +79,7 @@ extension TrackAnalyzer {
         // What was decoded, not what was asked for: a tempo read off a few seconds is a much more
         // credulous measurement, and the planner cannot see the difference.
         if head.seconds < Self.minHeadSeconds {
-            Self.logger.debug("Head pass for \(trackId, privacy: .public) decoded only \(head.seconds)s; too short")
+            Self.logger.debug("Head pass for \(trackId, privacy: .private) decoded only \(head.seconds)s; too short")
             return nil
         }
         let grid = head.grid
@@ -88,7 +88,7 @@ extension TrackAnalyzer {
 
         Self.logger.debug(
             """
-            Analysed head of \(trackId, privacy: .public): bpm=\(grid?.bpm ?? entry?.bpm ?? 0)\
+            Analysed head of \(trackId, privacy: .private): bpm=\(grid?.bpm ?? entry?.bpm ?? 0)\
              conf=\(grid?.beatConfidence ?? entry?.beatConfidence ?? 0) over \(head.seconds)s
             """
         )
@@ -144,7 +144,7 @@ extension TrackAnalyzer {
         if decodedSeconds < effectiveDuration * Self.minDecodedFraction {
             Self.logger.warning(
                 """
-                Analysis of \(trackId, privacy: .public) refused: \(copy.key, privacy: .public) decoded\
+                Analysis of \(trackId, privacy: .private) refused: \(copy.key, privacy: .private) decoded\
                  \(decodedSeconds)s of a \(effectiveDuration)s container —\
                  \(copy.rendition != nil ? "cached with holes?" : "truncated file?", privacy: .public)
                 """
@@ -204,7 +204,7 @@ extension TrackAnalyzer {
         }
         if effectiveDuration <= 0 {
             Self.logger.debug(
-                "Skipping \(trackId, privacy: .public): \(copy.key, privacy: .public) has no readable duration")
+                "Skipping \(trackId, privacy: .private): \(copy.key, privacy: .private) has no readable duration")
             return WholeTrack(analysis: empty(trackId, 0))
         }
 
@@ -240,9 +240,9 @@ extension TrackAnalyzer {
 
         Self.logger.debug(
             """
-            Analysed \(trackId, privacy: .public): bpm=\(leading?.bpm ?? features.bpm)\
+            Analysed \(trackId, privacy: .private): bpm=\(leading?.bpm ?? features.bpm)\
              conf=\(leading?.beatConfidence ?? features.beatConfidence)\
-             key=\(features.key, privacy: .public) contentEnd=\(features.contentEndTime)\
+             key=\(features.key, privacy: .private) contentEnd=\(features.contentEndTime)\
              grid=\(leading != nil ? "model" : "dsp", privacy: .public)\
              beats=\(headGrid?.beats.count ?? 0)+\(tailGrid?.beats.count ?? 0)\
              downbeats=\(headGrid?.downbeats.count ?? 0)+\(tailGrid?.downbeats.count ?? 0)\

@@ -1,6 +1,7 @@
 // These live end-to-end tests launch local servers with Process, which only exists on the
 // Mac host; on the iOS Simulator they compile out (they could never start a server there).
 #if os(macOS)
+    import BitChordTestSupport
     import Foundation
     import XCTest
     @testable import NetworkLibrary
@@ -129,9 +130,7 @@
             XCTAssertTrue(flac.thumbnailUrl?.hasSuffix("Album/cover.jpg") ?? false)
 
             // Upload a local file, then read it back.
-            let uploadDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-            try FileManager.default.createDirectory(at: uploadDir, withIntermediateDirectories: true)
-            defer { try? FileManager.default.removeItem(at: uploadDir) }
+            let uploadDir = try makeTemporaryDirectory()
             let payload = Data((0..<50_000).map { _ in UInt8.random(in: 0...255) })
             let localFile = uploadDir.appendingPathComponent("local.mp3")
             try payload.write(to: localFile)
@@ -168,7 +167,7 @@
     private final class LiveServers {
         let endpoints: NetworkLibraryLiveTests.Endpoints
         private let processes: [Process]
-        private let directory: URL
+        private let directory: TemporaryDirectory
 
         static func launch() async throws -> LiveServers {
             guard let venv = ProcessInfo.processInfo.environment["BITCHORD_TEST_VENV"] else {
@@ -185,8 +184,8 @@
                     throw XCTSkip("Missing \(binary) in \(venv)")
                 }
             }
-            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
-                "bitchord-netlib-\(UUID().uuidString)")
+            let tempDirectory = try TemporaryDirectory(prefix: "bitchord-netlib")
+            let directory = tempDirectory.url
             try FileManager.default.createDirectory(
                 at: directory.appendingPathComponent("Album"), withIntermediateDirectories: true)
             try LiveMedia.writeLibrary(to: directory)
@@ -231,7 +230,7 @@
                     share: directory
                 ),
                 processes: [smb, dav],
-                directory: directory
+                directory: tempDirectory
             )
             do {
                 try await servers.waitReady(smbPort: smbPort, davPort: davPort)
@@ -242,7 +241,8 @@
             return servers
         }
 
-        private init(endpoints: NetworkLibraryLiveTests.Endpoints, processes: [Process], directory: URL) {
+        private init(endpoints: NetworkLibraryLiveTests.Endpoints, processes: [Process], directory: TemporaryDirectory)
+        {
             self.endpoints = endpoints
             self.processes = processes
             self.directory = directory
@@ -284,7 +284,7 @@
             for process in processes where process.isRunning {
                 process.terminate()
             }
-            try? FileManager.default.removeItem(at: directory)
+            directory.remove()
         }
     }
 

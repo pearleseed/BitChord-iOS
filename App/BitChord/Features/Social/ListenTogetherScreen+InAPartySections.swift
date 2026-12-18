@@ -15,21 +15,21 @@ struct InAPartySections: View {
         Section {
             // Wide tracking: a string read out loud and typed by somebody else, not a word.
             Text(state.code ?? "")
-                .font(.system(size: 36, weight: .regular, design: .default))
+                .font(.largeTitle)
                 .tracking(8)
                 .frame(maxWidth: .infinity)
                 .padding(.top, 10)
                 .padding(.bottom, 6)
-                .accessibilityLabel(L10n.listenTogetherCode)
+                .accessibilityLabel(tr(.listenTogetherCode))
                 .accessibilityValue((state.code ?? "").map(String.init).joined(separator: " "))
                 .accessibilityIdentifier("party.code")
-            PartyRow(symbol: "doc.on.doc", title: L10n.copyCode, action: onCopy)
-            PartyRow(symbol: AppSymbol.share, title: L10n.share) { model.openInvite() }
+            PartyRow(symbol: "doc.on.doc", title: tr(.copyCode), action: onCopy)
+            PartyRow(symbol: AppSymbol.share, title: tr(.share)) { model.openInvite() }
                 .accessibilityIdentifier("party.share")
         } header: {
-            Text(L10n.listenTogetherCode)
+            Text(tr(.listenTogetherCode))
         } footer: {
-            Text(L10n.listenTogetherCodeFooter)
+            Text(tr(.listenTogetherCodeFooter))
         }
 
         PartyNowPlayingSection(model: model)
@@ -38,8 +38,8 @@ struct InAPartySections: View {
             if model.isHost {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(L10n.listenTogetherPartySize)
-                        Text(L10n.listenTogetherHostControls)
+                        Text(tr(.listenTogetherPartySize))
+                        Text(tr(.listenTogetherHostControls))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -53,8 +53,8 @@ struct InAPartySections: View {
                     HStack(spacing: 14) {
                         PartyRowIcon(symbol: "lock.fill")
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(L10n.listenTogetherHostOnly)
-                            Text(L10n.listenTogetherHostOnlySubtitle)
+                            Text(tr(.listenTogetherHostOnly))
+                            Text(tr(.listenTogetherHostOnlySubtitle))
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         }
@@ -69,15 +69,15 @@ struct InAPartySections: View {
                 ) { model.kick(member) }
             }
         } header: {
-            Text(L10n.listenTogetherListening(state.members.count, state.maxMembers))
+            Text(tr(.listenTogetherListening(state.members.count, state.maxMembers)))
         } footer: {
-            Text(L10n.listenTogetherMembersFooter(state.maxMembers))
+            Text(tr(.listenTogetherMembersFooter(state.maxMembers)))
         }
 
         Section {
             PartyRow(
-                symbol: "rectangle.portrait.and.arrow.right", title: L10n.listenTogetherLeave,
-                subtitle: L10n.listenTogetherLeaveSubtitle
+                symbol: "rectangle.portrait.and.arrow.right", title: tr(.listenTogetherLeave),
+                subtitle: tr(.listenTogetherLeaveSubtitle)
             ) {
                 Task { await model.leave() }
             }
@@ -95,11 +95,14 @@ private struct PartyNowPlayingSection: View {
     var body: some View {
         let state = model.state
         let track = state.playback.track
-        Section(L10n.listenTogetherNowPlaying) {
+        Section(tr(.listenTogetherNowPlaying)) {
             HStack(spacing: 14) {
                 PartyRowIcon(symbol: AppSymbol.musicNote)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(track?.title.isEmpty == false ? track!.title : L10n.listenTogetherNothingPlaying)
+                    let displayTitle =
+                        (track?.title.isEmpty == false ? track?.title : nil)
+                        ?? tr(.listenTogetherNothingPlaying)
+                    Text(displayTitle)
                         .lineLimit(1)
                     Text(PartyText.nowPlayingSubtitle(state, positionMs: positionMs))
                         .font(.subheadline.monospacedDigit())
@@ -138,26 +141,26 @@ private struct PartyMemberRow: View {
                     HStack(spacing: 8) {
                         Text(member.displayName)
                             .lineLimit(1)
-                        if isYou { PartyBadge(text: L10n.listenTogetherYou) }
+                        if isYou { PartyBadge(text: tr(.listenTogetherYou)) }
                     }
                     // "Away" rather than "offline": the server holds the slot through a grace period.
                     if !member.connected {
-                        Text(L10n.listenTogetherAway)
+                        Text(tr(.listenTogetherAway))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
                 }
                 Spacer(minLength: 0)
                 if member.isHost {
-                    PartyBadge(text: L10n.listenTogetherHost)
+                    PartyBadge(text: tr(.listenTogetherHost))
                 }
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("party.member")
             if !member.isHost, canKick {
-                Button(L10n.listenTogetherRemove, action: onKick)
+                Button(tr(.listenTogetherRemove), action: onKick)
                     .buttonStyle(.borderless)
-                    .accessibilityLabel(L10n.listenTogetherRemove)
+                    .accessibilityLabel(tr(.listenTogetherRemove))
                     .accessibilityValue(member.displayName)
                     .accessibilityIdentifier("party.kick")
             }
@@ -201,9 +204,9 @@ struct PartyActivitySection: View {
             .frame(height: 156)
             .accessibilityIdentifier("party.activity")
         } header: {
-            Text(L10n.listenTogetherActivity)
+            Text(tr(.listenTogetherActivity))
         } footer: {
-            Text(L10n.listenTogetherActivityFooter)
+            Text(tr(.listenTogetherActivityFooter))
         }
     }
 }
@@ -257,13 +260,13 @@ struct ServerConnectionLine: View {
     var body: some View {
         switch connection {
         case .checking:
-            line(nil, L10n.listenTogetherServerChecking, .secondary, spinner: true)
+            line(nil, tr(.listenTogetherServerChecking), .secondary, spinner: true)
         case .customOnline(let milliseconds):
-            line("checkmark.icloud", L10n.listenTogetherStatusCustomOnline(Int(milliseconds)), .accentColor)
+            line("checkmark.icloud", tr(.listenTogetherStatusCustomOnline(Int(milliseconds))), .accentColor)
         case .customFallback(let milliseconds):
-            line("icloud.slash", L10n.listenTogetherStatusCustomFallback(Int(milliseconds)), .red)
+            line("icloud.slash", tr(.listenTogetherStatusCustomFallback(Int(milliseconds))), .red)
         case .offline:
-            line("icloud.slash", L10n.listenTogetherStatusAllOffline, .red)
+            line("icloud.slash", tr(.listenTogetherStatusAllOffline), .red)
         case .defaultOnline:
             EmptyView()
         }
@@ -294,16 +297,16 @@ struct ServerPing: View {
             case .customFallback(let milliseconds):
                 HStack(spacing: 4) {
                     Image(systemName: "icloud.slash")
-                    Text(L10n.listenTogetherPing(Int(milliseconds)))
+                    Text(tr(.listenTogetherPing(Int(milliseconds))))
                 }
                 .foregroundStyle(.red)
-                .accessibilityLabel(L10n.listenTogetherTopBarFallback(L10n.listenTogetherPing(Int(milliseconds))))
+                .accessibilityLabel(tr(.listenTogetherTopBarFallback(tr(.listenTogetherPing(Int(milliseconds))))))
             case .customOnline(let milliseconds), .defaultOnline(let milliseconds):
-                Text(L10n.listenTogetherPing(Int(milliseconds)))
+                Text(tr(.listenTogetherPing(Int(milliseconds))))
             case .checking:
-                Text(L10n.listenTogetherServerChecking).foregroundStyle(.secondary)
+                Text(tr(.listenTogetherServerChecking)).foregroundStyle(.secondary)
             case .offline:
-                Text(L10n.listenTogetherServerOfflineDash).foregroundStyle(.red)
+                Text(tr(.listenTogetherServerOfflineDash)).foregroundStyle(.red)
             }
         }
         .font(.footnote.weight(.medium).monospacedDigit())

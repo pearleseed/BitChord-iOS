@@ -57,12 +57,11 @@ case "$stage" in
       exit 1
     fi
     xcodebuild test-without-building -xctestrun "${plans[0]}" \
-      -destination "id=$SIM_UDID" \
+      -destination "id=$SIM_UDID" -parallel-testing-worker-count 2 \
       -resultBundlePath "$RUNNER_TEMP/BitChord.xcresult" \
       -test-timeouts-enabled YES -default-test-execution-time-allowance 60 \
       -maximum-test-execution-time-allowance 180 \
-      -retry-tests-on-failure -test-iterations 2 \
-      -collect-test-diagnostics never \
+      -collect-test-diagnostics on-failure \
       | tee "$RUNNER_TEMP/xctest.log" | xcbeautify --is-ci --renderer github-actions
     ;;
   *) echo "Unknown stage: $stage" >&2; exit 2 ;;

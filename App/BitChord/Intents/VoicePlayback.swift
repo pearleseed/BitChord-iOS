@@ -34,7 +34,7 @@ enum VoicePlayback {
             return .searchFailed
         }
         if let top = matches.first {
-            player.playSong(top, source: QueueSource(title: L10n.search, type: .search))
+            player.playSong(top, source: QueueSource(title: tr(.search), type: .search))
             return .playing
         }
         router.handle(.search(query: query, play: false), player: player) { _ in nil }

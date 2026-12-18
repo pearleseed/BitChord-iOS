@@ -47,7 +47,7 @@ struct DownloadManagerList: View {
                     .tint(.accentColor)
                     .padding(.horizontal, 20)
                     .padding(.bottom, 8)
-                    .accessibilityLabel(L10n.downloadsProgress(Int(state.fraction * 100)))
+                    .accessibilityLabel(tr(.downloadsProgress(Int(state.fraction * 100))))
                     .accessibilityIdentifier("downloadManager.progress")
             }
             Divider()
@@ -73,7 +73,7 @@ struct DownloadManagerList: View {
     private func header(_ state: DownloadSession.State, items: [DownloadSession.Item]) -> some View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(L10n.downloads)
+                Text(tr(.downloads))
                     .font(.title3.bold())
                     .accessibilityAddTraits(.isHeader)
                 Text(DownloadManagerSummary.text(for: state))
@@ -83,14 +83,14 @@ struct DownloadManagerList: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if state.busy {
-                Button(L10n.cancelAll) {
+                Button(tr(.cancelAll)) {
                     // Only what is still going. Cancelling a finished row would drop it from the
                     // list, which is the one thing this sheet exists to still be showing.
                     for item in items where !item.progress.settled { onCancel(item.videoId) }
                 }
                 .accessibilityIdentifier("downloadManager.cancelAll")
             } else {
-                Button(L10n.clear) {
+                Button(tr(.clear)) {
                     session.clear()
                     onClose()
                 }
@@ -110,12 +110,12 @@ struct DownloadManagerList: View {
 enum DownloadManagerSummary {
     static func text(for state: DownloadSession.State) -> String {
         var parts: [String] = []
-        if state.waiting > 0 { parts.append(L10n.downloadWaitingCount(state.waiting)) }
-        if state.finished > 0 { parts.append(L10n.downloadDoneCount(state.finished)) }
-        if state.failed > 0 { parts.append(L10n.downloadFailedCount(state.failed)) }
-        if parts.isEmpty { return L10n.nothingDownloading }
+        if state.waiting > 0 { parts.append(tr(.downloadWaitingCount(state.waiting))) }
+        if state.finished > 0 { parts.append(tr(.downloadDoneCount(state.finished))) }
+        if state.failed > 0 { parts.append(tr(.downloadFailedCount(state.failed))) }
+        if parts.isEmpty { return tr(.nothingDownloading) }
         if state.busy || state.failed > 0 { return parts.joined(separator: " · ") }
-        return L10n.allSongsDownloaded(state.finished)
+        return tr(.allSongsDownloaded(state.finished))
     }
 
     /// The row's status line.
@@ -123,10 +123,10 @@ enum DownloadManagerSummary {
         switch progress {
         case .queued: return DownloadNotice.queuedRowLabel(waitingForWiFi: waitingForWiFi)
         case .running(let fraction):
-            return fraction > 0 ? L10n.downloadingProgress(Int(fraction * 100)) : L10n.starting
+            return fraction > 0 ? tr(.downloadingProgress(Int(fraction * 100))) : tr(.starting)
         // Android said "Saved to Music/BitChord"; iOS keeps downloads inside the app, where the
         // Downloads folder is the place to find them.
-        case .done: return L10n.savedToDownloads
+        case .done: return tr(.savedToDownloads)
         case .failed(let reason): return reason
         }
     }
@@ -157,7 +157,7 @@ struct DownloadManagerRow: View {
                     RoundedRectangle(cornerRadius: AppTheme.artCorner, style: .continuous)
                         .fill(.black.opacity(0.45))
                     Image(systemName: failed ? "exclamationmark.circle" : "checkmark.circle")
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(.body.weight(.semibold))
                         .foregroundStyle(failed ? Color.red : .white)
                 }
             }
@@ -188,7 +188,7 @@ struct DownloadManagerRow: View {
             item.song.artist.isEmpty ? nil : item.song.artist,
             item.from.flatMap { $0.isEmpty || $0 == item.song.artist ? nil : $0 }
         ].compactMap { $0 }
-        return parts.isEmpty ? L10n.unknownArtist : parts.joined(separator: " · ")
+        return parts.isEmpty ? tr(.unknownArtist) : parts.joined(separator: " · ")
     }
 
     @ViewBuilder
@@ -216,10 +216,10 @@ struct DownloadManagerRow: View {
     private var action: some View {
         if failed {
             rowButton(
-                symbol: "arrow.clockwise", label: L10n.retry, identifier: "downloadManager.retry", perform: onRetry)
+                symbol: "arrow.clockwise", label: tr(.retry), identifier: "downloadManager.retry", perform: onRetry)
         } else if !item.progress.settled {
             rowButton(
-                symbol: AppSymbol.close, label: L10n.cancel, identifier: "downloadManager.cancel", perform: onCancel)
+                symbol: AppSymbol.close, label: tr(.cancel), identifier: "downloadManager.cancel", perform: onCancel)
         } else {
             Color.clear.frame(width: 36, height: 36)
         }
@@ -230,9 +230,9 @@ struct DownloadManagerRow: View {
     ) -> some View {
         Button(action: perform) {
             Image(systemName: symbol)
-                .font(.system(size: 16, weight: .semibold))
+                .font(.callout.weight(.semibold))
                 .foregroundStyle(.secondary)
-                .frame(width: 36, height: 36)
+                .frame(width: 44, height: 44)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)

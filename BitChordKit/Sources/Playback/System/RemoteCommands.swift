@@ -6,7 +6,7 @@ import MediaPlayer
 /// `MPRemoteCommandEvent` can't be constructed outside the system).
 @MainActor
 public protocol RemoteCommandRegistering: AnyObject {
-    func activate(handler: @escaping @MainActor (RemoteCommand) -> RemoteCommandResult)
+    func activate(handler: @escaping @MainActor @Sendable (RemoteCommand) -> RemoteCommandResult)
     func deactivate()
     /// Lights the like/dislike buttons for the current item.
     func updateFeedback(isLiked: Bool, isDisliked: Bool)
@@ -33,13 +33,17 @@ public final class SystemRemoteCommandCenter: RemoteCommandRegistering {
         self.showsFeedbackCommands = showsFeedbackCommands
     }
 
-    public func activate(handler: @escaping @MainActor (RemoteCommand) -> RemoteCommandResult) {
+    public func activate(handler: @escaping @MainActor @Sendable (RemoteCommand) -> RemoteCommandResult) {
         deactivate()
-        func add(_ command: MPRemoteCommand, _ map: @escaping (MPRemoteCommandEvent) -> RemoteCommand?) {
+        func add(_ command: MPRemoteCommand, _ map: @escaping @Sendable (MPRemoteCommandEvent) -> RemoteCommand?) {
             command.isEnabled = true
             let target = command.addTarget { event in
                 guard let mapped = map(event) else { return .commandFailed }
-                return Self.onMain { handler(mapped) }.status
+                if Thread.isMainThread {
+                    return MainActor.assumeIsolated { handler(mapped) }.status
+                }
+                Task { @MainActor in _ = handler(mapped) }
+                return .success
             }
             targets.append((command, target))
         }
@@ -67,8 +71,12 @@ public final class SystemRemoteCommandCenter: RemoteCommandRegistering {
         center.likeCommand.localizedShortTitle = "Like"
         center.dislikeCommand.localizedTitle = "Dislike"
         center.dislikeCommand.localizedShortTitle = "Dislike"
-        add(center.likeCommand) { [center] _ in .like(wasActive: center.likeCommand.isActive) }
-        add(center.dislikeCommand) { [center] _ in .dislike(wasActive: center.dislikeCommand.isActive) }
+        add(center.likeCommand) { event in
+            .like(wasActive: (event.command as? MPFeedbackCommand)?.isActive ?? false)
+        }
+        add(center.dislikeCommand) { event in
+            .dislike(wasActive: (event.command as? MPFeedbackCommand)?.isActive ?? false)
+        }
         center.likeCommand.isEnabled = showsFeedbackCommands
         center.dislikeCommand.isEnabled = showsFeedbackCommands
     }
@@ -84,14 +92,6 @@ public final class SystemRemoteCommandCenter: RemoteCommandRegistering {
     public func updateFeedback(isLiked: Bool, isDisliked: Bool) {
         center.likeCommand.isActive = isLiked
         center.dislikeCommand.isActive = isDisliked
-    }
-
-    /// The command center calls its targets on the main thread; hop there if it ever doesn't.
-    nonisolated private static func onMain(_ body: @MainActor () -> RemoteCommandResult) -> RemoteCommandResult {
-        if Thread.isMainThread {
-            return MainActor.assumeIsolated { body() }
-        }
-        return DispatchQueue.main.sync { MainActor.assumeIsolated { body() } }
     }
 }
 

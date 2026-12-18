@@ -312,7 +312,7 @@ extension SyncedLyricsPanelTests {
         let labels = await renderedLabelsSettling(host)
 
         XCTAssertTrue(
-            labels.contains(L10n.instrumental),
+            labels.contains(tr(.instrumental)),
             "the open gap is available before its first silent beat")
     }
 

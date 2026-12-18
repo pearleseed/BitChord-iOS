@@ -30,7 +30,7 @@ import os
 /// pretrained weights under CC-BY-NC-4.0, which a distributed application cannot ship. Only the
 /// vocals target is used: BitChord needs to know how much vocal content is present at an instant,
 /// not to reconstruct four stems.
-final class VocalTracker: @unchecked Sendable {
+final class VocalTracker: Sendable {
     private static let logger = BitChordLogging.logger("Automix")
 
     /// The model's fixed input width, ~22.3 s, chosen upstream to cover a transition overlap.

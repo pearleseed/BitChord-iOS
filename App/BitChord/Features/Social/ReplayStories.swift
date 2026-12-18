@@ -279,13 +279,13 @@ private struct ReplayStoryChrome: View {
                 Spacer()
                 Button(action: onClose) {
                     Image(systemName: AppSymbol.close)
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(.body.weight(.semibold))
                         .foregroundStyle(.white)
                         .frame(width: 44, height: 44)
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(L10n.closeReplay)
+                .accessibilityLabel(tr(.closeReplay))
                 .accessibilityIdentifier("replay.stories.close")
             }
             .padding(.top, 2)

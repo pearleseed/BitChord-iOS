@@ -108,9 +108,9 @@ final class ReplayEnrichmentTests: XCTestCase {
         let enrichment = makeFailingOnce(calls: calls, found: bareSong(), retryGap: .seconds(60))
         _ = enrichment.enriched(bareSong())
         await waitUntil("the first lookup is made") { !calls.all.isEmpty }
-        try? await Task.sleep(for: .milliseconds(100)) // the failure lands and arms the gap
+        await settleAsyncTasks(ticks: 16)
         for _ in 0..<5 { _ = enrichment.enriched(bareSong()) }
-        try? await Task.sleep(for: .milliseconds(100))
+        await settleAsyncTasks(ticks: 16)
         XCTAssertEqual(calls.all, [id])
     }
 
@@ -125,7 +125,7 @@ final class ReplayEnrichmentTests: XCTestCase {
         complete.albumName = "Known"
         complete.artistId = "UCknown"
         _ = enrichment.enriched(complete)
-        try? await Task.sleep(for: .milliseconds(100))
+        await settleAsyncTasks(ticks: 16)
         XCTAssertEqual(calls.all, [])
     }
 

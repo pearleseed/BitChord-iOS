@@ -213,8 +213,7 @@ extension SourceResolverTests {
             try await resolver.upgradeFor(
                 raceTarget(), playing: StreamFormat(codec: "aac", kbps: 128), request: .playback(.lossless))
         }
-        let deadline = ContinuousClock.now + .seconds(1)
-        while !addon.asked, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+        _ = await eventuallyOnMain { addon.asked }
         XCTAssertTrue(addon.asked)
         registry.remove(addon.configId)
         let upgrade = try await lookup.value
@@ -232,8 +231,7 @@ extension SourceResolverTests {
             try await resolver.upgradeFor(
                 raceTarget(), playing: StreamFormat(codec: "aac", kbps: 128), request: .playback(.lossless))
         }
-        let deadline = ContinuousClock.now + .seconds(1)
-        while !addon.asked, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+        _ = await eventuallyOnMain { addon.asked }
         XCTAssertTrue(addon.asked)
         let started = ContinuousClock.now
         lookup.cancel()

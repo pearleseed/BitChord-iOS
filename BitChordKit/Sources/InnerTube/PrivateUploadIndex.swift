@@ -1,6 +1,27 @@
 import CryptoKit
 import Foundation
 
+/// Private-upload ownership snapshot produced alongside an InnerTube response, decoupled from
+/// the generic `InnerTubeJSONObject` DOM.
+public struct PrivateUploadContext: Hashable, Sendable {
+    public let owner: String?
+    public let videoIDs: Set<String>
+
+    public static let empty = PrivateUploadContext(owner: nil, videoIDs: [])
+
+    public init(owner: String?, videoIDs: Set<String>) {
+        self.owner = owner
+        self.videoIDs = videoIDs
+    }
+
+    public func owner(for videoId: String, isUploadRow: Bool) -> String? {
+        if let owner, videoIDs.contains(videoId) {
+            return owner
+        }
+        return isUploadRow ? "" : nil
+    }
+}
+
 /// Lives on the client actor. A replacement login gets a new index even if it uses the same cookie.
 struct PrivateUploadIndex {
     let account: String?
@@ -21,45 +42,32 @@ struct PrivateUploadIndex {
         self.account == account && ids.contains(videoID)
     }
 
-    /// Bind rows while the response still belongs to the requesting profile. Only copy branches
-    /// containing an upload. The annotation isn't a JSON field a server can supply.
-    mutating func tagging(_ root: InnerTubeJSON) -> InnerTubeJSON {
-        guard account != nil else { return root }
-        return annotated(root) ?? root
+    /// Scans `root` read-only while the response still belongs to the requesting profile and returns
+    /// an immutable ownership context (zero tree cloning).
+    mutating func recordAndContext(in root: InnerTubeJSON) -> PrivateUploadContext {
+        guard account != nil, let owner else { return .empty }
+        scan(root)
+        return ids.isEmpty ? .empty : PrivateUploadContext(owner: owner, videoIDs: ids)
     }
 
-    private mutating func annotated(_ node: InnerTubeJSON) -> InnerTubeJSON? {
+    private mutating func scan(_ node: InnerTubeJSON) {
         switch node {
-        case .object(var object):
-            if let account, let row = object["musicResponsiveListItemRenderer"], var renderer = row.objectValue,
-                let id = InnerTubeParser.trackID(row)
+        case .object(let object):
+            if let row = object["musicResponsiveListItemRenderer"],
+                let id = InnerTubeParser.trackID(row),
+                InnerTubeParser.isPrivateUpload(row)
             {
-                if InnerTubeParser.isPrivateUpload(row) { mark(id) }
-                if contains(videoID: id, account: account) {
-                    renderer.privateUploadOwner = owner
-                    object["musicResponsiveListItemRenderer"] = .object(renderer)
-                    return .object(object)
-                }
-                return nil
+                mark(id)
             }
-            var changed = false
-            for index in object.values.indices {
-                if let replacement = annotated(object.values[index]) {
-                    object.values[index] = replacement
-                    changed = true
-                }
+            for value in object.values {
+                scan(value)
             }
-            return changed ? .object(object) : nil
-        case .array(var array):
-            var changed = false
-            for index in array.indices {
-                if let replacement = annotated(array[index]) {
-                    array[index] = replacement
-                    changed = true
-                }
+        case .array(let array):
+            for value in array {
+                scan(value)
             }
-            return changed ? .array(array) : nil
-        default: return nil
+        default:
+            break
         }
     }
 }

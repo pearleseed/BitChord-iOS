@@ -91,10 +91,11 @@ final class LastPlayedStoreTests: XCTestCase {
         XCTAssertEqual(snapshot.positionMs, 0)
     }
 
-    func testTheSnapshotIsCoreSongJSON() throws {
+    func testTheSnapshotIsCoreSongJSON() async throws {
         let (store, directory) = try makeStore()
         let song = Song(videoId: "v", title: "T", artist: "A", queueTier: .autoplay, queueEntryId: "e", radioName: "R")
         store.saveQueueImmediately([song], index: 0, positionMs: 0)
+        await store.flushAsync()
         struct Envelope: Decodable { var tracks: [Song] }
         let data = try Data(contentsOf: directory.appending(path: LastPlayedStore.queueFile))
         XCTAssertEqual(try JSONDecoder().decode(Envelope.self, from: data).tracks, [song])
