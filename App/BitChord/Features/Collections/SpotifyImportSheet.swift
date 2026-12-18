@@ -28,6 +28,7 @@ struct SpotifyImportSheet: View {
                 importModel = activeModel
             }
         }
+        .adaptiveSheetBackground()
         .presentationDragIndicator(.visible)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sheet.spotifyImport")
@@ -62,6 +63,7 @@ struct SpotifyImportBody: View {
                 .padding(.bottom, 24)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .adaptiveScrollEdgeEffect(.top)
             if let preview = importModel.preview {
                 SheetDivider()
                 footerSaveBar(preview)

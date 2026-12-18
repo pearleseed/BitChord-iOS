@@ -102,7 +102,9 @@ enum AccountScrobbling {
     static let maxDelayRange: ClosedRange<Double> = 30...300
     static let maxDelayStep: Double = 10
 
-    static func percentLabel(_ fraction: Float) -> String { "\(Int((fraction * 100).rounded()))%" }
+    static func percentLabel(_ fraction: Float) -> String {
+        LanguageBundle.percent(Int((fraction * 100).rounded()))
+    }
     static func secondsLabel(_ seconds: Int) -> String { "\(seconds)s" }
 }
 

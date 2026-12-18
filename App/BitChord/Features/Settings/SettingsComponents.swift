@@ -271,12 +271,17 @@ struct SettingsRowButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .foregroundStyle(.primary)
-            .background(
-                Color(uiColor: .systemFill)
-                    .opacity(configuration.isPressed ? 1 : 0)
-                    .padding(.horizontal, -16)
-                    .padding(.vertical, -12)
-            )
+            .background {
+                if #available(iOS 26.0, *) {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color(uiColor: .systemFill).opacity(configuration.isPressed ? 0.6 : 0))
+                } else {
+                    Color(uiColor: .systemFill)
+                        .opacity(configuration.isPressed ? 1 : 0)
+                        .padding(.horizontal, -16)
+                        .padding(.vertical, -12)
+                }
+            }
     }
 }
 

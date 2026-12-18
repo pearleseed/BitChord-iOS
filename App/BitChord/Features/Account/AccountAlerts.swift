@@ -102,10 +102,12 @@ struct AlertHeader: View {
 
 /// The hairline between the card's sections.
 struct AlertRule: View {
+    @Environment(\.displayScale) private var displayScale
+
     var body: some View {
         Rectangle()
             .fill(Color(.separator))
-            .frame(height: 1 / UIScreen.main.scale)
+            .frame(height: 1 / max(displayScale, 1))
             .accessibilityHidden(true)
     }
 }

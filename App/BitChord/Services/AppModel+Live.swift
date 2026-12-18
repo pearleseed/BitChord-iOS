@@ -47,10 +47,15 @@ extension AppModel {
             DebugLog.e("App", "the audio cache could not be opened; streaming uncached", error: error)
             cache = nil
         }
+        let searchHistory =
+            launch.isOfflineCatalog
+            ? SearchHistory(
+                defaults: UserDefaults(suiteName: "bitchord.uitest.offline.\(UUID().uuidString)") ?? .standard)
+            : SearchHistory.shared
         let model = AppModel(
             settings: .shared,
             likeState: .shared,
-            searchHistory: .shared,
+            searchHistory: searchHistory,
             network: NetworkMonitor(),
             innerTube: launch.catalogClient,
             audioCache: cache,

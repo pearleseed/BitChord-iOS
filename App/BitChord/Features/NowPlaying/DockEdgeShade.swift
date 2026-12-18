@@ -64,11 +64,15 @@ struct DockEdgeShade: View {
                     EdgeBlur(progress: frame.edgeStrength * PlayerDockMotion.edgeBlur * fade)
                         .frame(height: frame.edge)
                 }
+                let useSoftEdge: Bool = {
+                    if #available(iOS 26.0, *) { return true }
+                    return false
+                }()
                 LinearGradient(
                     stops: [
-                        .init(color: .black.opacity(0.92), location: 0),
-                        .init(color: .black.opacity(0.55), location: 0.3),
-                        .init(color: .black.opacity(0.15), location: 0.65),
+                        .init(color: .black.opacity(useSoftEdge ? 0.78 : 0.92), location: 0),
+                        .init(color: .black.opacity(useSoftEdge ? 0.42 : 0.55), location: 0.3),
+                        .init(color: .black.opacity(useSoftEdge ? 0.10 : 0.15), location: 0.65),
                         .init(color: .clear, location: 1)
                     ],
                     startPoint: .top, endPoint: .bottom

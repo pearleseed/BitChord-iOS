@@ -4,14 +4,14 @@ import SwiftUI
 import UIKit
 
 // Ports ui/screens/ListenTogetherScreen.kt and the part of MainActivity.kt that places it: the
-// page under a top bar titled "Listen together" whose trailing slot reads the party server's round
+// page under a top bar whose trailing slot reads the party server's round
 // trip, the sign-in row when signed out, then either the landing (no party) or the party itself
 // (code, now playing, members, leave, activity), the page's error line, and the custom server row
 // last. The server editor (PartyServerEditor.kt) and the invite server-switch dialog are mounted
 // here too.
 //
 // Android's SettingsGroup/SettingsRow are iOS's grouped list sections and rows, so the page is an
-// inset-grouped List; the large title is the navigation bar's.
+// inset-grouped List.
 
 /// One party, one code, up to ten signed-in devices.
 struct ListenTogetherScreen: View {
@@ -95,12 +95,10 @@ struct ListenTogetherPage: View {
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle(tr(.listenTogether))
-        .navigationBarTitleDisplayMode(.large)
+        .adaptiveScrollEdgeEffect(.top)
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                ServerPing(connection: model.connection)
-            }
+            partyPingToolbarItem
         }
         .sheet(item: $model.sheet, onDismiss: sheetClosed) { sheet in
             sheetContent(sheet)
@@ -229,6 +227,20 @@ struct ListenTogetherPage: View {
             UIPasteboard.general.string = model.state.code
             Haptics.shared.play(.select)
             if toast { player.notice = QueueNotice(message: tr(.copyCode), symbol: nil) }
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var partyPingToolbarItem: some ToolbarContent {
+        if #available(iOS 26.0, *) {
+            ToolbarItem(placement: .topBarTrailing) {
+                ServerPing(connection: model.connection)
+            }
+            .sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: .topBarTrailing) {
+                ServerPing(connection: model.connection)
+            }
         }
     }
 

@@ -25,67 +25,80 @@ struct SettingsChoiceSheet<Value: Hashable>: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 14) {
-                if let symbol {
-                    Image(systemName: symbol)
-                        .font(.title3)
-                        .accessibilityHidden(true)
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.title3.bold())
-                    if let subtitle {
-                        Text(subtitle)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 0) {
+                if symbol != nil || subtitle != nil {
+                    HStack(spacing: 12) {
+                        if let symbol {
+                            Image(systemName: symbol)
+                                .font(.title3)
+                                .foregroundStyle(Color.accentColor)
+                                .accessibilityHidden(true)
+                        }
+                        if let subtitle {
+                            Text(subtitle)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
+                    .padding(.horizontal, 22)
+                    .padding(.vertical, 10)
+                    .accessibilityElement(children: .combine)
+                    Divider()
                 }
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isHeader)
-            }
-            .padding(.horizontal, 22)
-            .padding(.top, 24)
-            .padding(.bottom, 14)
-            Divider()
-            ScrollView {
-                VStack(spacing: 0) {
-                    ForEach(options) { option in
-                        Button {
-                            Haptics.shared.play(.tick)
-                            onSelect(option.value)
-                            dismiss()
-                        } label: {
-                            HStack(spacing: 12) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(option.label).foregroundStyle(.primary)
-                                    if let detail = option.detail {
-                                        Text(detail)
-                                            .font(.subheadline)
-                                            .foregroundStyle(.secondary)
-                                            .multilineTextAlignment(.leading)
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(options) { option in
+                            Button {
+                                Haptics.shared.play(.tick)
+                                onSelect(option.value)
+                                dismiss()
+                            } label: {
+                                HStack(spacing: 12) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(option.label).foregroundStyle(.primary)
+                                        if let detail = option.detail {
+                                            Text(detail)
+                                                .font(.subheadline)
+                                                .foregroundStyle(.secondary)
+                                                .multilineTextAlignment(.leading)
+                                        }
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    if option.value == selected {
+                                        Image(systemName: "checkmark")
+                                            .font(.body.weight(.semibold))
+                                            .foregroundStyle(Color.accentColor)
+                                            .accessibilityHidden(true)
                                     }
                                 }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                if option.value == selected {
-                                    Image(systemName: "checkmark")
-                                        .font(.body.weight(.semibold))
-                                        .foregroundStyle(Color.accentColor)
-                                        .accessibilityHidden(true)
-                                }
+                                .padding(.horizontal, 22)
+                                .padding(.vertical, 14)
+                                .contentShape(Rectangle())
                             }
-                            .padding(.horizontal, 22)
-                            .padding(.vertical, 14)
-                            .contentShape(Rectangle())
+                            .buttonStyle(SettingsSheetRowStyle())
+                            .disabled(!option.selectable)
+                            .accessibilityAddTraits(option.value == selected ? .isSelected : [])
                         }
-                        .buttonStyle(SettingsSheetRowStyle())
-                        .disabled(!option.selectable)
-                        .accessibilityAddTraits(option.value == selected ? .isSelected : [])
+                    }
+                }
+                .adaptiveScrollEdgeEffect(.top)
+                .scrollBounceBehavior(.basedOnSize)
+            }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    if #available(iOS 26.0, *) {
+                        Button(role: .close) { dismiss() }
+                    } else {
+                        Button(tr(.close)) { dismiss() }
                     }
                 }
             }
-            .scrollBounceBehavior(.basedOnSize)
         }
+        .adaptiveSheetBackground()
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
     }
@@ -112,33 +125,56 @@ struct SettingsGroup<Content: View>: View {
     @ViewBuilder var content: () -> Content
 
     var body: some View {
-        Section {
-            // Android's row padding: 16 either side, 12 above and below a 28 pt line (52 pt rows).
-            content()
-                .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
-        } header: {
-            Group {
+        if #available(iOS 26.0, *) {
+            Section {
+                content()
+                    .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
+            } header: {
                 if let header {
                     Text(header.uppercased(with: LanguageBundle.locale))
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(.secondary)
                         .textCase(nil)
                         .accessibilityAddTraits(.isHeader)
-                } else {
-                    Color.clear.frame(height: 0)
+                }
+            } footer: {
+                if let footer {
+                    Text(footer)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .textCase(nil)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .listRowInsets(
-                EdgeInsets(top: header == nil ? topSpacing : 26, leading: 4, bottom: header == nil ? 0 : 8, trailing: 4)
-            )
-        } footer: {
-            if let footer {
-                Text(footer)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .textCase(nil)
-                    .listRowInsets(EdgeInsets(top: 8, leading: 4, bottom: 0, trailing: 4))
+        } else {
+            Section {
+                // Android's row padding: 16 either side, 12 above and below a 28 pt line (52 pt rows).
+                content()
+                    .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
+            } header: {
+                Group {
+                    if let header {
+                        Text(header.uppercased(with: LanguageBundle.locale))
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .textCase(nil)
+                            .accessibilityAddTraits(.isHeader)
+                    } else {
+                        Color.clear.frame(height: 0)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .listRowInsets(
+                    EdgeInsets(
+                        top: header == nil ? topSpacing : 26, leading: 4, bottom: header == nil ? 0 : 8, trailing: 4)
+                )
+            } footer: {
+                if let footer {
+                    Text(footer)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .textCase(nil)
+                        .listRowInsets(EdgeInsets(top: 8, leading: 4, bottom: 0, trailing: 4))
+                }
             }
         }
     }
@@ -147,9 +183,15 @@ struct SettingsGroup<Content: View>: View {
 extension View {
     /// The list style every Settings page uses: inset cards, Android's spacing between groups
     /// (carried by the group headers) and its 52 pt minimum row height.
+    @ViewBuilder
     func settingsGroupList() -> some View {
-        listStyle(.insetGrouped)
-            .listSectionSpacing(0)
-            .environment(\.defaultMinListRowHeight, 0)
+        if #available(iOS 26.0, *) {
+            listStyle(.insetGrouped)
+                .adaptiveScrollEdgeEffect(.top)
+        } else {
+            listStyle(.insetGrouped)
+                .listSectionSpacing(0)
+                .environment(\.defaultMinListRowHeight, 0)
+        }
     }
 }

@@ -33,12 +33,43 @@ struct GoogleSignInScreen: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
+        NavigationStack {
             GoogleSignInWebView(controller: session.controller)
                 .ignoresSafeArea(edges: .bottom)
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if session.pageReady {
+                        Text(session.confirmationHint)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 6)
+                            .background(.bar)
+                            .accessibilityIdentifier("signIn.hint")
+                            .transition(.opacity)
+                    }
+                }
+                .animation(.easeInOut(duration: 0.2), value: session.pageReady)
+                .background(Color(.systemBackground))
+                .navigationTitle(tr(.signInYoutubeMusic))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        closeButton
+                    }
+                    if session.pageReady {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button(session.confirming ? tr(.checking) : tr(.useThisProfile)) {
+                                Task { await confirm() }
+                            }
+                            .font(.body.weight(.semibold))
+                            .disabled(session.confirming)
+                            .accessibilityIdentifier("signIn.useThisProfile")
+                        }
+                    }
+                }
         }
-        .background(Color(.systemBackground))
         .task {
             if startsLoading { await session.start() }
         }
@@ -48,49 +79,18 @@ struct GoogleSignInScreen: View {
         .onDisappear { session.controller.tearDown() }
     }
 
-    /// Android's row: close, the title with the hint under it, and the confirm button on the end.
-    private var header: some View {
-        HStack(spacing: 4) {
+    @ViewBuilder
+    private var closeButton: some View {
+        if #available(iOS 26.0, *) {
+            Button(role: .close) { dismiss() }
+        } else {
             Button {
                 dismiss()
             } label: {
                 Image(systemName: AppSymbol.close)
-                    .font(.body.weight(.semibold))
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
             }
-            .foregroundStyle(.primary)
             .accessibilityLabel(tr(.close))
-
-            VStack(alignment: .leading, spacing: 1) {
-                Text(tr(.signInYoutubeMusic))
-                    .font(AppTheme.Typeface.title)
-                    .foregroundStyle(.primary)
-                    .accessibilityAddTraits(.isHeader)
-                if session.pageReady {
-                    Text(session.confirmationHint)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                        .accessibilityIdentifier("signIn.hint")
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            if session.pageReady {
-                Button(session.confirming ? tr(.checking) : tr(.useThisProfile)) {
-                    Task { await confirm() }
-                }
-                .font(.body.weight(.semibold))
-                .disabled(session.confirming)
-                .padding(.horizontal, 8)
-                .accessibilityIdentifier("signIn.useThisProfile")
-            }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(.bar)
-        .animation(.easeInOut(duration: 0.2), value: session.pageReady)
     }
 
     private func confirm() async {

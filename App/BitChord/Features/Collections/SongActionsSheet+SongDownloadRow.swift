@@ -35,7 +35,7 @@ struct SongDownloadRow: View {
             // Indeterminate until the first response names a length: a stuck "0%" reads as broken.
             SheetActionRow(
                 symbol: "arrow.down.circle.dotted", label: tr(.downloadNotificationTitle),
-                value: fraction > 0 ? "\(Int(fraction * 100))%" : nil, tint: accent, accent: accent,
+                value: fraction > 0 ? LanguageBundle.percent(Int(fraction * 100)) : nil, tint: accent, accent: accent,
                 identifier: "songActions.download"
             ) {
                 service.cancelDownload(song.videoId)

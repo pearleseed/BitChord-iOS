@@ -154,17 +154,28 @@ struct PartyPrimaryLabel: View {
     let title: String
     var systemImage: String?
     var enabled = true
+    @Environment(AppSettings.self) private var settings: AppSettings?
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
-        HStack(spacing: 8) {
+        let base = HStack(spacing: 8) {
             if let systemImage { Image(systemName: systemImage) }
             Text(title)
         }
         .font(.headline)
         .foregroundStyle(.white.opacity(enabled ? 1 : 0.7))
         .frame(maxWidth: .infinity, minHeight: 52)
-        .background(Color.accentColor.opacity(enabled ? 1 : 0.35), in: Capsule())
-        .contentShape(Capsule())
+
+        if #available(iOS 26.0, *), !reduceTransparency, settings?.reduceDynamicBlur != true {
+            base
+                .background(Color.accentColor.opacity(enabled ? 0.78 : 0.35), in: Capsule())
+                .glassEffect(.regular.tint(Color.accentColor).interactive(enabled), in: Capsule())
+                .contentShape(Capsule())
+        } else {
+            base
+                .background(Color.accentColor.opacity(enabled ? 1 : 0.35), in: Capsule())
+                .contentShape(Capsule())
+        }
     }
 }
 

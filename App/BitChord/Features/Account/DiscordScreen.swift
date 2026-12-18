@@ -129,6 +129,7 @@ struct DiscordScreen: View {
             }
         }
         .settingsGroupList()
+        .adaptiveScrollEdgeEffect(.top)
         .contentMargins(.bottom, 24, for: .scrollContent)
         .navigationTitle(tr(.discord))
         .navigationBarTitleDisplayMode(.inline)

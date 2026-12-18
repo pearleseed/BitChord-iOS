@@ -10,6 +10,27 @@ import XCTest
 /// side.
 @MainActor
 final class LandscapeLayoutTests: XCTestCase {
+    func testDeckSpacingKeepsMeasuredHeightStable() {
+        for extra in stride(from: CGFloat(0), through: 48, by: 2) {
+            for full in [false, true] {
+                let gaps = NowPlayingLayout.DeckSpacing(
+                    spread: extra, compact: false, hasVolumeAndActions: full)
+                XCTAssertEqual(gaps.aboveTransport + gaps.belowTransport + gaps.aboveActions, (full ? 20 : 26) + extra)
+                if !full { XCTAssertEqual(gaps.aboveActions, 6) }
+            }
+        }
+    }
+
+    func testTallPlayerSharesSpaceWithVolumeAndCompactPlayerKeepsItsHeight() {
+        let tall = NowPlayingLayout.DeckSpacing(spread: 48, compact: false, hasVolumeAndActions: true)
+        XCTAssertEqual(tall.aboveTransport, 24)
+        XCTAssertEqual(tall.belowTransport, 22)
+        XCTAssertEqual(tall.aboveActions, 22)
+
+        let compact = NowPlayingLayout.DeckSpacing(spread: 0, compact: true, hasVolumeAndActions: false)
+        XCTAssertEqual(compact.aboveTransport + compact.belowTransport, 0)
+    }
+
     func testASidewaysPhoneGetsTheTwoColumnPlayerAndAnUprightTabletDoesNot() {
         // iPhone 16 on its side, and upright.
         XCTAssertTrue(NowPlayingLayout.isLandscape(CGSize(width: 852, height: 393)))

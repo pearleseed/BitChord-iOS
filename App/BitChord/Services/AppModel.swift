@@ -37,6 +37,8 @@ struct AppLaunchOptions: Hashable {
     var isUITest = false
     /// Allow onboarding in UI tests only when `-showOnboarding` is explicitly passed.
     var showsOnboardingInUITest = false
+    /// Force offline innerTube catalog and isolate persisted search history during offline UI tests.
+    var isOfflineCatalog = false
 
     static let standard = AppLaunchOptions()
 
@@ -47,6 +49,9 @@ struct AppLaunchOptions: Hashable {
             options.isUITest = true
             options.restoresQueue = false
             options.showsOnboardingInUITest = ProcessInfo.processInfo.arguments.contains("-showOnboarding")
+            #if DEBUG
+                options.isOfflineCatalog = ProcessInfo.processInfo.arguments.contains("-offlineCatalog")
+            #endif
         }
         return options
     }
@@ -55,7 +60,7 @@ struct AppLaunchOptions: Hashable {
 extension AppLaunchOptions {
     var catalogClient: InnerTubeClient {
         #if DEBUG
-            if isUITest && ProcessInfo.processInfo.arguments.contains("-offlineCatalog") {
+            if isOfflineCatalog {
                 let configuration = URLSessionConfiguration.ephemeral
                 configuration.protocolClasses = [OfflineCatalogProtocol.self]
                 return InnerTubeClient(session: URLSession(configuration: configuration), retryBaseDelay: .zero)

@@ -10,27 +10,54 @@ struct ProfileSwitcher: View {
 
     var body: some View {
         let identity = AccountIdentity(model.accounts)
-        AccountProfileSelector(
-            accounts: identity.accounts,
-            activeAccountId: identity.activeAccountId,
-            activeProfileId: identity.activeProfileId,
-            onSelect: { account, profile in
-                Haptics.shared.play(.select)
-                Task { await model.accounts.selectProfile(accountId: account.accountId, profileId: profile.profileId) }
-                dismiss()
-            },
-            onAddAccount: {
-                // Replaces this sheet with the sign-in one.
-                router.present(.googleSignIn)
-            },
-            onRemoveAccount: { account in
-                Task { await model.accounts.removeAccount(account.accountId) }
-                dismiss()
-            },
-            onOpenSettings: { Self.openSettings(router) }
-        )
+        NavigationStack {
+            AccountProfileSelector(
+                accounts: identity.accounts,
+                activeAccountId: identity.activeAccountId,
+                activeProfileId: identity.activeProfileId,
+                showsTitle: false,
+                onSelect: { account, profile in
+                    Haptics.shared.play(.select)
+                    Task {
+                        await model.accounts.selectProfile(accountId: account.accountId, profileId: profile.profileId)
+                    }
+                    dismiss()
+                },
+                onAddAccount: {
+                    // Replaces this sheet with the sign-in one.
+                    router.present(.googleSignIn)
+                },
+                onRemoveAccount: { account in
+                    Task { await model.accounts.removeAccount(account.accountId) }
+                    dismiss()
+                },
+                onOpenSettings: { Self.openSettings(router) }
+            )
+            .navigationTitle(tr(.switchAccount))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    closeButton
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
         .adaptiveSheetBackground(.thinMaterial)
         .presentationDragIndicator(.visible)
+    }
+
+    @ViewBuilder
+    private var closeButton: some View {
+        if #available(iOS 26.0, *) {
+            Button(role: .close) { dismiss() }
+        } else {
+            Button {
+                dismiss()
+            } label: {
+                Image(systemName: AppSymbol.close)
+            }
+            .accessibilityLabel(tr(.close))
+        }
     }
 }
 
@@ -48,6 +75,7 @@ struct AccountProfileSelector: View {
     let accounts: [GoogleAccountSession]
     let activeAccountId: String?
     let activeProfileId: String?
+    var showsTitle = true
     let onSelect: (GoogleAccountSession, YouTubeProfile) -> Void
     let onAddAccount: () -> Void
     let onRemoveAccount: (GoogleAccountSession) -> Void
@@ -58,11 +86,13 @@ struct AccountProfileSelector: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                Text(tr(.switchAccount))
-                    .font(AppTheme.Typeface.titleLarge)
-                    .foregroundStyle(.primary)
-                    .accessibilityAddTraits(.isHeader)
-                    .padding(EdgeInsets(top: 18, leading: 20, bottom: 8, trailing: 20))
+                if showsTitle {
+                    Text(tr(.switchAccount))
+                        .font(AppTheme.Typeface.titleLarge)
+                        .foregroundStyle(.primary)
+                        .accessibilityAddTraits(.isHeader)
+                        .padding(EdgeInsets(top: 18, leading: 20, bottom: 8, trailing: 20))
+                }
                 ForEach(accounts) { account in
                     Text(ProfileSelectorText.accountHeading(account))
                         .font(.subheadline.weight(.medium))
@@ -87,6 +117,7 @@ struct AccountProfileSelector: View {
             .padding(.bottom, 12)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .adaptiveScrollEdgeEffect(.top)
     }
 }
 

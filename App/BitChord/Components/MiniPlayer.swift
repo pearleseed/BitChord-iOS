@@ -137,7 +137,7 @@ struct MiniPlayer: View {
                 guard !now, let cancelled = axis else { return }
                 cancelDrag(cancelled)
             }
-            .offset(y: reduceMotion ? 0 : -lift)
+            .offset(y: (reduceMotion || style == .tabBarAccessory) ? 0 : -lift)
             .modifier(FloatingOuterLayout(enabled: style == .floating))
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("miniPlayer")

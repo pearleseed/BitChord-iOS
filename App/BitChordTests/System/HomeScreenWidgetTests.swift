@@ -1,5 +1,6 @@
 import BitChordCore
 import SwiftUI
+import WidgetKit
 import XCTest
 
 @testable import BitChord
@@ -214,6 +215,101 @@ final class HomeScreenWidgetTests: XCTestCase {
             hostAndLayOut(
                 SystemWidgetGallery().environment(\.layoutDirection, .rightToLeft).dynamicTypeSize(.accessibility3)),
             "RTL, large type")
+    }
+}
+
+/// Regression tests for the 4×4 expanded widget, Lock Screen accessories, and Accented/StandBy modes.
+@MainActor
+final class ExpandedWidgetGlassTests: XCTestCase {
+    private func snapshot(
+        playing: Bool = true, artist: String = "Daft Punk", liked: Bool = true, shuffle: Bool = true
+    ) -> NowPlayingSnapshot {
+        NowPlayingSnapshot(
+            videoId: "v1", title: "Get Lucky", artist: artist, albumName: "Random Access Memories",
+            isPlaying: playing, isLiked: liked, shuffleEnabled: shuffle,
+            repeatMode: "OFF", hasNext: true, hasPrevious: false, positionMs: 0, durationMs: 1_000,
+            updatedAt: Date())
+    }
+
+    func testLargeWidgetAndRelevanceScoreRender() {
+        let art = SystemWidgetGallery.sampleArt
+        var withAlbum = snapshot(artist: "Daft Punk", liked: true, shuffle: true)
+        withAlbum.albumName = "Random Access Memories"
+
+        assertRendered(
+            hostAndLayOut(
+                LargeWidgetView(snapshot: withAlbum, art: art, canvas: .inline).frame(width: 338, height: 354)),
+            "4×4 playing")
+        assertRendered(
+            hostAndLayOut(LargeWidgetView(snapshot: nil, art: nil, canvas: .inline).frame(width: 338, height: 354)),
+            "4×4 empty")
+
+        XCTAssertEqual(WidgetFace(snapshot(playing: true)).relevanceScore, 100)
+        XCTAssertEqual(WidgetFace(snapshot(playing: false)).relevanceScore, 40)
+        XCTAssertEqual(WidgetFace(nil).relevanceScore, 0)
+    }
+
+    func testAccessoryWidgetModesRender() {
+        let playing = snapshot(artist: "Daft Punk", liked: true, shuffle: true)
+
+        for family in [WidgetFamily.accessoryCircular, .accessoryRectangular, .accessoryInline] {
+            assertRendered(
+                hostAndLayOut(
+                    NowPlayingAccessoryView(snapshot: playing, canvas: .inline, familyOverride: family)
+                        .frame(width: 180, height: 70)
+                ),
+                "accessory playing \(family)"
+            )
+            assertRendered(
+                hostAndLayOut(
+                    NowPlayingAccessoryView(snapshot: nil, canvas: .inline, familyOverride: family)
+                        .frame(width: 180, height: 70)
+                ),
+                "accessory empty \(family)"
+            )
+        }
+    }
+
+    func testAdaptiveAccentedAndStandByWidgetModesRender() {
+        let art = SystemWidgetGallery.sampleArt
+        let playing = snapshot(artist: "Daft Punk", liked: true, shuffle: true)
+        var withAlbum = playing
+        withAlbum.albumName = "Random Access Memories"
+
+        // Accented/Clear Liquid Glass & StandBy (showsWidgetContainerBackground = false) modes
+        let adaptiveEnvironmentViews: [(String, AnyView)] = [
+            (
+                "2×2 accented",
+                AnyView(CompactWidgetView(snapshot: playing, art: art, canvas: .inline).frame(width: 158, height: 158))
+            ),
+            (
+                "4×2 accented",
+                AnyView(WideWidgetView(snapshot: playing, art: art, canvas: .inline).frame(width: 338, height: 158))
+            ),
+            (
+                "4×1 accented",
+                AnyView(PillWidgetView(snapshot: playing, art: art, canvas: .inline).frame(width: 338, height: 158))
+            ),
+            (
+                "4×4 accented",
+                AnyView(LargeWidgetView(snapshot: withAlbum, art: art, canvas: .inline).frame(width: 338, height: 354))
+            )
+        ]
+        for (label, view) in adaptiveEnvironmentViews {
+            assertRendered(
+                hostAndLayOut(view.environment(\.widgetRenderingMode, .accented)),
+                label
+            )
+            assertRendered(
+                hostAndLayOut(view.environment(\.widgetRenderingMode, .vibrant)),
+                "\(label) vibrant"
+            )
+        }
+
+        XCTAssertTrue(WidgetCoverBackdrop.usesFullBleedArt(renderingMode: .fullColor, showsBackground: true))
+        XCTAssertFalse(WidgetCoverBackdrop.usesFullBleedArt(renderingMode: .fullColor, showsBackground: false))
+        XCTAssertFalse(WidgetCoverBackdrop.usesFullBleedArt(renderingMode: .accented, showsBackground: true))
+        XCTAssertFalse(WidgetCoverBackdrop.usesFullBleedArt(renderingMode: .vibrant, showsBackground: true))
     }
 }
 

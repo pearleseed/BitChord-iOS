@@ -22,12 +22,20 @@ final class SearchTypingUITests: XCTestCase {
         app.terminate()
     }
 
+    private func searchField() -> XCUIElement {
+        let native = app.searchFields.firstMatch
+        if native.waitForExistence(timeout: 3) {
+            return native
+        }
+        return app.textFields["search.field"]
+    }
+
     /// Tapping the Search tab brings the keyboard up, and the field takes input straight away.
     func testTappingTheSearchTabFocusesTheField() {
         tapSearchTab()
 
         XCTAssertTrue(waitForKeyboard(), "tapping the Search tab did not focus the field")
-        let field = app.textFields["search.field"]
+        let field = searchField()
         XCTAssertTrue(
             field.waitForExistence(timeout: 10),
             "search.field is not reachable under the screen.search identifier")
@@ -40,7 +48,7 @@ final class SearchTypingUITests: XCTestCase {
     func testTypingDaftPunkKeepsFocusAndUpdatesTheField() {
         tapSearchTab()
 
-        let field = app.textFields["search.field"]
+        let field = searchField()
         XCTAssertTrue(
             field.waitForExistence(timeout: 10),
             "search.field is not reachable under the screen.search identifier")

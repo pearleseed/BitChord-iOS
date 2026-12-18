@@ -119,6 +119,7 @@ struct ReplayShareSheet: View {
                     ShareActionButton(title: tr(.share), symbol: "square.and.arrow.up", accent: true, enabled: false) {}
                 }
             }
+            .modifier(GlassControlGroup(spacing: 12))
             .padding(.top, 22)
         }
         .padding(.horizontal, 20)
@@ -186,17 +187,33 @@ struct ShareActionLabel: View {
     let enabled: Bool
 
     var body: some View {
-        HStack(spacing: 10) {
+        let base = HStack(spacing: 10) {
             Image(systemName: symbol).font(.body.weight(.semibold))
             Text(title).font(.headline).lineLimit(1)
         }
         .foregroundStyle(accent ? Color.white : Color.primary)
         .frame(maxWidth: .infinity)
         .padding(.vertical, 15)
-        .background(
-            (accent ? Color.accentColor : Color(.secondarySystemFill)).opacity(enabled ? 1 : 0.4),
-            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-        )
-        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        if #available(iOS 26.0, *) {
+            base
+                .modifier(
+                    ControlSurface(
+                        shape: Capsule(),
+                        legacy: .ultraThinMaterial,
+                        interactive: enabled,
+                        glassStyle: accent ? .regular : .clear,
+                        tint: accent ? Color.accentColor : nil,
+                        clearBackdropOpacity: accent ? (enabled ? 0.85 : 0.35) : (enabled ? 0.16 : 0.08)
+                    )
+                )
+                .contentShape(Capsule())
+        } else {
+            base
+                .background(
+                    (accent ? Color.accentColor : Color(.secondarySystemFill)).opacity(enabled ? 1 : 0.4),
+                    in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                )
+                .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
     }
 }

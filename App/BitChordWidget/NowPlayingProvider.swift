@@ -1,11 +1,15 @@
 import WidgetKit
 
 /// One drawing of the widget: the last snapshot the app wrote, with its cover baked.
-struct NowPlayingEntry: TimelineEntry {
+struct NowPlayingEntry: TimelineEntry, Sendable {
     var date: Date
     /// Nil when nothing has played yet.
     var snapshot: NowPlayingSnapshot?
     var art: WidgetArt?
+
+    var relevance: TimelineEntryRelevance? {
+        WidgetFace(snapshot).timelineRelevance
+    }
 }
 
 /// Reads what the app published to the App Group (MediaWidgetSnapshot.load).

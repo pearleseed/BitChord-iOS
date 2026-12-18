@@ -16,10 +16,11 @@ final class SearchVerifyTests: XCTestCase {
         let searchTab = app.tabBars.buttons.element(boundBy: 3)
         XCTAssertTrue(searchTab.waitForExistence(timeout: 15), "no Search tab")
         searchTab.tap()
-        let field = app.textFields["search.field"]
+        let nativeField = app.searchFields.firstMatch
+        let field = nativeField.waitForExistence(timeout: 3) ? nativeField : app.textFields["search.field"]
         XCTAssertTrue(field.waitForExistence(timeout: 10), "search.field is missing")
         capture(app, "2-search-tab")
-
+        field.tap()
         field.typeText("daft punk\n")
         XCTAssertEqual(field.value as? String, "daft punk", "the field lost the query")
 

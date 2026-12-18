@@ -1,5 +1,12 @@
 # Release notes
 
+## 1.2.2 (15) · December 18, 2026
+
+- Now Playing brings the playback buttons closer to the volume slider, softens the glass controls and improves text contrast on bright artwork.
+- Added a large Home Screen widget and a Lock Screen widget. On iOS 18 or later, you can also play or pause, skip ahead and like tracks from Control Center.
+- Follow Listen Together sessions with a Live Activity on supported iPhones.
+- Simplified the Account and Listen Together screens and updated percentage formatting to follow the selected language.
+
 ## 1.2.1 (14) · December 18, 2026
 
 - Moved **Best Part** off the Now Playing artwork (portrait and landscape) into the song `...` menu so album artwork stays unobstructed.

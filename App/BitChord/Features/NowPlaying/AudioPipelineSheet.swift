@@ -8,11 +8,30 @@ import SwiftUI
 struct AudioPipelineSheet: View {
     let pipeline: AudioPipeline
     var isPlaying: Bool
+    var isPushed = false
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.prefersReducedMotion) private var reduceMotion
 
     var body: some View {
+        if isPushed {
+            pushedBody
+        } else {
+            modalBody
+        }
+    }
+
+    private var pushedBody: some View {
+        stagesScrollView(leadingSubtitle: true)
+            .adaptiveScrollEdgeEffect(.top)
+            .navigationTitle(tr(.audioPipeline))
+            .navigationBarTitleDisplayMode(.inline)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier(
+                pipeline.isSignalAltered ? "nowPlaying.pipelineSheet.altered" : "nowPlaying.pipelineSheet")
+    }
+
+    private var modalBody: some View {
         VStack(spacing: 0) {
             VStack(spacing: 4) {
                 Text(tr(.audioPipeline))
@@ -27,21 +46,7 @@ struct AudioPipelineSheet: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 19)
             Divider().overlay(Color.white.opacity(0.12))
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(pipeline.stages.enumerated()), id: \.element.id) { index, stage in
-                        StageView(
-                            stage: stage,
-                            index: index,
-                            isLast: index == pipeline.stages.count - 1,
-                            flowing: isPlaying && !reduceMotion,
-                            count: pipeline.stages.count
-                        )
-                    }
-                }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 16)
-            }
+            stagesScrollView(leadingSubtitle: false)
             Divider().overlay(Color.white.opacity(0.12))
             Button {
                 dismiss()
@@ -57,8 +62,33 @@ struct AudioPipelineSheet: View {
         }
         .presentationDetents([.large])
         .playerSheetStyle()
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier(
             pipeline.isSignalAltered ? "nowPlaying.pipelineSheet.altered" : "nowPlaying.pipelineSheet")
+    }
+
+    private func stagesScrollView(leadingSubtitle: Bool) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                if leadingSubtitle {
+                    Text(tr(.audioPipelineSubtitle))
+                        .font(.footnote)
+                        .foregroundStyle(.white.opacity(0.7))
+                        .padding(.bottom, 16)
+                }
+                ForEach(Array(pipeline.stages.enumerated()), id: \.element.id) { index, stage in
+                    StageView(
+                        stage: stage,
+                        index: index,
+                        isLast: index == pipeline.stages.count - 1,
+                        flowing: isPlaying && !reduceMotion,
+                        count: pipeline.stages.count
+                    )
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 16)
+        }
     }
 
     /// The pipeline for what's playing: the measured stream, the output route, and the DSP settings
@@ -158,8 +188,11 @@ private struct SignalBus: View {
     }
 }
 
-/// A pipeline as it stood when the sheet was asked for, for `sheet(item:)`.
-struct PlayerPipelineSnapshot: Identifiable {
+/// A pipeline as it stood when the sheet was asked for, for `sheet(item:)` and navigation push.
+struct PlayerPipelineSnapshot: Identifiable, Hashable {
     let id = UUID()
     let pipeline: AudioPipeline
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
+    func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }

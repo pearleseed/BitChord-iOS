@@ -59,6 +59,7 @@ struct AppIconPickerRow: View {
                 }
             }
             .scrollIndicators(.hidden)
+            .scrollClipDisabled()
         }
         .padding(.bottom, 6)
     }
@@ -73,6 +74,15 @@ struct AppIconPickerRow: View {
                     .resizable()
                     .scaledToFit()
                     .frame(width: 68, height: 68)
+                    .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+                    .padding(3)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .strokeBorder(
+                                isSelected ? Color.accentColor : Color.primary.opacity(0.12),
+                                lineWidth: isSelected ? 2.5 : 0.75
+                            )
+                    )
                 Text(choice.label)
                     .font(.caption)
                     .fontWeight(isSelected ? .bold : .regular)

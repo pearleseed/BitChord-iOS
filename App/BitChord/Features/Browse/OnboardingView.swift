@@ -10,6 +10,8 @@ struct OnboardingView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(\.locale) private var locale
     @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+    @Environment(\.reduceAppAnimation) private var reduceAppAnimation
     @State private var showingSignIn = false
     @FocusState private var nameFocused: Bool
 
@@ -39,16 +41,20 @@ struct OnboardingView: View {
                             .font(AppTheme.Typeface.title)
                             .foregroundStyle(.primary)
 
+                        let fieldShape = RoundedRectangle(cornerRadius: 12, style: .continuous)
                         TextField(tr(.onboardingNamePlaceholder), text: $coordinator.displayName)
                             .textContentType(.name)
                             .submitLabel(.done)
                             .focused($nameFocused)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 12)
-                            .background(
-                                Color(.secondarySystemFill),
-                                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            )
+                            .background(Color(.secondarySystemFill), in: fieldShape)
+                            .overlay {
+                                if colorSchemeContrast == .increased {
+                                    let stroke = AppTheme.borderStroke(.clear, contrast: colorSchemeContrast)
+                                    fieldShape.strokeBorder(stroke.color, lineWidth: stroke.width)
+                                }
+                            }
                             .accessibilityIdentifier("onboarding.nameField")
                             .onSubmit { nameFocused = false }
                     }
@@ -108,10 +114,12 @@ struct OnboardingView: View {
             .environment(model)
             .environment(router)
             .environment(settings)
+            .environment(\.reduceAppAnimation, reduceAppAnimation)
             .preferredColorScheme(settings.themeMode.colorScheme)
             .fontDesign(settings.appFont.fontDesign)
             .environment(\.locale, locale)
             .environment(\.layoutDirection, layoutDirection)
+            .presentationDetents([.large])
         }
     }
 }

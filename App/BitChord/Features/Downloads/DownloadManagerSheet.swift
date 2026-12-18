@@ -38,69 +38,67 @@ struct DownloadManagerList: View {
         let state = session.state
         // Newest ask last, the order the queue will actually reach them in.
         let items = state.items.sorted { $0.sequence < $1.sequence }
-        VStack(spacing: 0) {
-            header(state, items: items)
-            // The batch's own bar, under the heading it belongs to: the per-row bars are about one
-            // track each; this one answers "how much longer".
-            if state.busy {
-                ProgressView(value: state.fraction)
-                    .tint(.accentColor)
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 8)
-                    .accessibilityLabel(tr(.downloadsProgress(Int(state.fraction * 100))))
-                    .accessibilityIdentifier("downloadManager.progress")
-            }
-            Divider()
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(items) { item in
-                        DownloadManagerRow(
-                            item: item,
-                            waitingForWiFi: waitingForWiFi,
-                            onCancel: { onCancel(item.videoId) },
-                            onRetry: { onRetry(item.videoId) })
+        NavigationStack {
+            VStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(DownloadManagerSummary.text(for: state))
+                        .font(.subheadline)
+                        .foregroundStyle(state.failed > 0 && !state.busy ? Color.red : .secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier("downloadManager.summary")
+                    // The batch's own bar, under the heading it belongs to: the per-row bars are
+                    // about one track each; this one answers "how much longer".
+                    if state.busy {
+                        ProgressView(value: state.fraction)
+                            .tint(.accentColor)
+                            .accessibilityLabel(tr(.downloadsProgress(LanguageBundle.percent(Int(state.fraction * 100)))))
+                            .accessibilityIdentifier("downloadManager.progress")
                     }
                 }
-                .padding(.bottom, 24)
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+                .padding(.bottom, 10)
+                Divider()
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(items) { item in
+                            DownloadManagerRow(
+                                item: item,
+                                waitingForWiFi: waitingForWiFi,
+                                onCancel: { onCancel(item.videoId) },
+                                onRetry: { onRetry(item.videoId) })
+                        }
+                    }
+                    .padding(.bottom, 24)
+                }
+                .adaptiveScrollEdgeEffect(.top)
+            }
+            .navigationTitle(tr(.downloads))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    if state.busy {
+                        Button(tr(.cancelAll)) {
+                            // Only what is still going. Cancelling a finished row would drop it
+                            // from the list, which is the one thing this sheet exists to keep.
+                            for item in items where !item.progress.settled { onCancel(item.videoId) }
+                        }
+                        .accessibilityIdentifier("downloadManager.cancelAll")
+                    } else {
+                        Button(tr(.clear)) {
+                            session.clear()
+                            onClose()
+                        }
+                        .accessibilityIdentifier("downloadManager.clear")
+                    }
+                }
             }
         }
-        .padding(.top, 20)
+        .adaptiveSheetBackground()
         .presentationDragIndicator(.visible)
         .environment(\.layoutDirection, LanguageBundle.layoutDirection)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sheet.downloadManager")
-    }
-
-    private func header(_ state: DownloadSession.State, items: [DownloadSession.Item]) -> some View {
-        HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(tr(.downloads))
-                    .font(.title3.bold())
-                    .accessibilityAddTraits(.isHeader)
-                Text(DownloadManagerSummary.text(for: state))
-                    .font(.subheadline)
-                    .foregroundStyle(state.failed > 0 && !state.busy ? Color.red : .secondary)
-                    .accessibilityIdentifier("downloadManager.summary")
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if state.busy {
-                Button(tr(.cancelAll)) {
-                    // Only what is still going. Cancelling a finished row would drop it from the
-                    // list, which is the one thing this sheet exists to still be showing.
-                    for item in items where !item.progress.settled { onCancel(item.videoId) }
-                }
-                .accessibilityIdentifier("downloadManager.cancelAll")
-            } else {
-                Button(tr(.clear)) {
-                    session.clear()
-                    onClose()
-                }
-                .accessibilityIdentifier("downloadManager.clear")
-            }
-        }
-        .font(.body.weight(.semibold))
-        .padding(.leading, 20)
-        .padding(.trailing, 16)
-        .padding(.bottom, 8)
     }
 }
 
@@ -123,7 +121,7 @@ enum DownloadManagerSummary {
         switch progress {
         case .queued: return DownloadNotice.queuedRowLabel(waitingForWiFi: waitingForWiFi)
         case .running(let fraction):
-            return fraction > 0 ? tr(.downloadingProgress(Int(fraction * 100))) : tr(.starting)
+            return fraction > 0 ? tr(.downloadingProgress(LanguageBundle.percent(Int(fraction * 100)))) : tr(.starting)
         // Android said "Saved to Music/BitChord"; iOS keeps downloads inside the app, where the
         // Downloads folder is the place to find them.
         case .done: return tr(.savedToDownloads)

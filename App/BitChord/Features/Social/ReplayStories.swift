@@ -278,11 +278,25 @@ private struct ReplayStoryChrome: View {
             HStack {
                 Spacer()
                 Button(action: onClose) {
-                    Image(systemName: AppSymbol.close)
+                    let glyph = Image(systemName: AppSymbol.close)
                         .font(.body.weight(.semibold))
                         .foregroundStyle(.white)
                         .frame(width: 44, height: 44)
-                        .contentShape(Circle())
+                    if #available(iOS 26.0, *) {
+                        glyph
+                            .modifier(
+                                ControlSurface(
+                                    shape: Circle(),
+                                    legacy: .ultraThinMaterial,
+                                    interactive: true,
+                                    glassStyle: .clear,
+                                    clearBackdropOpacity: 0.30
+                                )
+                            )
+                            .contentShape(Circle())
+                    } else {
+                        glyph.contentShape(Circle())
+                    }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(tr(.closeReplay))

@@ -9,38 +9,60 @@ struct AudioOutputSheet: View {
     let makePipeline: () -> AudioPipeline
     var isPlaying = false
 
+    @Environment(\.dismiss) private var dismiss
     @State private var pipeline: PlayerPipelineSnapshot?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(tr(.audioOutput))
-                    .font(.title3.weight(.bold))
-                    .foregroundStyle(.white)
-                    .padding(.leading, 4)
-                    .padding(.bottom, 8)
-                    .accessibilityAddTraits(.isHeader)
-                ForEach(shownOutputs) { device in
-                    OutputRow(device: device, label: PlayerOutputLabel.label(for: device, accountName: accountName))
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(shownOutputs) { device in
+                        OutputRow(device: device, label: PlayerOutputLabel.label(for: device, accountName: accountName))
+                    }
+                    Spacer().frame(height: 2)
+                    SystemVolumeRow()
+                    PipelineRow(summary: AudioOutputStatus.shared.current.summary) {
+                        pipeline = PlayerPipelineSnapshot(pipeline: makePipeline())
+                    }
                 }
-                Spacer().frame(height: 4)
-                SystemVolumeRow()
-                Spacer().frame(height: 0)
-                PipelineRow(summary: AudioOutputStatus.shared.current.summary) {
-                    pipeline = PlayerPipelineSnapshot(pipeline: makePipeline())
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .padding(.bottom, 20)
+            }
+            .adaptiveScrollEdgeEffect(.top)
+            .navigationTitle(tr(.audioOutput))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    closeButton
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 22)
-            .padding(.bottom, 20)
+            .navigationDestination(item: $pipeline) { snapshot in
+                AudioPipelineSheet(pipeline: snapshot.pipeline, isPlaying: isPlaying, isPushed: true)
+            }
         }
         .presentationDetents([.medium, .large])
         .playerSheetStyle()
         .presentationDragIndicator(.visible)
-        .sheet(item: $pipeline) { snapshot in
-            AudioPipelineSheet(pipeline: snapshot.pipeline, isPlaying: isPlaying)
-        }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("nowPlaying.outputSheet")
+    }
+
+    @ViewBuilder
+    private var closeButton: some View {
+        if #available(iOS 26.0, *) {
+            Button(role: .close) { dismiss() }
+                .accessibilityIdentifier("output.close")
+        } else {
+            Button {
+                dismiss()
+            } label: {
+                Image(systemName: AppSymbol.close)
+                    .font(.subheadline.weight(.semibold))
+            }
+            .accessibilityLabel(tr(.close))
+            .accessibilityIdentifier("output.close")
+        }
     }
 
     /// The route's outputs, read live so a route change while the sheet is up shows in its rows
@@ -161,13 +183,23 @@ private struct PipelineRow: View {
 /// The phone's media volume in the sheet: one speaker glyph and the system's slider, in a card
 /// like the rows above it.
 private struct SystemVolumeRow: View {
+    @State private var volume = PlayerVolumeModel()
+    @Environment(\.prefersReducedMotion) private var reduceMotion
+
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "speaker.wave.2.fill")
-                .font(.body)
-                .foregroundStyle(.white.opacity(0.6))
-                .accessibilityHidden(true)
-            PlayerSystemVolumeSlider()
+            Image(
+                systemName: volume.level <= 0.001 ? "speaker.slash.fill" : "speaker.wave.2.fill",
+                variableValue: volume.level
+            )
+            .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+            .symbolEffectsRemoved(reduceMotion)
+            .font(.body)
+            .foregroundStyle(.white.opacity(volume.dragging ? 0.9 : 0.6))
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: volume.dragging)
+            .frame(width: 24)
+            .accessibilityHidden(true)
+            PlayerVolumeSlider(model: volume)
                 .frame(height: 32)
         }
         .padding(.horizontal, 16)

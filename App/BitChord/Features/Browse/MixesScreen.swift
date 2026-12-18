@@ -80,42 +80,42 @@ struct MixesScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
     @State private var mixes = MixesModel()
+    @State private var viewportWidth: CGFloat = 390
 
     private static let moodColumns = Array(repeating: GridItem(.flexible(), spacing: 12), count: 2)
 
     var body: some View {
         let state = mixes.state
-        GeometryReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    if !model.accounts.isSignedIn {
-                        SignInBanner { model.router.present(.googleSignIn) }
-                            .padding(.bottom, 8)
-                    }
-                    switch state {
-                    case .loading:
-                        FeedSkeleton(firstIsHero: false, width: proxy.size.width)
-                    case .error(let message):
-                        BrowseMessage(message: message, actionTitle: tr(.retry)) { reload() }
-                    case .success(let page):
-                        let sections = page.sections(hideVideos: settings.homeHideVideos)
-                        if sections.isEmpty {
-                            BrowseMessage(message: tr(.mixesEmpty), actionTitle: tr(.retry)) { reload() }
-                        } else {
-                            LazyVStack(alignment: .leading, spacing: 0) {
-                                ForEach(sections) { section in
-                                    sectionView(section)
-                                }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                if !model.accounts.isSignedIn {
+                    SignInBanner { model.router.present(.googleSignIn) }
+                        .padding(.bottom, 8)
+                }
+                switch state {
+                case .loading:
+                    FeedSkeleton(firstIsHero: false, width: viewportWidth)
+                case .error(let message):
+                    BrowseMessage(message: message, actionTitle: tr(.retry)) { reload() }
+                case .success(let page):
+                    let sections = page.sections(hideVideos: settings.homeHideVideos)
+                    if sections.isEmpty {
+                        BrowseMessage(message: tr(.mixesEmpty), actionTitle: tr(.retry)) { reload() }
+                    } else {
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            ForEach(sections) { section in
+                                sectionView(section)
                             }
                         }
                     }
                 }
-                .padding(.bottom, 16)
             }
-            .refreshable {
-                await mixes.refresh(
-                    model.repository, listener: model.accounts.listenerKey, signedIn: model.accounts.isSignedIn)
-            }
+            .padding(.bottom, 16)
+        }
+        .onGeometryChange(for: CGFloat.self, of: \.size.width) { viewportWidth = $0 }
+        .refreshable {
+            await mixes.refresh(
+                model.repository, listener: model.accounts.listenerKey, signedIn: model.accounts.isSignedIn)
         }
         .navigationTitle(tr(.mixes))
         .navigationBarTitleDisplayMode(.large)

@@ -7,7 +7,7 @@ import Foundation
 /// with ``load(from:)`` in its timeline provider. The artwork is copied into the group container
 /// (``artworkFileName``) because a widget renders from local data and should not wait on the
 /// network for a cover.
-struct NowPlayingSnapshot: Codable, Hashable {
+struct NowPlayingSnapshot: Codable, Hashable, Sendable {
     /// Bumped when the shape changes incompatibly; a reader ignores a snapshot it doesn't know.
     static let currentVersion = 1
 

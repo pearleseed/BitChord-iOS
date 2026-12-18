@@ -4,40 +4,80 @@ import SwiftUI
 // The rows of ui/screens/SearchScreen.kt: SearchFilterTabs, SuggestionRow, TypeaheadSongRow,
 // BrowseRow, RecentSearchEntityRow and TopResultCard. (Song hits use the shared SongRow.)
 
-/// `SearchFilterTabs`: squarish pills scrolling sideways, the selected one inverted.
+/// `SearchFilterTabs`: capsule glass pills scrolling sideways on iOS 26+, rounded pills earlier.
 struct SearchFilterPills: View {
     let filter: SearchFilter
     let onChange: (SearchFilter) -> Void
+    @Namespace private var filterNS
+    @Environment(AppSettings.self) private var settings: AppSettings?
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(SearchFilter.allCases) { entry in
                     let selected = entry == filter
-                    Button {
-                        // Re-tapping the current filter changes nothing, so it doesn't buzz.
-                        if !selected { Haptics.shared.play(.select) }
-                        onChange(entry)
-                    } label: {
-                        Text(BrowseStrings.filterLabel(entry))
-                            .font(BrowseFont.label)
-                            .lineLimit(1)
-                            .foregroundStyle(selected ? Color(.systemBackground) : Color.primary)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(
-                                selected ? Color.primary : Color(.secondarySystemFill),
-                                // Rounded, but well short of a capsule.
-                                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            )
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(selected ? [.isSelected] : [])
-                    .accessibilityIdentifier("search.filter.\(entry.rawValue)")
+                    filterChip(entry, selected: selected)
+                        .adaptiveGlassID(entry.rawValue, in: filterNS)
+                        .adaptiveGlassTransition(.materialize)
                 }
             }
+            .modifier(GlassControlGroup(spacing: 8))
             .padding(.horizontal, BrowseMetrics.gutter)
             .padding(.vertical, 6)
+        }
+        .scrollClipDisabled()
+    }
+
+    @ViewBuilder
+    private func filterChip(_ entry: SearchFilter, selected: Bool) -> some View {
+        let opaque = reduceTransparency || settings?.reduceDynamicBlur == true
+        let stroke = AppTheme.borderStroke(.clear, contrast: colorSchemeContrast)
+        if #available(iOS 26.0, *), !opaque {
+            Button {
+                if !selected { Haptics.shared.play(.select) }
+                onChange(entry)
+            } label: {
+                Text(BrowseStrings.filterLabel(entry))
+                    .font(BrowseFont.label)
+                    .lineLimit(1)
+                    .foregroundStyle(selected ? .white : .primary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .glassEffect((selected ? Glass.regular.tint(Color.accentColor) : Glass.regular).interactive(), in: .capsule)
+            .overlay {
+                if colorSchemeContrast == .increased {
+                    Capsule().strokeBorder(stroke.color, lineWidth: stroke.width)
+                }
+            }
+            .accessibilityAddTraits(selected ? [.isSelected] : [])
+            .accessibilityIdentifier("search.filter.\(entry.rawValue)")
+        } else {
+            let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+            Button {
+                if !selected { Haptics.shared.play(.select) }
+                onChange(entry)
+            } label: {
+                Text(BrowseStrings.filterLabel(entry))
+                    .font(BrowseFont.label)
+                    .lineLimit(1)
+                    .foregroundStyle(selected ? Color(.systemBackground) : Color.primary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(selected ? Color.primary : Color(.secondarySystemFill), in: shape)
+                    .overlay {
+                        if colorSchemeContrast == .increased {
+                            shape.strokeBorder(stroke.color, lineWidth: stroke.width)
+                        }
+                    }
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(selected ? [.isSelected] : [])
+            .accessibilityIdentifier("search.filter.\(entry.rawValue)")
         }
     }
 }
@@ -120,6 +160,7 @@ struct BrowseResultRow: View {
     let item: BrowseItem
     let onTap: () -> Void
     let onMenu: (() -> Void)?
+    @Environment(\.navigationZoomNamespace) private var zoomNamespace
 
     var body: some View {
         let isArtist = item.type == .artist
@@ -146,6 +187,7 @@ struct BrowseResultRow: View {
         .padding(.horizontal, BrowseMetrics.gutter)
         .padding(.vertical, 8)
         .contentShape(Rectangle())
+        .adaptiveMatchedTransitionSource(id: AppRoute.item(item).page, in: zoomNamespace)
         .onTapGesture(perform: onTap)
         .onLongPressGesture(minimumDuration: 0.4) {
             guard let onMenu else { return }
@@ -194,7 +236,7 @@ struct RecentSearchRow: View {
                 Text(entity.title)
                     .font(BrowseFont.title)
                     .foregroundStyle(.primary)
-                    .lineLimit(1)
+                    .fixedSize(horizontal: false, vertical: true)
                 if entity.entityType != .query {
                     Text(
                         entity.subtitle.trimmingCharacters(in: .whitespaces).isEmpty
@@ -202,7 +244,7 @@ struct RecentSearchRow: View {
                     )
                     .font(BrowseFont.body)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -294,13 +336,19 @@ struct TopResultCard: View {
                 Button(action: onPlay) {
                     Label(tr(.play), systemImage: AppSymbol.play)
                 }
+                .buttonStyle(.borderedProminent)
+                .tint(AppTheme.prominentAction)
+                .buttonBorderShape(.capsule)
                 .accessibilityIdentifier("search.topResult.play")
                 Button(action: onPlaylist) {
                     Label(tr(.playlistAction), systemImage: AppSymbol.playlistAdd)
                 }
+                .buttonStyle(.bordered)
+                .tint(.primary)
+                .buttonBorderShape(.capsule)
                 .accessibilityIdentifier("search.topResult.playlist")
             }
-            .buttonStyle(OutlinedButtonStyle())
+            .font(BrowseFont.label)
             .padding(.top, 12)
         }
         .padding(.horizontal, BrowseMetrics.gutter)
@@ -314,20 +362,5 @@ struct TopResultCard: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("search.topResult")
-    }
-}
-
-/// Material's `OutlinedButton`: a capsule outline around icon and label. iOS has no outlined
-/// button style of its own; this is the nearest drawing of it.
-private struct OutlinedButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(BrowseFont.label)
-            .foregroundStyle(.primary)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 9)
-            .overlay(Capsule().strokeBorder(Color.secondary.opacity(0.5), lineWidth: 1))
-            .contentShape(Capsule())
-            .opacity(configuration.isPressed ? 0.6 : 1)
     }
 }

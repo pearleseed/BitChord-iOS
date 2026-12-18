@@ -34,6 +34,7 @@ final class ListenTogetherSession {
     @ObservationIgnored private var queue: PlaybackQueueController? { player?.queue }
     @ObservationIgnored private var stateTask: Task<Void, Never>?
     @ObservationIgnored private var lastCode: String?
+    @ObservationIgnored private let liveActivity = PartyLiveActivityManager()
     /// Whether the sync coordinator is running (tests).
     @ObservationIgnored private(set) var isSyncing = false
 
@@ -196,6 +197,7 @@ final class ListenTogetherSession {
             if queue?.party.inParty == true { queue?.party = .solo }
             player?.isInParty = false
         }
+        await liveActivity.sync(with: state)
     }
 
     /// The party as AutoPlay and the queue need it: membership for the supplier election, the

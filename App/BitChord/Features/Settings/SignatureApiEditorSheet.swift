@@ -105,6 +105,7 @@ struct SignatureApiEditorSheet: View {
                     }
                 }
             }
+            .adaptiveScrollEdgeEffect(.top)
             .navigationTitle(tr(.artistSignature))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -123,7 +124,9 @@ struct SignatureApiEditorSheet: View {
                 editor = SignatureApiEditorState(settings: settings)
             }
         }
+        .adaptiveSheetBackground()
         .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 
     private func saveAndDismiss() {

@@ -104,6 +104,7 @@ struct SpotifyLibraryScreen: View {
             .padding(.top, 24)
         }
         .collectionsListBottomInset()
+        .adaptiveScrollEdgeEffect(.top)
     }
 
     private var connectedContent: some View {
@@ -243,6 +244,7 @@ struct SpotifyLibraryScreen: View {
             }
         }
         .collectionsListBottomInset()
+        .adaptiveScrollEdgeEffect(.top)
         .refreshable {
             await session.loadPlaylists(reset: true)
         }
@@ -332,6 +334,7 @@ struct SpotifyLibraryScreen: View {
             }
         }
         .collectionsListBottomInset()
+        .adaptiveScrollEdgeEffect(.top)
         .refreshable {
             await load(true)
         }

@@ -183,6 +183,7 @@ struct CroppedArtwork: View {
     var placeholderSymbol: String = AppSymbol.musicNote
 
     @Environment(AppSettings.self) private var settings: AppSettings?
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
     var body: some View {
         let resolvedHeight =
@@ -191,11 +192,12 @@ struct CroppedArtwork: View {
                 isVideo: isVideo, squareVideoThumbnails: settings?.squareVideoThumbnails ?? true)
                 ? (width * 9 / 16).rounded() : width)
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let stroke = AppTheme.borderStroke(Color.primary.opacity(0.08), contrast: colorSchemeContrast)
         Color.clear
             .frame(width: width, height: resolvedHeight)
             .overlay { ArtworkImage(raw, pixels: pixels, cornerRadius: 0, placeholderSymbol: placeholderSymbol) }
             .clipShape(shape)
-            .overlay(shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+            .overlay(shape.strokeBorder(stroke.color, lineWidth: stroke.width))
             .accessibilityHidden(true)
     }
 }

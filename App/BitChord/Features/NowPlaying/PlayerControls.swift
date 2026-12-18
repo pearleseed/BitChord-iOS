@@ -153,7 +153,7 @@ struct PlayerScrubberView: View {
                     Text(trailing)
                 }
                 .font(.caption.weight(.medium).monospacedDigit())
-                .foregroundStyle(.white.opacity(AppTheme.foregroundOpacity(0.55, contrast: colorSchemeContrast)))
+                .foregroundStyle(.white.opacity(AppTheme.foregroundOpacity(0.82, contrast: colorSchemeContrast)))
                 if let badge {
                     PlayerQualityBadgeView(badge: badge, isPlaying: player.playWhenReady)
                         .padding(.horizontal, 44)
@@ -272,17 +272,16 @@ struct PlayerTransportRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @ScaledMetric(relativeTo: .largeTitle) private var compactSkip: CGFloat = 30
-    @ScaledMetric(relativeTo: .largeTitle) private var regularSkip: CGFloat = 36
+    @ScaledMetric(relativeTo: .largeTitle) private var regularSkip: CGFloat = 32
     @ScaledMetric(relativeTo: .largeTitle) private var compactPlay: CGFloat = 40
-    @ScaledMetric(relativeTo: .largeTitle) private var regularPlay: CGFloat = 50
+    @ScaledMetric(relativeTo: .largeTitle) private var regularPlay: CGFloat = 48
 
     var body: some View {
         let skip: CGFloat = compact ? compactSkip : regularSkip
         let play: CGFloat = compact ? compactPlay : regularPlay
-        let touch: CGFloat = compact ? 64 : 84
+        let touch: CGFloat = compact ? 64 : 80
         let disabledAlpha = colorSchemeContrast == .increased ? 0.55 : 0.3
-        HStack {
-            Spacer(minLength: 0)
+        HStack(spacing: 0) {
             Button {
                 Haptics.shared.play(.skipPrevious)
                 onPrevious()
@@ -324,8 +323,9 @@ struct PlayerTransportRow: View {
             .opacity(nextEnabled ? 1 : disabledAlpha)
             .accessibilityLabel(tr(.widgetNext))
             .accessibilityIdentifier("nowPlaying.next")
-            Spacer(minLength: 0)
         }
+        // Two 108 pt center intervals plus the two outer half-buttons.
+        .frame(maxWidth: 216 + touch * 0.75)
         .buttonStyle(PlayerGlyphButtonStyle())
         .foregroundStyle(.white)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: previousEnabled)

@@ -161,6 +161,7 @@ private struct WebDavConflictPromptModifier: ViewModifier {
                     applyToAll: $context.applyToAll,
                     onChoose: { context.resolveConflict($0) }
                 )
+                .adaptiveSheetBackground()
                 .presentationDetents([.height(conflict.remaining > 0 ? 330 : 280)])
                 .presentationDragIndicator(.visible)
             }

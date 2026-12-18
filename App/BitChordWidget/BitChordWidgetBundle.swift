@@ -10,6 +10,14 @@ struct BitChordWidgetBundle: WidgetBundle {
         NowPlayingSquareWidget()
         NowPlayingWideWidget()
         NowPlayingPillWidget()
+        NowPlayingLargeWidget()
+        NowPlayingAccessoryWidget()
+        PartyLiveActivityWidget()
+        if #available(iOS 18.0, *) {
+            PlayPauseControlWidget()
+            NextTrackControlWidget()
+            LikeTrackControlWidget()
+        }
     }
 }
 
@@ -56,5 +64,34 @@ struct NowPlayingPillWidget: Widget {
         .description(SharedStrings.widgetPillDescription)
         .supportedFamilies([.systemMedium])
         .contentMarginsDisabled()
+    }
+}
+
+/// "Now playing 4×4". Expanded cover and full playback controls.
+struct NowPlayingLargeWidget: Widget {
+    static let kind = "com.music.bitchord.widget.large"
+
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: Self.kind, provider: NowPlayingProvider()) { entry in
+            LargeWidgetView(snapshot: entry.snapshot, art: entry.art)
+        }
+        .configurationDisplayName(SharedStrings.widgetLargeLabel)
+        .description(SharedStrings.widgetLargeDescription)
+        .supportedFamilies([.systemLarge])
+        .contentMarginsDisabled()
+    }
+}
+
+/// Lock Screen accessory status widget.
+struct NowPlayingAccessoryWidget: Widget {
+    static let kind = "com.music.bitchord.widget.accessory"
+
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: Self.kind, provider: NowPlayingProvider()) { entry in
+            NowPlayingAccessoryView(snapshot: entry.snapshot)
+        }
+        .configurationDisplayName(SharedStrings.widgetAccessoryLabel)
+        .description(SharedStrings.widgetAccessoryDescription)
+        .supportedFamilies([.accessoryRectangular, .accessoryCircular, .accessoryInline])
     }
 }

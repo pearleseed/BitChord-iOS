@@ -42,6 +42,7 @@ struct HomeShelfRow: View {
     let onOpen: (ShelfItem) -> Void
     /// Nil where a card has nothing behind it to act on (Explore's mood pages).
     var onMenu: ((ShelfItem) -> Void)?
+    @Environment(\.navigationZoomNamespace) private var zoomNamespace
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -50,6 +51,7 @@ struct HomeShelfRow: View {
                 LazyHStack(alignment: .top, spacing: BrowseMetrics.cardSpacing) {
                     ForEach(Array(shelf.items.enumerated()), id: \.offset) { index, item in
                         HomeShelfCard(item: item)
+                            .cardZoomSource(for: item, in: zoomNamespace)
                             .cardGestures(item: item, onOpen: onOpen, onMenu: onMenu)
                             .prefetchingCovers(after: index, in: shelf.items, ahead: 6, pixels: ArtworkSize.card) {
                                 [$0.thumbnailUrl]
@@ -122,6 +124,7 @@ private struct HeroCardsRow: View {
     let width: CGFloat
     let onOpen: (ShelfItem) -> Void
     var onMenu: ((ShelfItem) -> Void)?
+    @Environment(\.navigationZoomNamespace) private var zoomNamespace
 
     var body: some View {
         let cardWidth = BrowseMetrics.heroCardWidth(width)
@@ -129,6 +132,7 @@ private struct HeroCardsRow: View {
             LazyHStack(spacing: BrowseMetrics.cardSpacing) {
                 ForEach(Array(items.enumerated()), id: \.offset) { index, item in
                     HeroCard(item: item, width: cardWidth)
+                        .cardZoomSource(for: item, in: zoomNamespace)
                         .cardGestures(item: item, onOpen: onOpen, onMenu: onMenu)
                         .prefetchingCovers(after: index, in: items, ahead: 2, pixels: ArtworkSize.header) {
                             [$0.thumbnailUrl]
@@ -145,9 +149,11 @@ private struct HeroCardsRow: View {
 struct HeroCard: View {
     let item: ShelfItem
     let width: CGFloat
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        let stroke = AppTheme.borderStroke(Color.primary.opacity(0.08), contrast: colorSchemeContrast)
         // The artwork is square and the card isn't: it fills the card's own frame and is cropped
         // to it, rather than sizing the card.
         Color.clear
@@ -155,7 +161,7 @@ struct HeroCard: View {
             .overlay { ArtworkImage(item.thumbnailUrl, pixels: ArtworkSize.header, cornerRadius: 0) }
             .overlay(alignment: .bottomLeading) { caption }
             .clipShape(shape)
-            .overlay(shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+            .overlay(shape.strokeBorder(stroke.color, lineWidth: stroke.width))
             .contentShape(shape)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isButton)
@@ -171,7 +177,7 @@ struct HeroCard: View {
             if !item.subtitle.trimmingCharacters(in: .whitespaces).isEmpty {
                 Text(ShelfLocalization.cardSubtitle(item.subtitle))
                     .font(BrowseFont.body)
-                    .foregroundStyle(.white.opacity(0.72))
+                    .foregroundStyle(.white.opacity(AppTheme.foregroundOpacity(0.72, contrast: colorSchemeContrast)))
                     .lineLimit(2)
             }
         }
@@ -299,6 +305,15 @@ private struct RecentTrackRow: View {
 }
 
 extension View {
+    @ViewBuilder
+    func cardZoomSource(for item: ShelfItem, in namespace: Namespace.ID?) -> some View {
+        if item.shelfSong == nil, let page = item.shelfBrowseItem {
+            adaptiveMatchedTransitionSource(id: AppRoute.item(page).page, in: namespace)
+        } else {
+            self
+        }
+    }
+
     /// Tap opens a card; holding it (Android's `combinedClickable` long click) opens its menu.
     func cardGestures(
         item: ShelfItem, onOpen: @escaping (ShelfItem) -> Void, onMenu: ((ShelfItem) -> Void)?
@@ -332,28 +347,38 @@ extension ShelfItem {
 struct HomeQuickAccessRow: View {
     let onOpenMixes: () -> Void
     let onOpenControls: () -> Void
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
     var body: some View {
+        let stroke = AppTheme.borderStroke(.clear, contrast: colorSchemeContrast)
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
                 Button(action: onOpenMixes) {
                     Label(tr(.mixes), systemImage: "square.stack.3d.up")
                         .font(BrowseFont.label)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(Color(.secondarySystemBackground), in: Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .tint(.primary)
+                .overlay {
+                    if colorSchemeContrast == .increased {
+                        Capsule().strokeBorder(stroke.color, lineWidth: stroke.width)
+                    }
+                }
                 .accessibilityIdentifier("home.mixes")
 
                 Button(action: onOpenControls) {
                     Label(tr(.homeControls), systemImage: "slider.horizontal.3")
                         .font(BrowseFont.label)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(Color(.secondarySystemBackground), in: Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .tint(.primary)
+                .overlay {
+                    if colorSchemeContrast == .increased {
+                        Capsule().strokeBorder(stroke.color, lineWidth: stroke.width)
+                    }
+                }
                 .accessibilityIdentifier("home.controls")
             }
             .padding(.horizontal, BrowseMetrics.gutter)
@@ -419,6 +444,8 @@ struct HomeVisibilitySheet: View {
                 }
             }
         }
-        .presentationDetents([.medium])
+        .adaptiveSheetBackground()
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }

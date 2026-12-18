@@ -13,9 +13,10 @@ struct ReplayPeriodPicker: View {
     let ink: Color
     let dark: Bool
     let onSelect: (ReplayPeriod) -> Void
+    @Environment(\.prefersReducedMotion) private var reduceMotion
 
     var body: some View {
-        HStack(spacing: 2) {
+        let strip = HStack(spacing: 4) {
             ForEach(ReplayPeriod.allCases, id: \.self) { period in
                 let active = period == selected
                 Button {
@@ -26,9 +27,14 @@ struct ReplayPeriodPicker: View {
                         .foregroundStyle(active ? (dark ? Color.black : Color.white) : ink.opacity(0.75))
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
-                        .background(
-                            active ? ink.opacity(0.92) : .clear,
-                            in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .background {
+                            if #available(iOS 26.0, *) {
+                                Capsule().fill(active ? ink.opacity(0.92) : .clear)
+                            } else {
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .fill(active ? ink.opacity(0.92) : .clear)
+                            }
+                        }
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(active ? [.isSelected] : [])
@@ -36,8 +42,26 @@ struct ReplayPeriodPicker: View {
             }
         }
         .padding(3)
-        .background(ink.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .animation(.easeInOut(duration: 0.16), value: selected)
+
+        Group {
+            if #available(iOS 26.0, *) {
+                strip
+                    .modifier(
+                        ControlSurface(
+                            shape: Capsule(),
+                            legacy: .ultraThinMaterial,
+                            interactive: true,
+                            glassStyle: .clear,
+                            clearBackdropOpacity: dark ? 0.20 : 0.06
+                        )
+                    )
+                    .modifier(GlassControlGroup(spacing: 4))
+            } else {
+                strip
+                    .background(ink.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: selected)
     }
 }
 
@@ -49,24 +73,42 @@ struct ReplayActionRow: View {
     let action: () -> Void
 
     var body: some View {
+        let card = HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .font(.callout.weight(.semibold))
+                .frame(width: 18)
+            Text(title)
+                .font(.headline)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: AppSymbol.chevronRight)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(ink.opacity(0.5))
+                .flipsForRightToLeftLayoutDirection(true)
+        }
+        .foregroundStyle(ink)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+
         Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: symbol)
-                    .font(.callout.weight(.semibold))
-                    .frame(width: 18)
-                Text(title)
-                    .font(.headline)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: AppSymbol.chevronRight)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(ink.opacity(0.5))
-                    .flipsForRightToLeftLayoutDirection(true)
+            if #available(iOS 26.0, *) {
+                let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+                card
+                    .modifier(
+                        ControlSurface(
+                            shape: shape,
+                            legacy: .ultraThinMaterial,
+                            interactive: true,
+                            glassStyle: .clear,
+                            clearBackdropOpacity: 0.14
+                        )
+                    )
+                    .contentShape(shape)
+            } else {
+                let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+                card
+                    .background(ink.opacity(0.12), in: shape)
+                    .contentShape(shape)
             }
-            .foregroundStyle(ink)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 14)
-            .background(ink.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
         .padding(.horizontal, ReplayMetrics.gutter)

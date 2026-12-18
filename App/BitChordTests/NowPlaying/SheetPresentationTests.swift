@@ -35,6 +35,76 @@ final class SheetPresentationTests: XCTestCase {
         )
     }
 
+    func testHomeVisibilityPresentation() async throws {
+        try await checkSheet(
+            HomeVisibilitySheet()
+                .environment(makeAccountTestSettings())
+        )
+    }
+
+    func testLyricsProviderPresentation() async throws {
+        let app = makeAccountTestApp()
+        try await checkSheet(
+            LyricsProviderSheet()
+                .environment(app.settings)
+        )
+    }
+
+    func testLyricsSourcesPresentation() async throws {
+        let app = makeAccountTestApp()
+        try await checkSheet(
+            LyricsSourcesSheet()
+                .environment(app.settings)
+                .environment(app)
+        )
+    }
+
+    func testTranslationLanguagePresentation() async throws {
+        let app = makeAccountTestApp()
+        try await checkSheet(
+            TranslationLanguageSheet()
+                .environment(app.settings),
+            detents: [.large]
+        )
+    }
+
+    func testLyricsOffsetPresentation() async throws {
+        let app = makeAccountTestApp()
+        try await checkSheet(
+            SheetDestination(sheet: .lyricsOffset)
+                .environment(app)
+                .environment(app.router)
+                .environment(app.settings)
+        )
+    }
+
+    func testDownloadManagerPresentation() async throws {
+        let app = makeAccountTestApp()
+        try await checkSheet(
+            SheetDestination(sheet: .downloadManager)
+                .environment(app)
+                .environment(app.router)
+                .environment(app.settings)
+        )
+    }
+
+    func testSettingsChoicePresentation() async throws {
+        let app = makeAccountTestApp()
+        try await checkSheet(
+            SettingsChoiceSheet(
+                symbol: "wifi",
+                title: tr(.audioQuality),
+                subtitle: tr(.audioQualityConnection(tr(.wifi))),
+                options: AudioQuality.allCases.map {
+                    SettingsChoice(value: $0, label: $0.settingsLabel, detail: $0.detail)
+                },
+                selected: .high,
+                onSelect: { _ in }
+            )
+            .environment(app.settings)
+        )
+    }
+
     private func checkSheet<Sheet: View>(
         _ sheet: Sheet, detents: Set<UISheetPresentationController.Detent.Identifier> = [.medium, .large]
     ) async throws {

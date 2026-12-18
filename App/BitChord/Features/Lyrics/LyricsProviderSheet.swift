@@ -53,33 +53,11 @@ struct LyricsProviderSheet: View {
     /// fetched" and taps are inert, since there is no track to look up.
     @State private var detachedSession = LyricsSession()
     @State private var requested: LyricsSource?
-    @ScaledMetric(relativeTo: .title3) private var titleSize: CGFloat = 19
 
     private var session: LyricsSession { injectedSession ?? detachedSession }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text(tr(.chooseLyricsProvider))
-                    .font(.system(size: titleSize, weight: .bold))
-                    .foregroundStyle(.white)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer()
-                Button {
-                    session.refresh()
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.callout.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.85))
-                        .frame(width: 44, height: 44)
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(tr(.retry))
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 22)
-            .padding(.bottom, 14)
+        NavigationStack {
             ScrollView {
                 VStack(spacing: 6) {
                     ForEach(
@@ -95,11 +73,29 @@ struct LyricsProviderSheet: View {
                     }
                 }
                 .padding(.horizontal, 16)
+                .padding(.top, 8)
                 .padding(.bottom, 20)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .adaptiveScrollEdgeEffect(.top)
+            .navigationTitle(tr(.chooseLyricsProvider))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        Haptics.shared.play(.tap)
+                        session.refresh()
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    .accessibilityLabel(tr(.retry))
+                    .accessibilityIdentifier("lyricsProvider.refresh")
+                }
+            }
         }
         .frame(maxWidth: 640)
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
         .lyricsSheetStyle()
         .onChange(of: session.source) { _, source in
             if let requested, source == requested { dismiss() }

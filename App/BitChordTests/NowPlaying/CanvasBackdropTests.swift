@@ -18,6 +18,14 @@ final class CanvasBackdropTests: XCTestCase {
         ArtworkMesh(pixels: solid(argb, width: 12, height: 12), seed: 0)!
     }
 
+    func testTextShadePreservesDarkArtworkAndCapsBrightArtwork() {
+        XCTAssertEqual(PlayerMeshBackdrop.textShade(for: mesh(0xFF10_2020)), 0)
+        let mid = PlayerMeshBackdrop.textShade(for: mesh(0xFF99_99AA))
+        XCTAssertGreaterThan(mid, 0)
+        XCTAssertLessThan(mid, 0.32)
+        XCTAssertEqual(PlayerMeshBackdrop.textShade(for: mesh(0xFFFF_FFFF)), 0.32)
+    }
+
     // MARK: Black frames
 
     func testABlackClipFrameKeepsTheLastMesh() async throws {

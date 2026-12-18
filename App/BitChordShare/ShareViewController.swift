@@ -45,6 +45,10 @@ final class ShareViewController: UIViewController {
             }
             let opened = await SharedLinkHandoff.deliver(url, open: openApp)
             statusModel.openedInApp = opened
+            UIAccessibility.post(
+                notification: .announcement,
+                argument: opened ? SharedStrings.shareOpeningInBitChord : SharedStrings.shareSavedToBitChord
+            )
             if !opened {
                 try? await Task.sleep(for: .milliseconds(900))
             }
@@ -78,7 +82,7 @@ private struct ShareStatusCard: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
+        let card = HStack(spacing: 12) {
             if model.openedInApp == nil {
                 ProgressView()
             } else {
@@ -92,15 +96,29 @@ private struct ShareStatusCard: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 16)
-        .background {
-            let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+
+        if #available(iOS 26.0, *) {
+            let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
             if reduceTransparency {
-                shape.fill(Color(.secondarySystemBackground))
+                card
+                    .background(Color(.secondarySystemBackground), in: shape)
+                    .overlay(shape.strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.5))
             } else {
-                shape.fill(.regularMaterial)
+                card
+                    .glassEffect(.regular, in: shape)
             }
+        } else {
+            let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+            card
+                .background {
+                    if reduceTransparency {
+                        shape.fill(Color(.secondarySystemBackground))
+                    } else {
+                        shape.fill(.regularMaterial)
+                    }
+                }
+                .clipShape(shape)
+                .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
     }
 }

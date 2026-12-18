@@ -49,6 +49,9 @@ struct WidgetFace: Equatable {
     var likeLabel: String { isLiked ? SharedStrings.removeFromLiked : SharedStrings.like }
     var shuffleLabel: String { shuffleEnabled ? SharedStrings.shuffleOn : SharedStrings.shuffleOff }
 
+    /// Smart Stack relevance score (`100` while playing, `40` paused with track, `0` empty).
+    var relevanceScore: Float { hasTrack ? (isPlaying ? 100 : 40) : 0 }
+
     /// Opacity of a control (MediaWidget's ALPHA_ENABLED 255 / ALPHA_DISABLED 90).
     static let enabledOpacity = 1.0
     static let disabledOpacity = 90.0 / 255.0

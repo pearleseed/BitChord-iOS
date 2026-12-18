@@ -277,10 +277,16 @@ struct InviteSheet: View {
 /// the bottom of the sheet — the confirm sheet's footer, the drawer's Manage row — was cut off
 /// with no way to reach it.
 struct FittedSheet: ViewModifier {
+    var useDefaultBackground = true
     @State var height: CGFloat = 320
 
     func body(content: Content) -> some View {
-        ScrollView(.vertical) {
+        base(content: content)
+    }
+
+    @ViewBuilder
+    private func base(content: Content) -> some View {
+        let sheet = ScrollView(.vertical) {
             content
                 .fixedSize(horizontal: false, vertical: true)
                 .onGeometryChange(for: CGFloat.self) {
@@ -293,9 +299,16 @@ struct FittedSheet: ViewModifier {
         .scrollIndicators(.automatic)
         .presentationDetents([.height(height)])
         .presentationDragIndicator(.visible)
+        if useDefaultBackground {
+            sheet.adaptiveSheetBackground()
+        } else {
+            sheet
+        }
     }
 }
 
 extension View {
-    func fittedSheet() -> some View { modifier(FittedSheet()) }
+    func fittedSheet(useDefaultBackground: Bool = true) -> some View {
+        modifier(FittedSheet(useDefaultBackground: useDefaultBackground))
+    }
 }

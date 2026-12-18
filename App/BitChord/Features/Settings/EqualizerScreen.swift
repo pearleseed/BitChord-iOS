@@ -156,6 +156,7 @@ private struct TonePad: View {
     let contour: Int
     let onChange: (Int, Int) -> Void
 
+    @Environment(\.prefersReducedMotion) private var reduceMotion
     private let steps = EqualizerMath.toneSteps
     private let puckRadius: CGFloat = 19
     private let dotRadius: CGFloat = 2.5
@@ -183,15 +184,10 @@ private struct TonePad: View {
                         }
                     }
                 }
-                Circle()
-                    .fill(Color(uiColor: .systemBackground))
-                    .frame(width: puckRadius * 2, height: puckRadius * 2)
-                    // A hairline so the puck reads on a dark card, where its shadow can't.
-                    .overlay(Circle().strokeBorder(Color.primary.opacity(0.15), lineWidth: 0.5))
-                    .shadow(color: .black.opacity(0.18), radius: 3, y: 1.5)
+                puck
                     .position(puckCenter(in: size))
-                    .animation(.spring(response: 0.18, dampingFraction: 0.75), value: tilt)
-                    .animation(.spring(response: 0.18, dampingFraction: 0.75), value: contour)
+                    .animation(reduceMotion ? nil : .spring(response: 0.18, dampingFraction: 0.75), value: tilt)
+                    .animation(reduceMotion ? nil : .spring(response: 0.18, dampingFraction: 0.75), value: contour)
             }
             .contentShape(Rectangle())
             .gesture(
@@ -228,6 +224,30 @@ private struct TonePad: View {
         }
         .accessibilityAction(named: Text(verbatim: "\(tr(.equalizerContour)) −")) {
             onChange(tilt, max(contour - 1, -steps))
+        }
+    }
+
+    @ViewBuilder
+    private var puck: some View {
+        if #available(iOS 26.0, *) {
+            Circle()
+                .fill(Color(uiColor: .systemBackground).opacity(0.28))
+                .frame(width: puckRadius * 2, height: puckRadius * 2)
+                .modifier(
+                    ControlSurface(
+                        shape: Circle(),
+                        legacy: .ultraThinMaterial,
+                        interactive: true,
+                        border: Color.primary.opacity(0.18)
+                    )
+                )
+        } else {
+            Circle()
+                .fill(Color(uiColor: .systemBackground))
+                .frame(width: puckRadius * 2, height: puckRadius * 2)
+                // A hairline so the puck reads on a dark card, where its shadow can't.
+                .overlay(Circle().strokeBorder(Color.primary.opacity(0.15), lineWidth: 0.5))
+                .shadow(color: .black.opacity(0.18), radius: 3, y: 1.5)
         }
     }
 

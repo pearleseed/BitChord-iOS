@@ -321,6 +321,7 @@ struct ReplayYearShareSheet: View {
                     ShareActionButton(title: tr(.share), symbol: "square.and.arrow.up", accent: true, enabled: false) {}
                 }
             }
+            .modifier(GlassControlGroup(spacing: 12))
             .padding(.top, 22)
         }
         .padding(.horizontal, 20)

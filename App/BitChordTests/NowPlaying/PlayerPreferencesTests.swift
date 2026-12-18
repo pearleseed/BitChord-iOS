@@ -9,6 +9,28 @@ import XCTest
 
 @MainActor
 final class PlayerPreferencesTests: XCTestCase {
+    func testTransportCentersAndTouchTargetsOnNarrowAndWidePhones() async throws {
+        await enableAccessibilityTree()
+        for width: CGFloat in [320, 393, 440] {
+            let row = PlayerTransportRow(
+                isPlaying: false, isLoading: false, previousEnabled: true, nextEnabled: true,
+                onPrevious: {}, onPlayPause: {}, onNext: {})
+                .padding(.horizontal, NowPlayingLayout.gutter)
+            let host = hostInScene(row, test: self, size: CGSize(width: width, height: 200))
+            _ = await renderedLabelsSettling(host)
+            let frames = try [tr(.widgetPrevious), tr(.play), tr(.widgetNext)].map { label in
+                try XCTUnwrap(Self.accessibilityFrames(in: host.view, labelled: label).first)
+            }
+            let interval = min(108, (width - 2 * NowPlayingLayout.gutter - 60) / 2)
+            XCTAssertEqual(frames[1].midX, width / 2, accuracy: 1)
+            XCTAssertEqual(frames[1].midX - frames[0].midX, interval, accuracy: 1)
+            XCTAssertEqual(frames[2].midX - frames[1].midX, interval, accuracy: 1)
+            for frame in frames {
+                XCTAssertGreaterThanOrEqual(min(frame.width, frame.height), 44)
+            }
+        }
+    }
+
     func testRemainingVersusTotal() {
         XCTAssertEqual(PlayerPreferences.displaySeconds(duration: 240, position: 60, total: true), 240)
         XCTAssertEqual(PlayerPreferences.displaySeconds(duration: 240, position: 60, total: false), 180)
@@ -303,6 +325,7 @@ final class PlayerPreferencesTests: XCTestCase {
 
         let layouts: [(name: String, size: CGSize)] = [
             ("small-portrait", CGSize(width: 320, height: 568)),
+            ("large-portrait", CGSize(width: 440, height: 956)),
             ("landscape-se", CGSize(width: 667, height: 375)),
             ("landscape-modern", CGSize(width: 844, height: 390))
         ]

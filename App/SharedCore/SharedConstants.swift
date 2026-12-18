@@ -30,6 +30,9 @@ enum SharedConstants {
     /// Opens the full player: the widget's tap target (Android's `PlayerDeepLink.EXTRA_OPEN_PLAYER`).
     static let openPlayerURL = URL(string: "bitchord://player")!
 
+    /// Opens the Listen Together screen: the Live Activity's tap target.
+    static let openListenTogetherURL = URL(string: "bitchord://listen-together")!
+
     /// The class the app registers under this Objective-C name to serve the widget's buttons and
     /// Siri. Looked up at run time because the widget and Share Extension are compiled from the same
     /// Shared sources but don't contain it (see ``SystemIntentBridge``).

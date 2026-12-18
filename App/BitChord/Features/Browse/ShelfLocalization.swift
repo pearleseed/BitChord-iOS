@@ -35,6 +35,9 @@ enum ShelfLocalization {
         if matches(trimmed, "Quick picks", "Lựa chọn nhanh", "Chọn nhanh đài phát", "クイック ミックス") {
             return tr(.shelfQuickPicks)
         }
+        if matches(trimmed, "100% on repeat") {
+            return tr(.shelf100OnRepeat(LanguageBundle.percent(100)))
+        }
         if matches(trimmed, "Listen again", "Nghe lại", "もう一度聴く") { return tr(.shelfListenAgain) }
         if matches(trimmed, "Mixed for you", "Dành riêng cho bạn", "ミックス") { return tr(.shelfMixedForYou) }
         if let rest = trimmed.droppingPrefix("Similar to") { return tr(.shelfSimilarTo(rest)) }

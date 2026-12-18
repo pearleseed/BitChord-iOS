@@ -70,7 +70,7 @@ struct RootTabView: View {
         if #available(iOS 18.0, *) {
             TabView(selection: tabSelection) {
                 ForEach(AppTab.allCases) { tab in
-                    Tab(tab.title, systemImage: tab.symbol, value: tab) {
+                    Tab(tab.title, systemImage: tab.symbol, value: tab, role: tab == .search ? .search : nil) {
                         TabStack(tab: tab, hostsMiniPlayer: !usesNativeTabAccessory)
                             .toolbar(
                                 TabStack.hidesBottomChrome(for: router.path(for: tab)) ? .hidden : .visible,
@@ -78,6 +78,7 @@ struct RootTabView: View {
                     }
                 }
             }
+            .tabViewStyle(.sidebarAdaptable)
             .modifier(NativeMiniPlayerAccessory(isEnabled: showsNativeMiniPlayer, tab: router.selectedTab))
         } else {
             TabView(selection: tabSelection) {
@@ -90,7 +91,6 @@ struct RootTabView: View {
                         .tag(tab)
                 }
             }
-            .modifier(NativeMiniPlayerAccessory(isEnabled: showsNativeMiniPlayer, tab: router.selectedTab))
         }
     }
 
@@ -169,6 +169,9 @@ private struct NativeMiniPlayerAccessory: ViewModifier {
                     MiniPlayer(tab: tab, style: .tabBarAccessory)
                 }
                 .tabBarMinimizeBehavior(.onScrollDown)
+        } else if #available(iOS 26.0, *) {
+            content
+                .tabBarMinimizeBehavior(.onScrollDown)
         } else {
             content
         }
@@ -181,19 +184,33 @@ struct TabStack: View {
     let tab: AppTab
     var hostsMiniPlayer: Bool = true
     @Environment(AppRouter.self) private var router
+    @Namespace private var zoomNamespace
 
     var body: some View {
         let path = router.path(for: tab)
         NavigationStack(path: pathBinding) {
             root
+                .environment(\.navigationZoomNamespace, zoomNamespace)
                 .appTopBar(TopBarPlacement(tab: tab, route: nil, path: path))
                 .navigationDestination(for: AppRoute.self) { route in
-                    RouteDestination(route: route)
+                    destinationView(for: route)
+                        .environment(\.navigationZoomNamespace, zoomNamespace)
                         .appTopBar(TopBarPlacement(tab: tab, route: route, path: path))
                 }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             BottomAccessory(tab: tab, showsMiniPlayer: hostsMiniPlayer && !Self.hidesBottomChrome(for: path))
+        }
+    }
+
+    @ViewBuilder
+    private func destinationView(for route: AppRoute) -> some View {
+        switch route {
+        case .album, .playlist, .artist:
+            RouteDestination(route: route)
+                .adaptiveNavigationZoom(sourceID: route.page, in: zoomNamespace)
+        default:
+            RouteDestination(route: route)
         }
     }
 
@@ -306,57 +323,6 @@ struct RouteDestination: View {
             ReplayScreen()
         case .libraryShowAll(let browseId, let title):
             LibraryShowAllScreen(browseId: browseId, title: title)
-        }
-    }
-}
-
-/// The view for a sheet.
-struct SheetDestination: View {
-    let sheet: AppSheet
-
-    var body: some View {
-        switch sheet {
-        case .historySongActions(let song, let id):
-            SongActionsSheet(song: song, historyEntryID: id)
-                .presentationDetents([.medium, .large])
-        case .songActions(let song):
-            SongActionsSheet(song: song)
-                .presentationDetents([.medium, .large])
-        case .browseActions(let item):
-            BrowseActionsSheet(item: item)
-                .presentationDetents([.medium, .large])
-        case .playlistPicker(let songs):
-            PlaylistPickerSheet(songs: songs)
-                .presentationDetents([.medium, .large])
-        case .queuePlaylistPicker(let songs):
-            PlaylistPickerSheet(songs: songs, showsLocalPlaylists: true)
-                .presentationDetents([.medium, .large])
-        case .spotifyImport:
-            SpotifyImportSheet()
-                .presentationDetents([.large])
-        case .downloadManager:
-            DownloadManagerSheet()
-                .presentationDetents([.medium, .large])
-        case .lyricsSources:
-            LyricsSourcesSheet()
-        case .lyricsProvider:
-            LyricsProviderSheet()
-                .presentationDetents([.medium, .large])
-        case .lyricsOffset:
-            LyricsOffsetSheet()
-                .presentationDetents([.medium])
-        case .translationLanguage:
-            TranslationLanguageSheet()
-        case .profileSwitcher:
-            ProfileSwitcher()
-                .presentationDetents([.medium, .large])
-        case .googleSignIn:
-            // Android covers the whole app; a full-height sheet is the iOS form of an in-app
-            // sign-in page, and swiping it down is the back gesture that closed Android's.
-            GoogleSignInScreen()
-                .presentationDetents([.large])
-        case .partyInvite:
-            NavigationStack { ListenTogetherScreen() }
         }
     }
 }

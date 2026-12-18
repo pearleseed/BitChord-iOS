@@ -102,6 +102,7 @@ struct LibraryScreen: View {
             }
         }
         .collectionsListBottomInset()
+        .adaptiveScrollEdgeEffect(.top)
         .navigationTitle(tr(.library))
         .navigationBarTitleDisplayMode(.large)
         .refreshable {
@@ -267,6 +268,7 @@ struct LibraryGridShelf<Leading: View>: View {
     let onLongPress: (ShelfItem) -> Void
     let leading: Leading?
     let onShowAll: () -> Void
+    @Environment(\.navigationZoomNamespace) private var zoomNamespace
 
     init(
         shelf: HomeShelf, pinned: [String] = [], onOpen: @escaping (ShelfItem) -> Void,
@@ -291,11 +293,19 @@ struct LibraryGridShelf<Leading: View>: View {
                 LazyHStack(alignment: .top, spacing: CollectionsMetrics.gridSpacing) {
                     if let leading { leading }
                     ForEach(Array(row.items.enumerated()), id: \.offset) { _, item in
-                        LibraryShelfCard(item: item, isPinned: item.browseId.map(pinned.contains) ?? false)
-                            .onTapGesture { onOpen(item) }
-                            .onLongPressGesture(minimumDuration: 0.4) { onLongPress(item) }
-                            .accessibilityAddTraits(.isButton)
-                            .accessibilityIdentifier("libraryCard")
+                        let card = LibraryShelfCard(
+                            item: item, isPinned: item.browseId.map(pinned.contains) ?? false
+                        )
+                        .onTapGesture { onOpen(item) }
+                        .onLongPressGesture(minimumDuration: 0.4) { onLongPress(item) }
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityIdentifier("libraryCard")
+                        if let browse = item.asBrowseItem() {
+                            card.adaptiveMatchedTransitionSource(
+                                id: AppRoute.browse(browse.browseId, seed: browse).page, in: zoomNamespace)
+                        } else {
+                            card
+                        }
                     }
                 }
                 .padding(.horizontal, CollectionsMetrics.gutter)

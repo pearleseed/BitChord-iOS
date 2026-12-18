@@ -385,27 +385,26 @@ struct ReplayYearStories: View {
 
             HStack {
                 Spacer()
-                Button {
-                    story.toggleMuted()
-                } label: {
-                    Image(systemName: story.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                        .font(.callout.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 44, height: 44)
-                        .background(.black.opacity(0.35), in: Circle())
-                }
-                .accessibilityLabel(story.muted ? tr(.replayYearUnmute) : tr(.replayYearMute))
-                .accessibilityIdentifier("replayYear.mute")
+                HStack(spacing: 10) {
+                    Button {
+                        story.toggleMuted()
+                    } label: {
+                        hudButtonGlyph(
+                            story.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", font: .callout.weight(.semibold)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(story.muted ? tr(.replayYearUnmute) : tr(.replayYearMute))
+                    .accessibilityIdentifier("replayYear.mute")
 
-                Button(action: onClose) {
-                    Image(systemName: "xmark")
-                        .font(.callout.weight(.bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 44, height: 44)
-                        .background(.black.opacity(0.35), in: Circle())
+                    Button(action: onClose) {
+                        hudButtonGlyph("xmark", font: .callout.weight(.bold))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(tr(.close))
+                    .accessibilityIdentifier("replayYear.close")
                 }
-                .accessibilityLabel(tr(.close))
-                .accessibilityIdentifier("replayYear.close")
+                .modifier(GlassControlGroup(spacing: 10))
             }
             .padding(.horizontal, 16)
             .padding(.top, 6)
@@ -417,17 +416,37 @@ struct ReplayYearStories: View {
                 Button {
                     shareSlide = story.slide
                 } label: {
-                    Image(systemName: "square.and.arrow.up")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 44, height: 44)
-                        .background(.black.opacity(0.4), in: Circle())
+                    hudButtonGlyph("square.and.arrow.up", font: .body.weight(.semibold))
                 }
+                .buttonStyle(.plain)
                 .accessibilityLabel(tr(.share))
                 .accessibilityIdentifier("replayYear.share")
             }
             .padding(.horizontal, 18)
             .padding(.bottom, 18)
+        }
+    }
+
+    @ViewBuilder
+    private func hudButtonGlyph(_ symbol: String, font: Font) -> some View {
+        let icon = Image(systemName: symbol)
+            .font(font)
+            .foregroundStyle(.white)
+            .frame(width: 44, height: 44)
+        if #available(iOS 26.0, *) {
+            icon
+                .modifier(
+                    ControlSurface(
+                        shape: Circle(),
+                        legacy: .ultraThinMaterial,
+                        interactive: true,
+                        glassStyle: .clear,
+                        clearBackdropOpacity: 0.30
+                    )
+                )
+                .contentShape(Circle())
+        } else {
+            icon.background(.black.opacity(0.35), in: Circle())
         }
     }
 
@@ -512,29 +531,44 @@ struct ReplayYearStories: View {
 struct ReplayYearButton: View {
     let year: Int
     let action: () -> Void
+    @Environment(AppSettings.self) private var settings: AppSettings?
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 5) {
-                Text("REPLAY'\(String(year).suffix(2))")
-                    .font(.caption.weight(.black))
-                    .tracking(0.6)
-                Image(systemName: "play.fill")
-                    .font(.caption2.weight(.bold))
-            }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 11)
-            .padding(.vertical, 6)
-            .background(
-                LinearGradient(
-                    colors: [Color(red: 0.98, green: 0.18, blue: 0.28), Color(red: 0.62, green: 0.16, blue: 0.88)],
-                    startPoint: .leading,
-                    endPoint: .trailing),
-                in: Capsule()
-            )
+        let label = HStack(spacing: 5) {
+            Text("REPLAY'\(String(year).suffix(2))")
+                .font(.caption.weight(.black))
+                .tracking(0.6)
+            Image(systemName: "play.fill")
+                .font(.caption2.weight(.bold))
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(tr(.replayYearOpen(String(year))))
-        .accessibilityIdentifier("home.replayYearButton")
+        if #available(iOS 26.0, *), !reduceTransparency, settings?.reduceDynamicBlur != true {
+            Button(action: action) {
+                label.foregroundStyle(.white)
+            }
+            .buttonStyle(.glassProminent)
+            .tint(AppTheme.accentRed)
+            .accessibilityLabel(tr(.replayYearOpen(String(year))))
+            .accessibilityIdentifier("home.replayYearButton")
+        } else {
+            Button(action: action) {
+                label
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 6)
+                    .background(
+                        LinearGradient(
+                            colors: [
+                                Color(red: 0.98, green: 0.18, blue: 0.28), Color(red: 0.62, green: 0.16, blue: 0.88)
+                            ],
+                            startPoint: .leading,
+                            endPoint: .trailing),
+                        in: Capsule()
+                    )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(tr(.replayYearOpen(String(year))))
+            .accessibilityIdentifier("home.replayYearButton")
+        }
     }
 }

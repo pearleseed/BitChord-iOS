@@ -19,6 +19,7 @@ struct LibraryShowAllScreen: View {
 
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
+    @Environment(\.navigationZoomNamespace) private var zoomNamespace
     @State private var remote: LoadState<[ShelfItem]> = .loading
 
     private var store: CollectionsStore { model.collectionsStore }
@@ -80,7 +81,7 @@ struct LibraryShowAllScreen: View {
                             }
                         }
                         ForEach(Array(sorted.items.enumerated()), id: \.offset) { index, item in
-                            LibraryShelfCard(
+                            let card = LibraryShelfCard(
                                 item: item, width: nil,
                                 isPinned: item.browseId.map(settings.pinnedPlaylists.contains) ?? false
                             )
@@ -91,6 +92,12 @@ struct LibraryShowAllScreen: View {
                             .prefetchingCovers(after: index, in: sorted.items, pixels: ArtworkSize.card) {
                                 [$0.thumbnailUrl]
                             }
+                            if let browse = item.asBrowseItem() {
+                                card.adaptiveMatchedTransitionSource(
+                                    id: AppRoute.browse(browse.browseId, seed: browse).page, in: zoomNamespace)
+                            } else {
+                                card
+                            }
                         }
                     }
                     .padding(.horizontal, CollectionsMetrics.gutter)
@@ -98,6 +105,7 @@ struct LibraryShowAllScreen: View {
                 }
             }
             .collectionsListBottomInset()
+            .adaptiveScrollEdgeEffect(.top)
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)

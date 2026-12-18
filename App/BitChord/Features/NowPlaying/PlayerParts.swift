@@ -94,6 +94,8 @@ struct PlayerCredits: View {
     @Environment(PlayerController.self) var player
     @Environment(AppModel.self) var app
     @Environment(AppRouter.self) var router
+    @Environment(\.prefersReducedMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var titleOverflowing = false
 
     var body: some View {
@@ -117,7 +119,7 @@ struct PlayerCredits: View {
                 .accessibilityAddTraits(song.albumId == nil ? [] : .isLink)
                 PlayerMarqueeText(
                     text: song.artist, font: compact ? .subheadline.weight(.medium) : .title3.weight(.medium),
-                    color: .white.opacity(0.55), enabled: !compact,
+                    color: .white.opacity(AppTheme.foregroundOpacity(0.78, contrast: contrast)), enabled: !compact,
                     startDelay: titleOverflowing ? PlayerMarqueeText.artistStagger : 0
                 )
                 .contentShape(Rectangle())
@@ -127,7 +129,7 @@ struct PlayerCredits: View {
             }
             .id("\(song.title)\u{1F}\(song.artist)")
             .transition(.opacity)
-            .animation(.easeInOut(duration: 0.3), value: "\(song.title)\u{1F}\(song.artist)")
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: "\(song.title)\u{1F}\(song.artist)")
             if app.accounts.isSignedIn && song.localUri == nil {
                 let liked = player.likeStatus(of: song) == .like
                 Button {

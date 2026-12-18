@@ -75,7 +75,7 @@ struct LyricsOffsetSheet: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 14)
-            .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .modifier(OffsetSliderCardModifier())
 
             Button {
                 Haptics.shared.play(.tap)
@@ -83,12 +83,12 @@ struct LyricsOffsetSheet: View {
             } label: {
                 Text(tr(.lyricsOffsetReset))
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.white.opacity(control.canReset ? 0.8 : 0.35))
+                    .foregroundStyle(.white.opacity(control.canReset ? 0.9 : 0.35))
                     .padding(.horizontal, 18)
                     .padding(.vertical, 9)
                     .contentShape(Capsule())
             }
-            .buttonStyle(.plain)
+            .adaptiveGlassButton(clear: true)
             .disabled(!control.canReset)
             .padding(.top, 12)
             .accessibilityIdentifier("lyricsOffset.reset")
@@ -98,10 +98,26 @@ struct LyricsOffsetSheet: View {
         .padding(.top, 22)
         .padding(.bottom, 20)
         .frame(maxWidth: 640)
+        .presentationDragIndicator(.visible)
         .lyricsSheetStyle()
         // A container: without this the identifier lands on every child and hides theirs.
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("lyrics.offsetSheet")
+    }
+}
+
+private struct OffsetSliderCardModifier: ViewModifier {
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        if #available(iOS 26.0, *) {
+            content.modifier(
+                ControlSurface(
+                    shape: shape, legacy: .ultraThinMaterial, interactive: false, glassStyle: .clear,
+                    clearBackdropOpacity: 0.14))
+        } else {
+            content.background(.white.opacity(0.05), in: shape)
+        }
     }
 }
 
@@ -113,11 +129,27 @@ private struct OffsetStepButton: View {
 
     var body: some View {
         Button(action: action) {
-            Text(label)
+            let glyph = Text(label)
                 .font(.title2.weight(.regular))
-                .foregroundStyle(.white.opacity(enabled ? 0.85 : 0.25))
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
+                .foregroundStyle(.white.opacity(enabled ? 0.9 : 0.28))
+                .frame(width: 34, height: 34)
+            Group {
+                if #available(iOS 26.0, *) {
+                    glyph.modifier(
+                        ControlSurface(
+                            shape: Circle(),
+                            legacy: .ultraThinMaterial,
+                            interactive: enabled,
+                            glassStyle: .clear,
+                            clearBackdropOpacity: enabled ? 0.16 : 0.06
+                        )
+                    )
+                } else {
+                    glyph
+                }
+            }
+            .frame(width: 44, height: 44)
+            .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .disabled(!enabled)

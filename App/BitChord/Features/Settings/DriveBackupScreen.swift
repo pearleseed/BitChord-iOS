@@ -89,7 +89,7 @@ struct DriveBackupScreen: View {
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 6)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .adaptiveGlassButton(prominent: true)
                     .disabled(!ready || running || drive.isAuthorizing)
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 4, trailing: 0))
@@ -385,7 +385,7 @@ private struct DriveProgressRow: View {
             let base = tr(.driveSyncUploading(Int32(current), Int32(clampedTotal)))
             if total > 0 {
                 let fraction = min(max(Double(done) / Double(total), 0), 1)
-                return ("\(base) · \(Int(fraction * 100))%", fraction)
+                return ("\(base) · \(LanguageBundle.percent(Int(fraction * 100)))", fraction)
             }
             return (base, nil)
         case .downloading(let device, let done, let total):
@@ -394,7 +394,7 @@ private struct DriveProgressRow: View {
             let base = tr(.driveSyncDownloading(device, Int32(current), Int32(clampedTotal)))
             if total > 0 {
                 let fraction = min(max(Double(done) / Double(total), 0), 1)
-                return ("\(base) · \(Int(fraction * 100))%", fraction)
+                return ("\(base) · \(LanguageBundle.percent(Int(fraction * 100)))", fraction)
             }
             return (base, nil)
         case .restoring:

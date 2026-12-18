@@ -49,62 +49,66 @@ struct LyricsSourcesSheet: View {
     private var displayedOrder: [LyricsSource] { settings.lyricsSourceOrder.filter(available.contains) }
 
     var body: some View {
-        VStack(spacing: 0) {
-            VStack(spacing: 4) {
-                Text(tr(.lyricsSources))
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
+        NavigationStack {
+            VStack(spacing: 0) {
                 Text(tr(.lyricsSourcesOrder))
                     .font(.footnote)
-                    .foregroundStyle(.primary)
-            }
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, 16)
-            .padding(.top, 22)
-            .padding(.bottom, 19)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .padding(.bottom, 12)
 
-            List {
-                ForEach(displayedOrder, id: \.self) { source in
-                    sourceRow(source)
-                        .listRowBackground(Color.clear)
-                        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 8))
-                }
-                .onMove { offsets, destination in
-                    Haptics.shared.play(.select)
-                    var reordered = LyricsSourceSelection.moving(displayedOrder, from: offsets, to: destination)
-                        .makeIterator()
-                    settings.lyricsSourceOrder = settings.lyricsSourceOrder.map { source in
-                        available.contains(source) ? (reordered.next() ?? source) : source
+                List {
+                    ForEach(displayedOrder, id: \.self) { source in
+                        sourceRow(source)
+                            .listRowBackground(Color.clear)
+                            .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 8))
+                    }
+                    .onMove { offsets, destination in
+                        Haptics.shared.play(.select)
+                        var reordered = LyricsSourceSelection.moving(displayedOrder, from: offsets, to: destination)
+                            .makeIterator()
+                        settings.lyricsSourceOrder = settings.lyricsSourceOrder.map { source in
+                            available.contains(source) ? (reordered.next() ?? source) : source
+                        }
                     }
                 }
-            }
-            .listStyle(.plain)
-            .environment(\.defaultMinListRowHeight, 44)
-            .scrollContentBackground(.hidden)
-            .environment(\.editMode, .constant(.active))
-            .accessibilityIdentifier("lyricsSources.list")
+                .listStyle(.plain)
+                .environment(\.defaultMinListRowHeight, 44)
+                .scrollContentBackground(.hidden)
+                .adaptiveScrollEdgeEffect(.vertical)
+                .environment(\.editMode, .constant(.active))
+                .accessibilityIdentifier("lyricsSources.list")
 
-            Divider()
-            AlertActionRow(
-                label: settings.paxSenixApiKey.isEmpty ? tr(.paxsenixApiKeyMissing) : tr(.paxsenixApiKeyConfigured),
-                emphasised: false
-            ) {
-                keyInput = settings.paxSenixApiKey
-                editingKey = true
+                Divider()
+                AlertActionRow(
+                    label: settings.paxSenixApiKey.isEmpty ? tr(.paxsenixApiKeyMissing) : tr(.paxsenixApiKeyConfigured),
+                    emphasised: false
+                ) {
+                    keyInput = settings.paxSenixApiKey
+                    editingKey = true
+                }
+                Divider()
+                syllableSyncRow
+                Divider()
+                AlertActionRow(label: tr(.resetToDefault), emphasised: false) {
+                    Haptics.shared.play(.tap)
+                    settings.resetLyricsSourceSettings()
+                }
+                .accessibilityIdentifier("lyricsSources.reset")
             }
-            Divider()
-            syllableSyncRow
-            Divider()
-            AlertActionRow(label: tr(.resetToDefault), emphasised: false) {
-                Haptics.shared.play(.tap)
-                settings.resetLyricsSourceSettings()
+            .navigationTitle(tr(.lyricsSources))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(tr(.done)) { dismiss() }
+                        .accessibilityIdentifier("lyricsSources.done")
+                }
             }
-            .accessibilityIdentifier("lyricsSources.reset")
-            Divider()
-            AlertActionRow(label: tr(.done), emphasised: true) { dismiss() }
-                .accessibilityIdentifier("lyricsSources.done")
         }
-        .presentationDetents([.large])
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
         .adaptiveSheetBackground()
         .alert(tr(.paxsenixApiKey), isPresented: $editingKey) {
             SecureField(tr(.paxsenixApiKey), text: $keyInput)

@@ -263,7 +263,7 @@ struct LyricsPickBar: View {
     let onShare: () -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             PickAction(title: tr(.cancel), symbol: "xmark", accent: false, enabled: true) {
                 Haptics.shared.play(.tap)
                 onCancel()
@@ -275,15 +275,37 @@ struct LyricsPickBar: View {
             }
             .accessibilityIdentifier("lyrics.pick.share")
         }
-        .padding(12)
-        .background(
-            Color(red: 0x14 / 255, green: 0x14 / 255, blue: 0x14 / 255).opacity(0.92),
-            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
-        )
+        .modifier(GlassControlGroup(spacing: 10))
+        .padding(10)
+        .modifier(PickBarContainerModifier())
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("lyrics.pickBar")
+    }
+}
+
+private struct PickBarContainerModifier: ViewModifier {
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content
+                .modifier(
+                    ControlSurface(
+                        shape: Capsule(),
+                        legacy: .ultraThinMaterial,
+                        interactive: true,
+                        glassStyle: .clear,
+                        clearBackdropOpacity: 0.26
+                    )
+                )
+                .environment(\.colorScheme, .dark)
+        } else {
+            content.background(
+                Color(red: 0x14 / 255, green: 0x14 / 255, blue: 0x14 / 255).opacity(0.92),
+                in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+            )
+        }
     }
 }
 
@@ -303,7 +325,7 @@ private struct PickAction: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 10) {
+            let label = HStack(spacing: 10) {
                 Image(systemName: symbol)
                     .font(.title3.weight(.semibold))
                 Text(title)
@@ -314,8 +336,24 @@ private struct PickAction: View {
             .frame(maxWidth: .infinity)
             .padding(.horizontal, 18)
             .padding(.vertical, 15)
-            .background(background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            if #available(iOS 26.0, *) {
+                label
+                    .modifier(
+                        ControlSurface(
+                            shape: Capsule(),
+                            legacy: .ultraThinMaterial,
+                            interactive: enabled,
+                            glassStyle: accent ? .regular : .clear,
+                            tint: accent ? Color.white.opacity(enabled ? 0.92 : 0.3) : nil,
+                            clearBackdropOpacity: accent ? (enabled ? 0.85 : 0.3) : (enabled ? 0.14 : 0.06)
+                        )
+                    )
+                    .contentShape(Capsule())
+            } else {
+                label
+                    .background(background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
         }
         .buttonStyle(.plain)
         .disabled(!enabled)

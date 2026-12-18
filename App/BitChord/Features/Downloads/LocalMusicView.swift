@@ -149,6 +149,7 @@ extension LocalMusicView {
             ) { name in
                 _ = DownloadsContext.shared(for: model).service.localPlaylists.createPlaylist(title: name)
             }
+            .adaptiveSheetBackground()
             .presentationDetents([.medium])
             .presentationDragIndicator(.visible)
         }
@@ -163,6 +164,7 @@ extension LocalMusicView {
             ) { name in
                 _ = DownloadsContext.shared(for: model).service.localPlaylists.renamePlaylist(id: playlist.id, to: name)
             }
+            .adaptiveSheetBackground()
             .presentationDetents([.medium])
             .presentationDragIndicator(.visible)
         }
@@ -293,10 +295,10 @@ extension LocalMusicView {
                 .accessibilityIdentifier("downloads.refresh")
             }
         }
-        .padding(.leading, 12)
-        .padding(.trailing, 6)
+        .padding(.leading, 14)
+        .padding(.trailing, 8)
         .frame(minHeight: 44)
-        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .modifier(LocalFloatingBarSurface())
     }
 
     /// DownloadSelectionBar: the Downloads folder's replacement for the search field.
@@ -356,9 +358,20 @@ extension LocalMusicView {
             .padding(.horizontal, 8)
             .accessibilityIdentifier("downloads.cancelSelection")
         }
-        .padding(.horizontal, 4)
+        .padding(.horizontal, 8)
         .frame(minHeight: 44)
-        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .modifier(LocalFloatingBarSurface())
+    }
+}
+
+private struct LocalFloatingBarSurface: ViewModifier {
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.modifier(ControlSurface(shape: Capsule(), legacy: .ultraThinMaterial, interactive: true))
+        } else {
+            content.background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        }
     }
 }
 

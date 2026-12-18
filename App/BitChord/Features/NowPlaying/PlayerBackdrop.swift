@@ -28,6 +28,13 @@ struct PlayerMeshBackdrop: View {
 
     @State private var fade = PlayerMeshFade()
 
+    /// Dim bright meshes with their own crossfade so a track change never flashes a darker backdrop.
+    static func textShade(for mesh: ArtworkMesh) -> Double {
+        let colors = mesh.controlColors
+        let mean = colors.reduce(0.0) { $0 + $1.luminance } / Double(colors.count)
+        return min(0.32, max(0, (mean - 0.12) * 0.7))
+    }
+
     var body: some View {
         GeometryReader { proxy in
             let fraction = proxy.size.height > 0 ? min(max(seam / proxy.size.height, 0), 1) : 0
@@ -42,6 +49,12 @@ struct PlayerMeshBackdrop: View {
                 }
             }
             .blur(radius: ArtworkMeshBackdropStyle.blurRadius(reduceDynamicBlur: reduceBlur), opaque: true)
+            .overlay {
+                let shade = fade.target.map { Self.textShade(for: $0) } ?? 0
+                Color.black.opacity(shade)
+                    .animation(reduceMotion ? nil : .easeInOut(duration: PlayerMeshFade.duration), value: shade)
+                    .allowsHitTesting(false)
+            }
             .overlay(PlayerScrimGradient(stops: ArtworkMeshBackdropStyle.scrimStops))
         }
         .accessibilityHidden(true)

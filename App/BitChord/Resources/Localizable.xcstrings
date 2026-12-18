@@ -97,9 +97,6 @@
         }
       }
     },
-    "%lld%%" : {
-
-    },
     "• %@" : {
 
     },
@@ -27001,97 +26998,97 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wird heruntergeladen · %1$lld%%"
+            "value" : "Wird heruntergeladen · %1$@"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Downloading · %1$lld%%"
+            "value" : "Downloading · %1$@"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Descargando · %1$lld%%"
+            "value" : "Descargando · %1$@"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Téléchargement · %1$lld%%"
+            "value" : "Téléchargement · %1$@"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "מוריד · %1$lld%%"
+            "value" : "מוריד · %1$@"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "डाउनलोड हो रहा है · %1$lld%%"
+            "value" : "डाउनलोड हो रहा है · %1$@"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mengunduh · %1$lld%%"
+            "value" : "Mengunduh · %1$@"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Download in corso · %1$lld%%"
+            "value" : "Download in corso · %1$@"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ダウンロード中 · %1$lld%%"
+            "value" : "ダウンロード中 · %1$@"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pobieranie · %1$lld%%"
+            "value" : "Pobieranie · %1$@"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Baixando · %1$lld%%"
+            "value" : "Baixando · %1$@"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Загрузка · %1$lld%%"
+            "value" : "Загрузка · %1$@"
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "กำลังดาวน์โหลด · %1$lld%%"
+            "value" : "กำลังดาวน์โหลด · %1$@"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "İndiriliyor · %1$lld%%"
+            "value" : "İndiriliyor · %1$@"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Đang tải xuống · %1$lld%%"
+            "value" : "Đang tải xuống · %1$@"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在下载 · %1$lld%%"
+            "value" : "正在下载 · %1$@"
           }
         }
       }
@@ -27860,97 +27857,97 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Downloads · %1$lld%%"
+            "value" : "Downloads · %1$@"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Downloads · %1$lld%%"
+            "value" : "Downloads · %1$@"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Descargas · %1$lld%%"
+            "value" : "Descargas · %1$@"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Téléchargements · %1$lld%%"
+            "value" : "Téléchargements · %1$@"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "הורדות · %1$lld%%"
+            "value" : "הורדות · %1$@"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "डाउनलोड · %1$lld%%"
+            "value" : "डाउनलोड · %1$@"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Unduhan · %1$lld%%"
+            "value" : "Unduhan · %1$@"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Download · %1$lld%%"
+            "value" : "Download · %1$@"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ダウンロード · %1$lld%%"
+            "value" : "ダウンロード · %1$@"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pobieranie · %1$lld%%"
+            "value" : "Pobieranie · %1$@"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Downloads · %1$lld%%"
+            "value" : "Downloads · %1$@"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Загрузки · %1$lld%%"
+            "value" : "Загрузки · %1$@"
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "การดาวน์โหลด · %1$lld%%"
+            "value" : "การดาวน์โหลด · %1$@"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "İndirmeler · %1$lld%%"
+            "value" : "İndirmeler · %1$@"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tải xuống · %1$lld%%"
+            "value" : "Tải xuống · %1$@"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "下载 · %1$lld%%"
+            "value" : "下载 · %1$@"
           }
         }
       }
@@ -41990,6 +41987,107 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "隐藏主播放器中的“播放自”或“播放者”文字"
+          }
+        }
+      }
+    },
+    "audio_volume" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lautstärke"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volume"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volumen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volume"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "עוצמת הקול"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "वॉल्यूम"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volume"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volume"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音量"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Głośność"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volume"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Громкость"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ระดับเสียง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ses düzeyi"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Âm lượng"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音量"
           }
         }
       }
@@ -107267,13 +107365,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "100% on repeat"
+            "value" : "%1$@ on repeat"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "100% en bucle"
+            "value" : "%1$@ en bucle"
           }
         },
         "fr" : {
@@ -107321,7 +107419,7 @@
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "100% no repeat"
+            "value" : "%1$@ no repeat"
           }
         },
         "ru" : {
@@ -107333,7 +107431,7 @@
         "th" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "100% on repeat"
+            "value" : "%1$@ on repeat"
           }
         },
         "tr" : {

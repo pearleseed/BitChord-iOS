@@ -43,6 +43,10 @@ enum LanguageBundle {
         return .current
     }
 
+    static func percent(_ wholePercent: Int) -> String {
+        wholePercent.formatted(.percent.locale(locale))
+    }
+
     static var layoutDirection: LayoutDirection {
         layoutDirection(override: override, preferred: Locale.preferredLanguages)
     }

@@ -376,7 +376,7 @@ struct MixPreviewWaveformStrip: View {
         .animation(presentation.isAnimated ? .linear(duration: 0.08) : nil, value: clampedProgress)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tr(.automix))
-        .accessibilityValue(presentation.isFading ? "\(Int((clampedProgress * 100).rounded()))%" : "")
+        .accessibilityValue(presentation.isFading ? LanguageBundle.percent(Int((clampedProgress * 100).rounded())) : "")
         .accessibilityIdentifier("nowPlaying.mixWaveform")
     }
 }

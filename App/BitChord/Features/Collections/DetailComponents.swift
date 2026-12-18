@@ -119,6 +119,7 @@ struct DetailArtworkHeaderBackground: View {
         ZStack(alignment: .top) {
             art
                 .frame(height: artHeight)
+                .adaptiveBackgroundExtension()
                 .overlay {
                     if let canvas {
                         PlayerCanvasView(canvas: canvas, isPlaying: true)
@@ -206,7 +207,12 @@ struct CircleIconButton: View {
                 .foregroundStyle(.primary)
                 .frame(width: boxSize, height: boxSize)
                 .modifier(
-                    ControlSurface(shape: Circle(), legacy: .ultraThinMaterial, border: Color.white.opacity(0.10))
+                    ControlSurface(
+                        shape: Circle(),
+                        legacy: .ultraThinMaterial,
+                        interactive: true,
+                        border: Color.white.opacity(0.10)
+                    )
                 )
                 .contentShape(Circle())
         }

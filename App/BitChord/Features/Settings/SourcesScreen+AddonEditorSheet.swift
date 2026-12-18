@@ -61,6 +61,7 @@ struct AddonEditorSheet: View {
                     }
                 }
             }
+            .adaptiveScrollEdgeEffect(.top)
             .navigationTitle(model.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -74,7 +75,9 @@ struct AddonEditorSheet: View {
             .interactiveDismissDisabled(model.busy)
             .task { await model.refresh() }
         }
+        .adaptiveSheetBackground()
         .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 
     func save() {
@@ -138,6 +141,7 @@ struct ServerEditorSheet: View {
                     .disabled(!canSubmit)
                 }
             }
+            .adaptiveScrollEdgeEffect(.top)
             .navigationTitle(kind.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -154,7 +158,9 @@ struct ServerEditorSheet: View {
             }
             .interactiveDismissDisabled(testing)
         }
+        .adaptiveSheetBackground()
         .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 
     @ViewBuilder

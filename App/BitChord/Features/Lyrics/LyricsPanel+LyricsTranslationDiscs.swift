@@ -11,6 +11,8 @@ struct LyricsTranslationDiscs: View {
     let translation: LyricsTranslationController
     let hasLyrics: Bool
     let shown: Bool
+    @Namespace private var glassNamespace
+    @Environment(\.prefersReducedMotion) private var reduceMotion
 
     var body: some View {
         HStack {
@@ -20,6 +22,8 @@ struct LyricsTranslationDiscs: View {
                 showing: translation.showingRomanization,
                 enabled: shown && hasLyrics
             ) { toggle(translation.romanizationState) { translation.toggleRomanization() } }
+            .adaptiveGlassID("romanize", in: glassNamespace)
+            .adaptiveGlassTransition(.materialize)
             Spacer()
             LyricsTranslationDisc(
                 kind: .translate,
@@ -27,9 +31,12 @@ struct LyricsTranslationDiscs: View {
                 showing: translation.showingTranslation,
                 enabled: shown && hasLyrics
             ) { toggle(translation.translationState) { translation.toggleTranslation() } }
+            .adaptiveGlassID("translate", in: glassNamespace)
+            .adaptiveGlassTransition(.materialize)
         }
+        .modifier(GlassControlGroup(spacing: 10))
         .opacity(shown ? 1 : 0)
-        .animation(.easeOut(duration: shown ? 0.22 : 0.16), value: shown)
+        .animation(reduceMotion ? nil : .easeOut(duration: shown ? 0.22 : 0.16), value: shown)
         .allowsHitTesting(shown)
         .onChange(of: readyCount) { old, new in
             if new > old { Haptics.shared.play(.toggleOn) }
@@ -65,6 +72,8 @@ struct LyricsTranslationDisc: View {
     let showing: Bool
     let enabled: Bool
     let action: () -> Void
+    @Environment(\.prefersReducedMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
     var body: some View {
         let loading = state == .loading
@@ -72,7 +81,6 @@ struct LyricsTranslationDisc: View {
         let tint: Double = (!enabled || state == .sameLanguage) ? 0.42 : (active ? 1 : 0.78)
         Button(action: action) {
             ZStack {
-                Circle().fill(.white.opacity(active ? 0.34 : 0.18))
                 if loading {
                     ProgressView()
                         .controlSize(.small)
@@ -84,7 +92,8 @@ struct LyricsTranslationDisc: View {
                 }
             }
             .frame(width: 34, height: 34)
-            .animation(.easeOut(duration: 0.2), value: active)
+            .modifier(DiscSurfaceModifier(active: active, contrast: colorSchemeContrast))
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: active)
             .frame(width: 44, height: 44)
             .contentShape(Rectangle())
         }
@@ -97,5 +106,29 @@ struct LyricsTranslationDisc: View {
     var label: String {
         if showing { return tr(.showOriginalLyrics) }
         return kind == .translate ? tr(.translateLyrics) : tr(.romanizeLyrics)
+    }
+}
+
+private struct DiscSurfaceModifier: ViewModifier {
+    let active: Bool
+    let contrast: ColorSchemeContrast
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.modifier(
+                ControlSurface(
+                    shape: Circle(),
+                    legacy: .ultraThinMaterial,
+                    interactive: true,
+                    glassStyle: .clear,
+                    tint: active ? Color.white.opacity(0.28) : nil,
+                    clearBackdropOpacity: active ? 0.24 : 0.14
+                )
+            )
+        } else {
+            let alpha = contrast == .increased ? (active ? 0.48 : 0.32) : (active ? 0.34 : 0.18)
+            content.background(Circle().fill(.white.opacity(alpha)))
+        }
     }
 }

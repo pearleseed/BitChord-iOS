@@ -2,9 +2,7 @@ import BitChordCore
 import InnerTube
 import SwiftUI
 
-/// Account & integrations (ports ui/screens/AccountAndScrobblingScreen.kt and how MainActivity.kt
-/// hosts it: the bar says "Account & scrobbling", the page leads with its own large
-/// "Account & integrations", and the account avatar is not in the bar here).
+/// The account card appears first, with no account avatar in the navigation bar.
 ///
 /// Top to bottom, as on Android: the account card; signed in, "Listen as" (the profile selector)
 /// with the Personal/Brand footnote, then Sign out; the Discord row under Rich presence; then
@@ -29,16 +27,6 @@ struct AccountScreen: View {
                     onClick: switchChannel
                 )
                 .listRowInsets(EdgeInsets(top: 12, leading: 14, bottom: 12, trailing: 14))
-            } header: {
-                // The page's own large title (Android's displayLarge heading above the card).
-                Text(tr(.accountIntegrations))
-                    .font(AppTheme.Typeface.display)
-                    // `Color(.label)`, not `.primary`: a List section header resolves `.primary` to its own dimmed
-                    // level.
-                    .foregroundStyle(Color(.label))
-                    .textCase(nil)
-                    .accessibilityAddTraits(.isHeader)
-                    .listRowInsets(EdgeInsets(top: 8, leading: 4, bottom: 14, trailing: 4))
             }
 
             if identity.signedIn {
@@ -90,6 +78,7 @@ struct AccountScreen: View {
             }
         }
         .settingsGroupList()
+        .adaptiveScrollEdgeEffect(.top)
         .contentMargins(.bottom, 24, for: .scrollContent)
         .navigationTitle(tr(.accountScrobbling))
         .navigationBarTitleDisplayMode(.inline)

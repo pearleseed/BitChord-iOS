@@ -66,77 +66,56 @@ struct TranslationLanguageSheet: View {
     @FocusState private var searchFocused: Bool
 
     var body: some View {
-        VStack(spacing: 0) {
-            VStack(spacing: 4) {
-                Text(tr(.translationLanguage))
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
-                Text(tr(.translationLanguageDescription))
-                    .font(.footnote)
-            }
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, 16)
-            .padding(.top, 22)
-            .padding(.bottom, 19)
-
-            Divider()
-            HStack(spacing: 8) {
-                Image(systemName: AppSymbol.search)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
-                TextField(tr(.searchLanguages), text: $query)
-                    .font(.subheadline)
-                    .focused($searchFocused)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .submitLabel(.search)
-                    .accessibilityIdentifier("translationLanguage.search")
-            }
-            .padding(.horizontal, 16)
-            .frame(minHeight: 44)
-            Divider()
-
-            let shown = choices.filtered(by: query)
-            List {
-                if TranslationLanguageChoices.showsAppDefault(query: query) {
-                    choiceRow(
-                        label: tr(.translationLanguageAppDefault),
-                        detail: tr(.translationLanguageSubtitle),
-                        selected: settings.translationLanguage.trimmingCharacters(in: .whitespaces).isEmpty,
-                        id: "appDefault"
-                    ) { choose("") }
-                }
-                ForEach(shown) { row in
-                    choiceRow(
-                        label: row.name,
-                        detail: row.detail,
-                        selected: TranslationLanguageChoices.isSelected(
-                            row.language.code, stored: settings.translationLanguage),
-                        id: row.language.code
-                    ) { choose(row.language.code) }
-                }
-                if shown.isEmpty {
-                    Text(tr(.noLanguagesMatch))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 18)
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
+        NavigationStack {
+            Group {
+                if #available(iOS 26.0, *) {
+                    languageList(showsHeaderSubtitle: true)
+                        .searchable(
+                            text: $query,
+                            placement: .navigationBarDrawer(displayMode: .always),
+                            prompt: Text(tr(.searchLanguages))
+                        )
+                        .adaptiveScrollEdgeEffect(.top)
+                } else {
+                    VStack(spacing: 0) {
+                        Text(tr(.translationLanguageDescription))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+                        Divider()
+                        HStack(spacing: 8) {
+                            Image(systemName: AppSymbol.search)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
+                            TextField(tr(.searchLanguages), text: $query)
+                                .font(.subheadline)
+                                .focused($searchFocused)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .submitLabel(.search)
+                                .accessibilityIdentifier("translationLanguage.search")
+                        }
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 44)
+                        Divider()
+                        languageList(showsHeaderSubtitle: false)
+                    }
                 }
             }
-            .listStyle(.plain)
-            .environment(\.defaultMinListRowHeight, 44)
-            .scrollContentBackground(.hidden)
-            .scrollDismissesKeyboard(.immediately)
-
-            // Pinned under the list: on a list this long the way out has to stay put.
-            Divider()
-            AlertActionRow(label: tr(.done), emphasised: true) { dismiss() }
-                .accessibilityIdentifier("translationLanguage.done")
+            .navigationTitle(tr(.translationLanguage))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(tr(.done)) { dismiss() }
+                        .accessibilityIdentifier("translationLanguage.done")
+                }
+            }
         }
         .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
         .adaptiveSheetBackground()
         .onChange(of: LanguageBundle.locale.identifier) { _, _ in
             choices = TranslationLanguageChoices(locale: LanguageBundle.locale)
@@ -144,6 +123,50 @@ struct TranslationLanguageSheet: View {
         // A container: without this the identifier lands on every child and hides theirs.
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("lyrics.translationLanguageSheet")
+    }
+
+    private func languageList(showsHeaderSubtitle: Bool) -> some View {
+        let shown = choices.filtered(by: query)
+        return List {
+            if showsHeaderSubtitle {
+                Text(tr(.translationLanguageDescription))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+            }
+            if TranslationLanguageChoices.showsAppDefault(query: query) {
+                choiceRow(
+                    label: tr(.translationLanguageAppDefault),
+                    detail: tr(.translationLanguageSubtitle),
+                    selected: settings.translationLanguage.trimmingCharacters(in: .whitespaces).isEmpty,
+                    id: "appDefault"
+                ) { choose("") }
+            }
+            ForEach(shown) { row in
+                choiceRow(
+                    label: row.name,
+                    detail: row.detail,
+                    selected: TranslationLanguageChoices.isSelected(
+                        row.language.code, stored: settings.translationLanguage),
+                    id: row.language.code
+                ) { choose(row.language.code) }
+            }
+            if shown.isEmpty {
+                Text(tr(.noLanguagesMatch))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 18)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+        }
+        .listStyle(.plain)
+        .environment(\.defaultMinListRowHeight, 44)
+        .scrollContentBackground(.hidden)
+        .scrollDismissesKeyboard(.immediately)
     }
 
     private func choose(_ code: String) {

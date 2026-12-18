@@ -99,6 +99,7 @@ struct PartyServerEditor: View {
     @State private var shown = false
     @FocusState private var fieldFocused: Bool
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.prefersReducedMotion) private var reduceMotion
 
     init(service: ListenTogetherService, onDismiss: @escaping (String?) -> Void) {
         self.service = service
@@ -119,7 +120,7 @@ struct PartyServerEditor: View {
             }
         }
         .onAppear {
-            withAnimation(.spring(duration: 0.28)) { shown = true }
+            withAnimation(reduceMotion ? nil : .spring(duration: 0.28)) { shown = true }
             fieldFocused = true
         }
     }
@@ -213,9 +214,9 @@ struct PartyServerEditor: View {
 
     private func close(_ toast: String?) {
         fieldFocused = false
-        withAnimation(.easeOut(duration: 0.18)) { shown = false }
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { shown = false }
         Task {
-            try? await Task.sleep(for: .milliseconds(180))
+            try? await Task.sleep(for: .milliseconds(reduceMotion ? 0 : 180))
             onDismiss(toast)
         }
     }

@@ -54,7 +54,7 @@ struct PartyMembersDrawer: View {
         .padding(.horizontal, 20)
         .padding(.top, 24)
         .padding(.bottom, 16)
-        .fittedSheet()
+        .fittedSheet(useDefaultBackground: false)
         .playerSheetStyle()
     }
 
@@ -106,36 +106,56 @@ private struct ManageRow: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 13) {
-                Image(systemName: AppSymbol.settings)
-                    .font(.body)
-                    .foregroundStyle(.white.opacity(0.7))
-                    .frame(width: 40, height: 40)
-                    .background(Circle().fill(.white.opacity(0.08)))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(tr(.listenTogetherManage))
-                        .foregroundStyle(.white.opacity(0.85))
+        let row = HStack(spacing: 13) {
+            Image(systemName: AppSymbol.settings)
+                .font(.body)
+                .foregroundStyle(.white.opacity(0.7))
+                .frame(width: 40, height: 40)
+                .background(Circle().fill(.white.opacity(0.08)))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tr(.listenTogetherManage))
+                    .foregroundStyle(.white.opacity(0.85))
+                    .lineLimit(1)
+                if let code {
+                    Text(tr(.listenTogetherInParty(code)))
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.white.opacity(0.55))
                         .lineLimit(1)
-                    if let code {
-                        Text(tr(.listenTogetherInParty(code)))
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(.white.opacity(0.55))
-                            .lineLimit(1)
-                    }
                 }
-                Spacer(minLength: 0)
-                Image(systemName: AppSymbol.chevronRight)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.35))
-                    .flipsForRightToLeftLayoutDirection(true)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .background(.white.opacity(0.05), in: drawerRowShape)
-            .contentShape(drawerRowShape)
+            Spacer(minLength: 0)
+            Image(systemName: AppSymbol.chevronRight)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.white.opacity(0.35))
+                .flipsForRightToLeftLayoutDirection(true)
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("partyDrawer.manage")
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+
+        if #available(iOS 26.0, *) {
+            Button(action: action) {
+                row
+                    .modifier(
+                        ControlSurface(
+                            shape: drawerRowShape,
+                            legacy: .ultraThinMaterial,
+                            interactive: true,
+                            glassStyle: .clear,
+                            clearBackdropOpacity: 0.14
+                        )
+                    )
+                    .contentShape(drawerRowShape)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("partyDrawer.manage")
+        } else {
+            Button(action: action) {
+                row
+                    .background(.white.opacity(0.05), in: drawerRowShape)
+                    .contentShape(drawerRowShape)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("partyDrawer.manage")
+        }
     }
 }

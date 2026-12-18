@@ -64,31 +64,54 @@ private struct AppTopBarItems: ViewModifier {
     let placement: TopBarPlacement
     @Environment(AppRouter.self) private var router
     @Environment(AppModel.self) private var model: AppModel?
+    @Environment(\.downloadsReady) private var downloadsReady
 
     private var hidesForPlaylistReorder: Bool {
         guard case .playlist(let browseId, _) = placement.route, let model else { return false }
         return model.collectionsStore.isReordering(browseId)
     }
 
+    private var hasPageControls: Bool {
+        placement.showsHistory || placement.sortButton != nil
+    }
+
+    private var showsDownloadItem: Bool {
+        downloadsReady && model?.downloads.session.state.visible == true
+    }
+
     func body(content: Content) -> some View {
         content.toolbar {
             if placement.showsItems && !hidesForPlaylistReorder {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    if placement.showsHistory {
-                        Button {
-                            router.open(.history)
-                        } label: {
-                            Image(systemName: AppSymbol.history)
+                if hasPageControls {
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        if placement.showsHistory {
+                            Button {
+                                router.open(.history)
+                            } label: {
+                                Image(systemName: AppSymbol.history)
+                            }
+                            .accessibilityLabel(tr(.listeningHistory))
+                            .accessibilityIdentifier("topBar.history")
                         }
-                        .accessibilityLabel(tr(.listeningHistory))
-                        .accessibilityIdentifier("topBar.history")
+                        switch placement.sortButton {
+                        case .songs(let browseId): SongSortButton(browseId: browseId)
+                        case .library: LibrarySortButton()
+                        case nil: EmptyView()
+                        }
                     }
-                    switch placement.sortButton {
-                    case .songs(let browseId): SongSortButton(browseId: browseId)
-                    case .library: LibrarySortButton()
-                    case nil: EmptyView()
+                    if #available(iOS 26.0, *) {
+                        ToolbarSpacer(.fixed, placement: .topBarTrailing)
                     }
-                    TopBarDownloadButton()
+                }
+                if showsDownloadItem {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        TopBarDownloadButton()
+                    }
+                    if #available(iOS 26.0, *) {
+                        ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     TopBarAccountButton()
                 }
             }
@@ -108,6 +131,7 @@ private struct AppTopBarItems: ViewModifier {
 struct TopBarAccountButton: View {
     @Environment(AppModel.self) private var model
     @Environment(AppRouter.self) private var router
+    @Environment(\.prefersReducedMotion) private var reduceMotion
     @State private var nudge: CGFloat = 0
 
     /// Android `AVATAR_SIZE`.
@@ -115,32 +139,42 @@ struct TopBarAccountButton: View {
 
     var body: some View {
         let identity = AccountIdentity(model.accounts)
-        AccountAvatar(url: identity.signedIn ? identity.account?.thumbnailUrl : nil, size: Self.avatarSize)
-            .frame(width: 44, height: 44)
-            .contentShape(Rectangle())
-            .offset(y: nudge)
-            .onTapGesture { tap(signedIn: identity.signedIn) }
-            .gesture(
-                DragGesture(minimumDistance: 8)
-                    .onEnded { value in
-                        guard let forward = AvatarSwipe.direction(forVerticalDrag: value.translation.height) else {
-                            return
-                        }
-                        step(forward: forward)
+        Button {
+            tap(signedIn: identity.signedIn)
+        } label: {
+            avatarContent(identity: identity)
+        }
+        .offset(y: reduceMotion ? 0 : nudge)
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 8)
+                .onEnded { value in
+                    guard let forward = AvatarSwipe.direction(forVerticalDrag: value.translation.height) else {
+                        return
                     }
-            )
-            .accessibilityElement()
-            .accessibilityLabel(tr(.switchAccount))
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { tap(signedIn: identity.signedIn) }
-            .accessibilityAdjustableAction { direction in
-                switch direction {
-                case .increment: step(forward: true)
-                case .decrement: step(forward: false)
-                @unknown default: break
+                    step(forward: forward)
                 }
+        )
+        .accessibilityLabel(tr(.switchAccount))
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: step(forward: true)
+            case .decrement: step(forward: false)
+            @unknown default: break
             }
-            .accessibilityIdentifier("topBar.account")
+        }
+        .accessibilityIdentifier("topBar.account")
+    }
+
+    @ViewBuilder
+    private func avatarContent(identity: AccountIdentity) -> some View {
+        let avatar = AccountAvatar(url: identity.signedIn ? identity.account?.thumbnailUrl : nil, size: Self.avatarSize)
+        if #available(iOS 26.0, *) {
+            avatar
+        } else {
+            avatar
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
     }
 
     private func tap(signedIn: Bool) {
@@ -157,7 +191,7 @@ struct TopBarAccountButton: View {
             let moved = await model.accounts.stepProfile(forward: forward)
             if moved {
                 Haptics.shared.play(.select)
-            } else {
+            } else if !reduceMotion {
                 // The elastic cue at an end: a short jolt the way it was pushed, sprung back.
                 nudge = AvatarSwipe.edgeNudge(forward: forward)
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.45)) { nudge = 0 }
@@ -208,6 +242,7 @@ struct TopBarDownloadButton: View {
 struct DownloadBatchIndicator: View {
     let state: DownloadSession.State
     let action: () -> Void
+    @Environment(\.prefersReducedMotion) private var reduceMotion
 
     var body: some View {
         if state.visible {
@@ -222,7 +257,7 @@ struct DownloadBatchIndicator: View {
                             .trim(from: 0, to: max(state.fraction, 0.02))
                             .stroke(tint, style: StrokeStyle(lineWidth: 2, lineCap: .round))
                             .rotationEffect(.degrees(-90))
-                            .animation(.easeInOut(duration: 0.3), value: state.fraction)
+                            .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: state.fraction)
                     }
                     Image(systemName: DownloadBatchIndicator.symbol(for: state))
                         .font(state.busy ? .caption2.weight(.semibold) : .body.weight(.semibold))
@@ -232,7 +267,7 @@ struct DownloadBatchIndicator: View {
             }
             .accessibilityLabel(DownloadBatchIndicator.accessibilityLabel(for: state))
             .accessibilityIdentifier("topBar.downloads")
-            .transition(.opacity.combined(with: .scale))
+            .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale))
         }
     }
 
@@ -242,7 +277,7 @@ struct DownloadBatchIndicator: View {
     }
 
     static func accessibilityLabel(for state: DownloadSession.State) -> String {
-        if state.busy { return tr(.downloadsProgress(Int(state.fraction * 100))) }
+        if state.busy { return tr(.downloadsProgress(LanguageBundle.percent(Int(state.fraction * 100)))) }
         if state.failed > 0 { return tr(.downloadsFailedCount(state.failed)) }
         return tr(.downloadsFinished)
     }

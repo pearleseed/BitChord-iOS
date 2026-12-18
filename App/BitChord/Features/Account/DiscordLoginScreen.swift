@@ -25,33 +25,21 @@ struct DiscordLoginScreen: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 4) {
-                Button {
-                    dismiss()
-                } label: {
-                    Image(systemName: AppSymbol.close)
-                        .font(.body.weight(.semibold))
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .foregroundStyle(.primary)
-                .accessibilityLabel(tr(.close))
-                Text(tr(.signInDiscord))
-                    .font(AppTheme.Typeface.title)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer()
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(.bar)
+        NavigationStack {
             DiscordLoginWebView(controller: controller)
                 .ignoresSafeArea(edges: .bottom)
                 // Hidden once the token is in hand, so the Discord client we're sitting on doesn't
                 // flash up as the sheet goes away.
                 .opacity(controller.captured ? 0 : 1)
+                .background(Color(.systemBackground))
+                .navigationTitle(tr(.signInDiscord))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        closeButton
+                    }
+                }
         }
-        .background(Color(.systemBackground))
         .onAppear {
             controller.resume()
             controller.onTokenCaptured = { token in
@@ -61,6 +49,20 @@ struct DiscordLoginScreen: View {
             if startsLoading { controller.start() }
         }
         .onDisappear { controller.tearDown() }
+    }
+
+    @ViewBuilder
+    private var closeButton: some View {
+        if #available(iOS 26.0, *) {
+            Button(role: .close) { dismiss() }
+        } else {
+            Button {
+                dismiss()
+            } label: {
+                Image(systemName: AppSymbol.close)
+            }
+            .accessibilityLabel(tr(.close))
+        }
     }
 }
 

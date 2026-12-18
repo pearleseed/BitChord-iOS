@@ -161,6 +161,7 @@ extension AlbumPlaylistScreen {
                 }
                 .padding(.bottom, detailBottomInset(bottomInset: bottomInset, isPlaying: player.currentSong != nil))
             }
+            .adaptiveScrollEdgeEffect(.top)
             .ignoresSafeArea(edges: .top)
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: searching) { _, isSearching in

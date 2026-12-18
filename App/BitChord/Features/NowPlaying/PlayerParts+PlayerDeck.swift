@@ -25,6 +25,8 @@ struct PlayerDeck: View {
 
     var body: some View {
         let simple = settings.simplePlayerLayout
+        let gaps = NowPlayingLayout.DeckSpacing(
+            spread: spread, compact: compact, hasVolumeAndActions: !simple && showsActions)
         VStack(spacing: 0) {
             if model.panes.lyricsOpen {
                 PlayerLyricsStatus(session: model.lyrics) { model.sheet = .lyricsProvider }
@@ -40,9 +42,9 @@ struct PlayerDeck: View {
                 scrub: model.scrub, loading: player.isSwappingVersion,
                 badge: simple ? nil : PlayerQuality.badge(player: player, app: app),
                 showTotalTime: settings.showTotalTime)
-            Spacer().frame(height: (compact ? 0 : 8) + spread / 2)
+            Spacer().frame(height: gaps.aboveTransport)
             PlayerTransport(compact: compact)
-            Spacer().frame(height: (compact ? 0 : 12) + spread / 2)
+            Spacer().frame(height: gaps.belowTransport)
             if simple {
                 EmptyView()
             } else if settings.hideVolumeBar {
@@ -52,7 +54,7 @@ struct PlayerDeck: View {
                 PlayerVolumeRow { model.volumeDragging = $0 }
             }
             if showsActions {
-                Spacer().frame(height: 6)
+                Spacer().frame(height: gaps.aboveActions)
                 PlayerActions(song: song, model: model, simpleLayout: simple)
             }
         }
@@ -97,7 +99,7 @@ struct PlayerActions: View {
     var body: some View {
         let output = AudioOutputStatus.shared.current
         let accountName = app.accounts.activeProfile?.name
-        VStack(spacing: 12) {
+        VStack(spacing: 8) {
             PlayerActionRow(
                 panes: model.panes,
                 shuffleEnabled: player.shuffleEnabled,

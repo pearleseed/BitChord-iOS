@@ -339,8 +339,10 @@ extension PlayerDockVerifyTests {
         let searchTab = app.tabBars.buttons.element(boundBy: 3)
         XCTAssertTrue(searchTab.waitForExistence(timeout: 15), "no Search tab")
         searchTab.tap()
-        let field = app.textFields["search.field"]
+        let nativeField = app.searchFields.firstMatch
+        let field = nativeField.waitForExistence(timeout: 3) ? nativeField : app.textFields["search.field"]
         XCTAssertTrue(field.waitForExistence(timeout: 10), "search.field is missing")
+        field.tap()
         field.typeText("daft punk\n")
         let row = app.descendants(matching: .any).matching(identifier: "songRow").firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 30), "no song row 30 s after searching")

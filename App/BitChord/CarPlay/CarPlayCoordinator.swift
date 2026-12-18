@@ -207,6 +207,7 @@ final class CarPlayCoordinator: NSObject {
     func makeList(for id: String, title: String, leading: [CarNode] = []) -> CPListTemplate {
         let template = CPListTemplate(title: title, sections: [])
         template.emptyViewTitleVariants = [title]
+        template.emptyViewSubtitleVariants = [tr(.autoEmptyOfflineSubtitle)]
         openLists[id] = template
         startListTask(for: id, template: template, leading: leading, title: title)
         return template
@@ -377,19 +378,29 @@ final class CarPlayCoordinator: NSObject {
             }
             shuffle.isSelected = enabled
             return shuffle
-        case .favorite:
-            return CPNowPlayingImageButton(image: UIImage(systemName: button.symbol) ?? UIImage()) { [weak self] _ in
+        case .favorite(let liked):
+            let control = CPNowPlayingImageButton(image: UIImage(systemName: button.symbol) ?? UIImage()) {
+                [weak self] _ in
                 _ = self?.player.toggleLike()
             }
+            control.isSelected = liked
+            control.accessibilityLabel = liked ? tr(.removeFromLiked) : tr(.like)
+            return control
         case .radio:
-            return CPNowPlayingImageButton(image: UIImage(systemName: button.symbol) ?? UIImage()) { [weak self] _ in
+            let control = CPNowPlayingImageButton(image: UIImage(systemName: button.symbol) ?? UIImage()) {
+                [weak self] _ in
                 guard let self, let song = self.player.currentSong else { return }
                 Task { @MainActor in _ = await self.player.startRadio(from: song) }
             }
+            control.accessibilityLabel = tr(.startRadio)
+            return control
         case .revert:
-            return CPNowPlayingImageButton(image: UIImage(systemName: button.symbol) ?? UIImage()) { [weak self] _ in
+            let control = CPNowPlayingImageButton(image: UIImage(systemName: button.symbol) ?? UIImage()) {
+                [weak self] _ in
                 self?.player.revertToOriginal()
             }
+            control.accessibilityLabel = tr(.revertToOriginal)
+            return control
         }
     }
 
@@ -409,7 +420,10 @@ final class CarPlayCoordinator: NSObject {
             }
             return item
         }
-        return CPListTemplate(title: tr(.upNext), sections: [CPListSection(items: items)])
+        let template = CPListTemplate(title: tr(.upNext), sections: [CPListSection(items: items)])
+        template.emptyViewTitleVariants = [tr(.upNext)]
+        template.emptyViewSubtitleVariants = [tr(.autoEmptyRecentsSubtitle)]
+        return template
     }
 
     /// The rows the car can show: a car caps a list (as low as a dozen rows), so a long queue is

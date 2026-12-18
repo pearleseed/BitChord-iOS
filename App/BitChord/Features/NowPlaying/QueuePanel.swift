@@ -156,7 +156,7 @@ struct QueuePanel: View {
                 .environment(\.defaultMinListRowHeight, 0)
                 .listSectionSpacing(0)
                 .contentMargins(.bottom, hasBottomOverlay ? 76 : 0, for: .scrollContent)
-                .mask(FadingEdges())
+                .modifier(QueueListEdgeModifier())
                 .onAppear {
                     if !hasScrolledOnce {
                         proxy.scrollTo(QueueListAnchor.top, anchor: .top)
@@ -356,7 +356,7 @@ private struct QueueRowView: View {
                     Image(systemName: "xmark")
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(.white.opacity(0.55))
-                        .frame(width: 32, height: 32)
+                        .frame(width: 44, height: 44)
                         .contentShape(Circle())
                 }
                 .buttonStyle(.borderless)
@@ -526,12 +526,42 @@ private struct QueueSelectionBar: View {
             .accessibilityIdentifier("queue.saveToPlaylist")
         }
         .padding(8)
-        .modifier(ControlSurface(shape: Capsule(), legacy: .ultraThinMaterial, interactive: false))
-        .environment(\.colorScheme, .dark)
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.5))
-        .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
+        .modifier(QueueOverlayBarSurface())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("queue.selectionBar")
+    }
+}
+
+private struct QueueListEdgeModifier: ViewModifier {
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.adaptiveScrollEdgeEffect(.vertical)
+        } else {
+            content.mask(FadingEdges())
+        }
+    }
+}
+
+private struct QueueOverlayBarSurface: ViewModifier {
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        let base =
+            content
+            .modifier(
+                ControlSurface(
+                    shape: Capsule(), legacy: .ultraThinMaterial, interactive: true, glassStyle: .clear,
+                    clearBackdropOpacity: 0.22
+                )
+            )
+            .environment(\.colorScheme, .dark)
+        if #available(iOS 26.0, *) {
+            base
+        } else {
+            base
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.5))
+                .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
+        }
     }
 }
 
@@ -586,7 +616,7 @@ private struct QueueUndoBar: View {
                 Image(systemName: "xmark")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.white.opacity(0.65))
-                    .frame(width: 28, height: 28)
+                    .frame(width: 44, height: 44)
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
@@ -595,11 +625,8 @@ private struct QueueUndoBar: View {
         }
         .padding(.leading, 16)
         .padding(.trailing, 8)
-        .padding(.vertical, 8)
-        .modifier(ControlSurface(shape: Capsule(), legacy: .ultraThinMaterial, interactive: false))
-        .environment(\.colorScheme, .dark)
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.5))
-        .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
+        .padding(.vertical, 6)
+        .modifier(QueueOverlayBarSurface())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("queue.undoBar")
     }

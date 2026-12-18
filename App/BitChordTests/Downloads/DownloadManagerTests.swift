@@ -35,7 +35,7 @@ final class DownloadManagerTests: XCTestCase {
         XCTAssertEqual(DownloadManagerSummary.text(for: session.state), tr(.allSongsDownloaded(4)))
 
         XCTAssertEqual(DownloadManagerSummary.status(of: .running(fraction: 0)), tr(.starting))
-        XCTAssertEqual(DownloadManagerSummary.status(of: .running(fraction: 0.42)), tr(.downloadingProgress(42)))
+        XCTAssertEqual(DownloadManagerSummary.status(of: .running(fraction: 0.42)), tr(.downloadingProgress(LanguageBundle.percent(42))))
         XCTAssertEqual(DownloadManagerSummary.status(of: .failed(reason: "Nope")), "Nope")
 
         // A queued row on a queue holding for Wi-Fi says why it is sitting still, not a "Queued"
@@ -47,7 +47,7 @@ final class DownloadManagerTests: XCTestCase {
             "the song menu's held row says it too (one label for both sheets)")
         XCTAssertEqual(
             DownloadManagerSummary.status(of: .running(fraction: 0.4), waitingForWiFi: true),
-            tr(.downloadingProgress(40)), "a running row keeps its percentage")
+            tr(.downloadingProgress(LanguageBundle.percent(40))), "a running row keeps its percentage")
 
         // The sheet's rows read the same flag the song menu's row does (the service is the seam).
         let fakeService = FakeDownloadsService(library: makeTestDownloadLibrary(self))

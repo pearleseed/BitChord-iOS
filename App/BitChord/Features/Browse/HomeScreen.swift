@@ -27,6 +27,7 @@ struct HomeScreen: View {
     @State private var showingControls = false
     @State private var annualReplayYear: ReplayYear?
     @State private var presentingAnnualReplay = false
+    @State private var viewportWidth: CGFloat = 390
 
     private var visibilityPreferences: HomeVisibilityPreferences {
         HomeVisibilityPreferences(settings: settings)
@@ -35,65 +36,64 @@ struct HomeScreen: View {
     var body: some View {
         let state = feed.state
         let showRecentsSkeleton = feed.recentlyPlayedLoading && settings.homeShowRecents
-        GeometryReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    if !model.accounts.isSignedIn {
-                        SignInBanner { model.router.present(.googleSignIn) }
-                            .padding(.bottom, 8)
-                    }
-                    HomeQuickAccessRow(
-                        onOpenMixes: { model.router.open(.mixes) },
-                        onOpenControls: { showingControls = true }
-                    )
-                    // Each state gets a container of its own. The shell's version switched states
-                    // inside one LazyVStack, skeletons as `ForEach(0..<4, id: \.self)` and shelves as
-                    // `ForEach(…, id: \.offset)`: the same ids, so the lazy stack kept the skeleton
-                    // rows it already had and Home stayed on its skeleton over a loaded feed.
-                    switch state {
-                    case .loading:
-                        VStack(alignment: .leading, spacing: 0) {
-                            if showRecentsSkeleton {
-                                RecentsSkeleton(
-                                    listLayout: settings.homeRecentsViewType == .list, width: proxy.size.width)
-                                // Recents owns the leading layout while it loads, so the feed
-                                // behind it starts with ordinary shelves rather than a hero.
-                                FeedSkeleton(firstIsHero: false, width: proxy.size.width)
-                            } else {
-                                FeedSkeleton(width: proxy.size.width)
-                            }
-                        }
-                        .transition(.opacity)
-                    case .error(let message):
-                        BrowseMessage(message: message, actionTitle: tr(.retry)) { reload() }
-                        // The feed needs a connection; what's already on the device doesn't.
-                        Button(DownloadsText.offlineBackup) { model.router.open(.offlineBackup) }
-                            .buttonStyle(.borderedProminent)
-                            .tint(AppTheme.prominentAction)
-                            .buttonBorderShape(.capsule)
-                            .frame(maxWidth: .infinity)
-                            .accessibilityIdentifier("home.offlineBackup")
-                    case .success(let shelves):
-                        if let message = feed.loadError {
-                            BrowseMessage(message: message, actionTitle: tr(.retry)) { reload() }
-                        }
-                        let visible = HomeVisibility.filterShelves(shelves, preferences: visibilityPreferences)
-                        if visible.isEmpty && !showRecentsSkeleton && !feed.loadingMore && feed.continuation == nil {
-                            BrowseMessage(message: tr(.homeNothingVisible), actionTitle: tr(.homeControls)) {
-                                showingControls = true
-                            }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                if !model.accounts.isSignedIn {
+                    SignInBanner { model.router.present(.googleSignIn) }
+                        .padding(.bottom, 8)
+                }
+                HomeQuickAccessRow(
+                    onOpenMixes: { model.router.open(.mixes) },
+                    onOpenControls: { showingControls = true }
+                )
+                // Each state gets a container of its own. The shell's version switched states
+                // inside one LazyVStack, skeletons as `ForEach(0..<4, id: \.self)` and shelves as
+                // `ForEach(…, id: \.offset)`: the same ids, so the lazy stack kept the skeleton
+                // rows it already had and Home stayed on its skeleton over a loaded feed.
+                switch state {
+                case .loading:
+                    VStack(alignment: .leading, spacing: 0) {
+                        if showRecentsSkeleton {
+                            RecentsSkeleton(
+                                listLayout: settings.homeRecentsViewType == .list, width: viewportWidth)
+                            // Recents owns the leading layout while it loads, so the feed
+                            // behind it starts with ordinary shelves rather than a hero.
+                            FeedSkeleton(firstIsHero: false, width: viewportWidth)
                         } else {
-                            shelfList(visible, width: proxy.size.width)
+                            FeedSkeleton(width: viewportWidth)
                         }
+                    }
+                    .transition(.opacity)
+                case .error(let message):
+                    BrowseMessage(message: message, actionTitle: tr(.retry)) { reload() }
+                    // The feed needs a connection; what's already on the device doesn't.
+                    Button(DownloadsText.offlineBackup) { model.router.open(.offlineBackup) }
+                        .buttonStyle(.borderedProminent)
+                        .tint(AppTheme.prominentAction)
+                        .buttonBorderShape(.capsule)
+                        .frame(maxWidth: .infinity)
+                        .accessibilityIdentifier("home.offlineBackup")
+                case .success(let shelves):
+                    if let message = feed.loadError {
+                        BrowseMessage(message: message, actionTitle: tr(.retry)) { reload() }
+                    }
+                    let visible = HomeVisibility.filterShelves(shelves, preferences: visibilityPreferences)
+                    if visible.isEmpty && !showRecentsSkeleton && !feed.loadingMore && feed.continuation == nil {
+                        BrowseMessage(message: tr(.homeNothingVisible), actionTitle: tr(.homeControls)) {
+                            showingControls = true
+                        }
+                    } else {
+                        shelfList(visible, width: viewportWidth)
                     }
                 }
-                .padding(.bottom, 16)
             }
-            .refreshable {
-                attemptedContinuation = nil
-                await feed.refresh(
-                    model.repository, listener: model.accounts.listenerKey, signedIn: model.accounts.isSignedIn)
-            }
+            .padding(.bottom, 16)
+        }
+        .onGeometryChange(for: CGFloat.self, of: \.size.width) { viewportWidth = $0 }
+        .refreshable {
+            attemptedContinuation = nil
+            await feed.refresh(
+                model.repository, listener: model.accounts.listenerKey, signedIn: model.accounts.isSignedIn)
         }
         .sheet(isPresented: $showingControls) {
             HomeVisibilitySheet()
@@ -120,6 +120,9 @@ struct HomeScreen: View {
                     ReplayYearButton(year: annualReplayYear.year) {
                         presentingAnnualReplay = true
                     }
+                }
+                if #available(iOS 26.0, *) {
+                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
                 }
             }
         }
@@ -261,6 +264,7 @@ struct SignInBanner: View {
     let onSignIn: () -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
     var body: some View {
         // Side by side as on Android; at the accessibility text sizes the button drops under the
@@ -269,6 +273,8 @@ struct SignInBanner: View {
             typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
             : AnyLayout(HStackLayout(spacing: 12))
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        let stroke = AppTheme.borderStroke(Color.primary.opacity(0.08), contrast: colorSchemeContrast)
         layout {
             VStack(alignment: .leading, spacing: 2) {
                 Text(tr(.signInYoutubeMusic))
@@ -287,8 +293,9 @@ struct SignInBanner: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Color(.secondarySystemBackground), in: shape)
+        .overlay(shape.strokeBorder(stroke.color, lineWidth: stroke.width))
+        .contentShape(shape)
         .onTapGesture(perform: onSignIn)
         .padding(.horizontal, BrowseMetrics.gutter)
         .padding(.vertical, 8)

@@ -54,12 +54,10 @@ struct SettingsScreen: View {
 
                     if groups.isEmpty {
                         Section {
-                            Text(tr(.settingsSearchEmpty(query)))
-                                .foregroundStyle(.secondary)
+                            ContentUnavailableView.search(text: query)
                                 .frame(maxWidth: .infinity)
-                                .multilineTextAlignment(.center)
-                                .padding(.vertical, 24)
                                 .listRowBackground(Color.clear)
+                                .accessibilityLabel(tr(.settingsSearchEmpty(query)))
                         }
                     }
                 }

@@ -336,10 +336,13 @@ struct DetailSearchField: View {
         }
         .padding(.horizontal, 12)
         .frame(height: 46)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(
-                Color.white.opacity(0.10), lineWidth: 0.5)
+        .modifier(
+            ControlSurface(
+                shape: RoundedRectangle(cornerRadius: 16, style: .continuous),
+                legacy: .ultraThinMaterial,
+                interactive: true,
+                border: Color.white.opacity(0.10)
+            )
         )
         .padding(.horizontal, CollectionsMetrics.headerGutter)
         .padding(.bottom, 10)

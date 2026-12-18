@@ -91,6 +91,7 @@ extension SongActionsSheet {
                 .padding(.bottom, 24)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .adaptiveScrollEdgeEffect(.top)
             .adaptiveSheetBackground {
                 TintedSheetBackground(artwork: song.thumbnailUrl, palette: palette)
             }

@@ -94,6 +94,7 @@ struct ReplayPage: View {
                 }
                 .padding(.bottom, 24)
             }
+            .adaptiveScrollEdgeEffect(.top)
             .onChange(of: model.shownSummary == nil) { scrollToLanding(reader) }
             .onChange(of: model.period) { scrollToLanding(reader) }
             .onAppear { scrollToLanding(reader) }

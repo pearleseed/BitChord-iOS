@@ -22,6 +22,7 @@ import SwiftUI
 struct SearchScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(SearchHistory.self) private var history
+    @Environment(\.prefersReducedMotion) private var reduceMotion
     @State private var ownSearch = SearchModel()
     private let injectedSearch: SearchModel?
     @State private var pendingPlay: String?
@@ -45,27 +46,13 @@ struct SearchScreen: View {
         #endif
     }
 
+    @ViewBuilder
     private var searchBody: some View {
-        VStack(spacing: 0) {
-            VStack(spacing: 0) {
-                SearchField(text: queryBinding, focus: $fieldFocused) { search.submit() }
-                    .padding(.horizontal, BrowseMetrics.gutter)
-                    .padding(.bottom, 4)
-                if search.showsFilters {
-                    SearchFilterPills(filter: search.filter) { search.onFilterChange($0) }
-                }
-            }
-            .padding(.top, 4)
-            ScrollViewReader { proxy in
-                ScrollView {
-                    Color.clear.frame(height: 0).id(Self.topAnchor)
-                    content
-                        .padding(.bottom, 16)
-                }
-                // Android keeps the keyboard up while the list under it changes (recent searches
-                // give way to completions as you type); it never drops on a scroll or a content
-                // swap, so neither does this.
-                .onChange(of: search.scrollResetTrigger) { _, _ in proxy.scrollTo(Self.topAnchor, anchor: .top) }
+        Group {
+            if #available(iOS 26.0, *) {
+                modernSearchBody
+            } else {
+                legacySearchBody
             }
         }
         // Search has no big in-list heading to hand its title to — the field takes that space —
@@ -103,6 +90,54 @@ struct SearchScreen: View {
         // A container: without this the screen identifier lands on every child and hides theirs.
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen.search")
+    }
+
+    @available(iOS 26.0, *)
+    private var modernSearchBody: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                Color.clear.frame(height: 0).id(Self.topAnchor)
+                content
+                    .padding(.bottom, 16)
+            }
+            .adaptiveScrollEdgeEffect(.top)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if search.showsFilters {
+                    SearchFilterPills(filter: search.filter) { search.onFilterChange($0) }
+                        .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+                }
+            }
+            .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.25), value: search.showsFilters)
+            // Android keeps the keyboard up while the list under it changes (recent searches
+            // give way to completions as you type); it never drops on a scroll or a content
+            // swap, so neither does this.
+            .onChange(of: search.scrollResetTrigger) { _, _ in proxy.scrollTo(Self.topAnchor, anchor: .top) }
+        }
+        .searchable(text: queryBinding, placement: .automatic, prompt: Text(tr(.searchHint)))
+        .searchFocused($fieldFocused)
+        .onSubmit(of: .search) { search.submit() }
+    }
+
+    private var legacySearchBody: some View {
+        VStack(spacing: 0) {
+            VStack(spacing: 0) {
+                SearchField(text: queryBinding, focus: $fieldFocused) { search.submit() }
+                    .padding(.horizontal, BrowseMetrics.gutter)
+                    .padding(.bottom, 4)
+                if search.showsFilters {
+                    SearchFilterPills(filter: search.filter) { search.onFilterChange($0) }
+                }
+            }
+            .padding(.top, 4)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    Color.clear.frame(height: 0).id(Self.topAnchor)
+                    content
+                        .padding(.bottom, 16)
+                }
+                .onChange(of: search.scrollResetTrigger) { _, _ in proxy.scrollTo(Self.topAnchor, anchor: .top) }
+            }
+        }
     }
 
     private static let topAnchor = "search.top"

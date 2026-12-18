@@ -39,11 +39,25 @@ struct ReplayStoryCard: View {
             HStack {
                 Spacer()
                 Button(action: onShare) {
-                    Image(systemName: "square.and.arrow.up")
+                    let glyph = Image(systemName: "square.and.arrow.up")
                         .font(.body.weight(.semibold))
                         .foregroundStyle(.white)
                         .frame(width: 44, height: 44)
-                        .background(Circle().fill(.white.opacity(0.18)))
+                    if #available(iOS 26.0, *) {
+                        glyph
+                            .modifier(
+                                ControlSurface(
+                                    shape: Circle(),
+                                    legacy: .ultraThinMaterial,
+                                    interactive: true,
+                                    glassStyle: .clear,
+                                    clearBackdropOpacity: 0.30
+                                )
+                            )
+                            .contentShape(Circle())
+                    } else {
+                        glyph.background(Circle().fill(.white.opacity(0.18)))
+                    }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(tr(.shareMyReplay))

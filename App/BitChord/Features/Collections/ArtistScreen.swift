@@ -20,6 +20,7 @@ struct ArtistScreen: View {
     @Environment(PlayerController.self) private var player
     @Environment(AppSettings.self) private var settings
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.navigationZoomNamespace) private var zoomNamespace
     @State private var ownedHeaderLoader = ArtistHeaderLoader()
     @State private var openedBrowseId: String?
     @State private var scrolled = false
@@ -65,6 +66,7 @@ struct ArtistScreen: View {
             // Outside the scroll view, so the header's reading moves as the page scrolls.
             .coordinateSpace(name: "artist")
             .background(ArtworkWash(palette: palette))
+            .environment(\.colorScheme, palette.background.luminance < 0.5 ? .dark : .light)
             .navigationDestination(item: $activeShelf) { shelf in
                 ArtistShelfGridPage(shelf: shelf, palette: palette, onOpen: open, onLongPress: longPress)
                     .navigationTitle(shelf.title)
@@ -142,6 +144,7 @@ struct ArtistScreen: View {
             }
         }
         .collectionsListBottomInset()
+        .adaptiveScrollEdgeEffect(.top)
         .ignoresSafeArea(edges: .top)
     }
 
@@ -274,9 +277,14 @@ struct ArtistScreen: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 14) {
                     ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                        SectionCard(item: item, palette: palette)
+                        let card = SectionCard(item: item, palette: palette)
                             .onTapGesture { open(item) }
                             .onLongPressGesture(minimumDuration: 0.4) { longPress(item) }
+                        if let route = Self.route(for: item) {
+                            card.adaptiveMatchedTransitionSource(id: route.page, in: zoomNamespace)
+                        } else {
+                            card
+                        }
                     }
                 }
                 .padding(.horizontal, CollectionsMetrics.gutter)
@@ -326,7 +334,7 @@ private struct StatChip: View {
         .foregroundStyle(palette.onBackgroundVariantColor)
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
-        .background(.ultraThinMaterial, in: Capsule())
+        .modifier(ControlSurface(shape: Capsule(), legacy: .ultraThinMaterial, interactive: false))
         .accessibilityElement(children: .combine)
     }
 }
@@ -338,6 +346,7 @@ struct ArtistShelfGridPage: View {
     let palette: ArtworkPalette
     let onOpen: (ShelfItem) -> Void
     let onLongPress: (ShelfItem) -> Void
+    @Environment(\.navigationZoomNamespace) private var zoomNamespace
 
     var body: some View {
         GeometryReader { proxy in
@@ -349,15 +358,21 @@ struct ArtistShelfGridPage: View {
             ScrollView {
                 LazyVGrid(columns: columns, spacing: 20) {
                     ForEach(Array(shelf.items.enumerated()), id: \.offset) { _, item in
-                        SectionCard(item: item, palette: palette, width: nil)
+                        let card = SectionCard(item: item, palette: palette, width: nil)
                             .onTapGesture { onOpen(item) }
                             .onLongPressGesture(minimumDuration: 0.4) { onLongPress(item) }
+                        if let route = ArtistScreen.route(for: item) {
+                            card.adaptiveMatchedTransitionSource(id: route.page, in: zoomNamespace)
+                        } else {
+                            card
+                        }
                     }
                 }
                 .padding(.horizontal, CollectionsMetrics.gutter)
                 .padding(.vertical, 16)
             }
             .collectionsListBottomInset()
+            .adaptiveScrollEdgeEffect(.top)
         }
         .background(palette.backgroundColor.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)

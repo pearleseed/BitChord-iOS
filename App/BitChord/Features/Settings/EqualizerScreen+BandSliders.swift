@@ -71,11 +71,7 @@ private struct BandFader: View {
                     .fill(Color.secondary.opacity(0.6))
                     .frame(width: trackWidth * 2, height: 1)
                     .position(x: centerX, y: centerY)
-                Circle()
-                    .fill(Color(uiColor: .systemBackground))
-                    .frame(width: knobRadius * 2, height: knobRadius * 2)
-                    .overlay(Circle().strokeBorder(Color.primary.opacity(0.15), lineWidth: 0.5))
-                    .shadow(color: .black.opacity(0.2), radius: 1.5, y: 1.5)
+                EqualizerKnob(radius: knobRadius)
                     .position(x: centerX, y: knobY)
             }
             .contentShape(Rectangle())
@@ -143,11 +139,7 @@ struct BalanceControl: View {
                             .frame(width: abs(centerX - knobX), height: trackHeight)
                             .position(x: (centerX + knobX) / 2, y: centerY)
                     }
-                    Circle()
-                        .fill(Color(uiColor: .systemBackground))
-                        .frame(width: knobRadius * 2, height: knobRadius * 2)
-                        .overlay(Circle().strokeBorder(Color.primary.opacity(0.15), lineWidth: 0.5))
-                        .shadow(color: .black.opacity(0.2), radius: 1.5, y: 1.5)
+                    EqualizerKnob(radius: knobRadius)
                         .position(x: knobX, y: centerY)
                 }
                 .contentShape(Rectangle())
@@ -176,5 +168,31 @@ struct BalanceControl: View {
         }
         .environment(\.layoutDirection, .leftToRight)
         .padding(.vertical, 6)
+    }
+}
+
+private struct EqualizerKnob: View {
+    let radius: CGFloat
+
+    var body: some View {
+        if #available(iOS 26.0, *) {
+            Circle()
+                .fill(Color(uiColor: .systemBackground).opacity(0.32))
+                .frame(width: radius * 2, height: radius * 2)
+                .modifier(
+                    ControlSurface(
+                        shape: Circle(),
+                        legacy: .ultraThinMaterial,
+                        interactive: true,
+                        border: Color.primary.opacity(0.18)
+                    )
+                )
+        } else {
+            Circle()
+                .fill(Color(uiColor: .systemBackground))
+                .frame(width: radius * 2, height: radius * 2)
+                .overlay(Circle().strokeBorder(Color.primary.opacity(0.15), lineWidth: 0.5))
+                .shadow(color: .black.opacity(0.2), radius: 1.5, y: 1.5)
+        }
     }
 }

@@ -287,6 +287,21 @@ struct PlayerHeroState: Equatable {
 // MARK: - Layout
 
 enum NowPlayingLayout {
+    /// The portrait player subtracts the full spread when measuring the deck's base height.
+    struct DeckSpacing {
+        let aboveTransport: CGFloat
+        let belowTransport: CGFloat
+        let aboveActions: CGFloat
+
+        init(spread: CGFloat, compact: Bool, hasVolumeAndActions: Bool) {
+            let share = (spread / (hasVolumeAndActions ? 3 : 2)).rounded()
+            aboveTransport = (compact ? 0 : 8) + share
+            let volumeGap: CGFloat = hasVolumeAndActions ? 6 : 12
+            belowTransport = (compact ? 0 : volumeGap) + share
+            aboveActions = 6 + spread - 2 * share
+        }
+    }
+
     /// The player's side margin (Android's `PLAYER_GUTTER`).
     static let gutter: CGFloat = 30
     /// The widest the player's column gets on a big window.

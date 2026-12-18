@@ -105,6 +105,7 @@ struct AppLanguagePicker: View {
                         .font(.footnote)
                 }
             }
+            .adaptiveScrollEdgeEffect(.top)
             .navigationTitle(tr(.appLanguage))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -113,6 +114,8 @@ struct AppLanguagePicker: View {
                 }
             }
         }
+        .adaptiveSheetBackground()
         .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }

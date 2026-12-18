@@ -101,6 +101,7 @@ struct PlaylistPickerSheet: View {
                 picker
             }
         }
+        .adaptiveSheetBackground()
         .presentationDragIndicator(.visible)
         .task {
             if !showsLocalPlaylists || (store.service.isSignedIn && !partition.online.isEmpty) {

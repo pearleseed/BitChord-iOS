@@ -88,7 +88,7 @@ final class ScrobblingSettingsTests: XCTestCase {
         XCTAssertEqual(AccountScrobbling.delayPercentStep, 0.1, accuracy: 0.0001)
         XCTAssertEqual(AccountScrobbling.maxDelayRange, 30...300)
         XCTAssertEqual(AccountScrobbling.maxDelayStep, 10)
-        XCTAssertEqual(AccountScrobbling.percentLabel(0.5), "50%")
+        XCTAssertEqual(AccountScrobbling.percentLabel(0.5), 50.formatted(.percent.locale(LanguageBundle.locale)))
         XCTAssertEqual(AccountScrobbling.secondsLabel(180), "180s")
     }
 

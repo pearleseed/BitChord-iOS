@@ -162,6 +162,7 @@ struct SwipeToQueue: ViewModifier {
     static let threshold: CGFloat = 80
     @State private var offset: CGFloat = 0
     @State private var armed = false
+    @Environment(\.prefersReducedMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         if enabled {
@@ -194,7 +195,7 @@ struct SwipeToQueue: ViewModifier {
                                 action()
                             }
                             armed = false
-                            withAnimation(.spring(duration: 0.3)) { offset = 0 }
+                            withAnimation(reduceMotion ? nil : .spring(duration: 0.3)) { offset = 0 }
                         }
                 )
         } else {

@@ -213,7 +213,7 @@ extension PortraitPlayer {
         )
     }
 
-    /// Height the artwork block doesn't need, handed to the two gaps around the transport, where a
+    /// Height the artwork block doesn't need, handed to the gaps between control rows, where a
     /// tall screen should do its breathing — at most 48 pt, the rest back to the artwork.
     private var spread: CGFloat {
         let width = min(size.width - NowPlayingLayout.gutter * 2, NowPlayingLayout.maxWidth)

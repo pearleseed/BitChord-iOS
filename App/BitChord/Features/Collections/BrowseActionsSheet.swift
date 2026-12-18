@@ -83,8 +83,10 @@ struct BrowseActionsSheet: View {
                         .padding(.bottom, 24)
                 }
                 .scrollBounceBehavior(.basedOnSize)
+                .adaptiveScrollEdgeEffect(.top)
             }
         }
+        .adaptiveSheetBackground()
         .presentationDragIndicator(.visible)
         .onDisappear { store.pageMenuContext = nil }
         .task(id: item.browseId) {

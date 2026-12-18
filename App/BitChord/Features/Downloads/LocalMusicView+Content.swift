@@ -90,6 +90,8 @@ extension LocalMusicView {
                 }
             }
         }
+        .collectionsListBottomInset()
+        .adaptiveScrollEdgeEffect(.top)
         .scrollDismissesKeyboard(.immediately)
         .accessibilityIdentifier("downloads.songs")
     }
@@ -124,6 +126,8 @@ extension LocalMusicView {
                 }
             }
         }
+        .collectionsListBottomInset()
+        .adaptiveScrollEdgeEffect(.top)
         .scrollDismissesKeyboard(.immediately)
         .accessibilityIdentifier("downloads.artists")
     }
@@ -161,6 +165,8 @@ extension LocalMusicView {
                 }
             }
         }
+        .collectionsListBottomInset()
+        .adaptiveScrollEdgeEffect(.top)
         .scrollDismissesKeyboard(.immediately)
         .accessibilityIdentifier("downloads.albums")
     }
@@ -225,6 +231,8 @@ extension LocalMusicView {
             .padding(.top, isGrid ? 6 : 0)
             .padding(.bottom, 8)
         }
+        .collectionsListBottomInset()
+        .adaptiveScrollEdgeEffect(.top)
         .scrollDismissesKeyboard(.immediately)
         .accessibilityIdentifier("downloads.playlists")
     }
@@ -279,6 +287,8 @@ extension LocalMusicView {
                 }
             }
         }
+        .collectionsListBottomInset()
+        .adaptiveScrollEdgeEffect(.top)
         .accessibilityIdentifier("downloads.drillDown")
     }
 

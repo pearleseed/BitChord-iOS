@@ -160,6 +160,7 @@ struct LyricsShareSheet: View {
                     ShareActionButton(title: tr(.share), symbol: "square.and.arrow.up", accent: true, enabled: false) {}
                 }
             }
+            .modifier(GlassControlGroup(spacing: 12))
             .padding(.top, 22)
         }
         .padding(.horizontal, 20)
@@ -239,7 +240,10 @@ extension LyricsShareSheet {
                 } label: {
                     Label(tr(.lyricsShareVideo), systemImage: "video")
                         .font(.headline)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
                 }
+                .adaptiveGlassButton()
                 .disabled(!model.canShare)
                 .accessibilityIdentifier("lyricsShare.video")
                 Menu {
@@ -250,6 +254,7 @@ extension LyricsShareSheet {
                 } label: {
                     Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44)
                 }
+                .adaptiveGlassButton()
                 .accessibilityLabel(tr(.lyricsVideoOptions))
             }
         }

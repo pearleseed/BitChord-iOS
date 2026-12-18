@@ -38,9 +38,6 @@ struct PlayerLyricStrip: View {
         .lineLimit(1)
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: 26)
-        // The slider's touch target reaches above the drawn bar, so the strip reads as further
-        // off it than it is; nudged down into that dead space (CurrentLyricStrip's offset).
-        .offset(y: 6)
     }
 
     @ViewBuilder
@@ -100,7 +97,7 @@ struct LyricStripRow<Words: View>: View {
                 Image(systemName: AppSymbol.chevronRight)
                     .font(.caption.weight(.semibold))
                     .frame(width: LyricStripMetrics.chevronSize, height: LyricStripMetrics.chevronSize)
-                    .foregroundStyle(.white.opacity(0.5))
+                    .foregroundStyle(.white.opacity(0.72))
                     .flipsForRightToLeftLayoutDirection(true)
                     .accessibilityHidden(true)
                 Spacer(minLength: 0)
@@ -196,6 +193,7 @@ private struct SyncedLyricStripLine: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var clock = LyricFrameClock()
     @State private var tracker = LyricStripTracker()
 
@@ -252,7 +250,7 @@ private struct SyncedLyricStripLine: View {
             )
         } else {
             Text(item.text)
-                .foregroundStyle(.white.opacity(item.instrumental ? 0.5 : 1))
+                .foregroundStyle(.white.opacity(item.instrumental ? AppTheme.foregroundOpacity(0.78, contrast: contrast) : 1))
                 .lineLimit(1)
                 .truncationMode(.tail)
         }

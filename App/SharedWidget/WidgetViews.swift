@@ -34,7 +34,7 @@ struct WidgetPlaceholderArt: View {
 
 extension Image {
     @ViewBuilder
-    fileprivate func widgetDesaturatedArtwork() -> some View {
+    func widgetDesaturatedArtwork() -> some View {
         if #available(iOS 18.0, *) {
             self.widgetAccentedRenderingMode(.desaturated)
         } else {
@@ -51,18 +51,24 @@ struct WidgetCoverBackdrop: View {
     /// Height of the transport band in points (`widget_band_compact` 66 / `widget_band_wide` 60).
     var band: CGFloat
     @Environment(\.widgetRenderingMode) private var renderingMode
+    @Environment(\.showsWidgetContainerBackground) private var showsBackground
 
     /// MediaWidgetArt.BLUR_REGION_SCALE: how much taller than the band the blur's ramp is.
     static let blurRegionScale: CGFloat = 2.2
 
+    static func usesFullBleedArt(renderingMode: WidgetRenderingMode, showsBackground: Bool) -> Bool {
+        renderingMode == .fullColor && showsBackground
+    }
+
     var body: some View {
+        let usesFullBleedArt = Self.usesFullBleedArt(renderingMode: renderingMode, showsBackground: showsBackground)
         GeometryReader { proxy in
             let height = max(proxy.size.height, 1)
             let region = min(band * Self.blurRegionScale, height)
             let rampStart = (height - region) / height
             let bandStart = (height - band) / height
             ZStack {
-                if renderingMode == .fullColor {
+                if usesFullBleedArt {
                     if let art {
                         Image(uiImage: art.cover)
                             .resizable()
@@ -102,20 +108,18 @@ struct WidgetCoverBackdrop: View {
                     } else {
                         WidgetPlaceholderArt()
                     }
-                } else if let art {
-                    Image(uiImage: art.cover)
-                        .resizable()
-                        .widgetDesaturatedArtwork()
-                        .scaledToFill()
-                        .frame(width: proxy.size.width, height: proxy.size.height)
-                        .clipped()
-                        .opacity(0.28)
                 } else {
                     Color.clear
                 }
             }
         }
         .accessibilityHidden(true)
+    }
+}
+
+extension WidgetFace {
+    var timelineRelevance: TimelineEntryRelevance {
+        TimelineEntryRelevance(score: relevanceScore)
     }
 }
 
@@ -134,9 +138,10 @@ struct WidgetControl<Intent: AppIntent>: View {
     var accented = false
 
     @Environment(\.widgetRenderingMode) private var renderingMode
+    @Environment(\.showsWidgetContainerBackground) private var showsBackground
 
     var body: some View {
-        let primaryColor: Color = renderingMode == .fullColor ? .white : .primary
+        let primaryColor: Color = (renderingMode == .fullColor && showsBackground) ? .white : .primary
         let icon = Image(systemName: symbol)
             .font(font)
             .foregroundStyle(primaryColor)
@@ -147,7 +152,7 @@ struct WidgetControl<Intent: AppIntent>: View {
                 // widget_toggle_on: a soft disc behind a toggle that is on.
                 if isOn {
                     Circle()
-                        .fill(primaryColor.opacity(renderingMode == .fullColor ? 0.2 : 0.15))
+                        .fill(primaryColor.opacity(renderingMode == .fullColor && showsBackground ? 0.2 : 0.15))
                         .frame(width: height, height: height)
                 }
             }
@@ -165,7 +170,7 @@ struct WidgetControl<Intent: AppIntent>: View {
 
 extension View {
     @ViewBuilder
-    fileprivate func widgetBackground<Background: View>(
+    func widgetBackground<Background: View>(
         _ canvas: WidgetCanvas, @ViewBuilder _ background: () -> Background
     ) -> some View {
         switch canvas {
@@ -185,13 +190,19 @@ struct CompactWidgetView: View {
     var canvas: WidgetCanvas = .widgetKit
 
     @Environment(\.widgetRenderingMode) private var renderingMode
+    @Environment(\.showsWidgetContainerBackground) private var showsBackground
 
     static let band: CGFloat = 66
 
     var body: some View {
         let face = WidgetFace(snapshot)
-        let textColor: Color = renderingMode == .fullColor ? .white : .primary
-        VStack(spacing: 3) {
+        let usesFullBleedArt = renderingMode == .fullColor && showsBackground
+        let textColor: Color = usesFullBleedArt ? .white : .primary
+        VStack(spacing: 4) {
+            if !usesFullBleedArt {
+                Spacer(minLength: 0)
+                WidgetArtworkThumbnail(art: art, size: 44, cornerRadius: 10)
+            }
             Spacer(minLength: 0)
             Text(face.title)
                 .font(.footnote.weight(.semibold))
@@ -230,15 +241,21 @@ struct WideWidgetView: View {
     var canvas: WidgetCanvas = .widgetKit
 
     @Environment(\.widgetRenderingMode) private var renderingMode
+    @Environment(\.showsWidgetContainerBackground) private var showsBackground
 
     static let band: CGFloat = 60
 
     var body: some View {
         let face = WidgetFace(snapshot)
-        let textColor: Color = renderingMode == .fullColor ? .white : .primary
+        let usesFullBleedArt = renderingMode == .fullColor && showsBackground
+        let textColor: Color = usesFullBleedArt ? .white : .primary
         VStack(spacing: 0) {
             Spacer(minLength: 0)
             HStack(spacing: 0) {
+                if !usesFullBleedArt {
+                    WidgetArtworkThumbnail(art: art, size: 52, cornerRadius: 12)
+                        .padding(.trailing, 10)
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(face.title)
                         .font(.subheadline.weight(.semibold))
@@ -287,10 +304,12 @@ struct PillWidgetView: View {
     var canvas: WidgetCanvas = .widgetKit
 
     @Environment(\.widgetRenderingMode) private var renderingMode
+    @Environment(\.showsWidgetContainerBackground) private var showsBackground
 
     var body: some View {
         let face = WidgetFace(snapshot)
-        let textColor: Color = renderingMode == .fullColor ? .white : .primary
+        let usesFullBleedArt = renderingMode == .fullColor && showsBackground
+        let textColor: Color = usesFullBleedArt ? .white : .primary
         HStack(spacing: 6) {
             Group {
                 if let art {
@@ -349,19 +368,13 @@ struct PillWidgetView: View {
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .widgetBackground(canvas) {
             ZStack {
-                if renderingMode == .fullColor {
+                if usesFullBleedArt {
                     if let art {
                         Image(uiImage: art.body).resizable().scaledToFill()
                     } else {
                         WidgetPlaceholderArt()
                     }
                     Color.black.opacity(0.12)
-                } else if let art {
-                    Image(uiImage: art.body)
-                        .resizable()
-                        .widgetDesaturatedArtwork()
-                        .scaledToFill()
-                        .opacity(0.24)
                 } else {
                     Color.clear
                 }

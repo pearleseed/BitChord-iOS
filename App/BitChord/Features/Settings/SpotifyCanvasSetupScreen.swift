@@ -54,6 +54,7 @@ struct SpotifyCanvasSetupScreen: View {
             }
         }
         .listStyle(.insetGrouped)
+        .adaptiveScrollEdgeEffect(.top)
         .navigationTitle(tr(.spotifyCanvasSetup))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {

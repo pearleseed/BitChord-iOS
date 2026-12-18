@@ -206,38 +206,50 @@ struct NewShelfCard: View {
     var identifier: String = "library.newPlaylist"
     var width: CGFloat? = CollectionsMetrics.shelfCardWidth
     let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        Button {
+        let cardWidth = width.map { dynamicTypeSize.isAccessibilitySize ? max($0, 220) : $0 }
+        VStack(alignment: .leading, spacing: 0) {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color(.secondarySystemFill))
+                .aspectRatio(cardWidth == nil ? 1 : nil, contentMode: .fit)
+                .frame(width: cardWidth, height: cardWidth)
+                .overlay {
+                    Image(systemName: symbol)
+                        .font(.title.weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
+                        .accessibilityHidden(true)
+                }
+            Text(label)
+                .font(CollectionsType.title)
+                .foregroundStyle(.primary)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 8)
+            Text(subtitle)
+                .font(CollectionsType.bodySmall)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(width: cardWidth)
+        .frame(maxWidth: cardWidth == nil ? .infinity : nil, alignment: .leading)
+        .contentShape(Rectangle())
+        .onTapGesture {
             Haptics.shared.play(.tap)
             action()
-        } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color(.secondarySystemFill))
-                    .aspectRatio(1, contentMode: .fit)
-                    .overlay {
-                        Image(systemName: symbol)
-                            .font(.title.weight(.semibold))
-                            .foregroundStyle(Color.accentColor)
-                    }
-                Text(label)
-                    .font(CollectionsType.title)
-                    .foregroundStyle(.primary)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 8)
-                Text(subtitle)
-                    .font(CollectionsType.bodySmall)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(width: width)
-            .frame(maxWidth: width == nil ? .infinity : nil, alignment: .leading)
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityValue(subtitle)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction {
+            Haptics.shared.play(.tap)
+            action()
+        }
         .accessibilityIdentifier(identifier)
     }
 }

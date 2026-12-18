@@ -3,7 +3,7 @@ import UIKit
 
 /// The pictures a widget draws, pre-rendered by the host app (or loaded directly by WidgetKit
 /// with zero Core Image graph overhead).
-struct WidgetArt {
+struct WidgetArt: Sendable {
     /// The cover, downscaled to what a widget can show.
     var cover: UIImage
     /// The cover blurred for the band at the foot of the 2×2 / 4×2.
