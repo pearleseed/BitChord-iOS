@@ -23,8 +23,6 @@ final class SegmentedSources: Sendable {
     /// ends here: the layout goes on and is kept. On a saturated link one can take longer than this,
     /// and cancelled, it started again from nothing at each open and never landed.
     static let layoutDeadline: Duration = .seconds(8)
-    /// How often a row nobody is listening to yet looks at whether somebody has started to.
-    private static let listeningPoll: Duration = .milliseconds(150)
     let playlistText: @Sendable (URL, [String: String]) async throws -> String
     let fetch: SegmentedAudioSource.Fetch
     let readSegment: SegmentedAudioSource.ReadSegment?
@@ -151,7 +149,7 @@ final class SegmentedSources: Sendable {
     /// on it for the whole play, however soon the layout lands after it.
     func source(
         for stream: ResolvedStream, refresh: HTTPAudioSource.Resolver? = nil,
-        listening: @Sendable () async -> Bool = { true }
+        listening: (@Sendable () async -> Bool)? = { true }
     ) async -> SegmentedAudioSource? {
         guard let source = await layout(for: stream, listening: listening) else { return nil }
         var again: SegmentedAudioSource.Refresh?
@@ -172,7 +170,7 @@ final class SegmentedSources: Sendable {
     }
 
     func layout(
-        for stream: ResolvedStream, reuse: Bool = true, listening: @Sendable () async -> Bool = { true }
+        for stream: ResolvedStream, reuse: Bool = true, listening: (@Sendable () async -> Bool)? = { true }
     ) async -> SegmentedAudioSource? {
         // A converted playlist is a file on this device, rewritten in place: read now (at no cost)
         // to tell a rewrite from the one laid out, and handed to the layout so it isn't read twice.
@@ -215,31 +213,8 @@ final class SegmentedSources: Sendable {
             state[layout] = (task, now, stream, token)
             return task
         }
-        return await waited(for: task, listening: listening)
-    }
-
-    /// What `task` lands on, or nil once somebody has been listening for ``deadline`` (or the caller
-    /// is cancelled). Only this wait ends: the layout runs on for the next open.
-    private func waited(
-        for task: Task<SegmentedAudioSource?, Never>, listening: @Sendable () async -> Bool
-    ) async
-        -> SegmentedAudioSource?
-    {
-        let landed = { @Sendable () async -> SegmentedAudioSource?? in .some(await task.value) }
-        while !Task.isCancelled, await !listening() {
-            if let answer = await withDeadline(Self.listeningPoll, landed) { return answer }
-        }
-        let started = ContinuousClock.now
-        if let answer = await withDeadline(deadline, landed) { return answer }
-        if !Task.isCancelled {
-            TrackLog.d(
-                "AudioCache",
-                """
-                segmented stream plays uncached after \(TrackLog.ms(since: started))ms; its layout goes\
-                 on for the next open
-                """
-            )
-        }
-        return nil
+        // Prefetch has no listener and needs no polling. For playback, start the
+        // deadline only once the user is waiting for this row to sound.
+        return await waitForSharedSource({ await task.value }, until: listening, grace: deadline)
     }
 }

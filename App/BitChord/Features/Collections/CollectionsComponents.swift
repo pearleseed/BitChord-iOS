@@ -4,8 +4,8 @@ import Theming
 
 // The shared pieces of the Collections screens: the type scale (Dynamic Type text styles standing
 // in for Theme.kt's fixed sizes), the artwork palette reader, and the Android widgets the Library,
-// the pages and the sheets all draw — SectionHeader, ShelfCard, NewShelfCard, MessageState and
-// DownloadedBadge (ui/screens/HomeScreen.kt, ui/components/Common.kt).
+// the pages and the sheets all draw — SectionHeader, ShelfCard, NewShelfCard and
+// MessageState (ui/screens/HomeScreen.kt, ui/components/Common.kt).
 
 /// Theme.kt's type scale as text styles, so every Collections screen follows Dynamic Type.
 enum CollectionsType {
@@ -278,24 +278,6 @@ struct MessageState: View {
         .padding(.horizontal, CollectionsMetrics.gutter + 12)
         .padding(.vertical, 48)
         .accessibilityIdentifier("messageState")
-    }
-}
-
-/// The tick a row wears once its track is saved on this device (Common.kt's DownloadedBadge).
-struct DownloadedBadge: View {
-    let videoId: String
-    let tint: Color
-
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        if model.collectionsStore.service.isDownloaded(videoId) {
-            Image(systemName: AppSymbol.downloaded)
-                .font(.subheadline)
-                .foregroundStyle(tint)
-                .padding(.leading, 8)
-                .accessibilityLabel(tr(.downloaded))
-        }
     }
 }
 

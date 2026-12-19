@@ -53,6 +53,7 @@ public final class LastPlayedStore: Sendable {
             var cachedSnapshot: LastPlayedSnapshot?
             var hasCachedSnapshot = false
             var drainScheduled = false
+            var lastWrittenState: StoredState?
         }
 
         let writer: DispatchQueue
@@ -227,7 +228,11 @@ public final class LastPlayedStore: Sendable {
             drainPendingOnWriter()
         }
     }
+}
 
+// MARK: - Serialized persistence
+
+extension LastPlayedStore {
     private func enqueueMutation(_ mutate: (inout DirectoryState.Pending) -> Void) {
         let shouldSchedule: Bool = dirState.state.withLockUnchecked { pending in
             mutate(&pending)
@@ -257,6 +262,11 @@ public final class LastPlayedStore: Sendable {
                     return taken
                 }
             guard let batch else { return }
+            // Only the serial writer updates this marker. A queue replacement changes
+            // what the same index means, even when its position happens to match.
+            if batch.clear || batch.queue != nil {
+                dirState.state.withLock { $0.lastWrittenState = nil }
+            }
             if batch.clear {
                 try? store.remove(Self.queueFile)
                 try? store.remove(Self.stateFile)
@@ -309,7 +319,7 @@ public final class LastPlayedStore: Sendable {
         var positionMs: Int64?
     }
 
-    private struct StoredState: Codable, Sendable {
+    private struct StoredState: Codable, Equatable, Sendable {
         var index: Int
         /// Nil keeps the position already on disk (a queue edit doesn't move the playhead).
         var positionMs: Int64?
@@ -338,7 +348,9 @@ public final class LastPlayedStore: Sendable {
             state.positionMs = (try? store.load(StoredState.self, from: name))?.positionMs
         }
         do {
+            guard dirState.state.withLock({ [state] in $0.lastWrittenState != state }) else { return }
             try store.save(state, to: name)
+            dirState.state.withLock { [state] in $0.lastWrittenState = state }
         } catch {
             DebugLog.w("PlaybackQueue", "could not save the restart position", error: error)
         }

@@ -60,12 +60,14 @@ extension AudioPlayerEngine: CrossfadeHost {
     func handOffToStandby() {
         let outgoing = active
         let incoming = standby
+        incoming.player.automaticallyWaitsToMinimizeStalling = true
         active = incoming
         standby = outgoing
         // The outgoing deck runs up to its track's natural end, where the queue player would advance
         // into the next track — the one now playing on the other deck — a second time, on top of
         // itself. With nothing queued it stops there instead, which the controller reads as the tail
         // being spent.
+        outgoing.fadingThroughTap = outgoing.player.volume == 1
         outgoing.stopAdvancingToQueued()
         updateAdvancePolicy()
         guard let entry = incoming.current else { return }
@@ -98,10 +100,12 @@ extension AudioPlayerEngine: CrossfadeHost {
 
     func transitionStateChanged(isTransitioning: Bool) {
         self.isTransitioning = isTransitioning
+        updatePeriodicTasks()
         // A speed change that arrived mid-transition lands now.
         if !isTransitioning {
             active.rate = rate
             standby.rate = rate
+            if crossfade.smart, !isShutDown { preloadUpcoming() }
         }
     }
 

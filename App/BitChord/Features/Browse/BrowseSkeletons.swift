@@ -13,6 +13,7 @@ private let subtitleWidths: [CGFloat] = [0.34, 0.44, 0.27, 0.38, 0.31]
 /// way belongs to whatever transaction is open, and a skeleton is exactly the view that gets
 /// swapped out mid-animation. With Reduce Motion on it is a flat block.
 struct ShimmerBlock<S: Shape>: View {
+    @Environment(\.scenePhase) private var scenePhase
     var shape: S
 
     @Environment(\.prefersReducedMotion) private var reduceMotion
@@ -22,7 +23,7 @@ struct ShimmerBlock<S: Shape>: View {
         if reduceMotion {
             shape.fill(Color(.secondarySystemFill))
         } else {
-            TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
+            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: scenePhase != .active)) { context in
                 let phase =
                     context.date.timeIntervalSinceReferenceDate
                     .truncatingRemainder(dividingBy: Self.period) / Self.period

@@ -33,6 +33,8 @@ final class LyricFrameClock {
     private var reportedMs = 0
     private var reportedAt: CFTimeInterval = 0
     private var displayLink: CADisplayLink?
+    // A late player report can arrive after onDisappear, while the scene is still active.
+    private var isStopped = false
     private let listeners = NSHashTable<AnyObject>.weakObjects()
     /// Frames the clock must keep ticking for even while paused (the translation particles).
     private var animatingUntil: CFTimeInterval = 0
@@ -168,7 +170,7 @@ final class LyricFrameClock {
     }
 
     private func updateLink() {
-        let wanted = isRunnable && (isPlaying || now() < animatingUntil)
+        let wanted = !isStopped && isRunnable && (isPlaying || now() < animatingUntil)
         if wanted, displayLink == nil {
             let link = CADisplayLink(
                 target: LyricDisplayLinkTarget(self), selector: #selector(LyricDisplayLinkTarget.step))
@@ -182,11 +184,13 @@ final class LyricFrameClock {
 
     /// The view reappeared: catch up with the engine and restart the frame loop if it's wanted.
     func resume() {
+        isStopped = false
         resync()
         updateLink()
     }
 
     func stop() {
+        isStopped = true
         displayLink?.invalidate()
         displayLink = nil
         lastFrameAt = nil

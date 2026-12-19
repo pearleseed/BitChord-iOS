@@ -91,10 +91,11 @@ struct PlayerThinSlider: View {
 /// A band at the progress fill's brightness sweeping the bar about once a second, reversing at each
 /// end rather than jumping back to the start.
 private struct SliderSheen: View {
+    @Environment(\.scenePhase) private var scenePhase
     let reduceMotion: Bool
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { context in
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion || scenePhase != .active)) { context in
             GeometryReader { proxy in
                 let band = proxy.size.width * 0.34
                 let cycle = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2)

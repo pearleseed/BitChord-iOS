@@ -13,6 +13,7 @@ struct SongDownloadRow: View {
     let song: Song
     let isOffline: Bool
     let accent: Color
+    let onStart: () -> Void
 
     @Environment(AppModel.self) var model
 
@@ -46,6 +47,7 @@ struct SongDownloadRow: View {
                 identifier: "songActions.download"
             ) {
                 store.download(song)
+                onStart()
             }
         case nil:
             if service.isDownloaded(song.videoId) {
@@ -60,8 +62,8 @@ struct SongDownloadRow: View {
                 SheetActionRow(
                     symbol: AppSymbol.download, label: tr(.download), accent: accent, identifier: "songActions.download"
                 ) {
-                    // Stays open: the row it turns into is the progress.
                     store.download(song)
+                    onStart()
                 }
             }
         }

@@ -193,6 +193,14 @@ extension TrackAnalyzer {
     /// True once `trackId` has a result, including a failure.
     public func isAnalysed(_ trackId: String) -> Bool { withLock { results[trackId] != nil } }
 
+    /// A usable whole-track result cannot be superseded. Avoid resolving its URI
+    /// and enumerating cached renditions again on every planning tick.
+    private func needsSource(for trackId: String) -> Bool {
+        withLock {
+            !running.contains(trackId) && (provisional.contains(trackId) || results[trackId]?.isUsable != true)
+        }
+    }
+
     /// True while a decode and inference for `trackId` is actually in flight — the difference
     /// between something being wrong and something simply taking the seconds it takes.
     public func isAnalysing(_ trackId: String) -> Bool { withLock { running.contains(trackId) } }
@@ -239,7 +247,7 @@ extension TrackAnalyzer {
         // Before anything else this would spend: resolving a source URI alone can put a catalogue
         // match on the network for a track that will never be mixed.
         if stopped { return }
-        if isAnalysing(trackId) { return }
+        guard needsSource(for: trackId) else { return }
         guard let analysisURI = analysisURI(for: trackId, playbackURI: uri) else { return }
 
         // Queued before the cache is even consulted, so a track measured in an earlier session

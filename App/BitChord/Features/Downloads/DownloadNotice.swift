@@ -3,8 +3,7 @@ import Foundation
 
 /// What a tap on "Download" finally tells the user above the mini player (MainActivity's
 /// `startDownload` toasts): the Wi-Fi hold it refuses to let look like a hang, what a "Download
-/// all" actually queued, and nothing for a single track — whose sheet row turns into the progress
-/// the queue reports there.
+/// all" actually queued, and nothing for a single track — whose row shows progress directly.
 enum DownloadNotice {
     struct Line: Hashable {
         let message: String

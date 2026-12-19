@@ -11,6 +11,8 @@ final class DeckEntry {
     /// The asset-level audio track. Nil for a streaming playlist (HLS), whose tracks only exist
     /// on the player item once variants load; such an item plays without a processing tap.
     let audioTrack: AVAssetTrack?
+    /// File format only. Transfer counters and adaptive stream formats are always live.
+    var localFormatStats: PlaybackStats?
     let trackFormat: AudioTrackFormat
     let content: AudioContentKind
     let loudnessDb: Double?
@@ -173,6 +175,7 @@ final class PlaybackDeck: TransitionDeck {
     var wantsPreroll = false
     var prerolling = false
     var prerolled = false
+    var retriedPreroll = false
     var filter = TransitionFilterCutoffs.open
     /// The current entry has stalled since it started (or was last sought): it then waits for
     /// ``resumeBuffer`` rather than ``startBuffer`` before it is started again.
@@ -230,13 +233,23 @@ final class PlaybackDeck: TransitionDeck {
     /// the gain it had faded out on), and the next transition would then bring the incoming track in
     /// already turned down. Re-applied whenever an item goes onto the player.
     var storedVolume: Float = 1
+    var fadingThroughTap = false
     // Keep the transition envelope independent from the sleep timer.
     var sleepGain: Float = 1 {
         didSet { applyVolume() }
     }
 
     func applyVolume() {
-        player.volume = storedVolume * sleepGain
+        // Changing AVQueuePlayer.volume with a preloaded successor can restart the
+        // outgoing tap near the handoff. Keep the player gain stable for that deck.
+        if fadingThroughTap, let tap = current?.tap,
+            let format = tap.currentFormat, format.isFloat, format.bitsPerChannel == 32
+        {
+            tap.setOutgoingGain(storedVolume * sleepGain)
+        } else {
+            fadingThroughTap = false
+            player.volume = storedVolume * sleepGain
+        }
     }
 
     // MARK: - Bytes still arriving

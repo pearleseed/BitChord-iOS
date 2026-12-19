@@ -72,8 +72,35 @@ public struct PlaybackStats: Hashable, Sendable {
 enum PlaybackStatsSampler {
     /// Reads the format off the item's audio track and the transfer figures off its access log.
     @MainActor
-    static func sample(itemID: String, playerItem: AVPlayerItem, declared: StreamFormat?) async -> PlaybackStats {
-        var stats = PlaybackStats(itemID: itemID, declared: declared)
+    static func sample(_ entry: DeckEntry) async -> PlaybackStats {
+        let playerItem = entry.playerItem
+        var stats: PlaybackStats
+        if let cached = entry.localFormatStats {
+            stats = cached
+        } else {
+            stats = await formatStats(for: entry)
+            if !Task.isCancelled, entry.asset.url.isFileURL, entry.audioTrack != nil,
+                stats.codec != nil, stats.sampleRateHz != nil, stats.channels != nil,
+                stats.estimatedBitrateKbps != nil
+            {
+                entry.localFormatStats = stats
+            }
+        }
+        if let event = playerItem.accessLog()?.events.last {
+            if event.indicatedBitrate > 0 {
+                stats.indicatedBitrateKbps = Int((event.indicatedBitrate / 1_000).rounded())
+            }
+            if event.observedBitrate > 0 { stats.observedBitrateKbps = Int((event.observedBitrate / 1_000).rounded()) }
+            if event.numberOfBytesTransferred > 0 { stats.bytesTransferred = event.numberOfBytesTransferred }
+            stats.stallCount = max(event.numberOfStalls, 0)
+        }
+        return stats
+    }
+
+    @MainActor
+    private static func formatStats(for entry: DeckEntry) async -> PlaybackStats {
+        let playerItem = entry.playerItem
+        var stats = PlaybackStats(itemID: entry.item.id, declared: entry.declaredFormat)
         // An HLS asset has no asset-level tracks; its variant's track shows up on the player item.
         let assetTrack = try? await playerItem.asset.loadTracks(withMediaType: .audio).first
         let itemTrack = playerItem.tracks.lazy.compactMap(\.assetTrack).first { $0.mediaType == .audio }
@@ -90,14 +117,6 @@ enum PlaybackStatsSampler {
             if let rate = try? await track.load(.estimatedDataRate), rate > 0 {
                 stats.estimatedBitrateKbps = Int((Double(rate) / 1_000).rounded())
             }
-        }
-        if let event = playerItem.accessLog()?.events.last {
-            if event.indicatedBitrate > 0 {
-                stats.indicatedBitrateKbps = Int((event.indicatedBitrate / 1_000).rounded())
-            }
-            if event.observedBitrate > 0 { stats.observedBitrateKbps = Int((event.observedBitrate / 1_000).rounded()) }
-            if event.numberOfBytesTransferred > 0 { stats.bytesTransferred = event.numberOfBytesTransferred }
-            stats.stallCount = max(event.numberOfStalls, 0)
         }
         return stats
     }

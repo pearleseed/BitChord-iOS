@@ -27,6 +27,47 @@ final class EnginePlaybackStateTests: EngineTestCase {
         }
     #endif
 
+    func testPlaceholderArtworkIsReusedOnlyForTheSameItem() {
+        let loader = NowPlayingArtworkLoader(session: .shared)
+        let cover = loader.placeholderArtwork(for: "one")
+        XCTAssertTrue(loader.placeholderArtwork(for: "one") === cover)
+        XCTAssertFalse(loader.placeholderArtwork(for: "two") === cover)
+    }
+
+    func testPeriodicWorkFollowsPlaybackAndTransitionSettings() async throws {
+        let first = try tone(12, name: "energy-first")
+        let next = try tone(12, name: "energy-next")
+        let session = harness(queue: [first, next])
+        defer { withExtendedLifetime(session) {} }
+        let engine = session.engine
+        XCTAssertNil(engine.tasks.ticker)
+        XCTAssertNil(engine.tasks.sampler)
+        engine.load(first, playWhenReady: true)
+        await waitUntil("playing with a successor") { engine.isPlaying && engine.upcomingItem != nil }
+        XCTAssertNotNil(engine.tasks.sampler)
+        XCTAssertNil(engine.tasks.ticker)
+        engine.crossfadeDuration = 1
+        XCTAssertNotNil(engine.tasks.ticker)
+        engine.pause()
+        await waitUntil("paused") { !engine.isPlaying }
+        XCTAssertNil(engine.tasks.ticker)
+        XCTAssertNil(engine.tasks.sampler)
+        engine.play()
+        await waitUntil("resumed") { engine.isPlaying }
+        XCTAssertNotNil(engine.tasks.sampler)
+        XCTAssertNotNil(engine.tasks.ticker)
+        engine.crossfadeDuration = 0
+        XCTAssertNil(engine.tasks.ticker)
+        engine.transitionsSuspended = true
+        engine.automixEnabled = true
+        XCTAssertNil(engine.tasks.ticker)
+        engine.transitionsSuspended = false
+        XCTAssertNotNil(engine.tasks.ticker)
+        engine.stop()
+        XCTAssertNil(engine.tasks.sampler)
+        XCTAssertNil(engine.tasks.ticker)
+    }
+
     func testLoadingBuffersThenPlays() async throws {
         let item = try tone(3, name: "state-load")
         let testHarness = harness(queue: [item])

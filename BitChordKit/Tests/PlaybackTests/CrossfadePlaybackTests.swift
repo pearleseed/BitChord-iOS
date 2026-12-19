@@ -13,6 +13,8 @@ final class CrossfadePlaybackTests: EngineTestCase {
         var playingA: Bool
         var playingB: Bool
         var currentID: String?
+        var positionA: TimeInterval
+        var positionB: TimeInterval
         var rateA: Float
         var rateB: Float
     }
@@ -36,6 +38,8 @@ final class CrossfadePlaybackTests: EngineTestCase {
                     playingA: first.isPlaying,
                     playingB: second.isPlaying,
                     currentID: testHarness.engine.currentItem?.id,
+                    positionA: first.position,
+                    positionB: second.position,
                     rateA: first.player.rate,
                     rateB: second.player.rate
                 ))
@@ -199,6 +203,7 @@ final class CrossfadePlaybackTests: EngineTestCase {
         // A paused AVPlayer settles its reported position onto the audio it had rendered, which
         // moves the fade one last small step; after that it holds.
         await pause(for: 0.3)
+        XCTAssertNil(testHarness.engine.tasks.ticker)
         let parked = (testHarness.engine.deck(.deckA).volume, testHarness.engine.deck(.deckB).volume)
         await pause(for: 0.5)
         XCTAssertEqual(testHarness.engine.crossfade.phase, .fading, "a pause parks the fade rather than ending it")
@@ -210,84 +215,6 @@ final class CrossfadePlaybackTests: EngineTestCase {
             testHarness.engine.deck(.deckA).isPlaying && testHarness.engine.deck(.deckB).isPlaying
         }
         await waitUntil("fade completes", timeout: 6) { !testHarness.engine.isTransitioning }
-    }
-
-    func testAnAutomixSpecIsExecutedWithItsCueRateAndFilters() async throws {
-        let first = try tone(5, name: "automix-1")
-        let second = try tone(8, frequency: 550, name: "automix-2")
-        let testHarness = harness(queue: [first, second])
-        let planner = FixedPlanner(
-            spec: TransitionSpec(
-                startTime: 2.5,
-                overlap: 1.5,
-                incomingCueTime: 1.0,
-                incomingRate: 1.25,
-                filters: .keyframes(
-                    incoming: [
-                        TransitionFilterKeyframe(progress: 0, cutoffs: .init(lowPassHz: 20_000, highPassHz: 800)),
-                        TransitionFilterKeyframe(progress: 1, cutoffs: .open)
-                    ],
-                    outgoing: [
-                        TransitionFilterKeyframe(progress: 0, cutoffs: .open),
-                        TransitionFilterKeyframe(progress: 1, cutoffs: .init(lowPassHz: 400, highPassHz: 20))
-                    ]
-                ),
-                markerVisible: true
-            ))
-        testHarness.engine.transitionPlanner = planner
-        testHarness.engine.automixEnabled = true
-        testHarness.engine.load(first, playWhenReady: true)
-        let outgoing = testHarness.engine.activeDeckID
-        let incoming: PlaybackDeckID = outgoing == .deckA ? .deckB : .deckA
-
-        await waitUntil("window shown") { testHarness.engine.transitionWindow != nil }
-        XCTAssertEqual(testHarness.engine.transitionWindow?.start ?? 0, 0.5, accuracy: 0.01)
-        XCTAssertEqual(testHarness.engine.transitionWindow?.end ?? 0, 0.8, accuracy: 0.01)
-
-        let samples = await sample(testHarness) {
-            testHarness.engine.currentItem?.id == second.id && !testHarness.engine.isTransitioning
-        }
-        let fading = samples.filter { $0.phase == .fading }
-        XCTAssertFalse(fading.isEmpty)
-        // The beatmatch stretch stacks on the listener's speed while the tracks overlap…
-        let incomingRates = fading.map { incoming == .deckA ? $0.rateA : $0.rateB }.filter { $0 > 0 }
-        XCTAssertFalse(incomingRates.isEmpty)
-        for rate in incomingRates { XCTAssertEqual(rate, 1.25, accuracy: 0.01) }
-        // …and is undone when the transition finishes.
-        XCTAssertEqual(testHarness.engine.deck(incoming).player.defaultRate, 1, accuracy: 0.001)
-        XCTAssertEqual(testHarness.delegate.changes.last?.reason, .crossfade)
-        XCTAssertNil(testHarness.engine.transitionWindow, "the marker goes as the queue moves on")
-
-        // The incoming track opened at its cue, not at 0:00. The first buffers after a seek start
-        // a little before it: the time-pitch stage renders ~0.19 s of look-back (measured at rates
-        // 0.8, 1 and 1.25 alike).
-        let incomingProcessor = try XCTUnwrap(testHarness.processors[incoming])
-        let firstFrame = Double(try XCTUnwrap(incomingProcessor.framePositions.first)) / ToneFile.sampleRate
-        XCTAssertGreaterThan(firstFrame, 0.65)
-        XCTAssertLessThan(firstFrame, 1.1)
-        // Filter automation reached both decks' processors, and both were opened at the end.
-        XCTAssertTrue(incomingProcessor.filters.contains { $0.highPassHz > 100 })
-        XCTAssertTrue(testHarness.processors[outgoing]?.filters.contains { $0.lowPassHz < 5_000 } == true)
-        XCTAssertEqual(incomingProcessor.filters.last, .open)
-        XCTAssertEqual(testHarness.processors[outgoing]?.filters.last, .open)
-        XCTAssertFalse(planner.contexts.isEmpty)
-        XCTAssertEqual(planner.contexts.first?.outgoing.id, first.id)
-        XCTAssertEqual(planner.contexts.first?.incoming.id, second.id)
-    }
-
-    func testAPlanMarkedAsARealMixLightsTheScrubber() async throws {
-        let first = try tone(4, name: "automix-real-1")
-        let second = try tone(6, frequency: 550, name: "automix-real-2")
-        let testHarness = harness(queue: [first, second])
-        let planner = FixedPlanner(spec: TransitionSpec(startTime: 2.5, overlap: 1.2, incomingCueTime: 0.5))
-        testHarness.engine.transitionPlanner = planner
-        testHarness.engine.automixEnabled = true
-        testHarness.engine.load(first, playWhenReady: true)
-        await waitUntil("fading", timeout: 8) { testHarness.engine.crossfade.phase == .fading }
-        XCTAssertTrue(testHarness.engine.isSmartMixInProgress)
-        await waitUntil("done", timeout: 4) { !testHarness.engine.isTransitioning }
-        XCTAssertFalse(testHarness.engine.isSmartMixInProgress)
-        withExtendedLifetime(planner) {}
     }
 }
 
@@ -304,5 +231,125 @@ final class FixedPlanner: TransitionPlanning {
     func transitionSpec(for context: TransitionContext) -> TransitionSpec? {
         contexts.append(context)
         return spec
+    }
+}
+
+extension CrossfadePlaybackTests {
+    func testAnAutomixSpecIsExecutedWithItsCueRateAndFilters() async throws {
+        let first = try tone(5, name: "automix-1")
+        let second = try tone(8, frequency: 550, name: "automix-2")
+        let third = try tone(8, name: "automix-3")
+        let testHarness = harness(queue: [first, second, third])
+        let planner = FixedPlanner(spec: Self.automixFilterSpec)
+        testHarness.engine.transitionPlanner = planner
+        testHarness.engine.automixEnabled = true
+        testHarness.engine.load(first, playWhenReady: true)
+        let outgoing = testHarness.engine.activeDeckID
+        let incoming: PlaybackDeckID = outgoing == .deckA ? .deckB : .deckA
+
+        await waitUntil("window shown") { testHarness.engine.transitionWindow != nil }
+        XCTAssertEqual(testHarness.engine.transitionWindow?.start ?? 0, 0.5, accuracy: 0.01)
+        XCTAssertEqual(testHarness.engine.transitionWindow?.end ?? 0, 0.8, accuracy: 0.01)
+
+        let samples = await sample(testHarness) {
+            testHarness.engine.currentItem?.id == second.id && !testHarness.engine.isTransitioning
+        }
+        try assertAutomixBlend(
+            samples, in: testHarness, decks: (out: outgoing, in: incoming), planner: planner,
+            items: (first: first.id, second: second.id))
+        planner.spec = nil
+        await waitUntil("preload resumes") { testHarness.engine.active.queued?.item.id == third.id }
+    }
+
+    private static var automixFilterSpec: TransitionSpec {
+        TransitionSpec(
+            startTime: 2.5, overlap: 1.5, incomingCueTime: 1.0, incomingRate: 1.25,
+            filters: .keyframes(
+                incoming: [
+                    TransitionFilterKeyframe(progress: 0, cutoffs: .init(lowPassHz: 20_000, highPassHz: 800)),
+                    TransitionFilterKeyframe(progress: 1, cutoffs: .open)
+                ],
+                outgoing: [
+                    TransitionFilterKeyframe(progress: 0, cutoffs: .open),
+                    TransitionFilterKeyframe(progress: 1, cutoffs: .init(lowPassHz: 400, highPassHz: 20))
+                ]
+            ),
+            markerVisible: true
+        )
+    }
+
+    private func assertAutomixBlend(
+        _ samples: [Sample], in testHarness: EngineHarness, decks: (out: PlaybackDeckID, in: PlaybackDeckID),
+        planner: FixedPlanner, items: (first: String, second: String)
+    ) throws {
+        let outgoing = decks.out
+        let incoming = decks.in
+        let fading = samples.filter { $0.phase == .fading }
+        XCTAssertFalse(fading.isEmpty)
+        // A playing flag alone misses an outgoing clock frozen by a queue reconfiguration.
+        let skew = fading.map { sample in
+            let old = outgoing == .deckA ? sample.positionA : sample.positionB
+            let new = incoming == .deckA ? sample.positionA : sample.positionB
+            return abs((old - 2.5) - (new - 1) / 1.25)
+        }
+        XCTAssertLessThan(skew.max() ?? .infinity, 0.15)
+        let incomingRates = fading.map { incoming == .deckA ? $0.rateA : $0.rateB }.filter { $0 > 0 }
+        XCTAssertFalse(incomingRates.isEmpty)
+        for rate in incomingRates { XCTAssertEqual(rate, 1.25, accuracy: 0.01) }
+        let releaseRates = samples.filter { $0.phase == .releasingTempo }
+            .map { incoming == .deckA ? $0.rateA : $0.rateB }
+        XCTAssertTrue(releaseRates.contains { $0 > 1.05 && $0 < 1.20 })
+        XCTAssertFalse(releaseRates.contains(0), "returning to native tempo must not pause the player")
+        XCTAssertTrue(testHarness.engine.deck(incoming).player.automaticallyWaitsToMinimizeStalling)
+        XCTAssertEqual(testHarness.engine.deck(incoming).player.defaultRate, 1, accuracy: 0.001)
+        XCTAssertEqual(testHarness.delegate.changes.last?.reason, .crossfade)
+        XCTAssertNil(testHarness.engine.transitionWindow, "the marker goes as the queue moves on")
+        // The incoming track opened at its cue, not at 0:00 (~0.19 s time-pitch look-back).
+        let incomingProcessor = try XCTUnwrap(testHarness.processors[incoming])
+        let firstFrame = Double(try XCTUnwrap(incomingProcessor.framePositions.first)) / ToneFile.sampleRate
+        XCTAssertGreaterThan(firstFrame, 0.65)
+        XCTAssertLessThan(firstFrame, 1.1)
+        XCTAssertTrue(incomingProcessor.filters.contains { $0.highPassHz > 100 })
+        XCTAssertTrue(testHarness.processors[outgoing]?.filters.contains { $0.lowPassHz < 5_000 } == true)
+        XCTAssertEqual(incomingProcessor.filters.last, .open)
+        XCTAssertEqual(testHarness.processors[outgoing]?.filters.last, .open)
+        XCTAssertFalse(planner.contexts.isEmpty)
+        XCTAssertEqual(planner.contexts.first?.outgoing.id, items.first)
+        XCTAssertEqual(planner.contexts.first?.incoming.id, items.second)
+    }
+
+    func testAPlanMarkedAsARealMixLightsTheScrubber() async throws {
+        let first = try tone(4, name: "automix-real-1")
+        let second = try tone(6, frequency: 550, name: "automix-real-2")
+        let testHarness = harness(queue: [first, second])
+        let planner = FixedPlanner(spec: TransitionSpec(startTime: 2.5, overlap: 1.2, incomingCueTime: 0.5))
+        testHarness.engine.transitionPlanner = planner
+        testHarness.engine.automixEnabled = true
+        testHarness.engine.load(first, playWhenReady: true)
+        await waitUntil("fading", timeout: 8) { testHarness.engine.crossfade.phase == .fading }
+        XCTAssertTrue(testHarness.engine.isSmartMixInProgress)
+        await waitUntil("done", timeout: 4) { !testHarness.engine.isTransitioning }
+        XCTAssertFalse(testHarness.engine.isSmartMixInProgress)
+        withExtendedLifetime(planner) {}
+    }
+
+    func testSeekingWhilePausedWakesOnlyTheCancellationRamp() async throws {
+        let first = try tone(4, name: "parked-seek-1")
+        let second = try tone(6, name: "parked-seek-2")
+        let session = harness(queue: [first, second])
+        defer { withExtendedLifetime(session) {} }
+        let engine = session.engine
+        engine.crossfadeDuration = 2
+        engine.load(first, playWhenReady: true)
+        await waitUntil("fading", timeout: 8) { engine.crossfade.phase == .fading }
+        engine.pause()
+        await waitUntil("parked") { !engine.isPlaying && engine.tasks.ticker == nil }
+        engine.seek(to: 3)
+        XCTAssertNotNil(engine.tasks.ticker)
+        await waitUntil("ramp finished", timeout: 2) { !engine.isTransitioning }
+        XCTAssertNil(engine.tasks.ticker)
+        XCTAssertNil(engine.tasks.sampler)
+        XCTAssertFalse(engine.playWhenReady)
+        XCTAssertEqual(engine.active.volume, 1)
     }
 }

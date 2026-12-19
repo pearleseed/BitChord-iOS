@@ -215,10 +215,12 @@ private struct ScaledLyricVoice: View {
 /// Android opens it on its own stamp and closes it on the next line's, each after the page has
 /// moved. Here it rides the page's move instead, a run-up earlier (see `LyricsList.follow`).
 struct LyricGapRow: View {
+    @Environment(\.scenePhase) private var scenePhase
     let line: LyricLine
     let until: Int
     /// Whether the row stands open; animated by the transaction that changes it.
     let open: Bool
+    let playing: Bool
     let active: Bool
     let alpha: Double
     let blur: CGFloat
@@ -234,7 +236,7 @@ struct LyricGapRow: View {
         let swell: CGFloat = open ? 1 : 0
         let metrics = LyricsPanelMetrics.self
         Button(action: onTap) {
-            TimelineView(.animation(paused: !active || systemReduceMotion)) { _ in
+            TimelineView(.animation(paused: !active || !playing || systemReduceMotion || scenePhase != .active)) { _ in
                 let span = max(until - line.timeMs, 1)
                 let through = min(max(Double(clock.positionMs - line.timeMs) / Double(span), 0), 1)
                 HStack(spacing: metrics.gapDotGap) {
@@ -292,6 +294,7 @@ struct LyricSectionHeader: View {
 /// Stands in for the lyrics while the lookup is out: the shape of the page they will fill, a
 /// band of light crossing the whole column.
 struct LyricsSkeleton: View {
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.prefersReducedMotion) private var reduceMotion
 
     /// One entry per line of the song, one fraction per row it wraps to.
@@ -310,7 +313,7 @@ struct LyricsSkeleton: View {
             if reduceMotion {
                 skeletonStack(column: column, sweep: nil)
             } else {
-                TimelineView(.animation(minimumInterval: 1.0 / 30)) { timeline in
+                TimelineView(.animation(minimumInterval: 1.0 / 30, paused: scenePhase != .active)) { timeline in
                     let sweep =
                         timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: Self.period)
                         / Self.period

@@ -152,6 +152,10 @@ final class PlaybackStatsEngineTests: EngineTestCase {
             testHarness.engine.stats?.itemID == item.id && testHarness.engine.stats?.codec != nil
         }
         let stats = try XCTUnwrap(testHarness.engine.stats)
+        let entry = try XCTUnwrap(testHarness.engine.active.current)
+        XCTAssertEqual(entry.localFormatStats?.codec, "aac")
+        let refreshed = await PlaybackStatsSampler.sample(entry)
+        XCTAssertEqual(refreshed, stats)
         XCTAssertEqual(stats.codec, "aac")
         XCTAssertEqual(stats.sampleRateHz, 44_100)
         XCTAssertEqual(stats.channels, 2)

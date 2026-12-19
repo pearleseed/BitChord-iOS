@@ -11,6 +11,40 @@ import XCTest
 @MainActor
 final class SegmentedAudioSourceTests: XCTestCase {
 
+    func testCancellingStreamWaitStopsPollingWithoutCancellingSharedResolution() async throws {
+        let resolver = Task<ResolvedStream, Error> {
+            try await Task.sleep(for: .seconds(30))
+            throw CancellationError()
+        }
+        defer { resolver.cancel() }
+        let started = OneShotContinuation<Void>()
+        let stopped = OneShotContinuation<Void>()
+        let waiter = Task {
+            await PlaybackSourceFactory.waitedFor(
+                resolver,
+                until: {
+                    started.resume(returning: ())
+                    do { try await Task.sleep(for: .seconds(30)) } catch { stopped.resume(returning: ()) }
+                    return false
+                })
+        }
+        defer { waiter.cancel() }
+        let polling = await withDeadline(.seconds(2)) {
+            await withCheckedContinuation(started.wait)
+            return true
+        }
+        XCTAssertNotNil(polling)
+        waiter.cancel()
+        let result = await waiter.value
+        XCTAssertNil(result)
+        let cancelled = await withDeadline(.seconds(2)) {
+            await withCheckedContinuation(stopped.wait)
+            return true
+        }
+        XCTAssertNotNil(cancelled)
+        XCTAssertFalse(resolver.isCancelled)
+    }
+
     static let initSegment =
         box("ftyp", Array("isom".utf8) + [0, 0, 0, 1]) + box("moov", Array(repeating: 1, count: 64))
 

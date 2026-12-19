@@ -103,13 +103,8 @@ final class AutomixExecutionTests: XCTestCase {
         host.crossfadeSeconds = 0
         host.playbackSpeed = 1.25
         let spec = TransitionSpec(
-            startTime: 20,
-            overlap: 8,
-            incomingCueTime: 30,
-            incomingRate: 1.05,
-            filters: .ride(TransitionFilterRide(style: .djFilter, filterSweep: 1)),
-            markerVisible: true
-        )
+            startTime: 20, overlap: 8, incomingCueTime: 30, incomingRate: 1.05,
+            filters: .ride(TransitionFilterRide(style: .djFilter, filterSweep: 1)), markerVisible: true)
         let planner = StubPlanner(spec: spec)
         host.planner = planner
         host.upcomingDuration = 200
@@ -120,22 +115,13 @@ final class AutomixExecutionTests: XCTestCase {
         XCTAssertEqual(controller.phase, .idle)
         XCTAssertEqual(host.window?.start ?? 0, 20.0 / 30, accuracy: 0.0001)
         XCTAssertEqual(host.window?.end ?? 0, 28.0 / 30, accuracy: 0.0001)
-        let context = planner.contexts.last
-        XCTAssertEqual(context?.outgoing.id, "one")
-        XCTAssertEqual(context?.incoming.id, "two")
-        XCTAssertEqual(context?.position, 15.9)
-        XCTAssertEqual(context?.duration, 30)
-        XCTAssertEqual(context?.incomingDuration, 200)
-        XCTAssertEqual(
-            context?.fallbackOverlap, CrossfadeController.defaultSmartFallback, "crossfade at Off falls back to 6 s")
+        assertPlannedContext(planner.contexts.last)
 
         host.deckA.position = 16
         controller.tick()
         XCTAssertEqual(controller.phase, .arming)
         XCTAssertEqual(host.armed.first?.cue, 30, "the incoming track opens at its mix-in point")
-        XCTAssertEqual(
-            host.armed.first?.rate ?? 0, 1.25 * 1.05, accuracy: 0.0001,
-            "the beatmatch stretch stacks on the listener's speed")
+        XCTAssertEqual(host.armed.first?.rate ?? 0, 1.25 * 1.05, accuracy: 0.0001)
 
         host.deckB.isReadyToPlay = true
         host.deckA.position = 19.9
@@ -143,26 +129,38 @@ final class AutomixExecutionTests: XCTestCase {
         XCTAssertEqual(controller.phase, .arming)
         host.deckA.position = 20
         controller.tick()
+        host.deckB.position = 30.01
+        controller.tick()
         XCTAssertEqual(controller.phase, .fading)
         XCTAssertTrue(host.mixInProgress, "a cued, stretched, filtered transition is a real mix")
         XCTAssertNil(host.window)
 
-        host.deckB.position = 34
+        host.deckB.position = 34.2
         controller.tick()
         let half = equalPower(0.5)
-        XCTAssertEqual(host.deckB.volume, half.rise, accuracy: 0.001, "progress runs from the cue, not from zero")
+        XCTAssertEqual(host.deckB.volume, half.rise, accuracy: 0.001)
         XCTAssertEqual(host.deckA.volume, half.fall, accuracy: 0.001)
-        XCTAssertLessThan(
-            host.deckA.filter.lowPassHz, TransitionFilterCutoffs.openHz, "the outgoing track rides a closing low-pass")
-        XCTAssertGreaterThan(
-            host.deckB.filter.highPassHz, TransitionFilterCutoffs.offHz, "the incoming track arrives high-passed")
+        XCTAssertLessThan(host.deckA.filter.lowPassHz, TransitionFilterCutoffs.openHz)
+        XCTAssertGreaterThan(host.deckB.filter.highPassHz, TransitionFilterCutoffs.offHz)
 
-        host.deckB.position = 38
+        host.deckB.position = 38.401
+        controller.tick()
+        XCTAssertEqual(controller.phase, .releasingTempo)
+        host.deckB.position = 40.402
         controller.tick()
         XCTAssertEqual(controller.phase, .idle)
         XCTAssertEqual(host.deckB.rate, 1.25, "the stretch is undone when the blend finishes")
         XCTAssertTrue(host.deckB.filter.isOpen)
         XCTAssertFalse(host.mixInProgress)
+    }
+
+    private func assertPlannedContext(_ context: TransitionContext?) {
+        XCTAssertEqual(context?.outgoing.id, "one")
+        XCTAssertEqual(context?.incoming.id, "two")
+        XCTAssertEqual(context?.position, 15.9)
+        XCTAssertEqual(context?.duration, 30)
+        XCTAssertEqual(context?.incomingDuration, 200)
+        XCTAssertEqual(context?.fallbackOverlap, CrossfadeController.defaultSmartFallback)
     }
 
     func testANilSpecMeansNoTransition() {
@@ -215,6 +213,8 @@ final class AutomixExecutionTests: XCTestCase {
         controller.tick()
         host.deckB.isReadyToPlay = true
         host.deckA.position = 22
+        controller.tick()
+        host.deckB.position = 0.01
         controller.tick()
         XCTAssertEqual(controller.phase, .fading)
         host.deckB.position = 1

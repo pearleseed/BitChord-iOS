@@ -28,6 +28,16 @@ final class FakeDeck: TransitionDeck {
 
     var filter: TransitionFilterCutoffs { filters.last ?? .open }
 
+    var canSchedule = false
+    var scheduledPosition: TimeInterval?
+
+    func scheduleMix(with outgoing: TransitionDeck, at position: TimeInterval) -> Bool {
+        guard canSchedule else { return false }
+        scheduledPosition = position
+        playWhenReady = true
+        return true
+    }
+
     func setTransitionFilter(_ cutoffs: TransitionFilterCutoffs) {
         filters.append(cutoffs)
     }

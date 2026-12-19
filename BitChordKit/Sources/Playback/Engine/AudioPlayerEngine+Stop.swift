@@ -141,6 +141,7 @@ extension AudioPlayerEngine {
 
     func setPlayWhenReady(_ value: Bool) {
         playWhenReady = value
+        if crossfade.isTransitioning { updatePeriodicTasks() }
         #if os(iOS)
             if value { audioSession?.activate() }
         #endif
@@ -196,13 +197,9 @@ extension AudioPlayerEngine {
         publishPipelineFacts(for: entry)
         tasks.stats?.cancel()
         tasks.stats = Task { [weak self] in
-            let sampled = await PlaybackStatsSampler.sample(
-                itemID: entry.item.id,
-                playerItem: entry.playerItem,
-                declared: entry.declaredFormat
-            )
+            let sampled = await PlaybackStatsSampler.sample(entry)
             guard !Task.isCancelled, let self, self.active.current === entry else { return }
-            self.stats = sampled
+            if self.stats != sampled { self.stats = sampled }
         }
     }
 

@@ -203,6 +203,10 @@ final class TrackAnalyzerTests: XCTestCase {
         XCTAssertFalse(complete.mixOutCandidates.isEmpty)
         XCTAssertEqual(analyzer.state(of: "vid"), .analysed)
         XCTAssertNotNil(store.load("vid"))
+
+        let lookups = provider.lookupCount
+        analyzer.request(trackId: "vid", uri: uri, durationSeconds: 90)
+        XCTAssertEqual(provider.lookupCount, lookups, "a settled analysis skips the cache lookup")
     }
 
     func testTooLittleCachedAsksTheCacheForTheOpening() async throws {

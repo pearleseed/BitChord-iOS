@@ -263,6 +263,7 @@ struct RecentShelf: View {
 
 /// `RecentTrackRow`: a compact track row with a More button (the long-press menu).
 struct RecentTrackRow: View {
+    @Environment(\.downloadsReady) private var downloadsReady
     let item: ShelfItem
     let onOpen: (ShelfItem) -> Void
     var onMenu: ((ShelfItem) -> Void)?
@@ -283,6 +284,9 @@ struct RecentTrackRow: View {
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            if downloadsReady, let song = item.shelfSong {
+                SongDownloadButton(song: song)
+            }
             if let onMenu {
                 Button {
                     onMenu(item)

@@ -9,6 +9,8 @@ extension CrossfadeController {
         case arming
         /// Incoming rising on one deck, outgoing falling on the other.
         case fading
+        /// The old deck has retired. Ease the new track back to its native tempo.
+        case releasingTempo
         /// The sleep timer is due at this track's end: fading it to silence with nothing to follow.
         case sleepFade
         /// Something interrupted the fade; the outgoing track is being ramped away.
@@ -20,12 +22,28 @@ extension CrossfadeController {
         switch phase {
         case .idle: return 0.25
         case .arming: return 0.04
-        case .fading, .sleepFade: return 0.03
+        case .fading, .releasingTempo, .sleepFade: return 0.03
         case .bailing: return 0.015
         }
     }
 
     var isTransitioning: Bool { phase != .idle }
+
+    /// Defer inserting another item onto the active deck while an Automix fade or tempo release runs.
+    var defersPreload: Bool { smart && handedOff }
+
+    /// A parked fade follows media time, but cancellation follows wall time. Arming
+    /// also needs its next tick so that a pause can retire the standby deck.
+    func needsTicks(playWhenReady: Bool) -> Bool {
+        switch phase {
+        case .idle: false
+        case .arming, .bailing: true
+        case .fading, .releasingTempo: playWhenReady || fadeDisabled
+        case .sleepFade: playWhenReady
+        }
+    }
+
+    var fadeDisabled: Bool { smart ? !host.automixActive : host.crossfadeSeconds <= 0 }
 
     /// The item the standby is being loaded with, while arming.
     var armedIncomingID: String? { phase == .arming ? armedItemID : nil }
@@ -70,7 +88,7 @@ extension CrossfadeController {
     /// The session deck moved on by itself while a transition was being armed: the standby never
     /// got ready in time and the queue went on plainly.
     func onActiveAdvanced() {
-        if phase == .arming { bail() }
+        if phase == .arming || phase == .releasingTempo { bail() }
     }
 
     /// Loading the incoming track failed; there is nothing to fade up.
@@ -106,6 +124,7 @@ extension CrossfadeController {
         case .idle: considerAutoTransition()
         case .arming: driveArming()
         case .fading: driveFade()
+        case .releasingTempo: driveTempoRelease()
         case .sleepFade: driveSleepFade()
         case .bailing: driveBail()
         }

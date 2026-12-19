@@ -71,6 +71,14 @@ final class TapContext: @unchecked Sendable {
     let binding: DeckProcessorBinding
     let silence: LiveSilenceDetector
 
+    // Only the retiring item's tap fades. The queued item shares the processor, not this gain.
+    private let targetGain = AtomicWord(Int64(Float(1).bitPattern))
+    private let renderedGain = AtomicWord(Int64(Float(1).bitPattern))
+
+    func setOutgoingGain(_ gain: Float) {
+        targetGain.store(Int64(gain.bitPattern))
+    }
+
     private let formatWord = AtomicWord(0)
     private let maxFramesWord = AtomicWord(0)
     private let framesProcessedWord = AtomicWord(0)
@@ -149,6 +157,31 @@ final class TapContext: @unchecked Sendable {
             processor.process(buffers, frameCount: frames, format: format, timing: timing)
         }
         silence.feed(buffers, frameCount: frames, format: format, sourceStart: start, sourceEnd: start + span)
+        if format.isFloat, format.bitsPerChannel == 32 {
+            applyOutgoingGain(buffers, frames: frames)
+        }
+    }
+
+    // Smooth control ticks over each render buffer without allocation or locking.
+    private func applyOutgoingGain(_ buffers: UnsafeMutableAudioBufferListPointer, frames: Int) {
+        let target = Float(bitPattern: UInt32(truncatingIfNeeded: targetGain.load()))
+        let previous = Float(bitPattern: UInt32(truncatingIfNeeded: renderedGain.load()))
+        guard target != 1 || previous != 1 else { return }
+        for buffer in buffers {
+            let channels = Int(buffer.mNumberChannels)
+            guard channels > 0, let data = buffer.mData else { continue }
+            let count = min(frames, Int(buffer.mDataByteSize) / MemoryLayout<Float>.stride / channels)
+            guard count > 0 else { continue }
+            let samples = data.assumingMemoryBound(to: Float.self)
+            let step = (target - previous) / Float(count)
+            for frame in 0..<count {
+                let gain = previous + Float(frame + 1) * step
+                for channel in 0..<channels {
+                    samples[frame * channels + channel] *= gain
+                }
+            }
+        }
+        renderedGain.store(Int64(target.bitPattern))
     }
 
     private static func packFormat(_ format: AudioTapFormat) -> Int64 {

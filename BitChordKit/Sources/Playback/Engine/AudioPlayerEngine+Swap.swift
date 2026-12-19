@@ -59,6 +59,7 @@ extension AudioPlayerEngine {
         tasks.swap = Task { [weak self] in
             await self?.performSwap(to: item, on: deck, request: request, generation: generation)
         }
+        updatePeriodicTasks()
         if whenReady != nil {
             tasks.swapDeadline = Task { [weak self] in
                 guard (try? await Task.sleep(for: Self.swapDeadline)) != nil,
@@ -85,6 +86,7 @@ extension AudioPlayerEngine {
         let crossed = await crossOver(to: item, on: deck, request: request)
         guard !Task.isCancelled, swapGeneration == generation else { return }
         tasks.swap = nil
+        updatePeriodicTasks()
         tasks.swapDeadline?.cancel()
         tasks.swapDeadline = nil
         let elapsed = TrackLog.ms(since: started)
@@ -111,6 +113,7 @@ extension AudioPlayerEngine {
     func cancelSwap() {
         guard tasks.swap != nil else { return }
         tasks.cancelSwap()
+        updatePeriodicTasks()
         standby.retire(rate: rate)
         active.volume = 1
     }

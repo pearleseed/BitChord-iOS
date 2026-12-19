@@ -7,6 +7,7 @@ import SwiftUI
 /// in whatever else changed in that pass: the album page's sort button, added as its loading rows
 /// appeared, faded and slid in and out every 1.8 s for as long as the page was up.
 struct SkeletonBlock: View {
+    @Environment(\.scenePhase) private var scenePhase
     var width: CGFloat?
     var height: CGFloat
     var cornerRadius: CGFloat = 6
@@ -21,7 +22,7 @@ struct SkeletonBlock: View {
         if reduceMotion {
             block
         } else {
-            TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
+            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: scenePhase != .active)) { context in
                 let phase =
                     context.date.timeIntervalSinceReferenceDate
                     .truncatingRemainder(dividingBy: Self.period) / Self.period

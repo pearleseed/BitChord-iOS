@@ -12,6 +12,22 @@ final class LastPlayedStoreTests: XCTestCase {
         return (LastPlayedStore(store: JSONFileStore(directory: directory)), directory)
     }
 
+    func testRepeatedCheckpointDoesNotRewriteTheSameState() throws {
+        let (store, directory) = try makeStore()
+        store.saveQueueImmediately([testSong("a", entryId: "first")], index: 0, positionMs: 123)
+        store.flush()
+        let url = directory.appending(path: LastPlayedStore.stateFile)
+        let marker = Date(timeIntervalSince1970: 100)
+        try FileManager.default.setAttributes([.modificationDate: marker], ofItemAtPath: url.path)
+        store.savePlaybackState(index: 0, positionMs: 123, currentEntryId: "first")
+        store.flush()
+        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date, marker)
+        store.savePlaybackState(index: 0, positionMs: 456, currentEntryId: "first")
+        store.flush()
+        XCTAssertNotEqual(
+            try FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date, marker)
+    }
+
     func testNothingSavedLoadsNothing() throws {
         XCTAssertNil(try makeStore().0.load())
     }

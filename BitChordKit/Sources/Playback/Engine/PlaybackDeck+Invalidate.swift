@@ -206,6 +206,7 @@ extension PlaybackDeck {
 
     /// Empties the deck.
     func clear() {
+        fadingThroughTap = false
         detachAll()
         current = nil
         hasEnded = false

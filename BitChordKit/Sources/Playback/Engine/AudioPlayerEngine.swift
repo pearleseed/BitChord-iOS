@@ -29,11 +29,15 @@ public final class AudioPlayerEngine {
     /// The item the session is on. Changes the moment a crossfaded track becomes audible.
     public internal(set) var currentItem: PlayableItem?
     /// What plays next, as the delegate last answered.
-    public internal(set) var upcomingItem: PlayableItem?
+    public internal(set) var upcomingItem: PlayableItem? {
+        didSet { updatePeriodicTasks() }
+    }
     /// The listener's intent — what the play/pause button shows. True while buffering towards play.
     public internal(set) var playWhenReady = false
     /// Audio is actually advancing.
-    public internal(set) var isPlaying = false
+    public internal(set) var isPlaying = false {
+        didSet { updatePeriodicTasks() }
+    }
     /// Waiting on a stream: opening the item (including the source's own resolution) or a stall.
     public internal(set) var isBuffering = false
     /// The last item finished with nothing after it; ``play()`` starts it over.
@@ -60,16 +64,22 @@ public final class AudioPlayerEngine {
     public internal(set) var transitionHandoff: TransitionHandoff?
 
     var storedRate: Float = 1
-    var storedCrossfade: TimeInterval = 0
+    var storedCrossfade: TimeInterval = 0 {
+        didSet { updatePeriodicTasks() }
+    }
     var storedSkipSilence = false
     var storedSubtitle: String?
-    var storedTransitionsSuspended = false
+    var storedTransitionsSuspended = false {
+        didSet { updatePeriodicTasks() }
+    }
     /// The resolved animated covers for the current item; the app sets them, item changes clear them.
     var storedAnimatedArtworks: [NowPlayingAnimatedArtwork] = []
 
     /// Let ``transitionPlanner`` time each transition. Independent of ``crossfadeDuration``, which it
     /// only uses as the fallback length.
-    public var automixEnabled = false
+    public var automixEnabled = false {
+        didSet { updatePeriodicTasks() }
+    }
 
     @ObservationIgnored public weak var delegate: AudioPlayerEngineDelegate?
     @ObservationIgnored public weak var transitionPlanner: TransitionPlanning?
@@ -108,6 +118,7 @@ public final class AudioPlayerEngine {
     /// The player said it was playing at `from` and its clock hasn't been seen to move since.
     @ObservationIgnored var clockWatch:
         (entry: DeckEntry, from: TimeInterval, since: ContinuousClock.Instant, after: String)?
+    @ObservationIgnored var isShutDown = false
     @ObservationIgnored var tasks = EngineTasks()
     @ObservationIgnored var loadGeneration = 0
     @ObservationIgnored var swapGeneration = 0
@@ -167,6 +178,8 @@ public final class AudioPlayerEngine {
             cancelSleep()
             ticker?.cancel()
             sampler?.cancel()
+            ticker = nil
+            sampler = nil
         }
     }
 
@@ -225,8 +238,6 @@ public final class AudioPlayerEngine {
                 audioSession = AudioSessionController { [weak self] event in self?.handleAudioSessionEvent(event) }
             }
         #endif
-        startTicker()
-        startSampler()
     }
 
 }

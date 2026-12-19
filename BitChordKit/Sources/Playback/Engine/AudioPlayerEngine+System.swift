@@ -22,7 +22,7 @@ extension AudioPlayerEngine {
         let hasNoRealCover = item.artworkURL == nil || artwork.failedURL == item.artworkURL
         let placeholder =
             (art == nil && hasNoRealCover)
-            ? NowPlayingPlaceholderArtwork.artwork(seed: item.id) : nil
+            ? artwork.placeholderArtwork(for: item.id) : nil
         let info = NowPlayingInfoBuilder.info(
             .init(
                 item: item,

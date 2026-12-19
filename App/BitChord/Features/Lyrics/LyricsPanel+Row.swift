@@ -20,19 +20,7 @@ extension LyricsList {
             let blur = LyricRowStyle.blur(
                 synced: synced, active: active, browsing: model.browsing, distance: offset, blurEnabled: blurEnabled)
             if line.isGap {
-                LyricGapRow(
-                    line: line,
-                    until: model.lines.indices.contains(index + 1) ? model.lines[index + 1].timeMs : line.endMs,
-                    open: openGap == index,
-                    active: active,
-                    alpha: alpha,
-                    blur: blur,
-                    clock: clock,
-                    systemReduceMotion: systemReduceMotion,
-                    picking: picking,
-                    canSeek: synced,
-                    onTap: { seek(line) }
-                )
+                gapRow(index: index, line: line, active: active, alpha: alpha, blur: blur)
             } else {
                 let focus = model.focusLine
                 LyricRow(
@@ -63,6 +51,23 @@ extension LyricsList {
                 )
             }
         }
+    }
+
+    private func gapRow(index: Int, line: LyricLine, active: Bool, alpha: Double, blur: CGFloat) -> some View {
+        LyricGapRow(
+            line: line,
+            until: model.lines.indices.contains(index + 1) ? model.lines[index + 1].timeMs : line.endMs,
+            open: openGap == index,
+            playing: playing,
+            active: active,
+            alpha: alpha,
+            blur: blur,
+            clock: clock,
+            systemReduceMotion: systemReduceMotion,
+            picking: picking,
+            canSeek: model.isSynced,
+            onTap: { seek(line) }
+        )
     }
 
     func seek(_ line: LyricLine) {

@@ -111,6 +111,7 @@ extension AudioPlayerEngine {
     /// Stops playback and releases the players, the system registrations and every background task.
     /// The engine is unusable afterwards.
     public func shutdown() {
+        isShutDown = true
         checkpoint()
         cancelSwap()
         crossfade.release()
@@ -131,8 +132,31 @@ extension AudioPlayerEngine {
         }
     }
 
+    /// Keep driving an in-flight fade (including its cancellation ramp) even if playback stalls.
+    /// A normal gapless queue needs only the player's position observer.
+    func updatePeriodicTasks() {
+        guard !isShutDown else { return }
+        if !isPlaying {
+            tasks.sampler?.cancel()
+            tasks.sampler = nil
+        } else if tasks.sampler == nil {
+            startSampler()
+        }
+
+        let hasSuccessor = upcomingItem != nil && upcomingItem?.id != currentItem?.id
+        let canPlan = isPlaying && hasSuccessor && !transitionsSuspended && (automixEnabled || storedCrossfade > 0)
+        if !automixEnabled || !hasSuccessor || transitionsSuspended { transitionWindowChanged(nil) }
+        let needsTicker = crossfade.isTransitioning ? crossfade.needsTicks(playWhenReady: playWhenReady) : canPlan
+        if needsTicker {
+            if tasks.ticker == nil { startTicker() }
+        } else {
+            tasks.ticker?.cancel()
+            tasks.ticker = nil
+        }
+    }
+
     /// The crossfade controller's clock: its phase decides how soon it wants to be asked again.
-    func startTicker() {
+    private func startTicker() {
         tasks.ticker = Task { [weak self] in
             while !Task.isCancelled {
                 let step: TimeInterval
@@ -147,13 +171,12 @@ extension AudioPlayerEngine {
 
     /// The five-second sampler: checkpoints, stats, and a Now Playing refresh so the lock screen's
     /// extrapolated clock can't drift.
-    func startSampler() {
+    private func startSampler() {
         let interval = configuration.sampleInterval
         tasks.sampler = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(interval))
-                guard let engine = self else { return }
-                guard engine.isPlaying else { continue }
+                do { try await Task.sleep(for: .seconds(interval)) } catch { return }
+                guard !Task.isCancelled, let engine = self, engine.isPlaying else { return }
                 engine.checkpoint()
                 engine.sampleStats()
                 engine.publishNowPlaying()

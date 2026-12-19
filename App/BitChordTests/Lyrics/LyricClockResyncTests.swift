@@ -10,6 +10,20 @@ import XCTest
 /// rememberLyricClock restarts its effect on `foreground` and reconciles the latest report).
 @MainActor
 final class LyricClockResyncTests: XCTestCase {
+    func testLateReportsCannotRestartAnOffscreenClock() {
+        let clock = LyricFrameClock()
+        defer { clock.stop() }
+        clock.reset(positionMs: 0, isPlaying: true)
+        XCTAssertTrue(clock.isTicking)
+        clock.stop()
+        clock.report(positionMs: 250, isPlaying: true)
+        clock.isRunnable = false
+        clock.isRunnable = true
+        XCTAssertFalse(clock.isTicking)
+        clock.resume()
+        XCTAssertTrue(clock.isTicking)
+    }
+
     private let lines = LyricsDemo.wordSynced
 
     /// A stand-in for the engine: where it really is, as the player would read it.

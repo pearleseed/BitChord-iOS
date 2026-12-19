@@ -72,7 +72,7 @@ extension PlaybackSourceFactory {
             // Nobody is listening to a track ahead, so no deadline: a wait cut short ends this pass
             // with nothing fetched, though the layout lands moments later.
             if SegmentedAudioSource.handles(stream) {
-                return await segmented?.source(for: stream, listening: { false })
+                return await segmented?.source(for: stream, listening: nil)
             }
             if SourcePlaylistLoader.handles(stream.url) { return nil }
             return HTTPAudioSource(stream: stream, session: session, onRefused: onRefused)
@@ -244,28 +244,39 @@ extension PlaybackSourceFactory {
         _ waiting: Task<ResolvedStream, Error>, until isPlaying: @escaping @Sendable () async -> Bool,
         poll: Duration = .milliseconds(150)
     ) async -> ResolvedStream? {
-        let once = OneShotContinuation<ResolvedStream?>()
-        // A skip cancels the open: the wait ends there too, and `waiting` runs on regardless.
-        return await withTaskCancellationHandler {
-            await withCheckedContinuation { (continuation: CheckedContinuation<ResolvedStream?, Never>) in
-                once.wait(continuation)
-                let watcher = Task {
-                    while !Task.isCancelled {
-                        if await isPlaying() {
-                            once.resume(returning: nil)
-                            return
-                        }
-                        try? await Task.sleep(for: poll)
-                    }
+        await waitForSharedSource({ try? await waiting.value }, until: isPlaying, poll: poll)
+    }
+}
+
+/// One waiter for the shared task, regardless of how long preloading lasts. Only the
+/// caller's deadline is cancelled when the source arrives or the caller moves on.
+nonisolated func waitForSharedSource<Value: Sendable>(
+    _ resolve: @escaping @Sendable () async -> Value?,
+    until listening: (@Sendable () async -> Bool)?,
+    poll: Duration = .milliseconds(150),
+    grace: Duration = .zero
+) async -> Value? {
+    guard !Task.isCancelled else { return nil }
+    let once = OneShotContinuation<Value?>()
+    let watcher = listening.map { listening in
+        Task {
+            do {
+                while !Task.isCancelled, await !listening() {
+                    try await Task.sleep(for: poll)
                 }
-                Task {
-                    let found = try? await waiting.value
-                    watcher.cancel()
-                    once.resume(returning: found)
-                }
-            }
-        } onCancel: {
-            once.resume(returning: nil)
+                if grace > .zero { try await Task.sleep(for: grace) }
+                guard !Task.isCancelled else { return }
+                once.resume(returning: nil)
+            } catch { return }
         }
+    }
+    defer { watcher?.cancel() }
+    return await withTaskCancellationHandler {
+        await withCheckedContinuation { continuation in
+            once.wait(continuation)
+            Task { once.resume(returning: await resolve()) }
+        }
+    } onCancel: {
+        once.resume(returning: nil)
     }
 }

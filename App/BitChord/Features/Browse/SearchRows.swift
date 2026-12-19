@@ -139,6 +139,7 @@ struct TypeaheadSongRow: View {
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            SongDownloadButton(song: song)
         }
         .padding(.horizontal, BrowseMetrics.gutter)
         .padding(.vertical, 6)
@@ -321,6 +322,7 @@ struct TopResultCard: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
+                SongDownloadButton(song: song)
                 Button(action: onMenu) {
                     Image(systemName: AppSymbol.more)
                         .font(.body.weight(.semibold))

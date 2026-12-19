@@ -17,6 +17,7 @@ protocol TransitionDeck: AnyObject {
     var hasEnded: Bool { get }
     /// Nothing loaded, or it failed (`STATE_IDLE`).
     var isIdle: Bool { get }
+    func scheduleMix(with outgoing: TransitionDeck, at position: TimeInterval) -> Bool
     func setTransitionFilter(_ cutoffs: TransitionFilterCutoffs)
 }
 
@@ -117,6 +118,13 @@ final class CrossfadeController {
     var incoming: TransitionDeck?
     /// Whether the handoff has happened, which decides who owns what if the transition is unwound.
     var handedOff = false
+    var startRequested = false
+    var scheduledStart = false
+    var fadeSpan: TimeInterval = 0
+    var lastTempoUpdate: TimeInterval = 0
+    var releasePosition: TimeInterval = 0
+    var armedSpeed: Float = 1
+    static let releaseDuration: TimeInterval = 2
     var spec = TransitionSpec(startTime: 0, overlap: 0)
     /// Which setting armed this transition, so switching the *other* one off isn't read as the fade
     /// being turned off (an Automix transition normally runs with the crossfade length at zero).

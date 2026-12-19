@@ -42,7 +42,17 @@ final class PlayerCanvasUIView: UIView {
 
     var onRendered: (Bool) -> Void = { _ in }
     var onAspect: (CGFloat) -> Void = { _ in }
-    var onFrame: ((ArtworkPixels) -> Void)?
+    var onFrame: ((ArtworkPixels) -> Void)? {
+        didSet {
+            guard (oldValue == nil) != (onFrame == nil) else { return }
+            if onFrame == nil {
+                detachOutput()
+            } else {
+                attachOutput(to: player?.currentItem)
+            }
+            if displayed { apply(schedule.displayChanged(onFrame != nil)) }
+        }
+    }
 
     weak var decoders: CanvasDecoderPool?
     var player: AVQueuePlayer?
@@ -77,10 +87,6 @@ final class PlayerCanvasUIView: UIView {
         decoders?.acquire(self)
         let asset = AVURLAsset(url: url)
         let item = AVPlayerItem(asset: asset)
-        let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
-        ])
-        videoOutput = output
         let player = AVQueuePlayer()
         // Silent, and never the app's audio: taking focus here would duck the music it decorates.
         player.isMuted = true
@@ -146,7 +152,13 @@ final class PlayerCanvasUIView: UIView {
     }
 
     private func attachOutput(to item: AVPlayerItem?) {
-        guard let output = videoOutput, let item, item !== attachedItem else { return }
+        guard onFrame != nil, let item, item !== attachedItem else { return }
+        let output =
+            videoOutput
+            ?? AVPlayerItemVideoOutput(pixelBufferAttributes: [
+                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+            ])
+        videoOutput = output
         if let attachedItem, attachedItem.outputs.contains(where: { $0 === output }) { attachedItem.remove(output) }
         if !item.outputs.contains(where: { $0 === output }) { item.add(output) }
         attachedItem = item
@@ -157,7 +169,7 @@ final class PlayerCanvasUIView: UIView {
         displayed = ready
         onRendered(ready)
         if ready { reportAspect() }
-        apply(schedule.displayChanged(ready))
+        apply(schedule.displayChanged(ready && onFrame != nil))
     }
 
     func failed() {
@@ -207,11 +219,11 @@ final class PlayerCanvasUIView: UIView {
     }
 
     private func readFrame() {
-        guard displayed, player != nil else { return }
-        let pixels = onFrame == nil ? nil : captureFrame()
+        guard displayed, player != nil, let onFrame else { return }
+        let pixels = captureFrame()
         let valid = pixels.map { !$0.isLikelyBlackFrame } ?? false
-        if valid, let pixels { onFrame?(pixels) }
-        apply(schedule.readFinished(valid: valid || onFrame == nil))
+        if valid, let pixels { onFrame(pixels) }
+        apply(schedule.readFinished(valid: valid))
     }
 
     /// One small frame off the clip at its current time. Small is the whole cost: the one caller
@@ -252,16 +264,20 @@ final class PlayerCanvasUIView: UIView {
         looper = nil
         player?.cancelPendingPrerolls()
         player?.pause()
-        if let output = videoOutput, let attachedItem, attachedItem.outputs.contains(where: { $0 === output }) {
-            attachedItem.remove(output)
-        }
-        attachedItem = nil
+        detachOutput()
         playerLayer.player = nil
         if let player {
             player.removeAllItems()
             decoders?.retire(self, player: player)
         }
         player = nil
+    }
+
+    private func detachOutput() {
+        if let output = videoOutput, let attachedItem, attachedItem.outputs.contains(where: { $0 === output }) {
+            attachedItem.remove(output)
+        }
+        attachedItem = nil
         videoOutput = nil
     }
 

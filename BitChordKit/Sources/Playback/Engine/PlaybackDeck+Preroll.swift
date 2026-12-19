@@ -22,14 +22,16 @@ extension PlaybackDeck {
         else { return }
         prerolling = true
         let rate = player.defaultRate > 0 ? player.defaultRate : 1
-        player.preroll(atRate: rate) { [weak self] _ in
+        player.preroll(atRate: rate) { [weak self] finished in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self, self.prerolling, self.current === entry else { return }
                     self.prerolling = false
-                    // Finished or interrupted (a play or a seek cancels it), the deck is as ready
-                    // as it is going to get.
-                    self.prerolled = true
+                    self.prerolled = finished
+                    if !finished, self.wantsPreroll, !self.retriedPreroll {
+                        self.retriedPreroll = true
+                        self.attemptPreroll()
+                    }
                 }
             }
         }
@@ -40,6 +42,7 @@ extension PlaybackDeck {
         wantsPreroll = false
         prerolling = false
         prerolled = false
+        retriedPreroll = false
     }
 
     func detachAll() {
@@ -55,6 +58,7 @@ extension PlaybackDeck {
     func retire(rate: Float) {
         wantsToPlay = false
         player.pause()
+        player.automaticallyWaitsToMinimizeStalling = true
         clear()
         volume = 1
         self.rate = rate
@@ -72,6 +76,7 @@ extension PlaybackDeck {
     var rate: Float {
         get { player.defaultRate }
         set {
+            guard player.defaultRate != newValue || (player.rate != 0 && player.rate != newValue) else { return }
             player.defaultRate = newValue
             if player.rate != 0 { player.rate = newValue }
         }
@@ -91,6 +96,11 @@ extension PlaybackDeck {
             seek(to: 0)
         }
         startPlayer()
+    }
+
+    func scheduleMix(with outgoing: TransitionDeck, at position: TimeInterval) -> Bool {
+        guard let other = outgoing as? PlaybackDeck else { return false }
+        return start(inStepWith: other, at: position, margin: AudioPlayerEngine.swapSyncMargin)
     }
 
     /// Starts this paused, prerolled deck from where it stands so that it is heard at the moment

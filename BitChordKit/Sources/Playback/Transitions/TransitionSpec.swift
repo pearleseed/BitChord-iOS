@@ -145,8 +145,7 @@ public enum TransitionFilterAutomation: Hashable, Sendable {
 public struct TransitionSpec: Hashable, Sendable {
     /// Where in the outgoing track the incoming one starts sounding, in seconds.
     public var startTime: TimeInterval
-    /// How long both are audible, in seconds of the incoming track's content (so a pause, or a
-    /// tempo stretch, moves progress with the music rather than with the wall clock).
+    /// Overlap on the outgoing timeline. Incoming content advances by overlap × incomingRate.
     public var overlap: TimeInterval
     /// Where the incoming track is cued: 0 for a plain crossfade, an analysed mix-in point for
     /// Automix. The incoming deck *opens* there rather than seeking, so the cue costs nothing.

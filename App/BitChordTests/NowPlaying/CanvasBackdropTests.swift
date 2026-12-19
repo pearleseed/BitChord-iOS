@@ -164,6 +164,20 @@ final class CanvasBackdropTests: XCTestCase {
 
     // MARK: Still art until the clip is ready
 
+    func testFrameOutputFollowsBackdropDemand() {
+        let view = PlayerCanvasUIView()
+        defer { view.tearDown() }
+        let item = AVPlayerItem(url: makeTemporaryDirectory(self).appending(path: "clip.mp4"))
+        view.player = AVQueuePlayer(items: [item])
+        XCTAssertTrue(item.outputs.isEmpty)
+        view.onFrame = { _ in }
+        XCTAssertEqual(item.outputs.count, 1)
+        view.onFrame = { _ in }
+        XCTAssertEqual(item.outputs.count, 1)
+        view.onFrame = nil
+        XCTAssertTrue(item.outputs.isEmpty)
+    }
+
     func testDismantlingCanvasDetachesTheSwiftUIStateCallbacks() {
         let view = PlayerCanvasUIView()
         view.onRendered = { _ in XCTFail("dismantled view still holds the rendered callback") }

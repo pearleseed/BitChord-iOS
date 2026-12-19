@@ -183,7 +183,7 @@ struct PlayerCanvasView: View {
             fallback: canvas.fallbackUrl.flatMap(URL.init(string:)),
             playing: isPlaying && app.isInForeground && !pausedForTransition,
             gravity: contentMode == .fill ? .resizeAspectFill : .resizeAspect,
-            captureFrames: onFrame != nil,
+            captureFrames: onFrame != nil && app.isInForeground,
             onRendered: { value in
                 rendered = value
                 onRenderedChange(value)

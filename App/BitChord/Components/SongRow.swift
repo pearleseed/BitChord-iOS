@@ -55,18 +55,21 @@ struct SongRow: View {
                     .font(AppTheme.Typeface.bodySmall.monospacedDigit())
                     .foregroundStyle(.secondary)
             }
-            Button {
-                Haptics.shared.play(.tap)
-                router.present(.songActions(song))
-            } label: {
-                Image(systemName: AppSymbol.more)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+            HStack(spacing: 0) {
+                SongDownloadButton(song: song)
+                Button {
+                    Haptics.shared.play(.tap)
+                    router.present(.songActions(song))
+                } label: {
+                    Image(systemName: AppSymbol.more)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(tr(.more))
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(tr(.more))
         }
         .padding(.horizontal, AppTheme.gutter)
         .padding(.vertical, 6)

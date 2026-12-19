@@ -26,7 +26,7 @@ extension AlbumPlaylistScreen {
             ForEach(queue.indices, id: \.self) { position in
                 let song = queue[position]
                 CollectionsSongRow(
-                    song: numbered ? song : song.withFallbackArtwork(page.thumbnailUrl),
+                    song: withAlbum(song, page: page).withFallbackArtwork(page.thumbnailUrl),
                     // The track's place on the release, not in what a filter or sort left.
                     trackNumber: numbered ? numbers[song.videoId] : nil,
                     subtitleColor: palette.onBackgroundVariantColor,

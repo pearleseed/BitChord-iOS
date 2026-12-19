@@ -114,7 +114,7 @@ extension SongActionsSheet {
             downloads.activeLocalPlaylistID = nil
             sheetAccessibilityFocused = false
             // A failure is worth stating once, not again next week.
-            if case .failed = store.service.downloadState(song.videoId) {
+            if fromPlayer, case .failed = store.service.downloadState(song.videoId) {
                 store.service.dismissDownloadFailure(song.videoId)
             }
             AccessibilityNotification.ScreenChanged(nil).post()
@@ -247,7 +247,7 @@ extension SongActionsSheet {
             SheetDivider(color: palette.dividerColor, vertical: 6)
         }
 
-        SongDownloadRow(song: song, isOffline: isOffline, accent: palette.accentColor)
+        SongDownloadRow(song: song, isOffline: isOffline, accent: palette.accentColor, onStart: closeIfNotFromPlayer)
         SheetActionRow(
             symbol: AppSymbol.radio, label: tr(.startRadio), accent: palette.accentColor,
             identifier: "songActions.radio"
@@ -355,6 +355,10 @@ extension SongActionsSheet {
         resolvingLinks = true
         links = try? await model.repository.trackLinks(videoId: song.videoId)
         resolvingLinks = false
+    }
+
+    private func closeIfNotFromPlayer() {
+        if !fromPlayer { close() }
     }
 
     func close() {

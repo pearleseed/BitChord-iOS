@@ -140,6 +140,8 @@ extension AudioPlayerEngine {
     /// Queues the upcoming item on the session deck. Deferred until the current item's entry is on
     /// the deck; called again from there.
     func preloadUpcoming() {
+        // Inserting another item while changing gain or tempo can re-prime the playing tap.
+        if crossfade.defersPreload { return }
         guard let next = upcomingItem else {
             tasks.preload?.cancel()
             active.removeQueued()
@@ -162,20 +164,8 @@ extension AudioPlayerEngine {
             defer { if generation == self.preloadGeneration { self.preloadingItemID = nil } }
             do {
                 let entry = try await self.makeEntry(for: next, on: deck)
-                guard self.upcomingItem?.id == next.id, deck === self.active, deck.current === currentEntry else {
+                guard await self.prepareQueuedEntry(entry, itemID: next.id, on: deck, after: currentEntry) else {
                     return
-                }
-                if self.skipSilence,
-                    let target = self.skipSilenceState.maps[next.id]?.startPosition(
-                        policy: self.configuration.skipSilencePolicy)
-                {
-                    // Pre-seeked while queued, so the gapless advance lands past the silent intro.
-                    await entry.playerItem.seek(
-                        to: CMTime(seconds: target, preferredTimescale: 1_000), toleranceBefore: .zero,
-                        toleranceAfter: .zero)
-                    guard self.upcomingItem?.id == next.id, deck === self.active, deck.current === currentEntry else {
-                        return
-                    }
                 }
                 deck.enqueue(entry)
             } catch is CancellationError {
@@ -185,6 +175,21 @@ extension AudioPlayerEngine {
                 PlaybackLog.warning("preloading \(next.id) failed: \(error)", about: next.trackID, error: error)
             }
         }
+    }
+
+    private func prepareQueuedEntry(
+        _ entry: DeckEntry, itemID: String, on deck: PlaybackDeck, after currentEntry: DeckEntry
+    ) async -> Bool {
+        guard upcomingItem?.id == itemID, deck === active, deck.current === currentEntry else { return false }
+        if skipSilence,
+            let target = skipSilenceState.maps[itemID]?.startPosition(policy: configuration.skipSilencePolicy)
+        {
+            // Pre-seeked while queued, so the gapless advance lands past the silent intro.
+            await entry.playerItem.seek(
+                to: CMTime(seconds: target, preferredTimescale: 1_000), toleranceBefore: .zero, toleranceAfter: .zero)
+            return upcomingItem?.id == itemID && deck === active && deck.current === currentEntry
+        }
+        return true
     }
 
     // MARK: - Deck events

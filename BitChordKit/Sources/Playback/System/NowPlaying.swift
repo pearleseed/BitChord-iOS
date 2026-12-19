@@ -308,6 +308,15 @@ enum NowPlayingPlaceholderArtwork {
 final class NowPlayingArtworkLoader {
     private let session: URLSession
     private var task: Task<Void, Never>?
+    private var placeholder: (seed: String, artwork: MPMediaItemArtwork)?
+
+    func placeholderArtwork(for seed: String) -> MPMediaItemArtwork {
+        if let placeholder, placeholder.seed == seed { return placeholder.artwork }
+        let image = NowPlayingPlaceholderArtwork.artwork(seed: seed)
+        placeholder = (seed, image)
+        return image
+    }
+
     private(set) var loadedURL: URL?
     private(set) var artwork: MPMediaItemArtwork?
     /// A cover that could not be fetched or decoded: settled, so it is not retried on every
@@ -325,6 +334,7 @@ final class NowPlayingArtworkLoader {
     func load(_ url: URL?, completion: @escaping @MainActor (MPMediaItemArtwork?) -> Void) {
         guard url != loadedURL else { return }
         task?.cancel()
+        placeholder = nil
         loadedURL = url
         artwork = nil
         failedURL = nil
@@ -354,6 +364,7 @@ final class NowPlayingArtworkLoader {
     func cancel() {
         task?.cancel()
         task = nil
+        placeholder = nil
         loadedURL = nil
         artwork = nil
         failedURL = nil

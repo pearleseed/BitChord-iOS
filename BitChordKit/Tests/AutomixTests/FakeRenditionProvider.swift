@@ -5,6 +5,8 @@ import Foundation
 /// An in-memory playback cache: renditions per video id, and a record of what was asked of it.
 final class FakeRenditionProvider: AutomixRenditionProvider, @unchecked Sendable {
     private let lock = NSLock()
+    private var lookups = 0
+    var lookupCount: Int { lock.withLock { lookups } }
     private var byVideo: [String: [AutomixRendition]] = [:]
     private(set) var requestedHeads: [URL] = []
     private(set) var discarded: [String] = []
@@ -19,6 +21,7 @@ final class FakeRenditionProvider: AutomixRenditionProvider, @unchecked Sendable
     func renditions(of uri: URL) -> [AutomixRendition] {
         lock.lock()
         defer { lock.unlock() }
+        lookups += 1
         return byVideo[uri.automixQueryParameter("v") ?? ""] ?? []
     }
 
