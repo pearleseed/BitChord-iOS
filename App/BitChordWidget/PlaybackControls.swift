@@ -10,12 +10,12 @@ struct PlayPauseControlWidget: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: Self.kind) {
             ControlWidgetButton(action: TogglePlaybackIntent()) {
-                Label(SharedStrings.widgetPlay, systemImage: "playpause.fill")
+                Label(SharedStrings.widgetPlayPause, systemImage: "playpause.fill")
             }
         }
-        .displayName(LocalizedStringResource("widget_play", defaultValue: "Play"))
+        .displayName(SharedStrings.resource("widget_play_pause", defaultValue: "Play / Pause"))
         .description(
-            LocalizedStringResource(
+            SharedStrings.resource(
                 "widget_control_play_pause_description",
                 defaultValue: "Play or pause the current track."
             )
@@ -34,9 +34,9 @@ struct NextTrackControlWidget: ControlWidget {
                 Label(SharedStrings.widgetNext, systemImage: "forward.fill")
             }
         }
-        .displayName(LocalizedStringResource("widget_next", defaultValue: "Next"))
+        .displayName(SharedStrings.resource("widget_next", defaultValue: "Next"))
         .description(
-            LocalizedStringResource(
+            SharedStrings.resource(
                 "widget_control_next_description",
                 defaultValue: "Skip to the next track."
             )
@@ -55,9 +55,9 @@ struct LikeTrackControlWidget: ControlWidget {
                 Label(SharedStrings.like, systemImage: "heart")
             }
         }
-        .displayName(LocalizedStringResource("like", defaultValue: "Like"))
+        .displayName(SharedStrings.resource("like", defaultValue: "Like"))
         .description(
-            LocalizedStringResource(
+            SharedStrings.resource(
                 "widget_control_like_description",
                 defaultValue: "Like or unlike the current track."
             )

@@ -61,9 +61,8 @@ enum BrowseErrorText {
 /// (Browse.xcstrings) rather than as literals, so they can be translated like everything else.
 enum BrowseStrings {
     static func tr(_ key: String) -> String {
-        // Android shows these in English whatever the language, and so does this table (English
-        // only). An in-app language override looks in that language's .lproj, which has no Browse
-        // table, and would hand back the bare key; the English text is the fallback.
+        // Browse strings ship in Browse.xcstrings across all supported locales; keep the English
+        // table as a fallback when a key or override bundle is missing.
         let fallback = Self.english.localizedString(forKey: key, value: key, table: "Browse")
         return LanguageBundle.current.localizedString(forKey: key, value: fallback, table: "Browse")
     }
@@ -77,6 +76,8 @@ enum BrowseStrings {
     static var surpriseMe: String { tr("home_discover_surprise_me") }
     static var weeklyEyebrow: String { tr("home_weekly_eyebrow") }
     static var weeklyTitle: String { tr("home_weekly_title") }
+    static var weeklyAxisDay: String { tr("home_weekly_axis_day") }
+    static var weeklyAxisMinutes: String { tr("home_weekly_axis_minutes") }
     static var controlsVisibility: String { tr("home_controls_visibility") }
     static var controlsContentTypes: String { tr("home_controls_content_types") }
     static var controlsSectionOrder: String { tr("home_controls_section_order") }

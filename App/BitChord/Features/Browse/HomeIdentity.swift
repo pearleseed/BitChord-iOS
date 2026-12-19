@@ -214,8 +214,8 @@ struct HomeWeeklyHighlightsCard: View {
         Chart(highlights.days) { day in
             let isPeak = highlights.peakDay?.dayKey == day.dayKey && day.milliseconds > 0
             BarMark(
-                x: .value("Day", dayLabel(day.date)),
-                y: .value("Minutes", Double(day.milliseconds) / 60_000.0)
+                x: .value(BrowseStrings.weeklyAxisDay, dayLabel(day.date)),
+                y: .value(BrowseStrings.weeklyAxisMinutes, Double(day.milliseconds) / 60_000.0)
             )
             .cornerRadius(5)
             .foregroundStyle(isPeak ? AppTheme.prominentAction : AppTheme.prominentAction.opacity(0.38))

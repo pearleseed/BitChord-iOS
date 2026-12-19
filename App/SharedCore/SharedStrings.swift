@@ -44,8 +44,16 @@ enum SharedStrings {
         NSLocalizedString(key, tableName: "Localizable", bundle: bundle, value: fallback, comment: "")
     }
 
+    static func resource(
+        _ key: StaticString, defaultValue: String.LocalizationValue
+    ) -> LocalizedStringResource {
+        LocalizedStringResource(
+            key, defaultValue: defaultValue, table: "Localizable", bundle: .atURL(appBundle.bundleURL))
+    }
+
     static var widgetNothingPlayed: String { tr("widget_nothing_played", "Nothing played yet") }
     static var widgetPlay: String { tr("widget_play", "Play") }
+    static var widgetPlayPause: String { tr("widget_play_pause", "Play / Pause") }
     static var widgetPause: String { tr("widget_pause", "Pause") }
     static var widgetNext: String { tr("widget_next", "Next") }
     static var widgetPrevious: String { tr("widget_previous", "Previous") }

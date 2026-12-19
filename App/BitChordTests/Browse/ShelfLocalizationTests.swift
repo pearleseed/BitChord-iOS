@@ -34,13 +34,24 @@ final class ShelfLocalizationTests: XCTestCase {
         XCTAssertEqual(ShelfLocalization.cardSubtitle(""), "")
     }
 
-    /// Review fix: the four strings Android hard-codes in English live in an English-only table;
-    /// with the app's language set to one that table lacks, they showed as their bare keys
-    /// ("search_filter_all").
+    /// Browse.xcstrings ships all 16 locales; an unsupported override falls back cleanly to English.
     func testBrowseOwnStringsFallBackToEnglishUnderALanguageOverride() {
         let saved = LanguageBundle.override
         defer { LanguageBundle.override = saved }
-        for language in ["fr", "he", "en"] {
+
+        LanguageBundle.override = "fr"
+        XCTAssertEqual(BrowseStrings.filterLabel(.all), "Tout")
+        XCTAssertEqual(BrowseStrings.filterLabel(.videos), "Vidéos")
+        XCTAssertEqual(BrowseStrings.topResult, "Meilleur résultat")
+        XCTAssertEqual(BrowseStrings.sectionMore, "Plus")
+
+        LanguageBundle.override = "he"
+        XCTAssertEqual(BrowseStrings.filterLabel(.all), "הכול")
+        XCTAssertEqual(BrowseStrings.filterLabel(.videos), "סרטונים")
+        XCTAssertEqual(BrowseStrings.topResult, "התוצאה המובילה")
+        XCTAssertEqual(BrowseStrings.sectionMore, "עוד")
+
+        for language in ["en", "xx"] {
             LanguageBundle.override = language
             XCTAssertEqual(BrowseStrings.filterLabel(.all), "All", language)
             XCTAssertEqual(BrowseStrings.filterLabel(.videos), "Videos", language)

@@ -177,4 +177,90 @@ final class LocalizationTests: XCTestCase {
         XCTAssertEqual(BrowseStrings.sectionMore, "Thêm")
         XCTAssertEqual(DownloadsText.exportToFiles, "Xuất ra Tệp")
     }
+
+    func testBrowseCatalogResolvesAllKeysAcrossEveryShippedLanguage() {
+        let browseKeys = [
+            "home_content_albums", "home_content_artists", "home_content_discover",
+            "home_content_highlights", "home_content_playlists", "home_content_songs",
+            "home_controls_content_types", "home_controls_reorder", "home_controls_reset_order",
+            "home_controls_section_order", "home_controls_visibility",
+            "home_discover_afternoon_subtitle", "home_discover_afternoon_title",
+            "home_discover_evening_subtitle", "home_discover_evening_title",
+            "home_discover_eyebrow", "home_discover_morning_subtitle", "home_discover_morning_title",
+            "home_discover_night_subtitle", "home_discover_night_title",
+            "home_discover_surprise_me", "home_discover_weekend_subtitle", "home_discover_weekend_title",
+            "home_section_albums", "home_section_artists", "home_section_discover",
+            "home_section_library", "home_section_mixes", "home_section_playlists",
+            "home_section_quick_picks", "home_section_recents",
+            "home_weekly_active_days", "home_weekly_axis_day", "home_weekly_axis_minutes",
+            "home_weekly_eyebrow", "home_weekly_minutes", "home_weekly_peak", "home_weekly_title",
+            "search_filter_all", "search_filter_videos", "search_section_more", "search_top_result"
+        ]
+        for code in LanguageBundle.supported {
+            LanguageBundle.override = code
+            for key in browseKeys {
+                let value = BrowseStrings.tr(key)
+                XCTAssertFalse(value.isEmpty, "\(code):\(key)")
+                XCTAssertNotEqual(value, key, "\(code):\(key)")
+            }
+            XCTAssertFalse(BrowseStrings.weeklyAxisDay.isEmpty, code)
+            XCTAssertFalse(BrowseStrings.weeklyAxisMinutes.isEmpty, code)
+            XCTAssertTrue(BrowseStrings.weeklyMinutes(12).contains("12"), code)
+            XCTAssertTrue(BrowseStrings.weeklyActiveDays(4).contains("4"), code)
+            XCTAssertTrue(BrowseStrings.weeklyPeak("Mon").contains("Mon"), code)
+        }
+        LanguageBundle.override = "ja"
+        XCTAssertEqual(BrowseStrings.weeklyAxisDay, "曜日")
+        XCTAssertEqual(BrowseStrings.weeklyAxisMinutes, "分")
+    }
+
+    func testControlCenterStringsResolveFromAppBundleAcrossLocalesAndExtensionExists() throws {
+        struct ControlStringCase {
+            let key: StaticString
+            let fallback: String.LocalizationValue
+            let english: String
+            let german: String
+        }
+        let keys: [ControlStringCase] = [
+            ControlStringCase(
+                key: "widget_play_pause", fallback: "Play / Pause",
+                english: "Play / Pause", german: "Wiedergabe / Pause"),
+            ControlStringCase(
+                key: "widget_control_play_pause_description", fallback: "Play or pause the current track.",
+                english: "Play or pause the current track.", german: "Aktuellen Titel abspielen oder pausieren."),
+            ControlStringCase(
+                key: "widget_control_next_description", fallback: "Skip to the next track.",
+                english: "Skip to the next track.", german: "Zum nächsten Titel springen."),
+            ControlStringCase(
+                key: "widget_control_like_description", fallback: "Like or unlike the current track.",
+                english: "Like or unlike the current track.",
+                german: "Gefällt-mir-Markierung für den aktuellen Titel umschalten.")
+        ]
+        for entry in keys {
+            var enResource = SharedStrings.resource(entry.key, defaultValue: entry.fallback)
+            enResource.locale = Locale(identifier: "en")
+            XCTAssertEqual(String(localized: enResource), entry.english)
+
+            var deResource = SharedStrings.resource(entry.key, defaultValue: entry.fallback)
+            deResource.locale = Locale(identifier: "de")
+            XCTAssertEqual(String(localized: deResource), entry.german)
+        }
+        for (locale, expected) in [
+            ("en", "Play / Pause"), ("de", "Wiedergabe / Pause"),
+            ("vi", "Phát / Tạm dừng"), ("he", "הפעלה / השהיה"), ("ja", "再生 / 一時停止")
+        ] {
+            var resource = SharedStrings.resource("widget_play_pause", defaultValue: "Play / Pause")
+            resource.locale = Locale(identifier: locale)
+            XCTAssertEqual(String(localized: resource), expected, locale)
+        }
+        LanguageBundle.override = "vi"
+        XCTAssertEqual(SharedStrings.widgetPlayPause, "Phát / Tạm dừng")
+
+        if let plugInsURL = Bundle.main.builtInPlugInsURL {
+            let widgetAppex = plugInsURL.appendingPathComponent("BitChordWidgetExtension.appex")
+            XCTAssertTrue(FileManager.default.fileExists(atPath: widgetAppex.path))
+        }
+        let bundle = SharedStrings.appBundle
+        XCTAssertNotNil(bundle.path(forResource: "de", ofType: "lproj"))
+    }
 }
