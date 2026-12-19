@@ -15,11 +15,11 @@ Play your library offline, blend tracks with Automix and revisit your year in mu
 [![License](https://img.shields.io/github/license/pearleseed/BitChord-iOS?style=for-the-badge&labelColor=0d1117)](LICENSE)
 [![Platform](https://img.shields.io/badge/iOS-17%2B-0d1117?style=for-the-badge)](#requirements)
 
-[Install](#install) · [What’s new](#version-130) · [Features](#features) · [Build](#building-from-source) · [Credits](#credits)
+[Install](#install) · [What’s new](#version-131) · [Features](#features) · [Build](#building-from-source) · [Credits](#credits)
 
 </div>
 
-## Version 1.3.0
+## Version 1.3.1
 
 | Try it | Where to look |
 | --- | --- |
@@ -30,7 +30,7 @@ Play your library offline, blend tracks with Automix and revisit your year in mu
 | Follow a mix | Watch the waveform and smoother animated Canvas transitions during Automix. |
 | Control playback | Add the large Home Screen widget, Lock Screen widget or iOS 18 Control Center buttons. |
 
-[Release notes](CHANGELOG.md) · [Download 1.3.0](https://github.com/pearleseed/BitChord-iOS/releases/tag/v1.3.0)
+[Release notes](CHANGELOG.md) · [Download 1.3.1](https://github.com/pearleseed/BitChord-iOS/releases/tag/v1.3.1)
 
 ## Requirements
 

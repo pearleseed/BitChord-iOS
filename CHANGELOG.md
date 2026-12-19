@@ -1,5 +1,12 @@
 # Release notes
 
+## 1.3.1 (17) · December 19, 2026
+
+- **Data integrity:** Added strict complete-snapshot checks for Replay and Google Drive sync to prevent failed local reads from deleting remote months, improved recovery after interrupted restores, guarded DownloadLibrary loads and writes with restart recovery, and checked all path aliases before pruning shared files.
+- **Performance:** Batched Download All queue snapshots to avoid repeated encoding on the main thread, updated only changed SQLite library rows, stopped permanent/terminal read-ahead retries while scoping speculative refusals, skipped hidden Home weekly highlight queries, switched mini-player opening artwork stand-ins to memory-only retention, and loaded Offline Backup asynchronously with source and total byte size summaries.
+- **Home consistency:** Preserved visible and unknown items on mixed Home shelves across content-type toggles, skipped mix preview fetches when Songs are hidden while keeping playlist navigation available, and unified Recents classification across all localized titles.
+- **Localization & Control Center:** Completed all 42 Browse strings and weekly chart axis labels across all 16 languages, and localized iOS 18+ Control Center **Play / Pause**, **Next**, and **Like** labels and descriptions from the app bundle.
+
 ## 1.3.0 (16) · December 19, 2026
 
 - Redesigned **Home** with Mood & Genre quick-access chips, a paginated 3×3 Quick Picks grid, Play All song lists, circular Artist carousels, and Mix & Playlist preview cards with 3-track inline previews.
