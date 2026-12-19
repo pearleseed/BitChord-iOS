@@ -338,8 +338,14 @@ extension AudioStreamCache {
     /// warm-up where it had one before, is left alone; a different one replaces it outright, since
     /// on a run of skips only wherever the listener lands is worth chasing. See
     /// ``AudioCacheReadAhead`` for the rules the caller is expected to apply.
-    public func prefetch(_ upcoming: [AudioCachePrefetchItem]) async {
-        await readAhead.prefetch(upcoming)
+    /// Change the in-memory scope when the listener or source configuration changes.
+    public func prefetch(_ upcoming: [AudioCachePrefetchItem], scope: Int = 0) async {
+        await readAhead.prefetch(upcoming, scope: scope)
+    }
+
+    /// Warm an alternate source after a speculative lookup misses, under the alternate's own key.
+    public func warmPrefetchURL(_ key: AudioCacheKey, scope: Int, operation: @Sendable () async throws -> Void) async {
+        await readAhead.warmURL(key, scope: scope, operation: operation)
     }
 
     /// Nothing to read ahead for once playback stops. Resuming starts the fetch again rather than

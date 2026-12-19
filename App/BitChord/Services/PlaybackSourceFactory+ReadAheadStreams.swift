@@ -188,10 +188,6 @@ final class ReadAheadStreams: Sendable {
 /// under the sources' key (YouTube's stand-in). Found once, however often the cache asks (its
 /// whole-file pass retries); only a lookup that failed is asked again.
 final class LookAheadCopySource: AudioRangeDataSource, Sendable {
-    struct NoCopy: Error, CustomStringConvertible {
-        var description: String { "the look ahead found no copy of the sources' to fetch" }
-    }
-
     private struct State: Sendable {
         var finding: Task<any AudioRangeDataSource, Error>?
         var found: (any AudioRangeDataSource)?
@@ -210,7 +206,7 @@ final class LookAheadCopySource: AudioRangeDataSource, Sendable {
             if let finding = state.finding { return finding }
             let find = self.find
             let task = Task<any AudioRangeDataSource, Error> {
-                guard let source = try await find() else { throw NoCopy() }
+                guard let source = try await find() else { throw AudioCacheError.noCopy }
                 return source
             }
             state.finding = task
@@ -222,7 +218,7 @@ final class LookAheadCopySource: AudioRangeDataSource, Sendable {
         } catch {
             // A failed lookup is asked again on the cache's next retry; a copy that isn't the
             // sources' stays the answer, rather than a fresh race on every retry.
-            if !(error is NoCopy) {
+            if (error as? AudioCacheError) != .noCopy {
                 state.withLock { state in
                     if state.finding == task { state.finding = nil }
                 }

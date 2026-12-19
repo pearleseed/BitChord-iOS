@@ -1,5 +1,6 @@
 import BitChordCore
 import Foundation
+import StreamResolution
 
 // Ports AudioCache.prefetchQueue / fetchWhole / cacheWholeOnce / fetch.
 
@@ -61,11 +62,17 @@ actor AudioCacheReadAhead {
     /// Only a call that matches it in all three is the same plan; the same keys with a source that
     /// wasn't there before (a substitution pinned since) is a plan the old one never fetched for.
     private var pendingPlan: [PlanStep] = []
-    private var job: Task<Void, Never>?
+    private let clock: @Sendable () -> Date
+    private var scope = 0
+    /// Suppress speculative requests for five minutes, or until the resolution context changes.
+    private static let refusalLifetime: TimeInterval = 5 * 60
+    private var refusedAt: [AudioCacheKey: Date] = [:]
+    private(set) var job: Task<Void, Never>?
     private var warmedAt: [AudioCacheKey: ContinuousClock.Instant] = [:]
 
     init(store: AudioCacheStore, configuration: AudioStreamCache.Configuration) {
         self.store = store
+        self.clock = configuration.clock
         self.prefetchDelay = configuration.prefetchDelay
         self.retryDelay = configuration.retryDelay
         self.stagger = configuration.queueWarmUpStagger
@@ -73,9 +80,23 @@ actor AudioCacheReadAhead {
 
     var target: AudioCacheKey? { pendingPlan.first?.key }
 
-    func prefetch(_ upcoming: [AudioCachePrefetchItem]) {
+    private func refreshScope(_ scope: Int) -> Set<AudioCacheKey> {
+        if self.scope != scope {
+            cancel()
+            self.scope = scope
+            refusedAt.removeAll()
+            warmedAt.removeAll()
+        }
+        let now = clock()
+        let expired = refusedAt.filter { !(0..<Self.refusalLifetime).contains(now.timeIntervalSince($0.value)) }.keys
+        for key in expired { refusedAt[key] = nil }
+        return Set(expired)
+    }
+
+    func prefetch(_ upcoming: [AudioCachePrefetchItem], scope: Int) {
+        let expired = refreshScope(scope)
         let plan = upcoming.map { PlanStep(key: $0.key, fetchesBytes: $0.source != nil, warmsURL: $0.warmUp != nil) }
-        if plan == pendingPlan { return }
+        if plan == pendingPlan, !plan.contains(where: { expired.contains($0.key) }) { return }
         pendingPlan = plan
         job?.cancel()
         guard let next = upcoming.first else {
@@ -88,11 +109,15 @@ actor AudioCacheReadAhead {
         let warm = Array(upcoming.prefix(Self.queueLookahead + 1).dropFirst(cacheBytes ? 1 : 0))
         job = Task {
             await withTaskGroup(of: Void.self) { group in
-                if let source = next.source {
+                if let source = next.source, refusedAt[next.key] == nil {
                     group.addTask {
                         await TrackLog.about(next.key.trackID) {
                             guard (try? await Task.sleep(for: delay)) != nil else { return }
-                            await self.fetch(next.key, range: 0..<Self.preloadBytes, source: source)
+                            if await self.attemptFetch(
+                                next.key, range: 0..<Self.preloadBytes, source: source, speculative: true)
+                            {
+                                return
+                            }
                             await self.fetchWhole(next.key, source: source)
                         }
                     }
@@ -101,16 +126,8 @@ actor AudioCacheReadAhead {
                     guard (try? await Task.sleep(for: min(delay, Self.warmUpDelay))) != nil else { return }
                     for item in warm {
                         guard !Task.isCancelled else { return }
-                        if let warmUp = item.warmUp, !(await self.isWarm(item.key)) {
-                            do {
-                                // Filed under the track it warms, not the one playing.
-                                try await TrackLog.about(item.key.trackID) { try await warmUp() }
-                                await self.noteWarmed(item.key)
-                            } catch {
-                                TrackLog.d(
-                                    AudioCacheStore.category, "queue warm-up skipped \(item.key): \(error)",
-                                    about: item.key.trackID)
-                            }
+                        if let warmUp = item.warmUp {
+                            await self.warmURL(item.key, scope: scope, operation: warmUp)
                         }
                         guard (try? await Task.sleep(for: stagger)) != nil else { return }
                     }
@@ -119,12 +136,41 @@ actor AudioCacheReadAhead {
         }
     }
 
+    func warmURL(_ key: AudioCacheKey, scope: Int, operation: @Sendable () async throws -> Void) async {
+        guard self.scope == scope, !Task.isCancelled, !isWarm(key) else { return }
+        do {
+            try await TrackLog.about(key.trackID) { try await operation() }
+            if self.scope == scope { noteWarmed(key) }
+        } catch {
+            if self.scope == scope { noteFailure(error, for: key) }
+            TrackLog.d(AudioCacheStore.category, "queue warm-up skipped \(key): \(error)", about: key.trackID)
+        }
+    }
+
+    private static func isTerminalStop(_ error: Error) -> Bool {
+        switch error as? AudioCacheError {
+        case .noCopy, .notProgressive: return true
+        default: return false
+        }
+    }
+
+    private func shouldStopSpeculative(_ error: Error) -> Bool {
+        Self.isTerminalStop(error) || (error as? StreamResolutionError)?.isPermanent == true
+    }
+
+    private func noteFailure(_ error: Error, for key: AudioCacheKey) {
+        guard !Task.isCancelled, (error as? StreamResolutionError)?.isPermanent == true else { return }
+        refusedAt[key] = clock()
+    }
+
     private func isWarm(_ key: AudioCacheKey) -> Bool {
+        if refusedAt[key] != nil { return true }
         guard let timestamp = warmedAt[key] else { return false }
         return timestamp.duration(to: .now) < Self.warmUpFreshness
     }
 
     private func noteWarmed(_ key: AudioCacheKey) {
+        guard !Task.isCancelled else { return }
         // Bounded by the queue depth in practice; the sweep only stops a long session collecting keys.
         warmedAt = warmedAt.filter { $0.value.duration(to: .now) < Self.warmUpFreshness }
         warmedAt[key] = .now
@@ -149,36 +195,72 @@ actor AudioCacheReadAhead {
                     AudioCacheStore.category, "\(key) is no longer the read-ahead target; stopping", about: key.trackID)
                 return
             }
-            if await cacheWholeOnce(key, source: source, onlyWhileTarget: true) { return }
-            guard (try? await Task.sleep(for: retryDelay)) != nil else { return }
+            guard refusedAt[key] == nil else { return }
+            switch await cacheWholeAttempt(key, source: source, onlyWhileTarget: true) {
+            case .done, .stop: return
+            case .retry: break
+            }
+            guard refusedAt[key] == nil, (try? await Task.sleep(for: retryDelay)) != nil else { return }
         }
         TrackLog.d(AudioCacheStore.category, "stopped short of caching \(key) in full", about: key.trackID)
     }
 
+    private enum WholeAttempt { case done, retry, stop }
+
     /// True once every range of `key` is on disk.
     func cacheWholeOnce(_ key: AudioCacheKey, source: any AudioRangeDataSource, onlyWhileTarget: Bool) async -> Bool {
-        guard let total = try? await store.contentInfo(for: key, source: source).contentLength else { return false }
+        await cacheWholeAttempt(key, source: source, onlyWhileTarget: onlyWhileTarget) == .done
+    }
+
+    private func cacheWholeAttempt(
+        _ key: AudioCacheKey, source: any AudioRangeDataSource, onlyWhileTarget: Bool
+    ) async -> WholeAttempt {
+        let total: Int64
+        do {
+            total = try await store.contentInfo(for: key, source: source).contentLength
+        } catch {
+            if onlyWhileTarget {
+                noteFailure(error, for: key)
+                if shouldStopSpeculative(error) { return .stop }
+            }
+            return .retry
+        }
         var position: Int64 = 0
         while position < total {
             // Checked per chunk, not once per pass: a long track can have the queue move on
             // partway through.
-            if onlyWhileTarget, target != key { return false }
-            if Task.isCancelled { return false }
+            if onlyWhileTarget, target != key { return .retry }
+            if Task.isCancelled { return .stop }
             let length = min(Self.chunkBytes, total - position)
             if await store.cachedBytes(key, position: position, length: length) < length {
-                await fetch(key, range: position..<(position + length), source: source)
-                if await store.cachedBytes(key, position: position, length: length) < length { return false }
+                if await attemptFetch(
+                    key, range: position..<(position + length), source: source, speculative: onlyWhileTarget)
+                {
+                    return .stop
+                }
+                if await store.cachedBytes(key, position: position, length: length) < length { return .retry }
             }
             position += length
         }
-        return true
+        return .done
     }
 
     /// Pulls `range` of `key` into the cache; only the gaps are fetched. Failures are logged:
     /// expected on a skip, and never worth failing playback over. `exact` stops at the end of the
     /// range rather than lingering on (see ``AudioCacheStore/fill(_:range:source:info:exact:)``).
-    func fetch(_ key: AudioCacheKey, range: Range<Int64>, source: any AudioRangeDataSource, exact: Bool = false) async {
-        guard !range.isEmpty else { return }
+    func fetch(
+        _ key: AudioCacheKey, range: Range<Int64>, source: any AudioRangeDataSource, exact: Bool = false,
+        speculative: Bool = false
+    ) async {
+        _ = await attemptFetch(key, range: range, source: source, exact: exact, speculative: speculative)
+    }
+
+    /// Returns true when a speculative pass should stop instead of retrying.
+    private func attemptFetch(
+        _ key: AudioCacheKey, range: Range<Int64>, source: any AudioRangeDataSource, exact: Bool = false,
+        speculative: Bool = false
+    ) async -> Bool {
+        guard !range.isEmpty else { return false }
         let started = ContinuousClock.now
         // Read-ahead is the app's largest consumer of bandwidth and, unlogged, its most invisible.
         TrackLog.d(
@@ -187,9 +269,9 @@ actor AudioCacheReadAhead {
         do {
             let info = try await store.contentInfo(for: key, source: source)
             // A re-resolve can shrink the file under a pass planned against the old length.
-            guard range.lowerBound < info.contentLength else { return }
+            guard range.lowerBound < info.contentLength else { return false }
             let clamped = range.lowerBound..<min(range.upperBound, info.contentLength)
-            guard !clamped.isEmpty else { return }
+            guard !clamped.isEmpty else { return false }
             try await store.fill(key, range: clamped, source: source, info: info, exact: exact)
             let elapsed = ContinuousClock.now - started
             TrackLog.d(
@@ -199,8 +281,11 @@ actor AudioCacheReadAhead {
                  \(elapsed.components.seconds * 1_000 + elapsed.components.attoseconds / 1_000_000_000_000_000)ms
                 """,
                 about: key.trackID)
+            return false
         } catch {
+            if speculative { noteFailure(error, for: key) }
             TrackLog.d(AudioCacheStore.category, "read-ahead stopped for \(key): \(error)", about: key.trackID)
+            return speculative && (Task.isCancelled || shouldStopSpeculative(error))
         }
     }
 }

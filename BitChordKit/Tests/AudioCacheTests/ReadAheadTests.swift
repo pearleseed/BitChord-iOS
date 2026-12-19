@@ -7,7 +7,7 @@ import XCTest
 /// prefetchQueue: the next track's bytes in full, the one after warmed only, a queue change
 /// replacing the job, and nothing for tracks read-ahead must not write.
 final class ReadAheadTests: XCTestCase {
-    private final class Calls: @unchecked Sendable {
+    final class Calls: @unchecked Sendable {
         private let lock = NSLock()
         private var names: [String] = []
         func record(_ name: String) { lock.withLock { names.append(name) } }

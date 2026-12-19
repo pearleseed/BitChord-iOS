@@ -94,6 +94,8 @@ final class PlaybackSourceFactory {
     /// The streams read-ahead's source race found for the tracks ahead (Direct source stream's
     /// Queue only), played by the track each was found for.
     let readAheadStreams = ReadAheadStreams()
+    /// Session-local identity for speculative stream resolutions.
+    var readAheadScope: () -> Int = { 0 }
     /// How long a row the queue has reached (a skip, an advance) waits for its look ahead,
     /// counted from when the lookup started (Android `DirectSourceGate.LOOKUP_TIMEOUT_MS`).
     var lookupJoinWait: Duration = .seconds(15)

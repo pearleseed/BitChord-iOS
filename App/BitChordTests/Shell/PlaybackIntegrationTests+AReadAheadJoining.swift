@@ -3,6 +3,7 @@ import AudioCache
 import Automix
 import BitChordCore
 import Foundation
+import InnerTube
 import ListenTogether
 import Observation
 import Playback
@@ -253,5 +254,47 @@ extension ReadAheadWiringTests {
         XCTAssertEqual(
             factory.facts.stream(for: factory.engineItemID(for: song))?.origin, .addon,
             "and starts on the sources' copy")
+    }
+
+    func testQueueOnlyNonNextAndMeteredItemsUseSubstituteKeyAndScopeChangesOnConfig() async throws {
+        let (factory, _, _, _) = try queueOnlyFactoryServingAFile("keyScope")
+        factory.isUnmetered = { false }
+        let first = Song(videoId: "scopeFirst", title: "First", artist: "Artist", durationText: "0:20")
+        let second = Song(videoId: "scopeSecond", title: "Second", artist: "Artist", durationText: "0:20")
+        let meteredItems = factory.prefetchItems(for: [first, second])
+        XCTAssertEqual(
+            meteredItems.map(\.key),
+            [
+                AudioCacheKey.substitute(videoId: first.videoId, atmosAllowed: true),
+                AudioCacheKey.substitute(videoId: second.videoId, atmosAllowed: true)
+            ])
+
+        factory.fallBackToYouTube(first)
+        let refusedItems = factory.prefetchItems(for: [first, second])
+        XCTAssertEqual(
+            refusedItems.map(\.key),
+            [
+                AudioCacheKey.youtube(videoId: first.videoId),
+                AudioCacheKey.substitute(videoId: second.videoId, atmosAllowed: true)
+            ])
+
+        var launch = AppLaunchOptions()
+        launch.restoresQueue = false
+        launch.integratesWithSystem = false
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "bitchord.scope.\(UUID().uuidString)"))
+        let model = AppModel(
+            settings: makeTestSettings(),
+            likeState: LikeState(),
+            searchHistory: SearchHistory(defaults: defaults),
+            network: NetworkMonitor(),
+            innerTube: InnerTubeClient(),
+            audioCache: nil,
+            launch: launch
+        )
+        let engine = model.engine
+        addTeardownBlock { @MainActor in engine.shutdown() }
+        let initialScope = model.player.sources.readAheadScope()
+        model.settings.dolbyAtmos.toggle()
+        XCTAssertNotEqual(model.player.sources.readAheadScope(), initialScope)
     }
 }

@@ -275,6 +275,16 @@ final class AppModel {
 extension AppModel {
     func wireCoordinatorLinks() {
         let sources = playbackCoordinator.sources
+        sources.readAheadScope = { [weak self] in
+            guard let self else { return 0 }
+            var scope = Hasher()
+            scope.combine(self.accounts.listenerKey)
+            scope.combine(self.sourceRegistry.configs)
+            scope.combine(self.settings.premiumAudioEnabled(for: self.accounts.listenerKey))
+            scope.combine(self.settings.dolbyAtmos)
+            scope.combine(self.player.sources.request())
+            return scope.finalize()
+        }
         sources.savedFile = { [weak self] song in self?.savedFile(for: song) }
         sources.forgetMissing = { [weak self] song in self?.downloadLibrary.forgetMissing(song.videoId) }
         sources.networkSource = { [weak self] song in self?.networkSource(for: song) }

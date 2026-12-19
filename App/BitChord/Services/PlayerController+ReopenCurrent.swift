@@ -185,7 +185,8 @@ extension PlayerController {
         // same rows (Queue only's whole next-track copy needs an unmetered one), so a change in
         // either re-plans it.
         return [
-            "playing:\(engine.playWhenReady)", "unmetered:\(sources.isUnmetered())",
+            "scope:\(sources.readAheadScope())", "playing:\(engine.playWhenReady)",
+            "unmetered:\(sources.isUnmetered())",
             "direct:\(settings.directSourceStream)", Self.itemID(for: current)
         ]
             + state.upcoming.prefix(AudioStreamCache.queueDepth).map(Self.itemID(for:))
@@ -202,11 +203,12 @@ extension PlayerController {
             queue.state.currentSong != nil && engine.playWhenReady
             ? Array(queue.state.upcoming.prefix(AudioStreamCache.queueDepth))
             : []
+        let scope = sources.readAheadScope()
         let items = songs.isEmpty ? [] : sources.prefetchItems(for: songs)
         let previous = readAheadJob
         readAheadJob = Task {
             _ = await previous?.value
-            await cache.prefetch(items)
+            await cache.prefetch(items, scope: scope)
         }
     }
 

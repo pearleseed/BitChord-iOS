@@ -161,6 +161,8 @@ public enum AudioCacheError: Error, Equatable, Sendable, CustomStringConvertible
     case badResponse(String)
     /// The stream is HLS, which is a playlist rather than one file and can't be cached by range.
     case notProgressive
+    /// Read-ahead found no substitute copy to store under this entry's key.
+    case noCopy
 
     public var description: String {
         switch self {
@@ -172,6 +174,7 @@ public enum AudioCacheError: Error, Equatable, Sendable, CustomStringConvertible
             return "HTTP \(code) from \(url.host() ?? String(url.absoluteString.prefix(120)))"
         case .badResponse(let reason): return "unusable response: \(reason)"
         case .notProgressive: return "HLS streams are not cached"
+        case .noCopy: return "no substitute copy to cache"
         }
     }
 }

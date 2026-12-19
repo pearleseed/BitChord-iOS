@@ -39,7 +39,7 @@ extension PlaybackSourceFactory {
     ///
     /// A row whose copy above YouTube broke (``fallBackToYouTube(_:)``) only has YouTube's URL warmed.
     func prefetchItems(for songs: [Song]) -> [AudioCachePrefetchItem] {
-        guard cache != nil else { return [] }
+        guard let cache else { return [] }
         let request = request()
         let needsSource = !canSubstitute(request)
         if request.waitsForSources, !needsSource { return [] }
@@ -52,7 +52,7 @@ extension PlaybackSourceFactory {
         let session = self.session
         let atmos = atmosAllowed()
         let readAheadStreams = self.readAheadStreams
-        let cache = self.cache
+        let scope = readAheadScope()
         let segmented = self.segmented
         let soundingWait = self.soundingWait
         let unmetered = isUnmetered()
@@ -112,7 +112,7 @@ extension PlaybackSourceFactory {
                     } then: { stream in
                         // Its opening onto disk where the open reads it, so a skip onto the track
                         // plays the sources' copy from the first byte.
-                        guard let cache, !stream.belowRequest, let source = await copySource(stream) else { return }
+                        guard !stream.belowRequest, let source = await copySource(stream) else { return }
                         await cache.warmRange(copyKey, source: source, range: 0..<PlaybackSourceFactory.openingBytes)
                     }
                     return lookup.task
@@ -173,7 +173,7 @@ extension PlaybackSourceFactory {
                         guard
                             let kept = readAheadStreams.stream(for: song.videoId, request: request, atmosAllowed: atmos)
                         else {
-                            _ = try? await warmer.resolveStream(for: song, request: request)
+                            await cache.warmPrefetchURL(key, scope: scope, operation: warmUp)
                             return nil
                         }
                         return await copySource(kept)
@@ -182,7 +182,8 @@ extension PlaybackSourceFactory {
                 }
             }
             guard needsSource, !wantsPremium else {
-                return AudioCachePrefetchItem(key: key, source: nil, warmUp: warmUp)
+                return AudioCachePrefetchItem(
+                    key: request.readsAheadFromSources && !refused ? copyKey : key, source: nil, warmUp: warmUp)
             }
             // YouTube's next track: its first bytes wait for the playing track's start too, not just
             // read-ahead's own 2 s grace.
