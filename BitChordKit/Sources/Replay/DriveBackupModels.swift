@@ -372,8 +372,9 @@ public enum DriveBackupWire {
         return (canonical, compressed, ReplayBucketMath.hash(canonical))
     }
 
-    public static func decodeBucket(_ compressedData: Data) throws -> ReplayStoredBucket {
+    public static func decodeBucket(_ compressedData: Data, expectedHash: String? = nil) throws -> ReplayStoredBucket {
         let raw = try DriveGzip.decompress(compressedData)
+        if let expectedHash, ReplayBucketMath.hash(raw) != expectedHash { throw DriveAPIError.corruptArchive }
         let bucket: ReplayStoredBucket
         do {
             bucket = try JSONDecoder().decode(ReplayStoredBucket.self, from: raw)

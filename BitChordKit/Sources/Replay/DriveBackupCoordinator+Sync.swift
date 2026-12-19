@@ -189,9 +189,15 @@ extension DriveBackupCoordinator {
         var uploaded = 0
 
         if push {
-            let ownBuckets = stats.exportAll().sorted { $0.month < $1.month }
+            let (ownBuckets, removed) = try stats.pushSnapshot()
             let remoteOwn = listing.months[deviceId] ?? [:]
+            let expired = ReplaySyncPlanner.expired(local: Set(ownBuckets.map(\.month)), remote: Set(remoteOwn.keys))
             var hashes: [String: String] = [:]
+            if let file = listing.manifests[deviceId] {
+                let bytes = try await api.download(accessToken: token, id: file.id)
+                let previous = try DriveBackupWire.decodeManifest(bytes, expectedDeviceId: deviceId)
+                hashes = ReplaySyncPlanner.retained(previous: previous.months, removed: removed, expired: expired)
+            }
 
             for (index, bucket) in ownBuckets.enumerated() {
                 try Task.checkCancellation()
@@ -210,11 +216,6 @@ extension DriveBackupCoordinator {
                     existingId: remoteOwn[bucket.month]?.id
                 )
                 uploaded += 1
-            }
-
-            let localMonthSet = Set(hashes.keys)
-            for (remoteMonth, file) in remoteOwn where !localMonthSet.contains(remoteMonth) {
-                try await api.delete(accessToken: token, id: file.id)
             }
 
             onStep(.uploading(done: ownBuckets.count, total: ownBuckets.count))
@@ -240,6 +241,12 @@ extension DriveBackupCoordinator {
                 existingId: listing.manifests[deviceId]?.id
             )
             me.adoptedManifestAt = written.modifiedAt
+            for month in expired {
+                try Task.checkCancellation()
+                if let file = remoteOwn[month] {
+                    try await api.delete(accessToken: token, id: file.id)
+                }
+            }
             listing = DriveListing(files: try await api.listAll(accessToken: token))
         }
 
@@ -267,8 +274,7 @@ extension DriveBackupCoordinator {
         )
 
         progress = .running(.restoring)
-        try BackupRestorePolicy.applyWithRollback(
-            validated: true,
+        try await BackupRestorePolicy.restoreOffMain(
             confirmed: confirmed,
             listening: downloaded.buckets,
             settingsValues: downloaded.manifest.settings,
@@ -306,7 +312,7 @@ extension DriveBackupCoordinator {
         let manifestData = try await api.download(accessToken: token, id: manifestFile.id)
         let manifest = try DriveBackupWire.decodeManifest(manifestData, expectedDeviceId: deviceId)
         let monthFiles = listing.months[deviceId] ?? [:]
-        let months = manifest.months.keys.filter { monthFiles[$0] != nil }.sorted()
+        let months = manifest.months.keys.sorted()
 
         var decodedBuckets: [ReplayStoredBucket] = []
         decodedBuckets.reserveCapacity(months.count)
@@ -317,7 +323,7 @@ extension DriveBackupCoordinator {
                 throw DriveAPIError.corruptArchive
             }
             let compressed = try await api.download(accessToken: token, id: file.id, expectedBytes: file.sizeBytes)
-            let bucket = try DriveBackupWire.decodeBucket(compressed)
+            let bucket = try DriveBackupWire.decodeBucket(compressed, expectedHash: manifest.months[month])
             guard bucket.month == month else {
                 throw DriveAPIError.corruptArchive
             }

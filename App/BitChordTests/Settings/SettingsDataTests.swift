@@ -42,11 +42,11 @@ final class SettingsBackupTests: XCTestCase {
 
         let phoneB = makeSettingsTestSettings()
         let statsB = makeStats()
-        let summary = try SettingsBackup(settings: phoneB, stats: statsB, searchHistory: history()).restore(
+        let summary = try await SettingsBackup(settings: phoneB, stats: statsB, searchHistory: history()).importArchive(
             from: exported.data)
         XCTAssertEqual(summary.months, 2)
         XCTAssertEqual(summary.from, "2.0")
-        XCTAssertEqual(statsB.exportAll().map(\.month).sorted(), ["2026-08", "2026-09"])
+        XCTAssertEqual(try statsB.exportAll().map(\.month).sorted(), ["2026-08", "2026-09"])
         XCTAssertEqual(phoneB.crossfadeSeconds, 7)
         XCTAssertEqual(phoneB.themeMode, .light)
         XCTAssertEqual(phoneB.lastfmSessionKey, "")
@@ -63,7 +63,7 @@ final class SettingsBackupTests: XCTestCase {
         let result = Result { try backup.restore(from: Data("{\"hello\":1}".utf8)) }
         guard case .failure = result else { return XCTFail("a non-backup must be refused") }
         XCTAssertEqual(settings.crossfadeSeconds, 4)
-        XCTAssertEqual(stats.exportAll().map(\.month), ["2026-07"])
+        XCTAssertEqual(try stats.exportAll().map(\.month), ["2026-07"])
         XCTAssertEqual(
             SettingsBackup.importStatus(result.map { $0 }),
             tr(.importFailed(tr(.backupErrorNotBitchord))))
@@ -97,7 +97,7 @@ final class SettingsBackupTests: XCTestCase {
         let after = try await backup.export().data
         XCTAssertEqual(after, before)
         XCTAssertEqual(settings.crossfadeSeconds, 5)
-        XCTAssertEqual(stats.exportAll().map(\.month), ["2026-08"])
+        XCTAssertEqual(try stats.exportAll().map(\.month), ["2026-08"])
     }
 
     func testMidRestoreFailureRollsBackStatsAndSettings() throws {
@@ -119,7 +119,7 @@ final class SettingsBackupTests: XCTestCase {
             try backup.restore(from: incoming, confirmed: true, applySettings: { _ in throw SimulatedError.boom })
         )
         XCTAssertEqual(settings.crossfadeSeconds, 6)
-        XCTAssertEqual(stats.exportAll().map(\.month), ["2026-08"])
+        XCTAssertEqual(try stats.exportAll().map(\.month), ["2026-08"])
     }
 
     func testTheDocumentCarriesTheBytes() throws {

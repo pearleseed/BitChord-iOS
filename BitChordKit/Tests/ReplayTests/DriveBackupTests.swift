@@ -420,6 +420,21 @@ final class DriveBackupTests: XCTestCase {
 
     // MARK: - Gzip
 
+    @MainActor func testBrokenMonthAbortsBeforeAnyDriveMutation() async throws {
+        let h = try makeHarness()
+        try h.stats.importAll([ReplayStoredBucket(month: "2026-07"), ReplayStoredBucket(month: "2026-08")])
+        try await h.coordinator.completeSignIn(accessToken: "tok")
+        let db = try XCTUnwrap(h.stats.openDatabase())
+        let puts = await h.api.putCallCount
+        let before = await h.api.filesByName.mapValues(\.data)
+        try db.execute("UPDATE replay_months SET payload = X'00' WHERE month_key = '2026-07'")
+        if case .failed = await h.coordinator.syncNow() {} else { XCTFail("Expected incomplete snapshot") }
+        let after = await h.api.filesByName.mapValues(\.data)
+        let total = await h.api.putCallCount
+        XCTAssertEqual(total, puts)
+        XCTAssertTrue(before == after)
+    }
+
     func testGzipRoundTripAndCorruptRejection() throws {
         let original = Data(String(repeating: "BitChord replay listening data 2026-08\n", count: 50).utf8)
         let compressed = try DriveGzip.compress(original)
@@ -777,7 +792,7 @@ final class DriveBackupTests: XCTestCase {
         XCTAssertEqual(outcome, .needsSignIn)
         XCTAssertTrue(h.coordinator.settings.needsSignIn)
         XCTAssertEqual(h.appSettings.crossfadeSeconds, 8)
-        XCTAssertEqual(h.stats.exportAll().map(\.month), ["2026-08"])
+        XCTAssertEqual(try h.stats.exportAll().map(\.month), ["2026-08"])
     }
 
     // MARK: - Restore, Cancel, Corrupt Archive, Rollback & Drive Defaults Isolation
@@ -820,7 +835,7 @@ final class DriveBackupTests: XCTestCase {
         let cancelled = await h.coordinator.restore(as: remoteDevice, confirmed: false)
         XCTAssertNil(cancelled)
         XCTAssertEqual(h.appSettings.crossfadeSeconds, 4)
-        XCTAssertEqual(h.stats.exportAll().map(\.month), ["2026-08"])
+        XCTAssertEqual(try h.stats.exportAll().map(\.month), ["2026-08"])
 
         // 2. Confirmed restore of corrupt month fails cleanly and leaves local state intact.
         let failed = await h.coordinator.restore(as: remoteDevice, confirmed: true)
@@ -830,8 +845,8 @@ final class DriveBackupTests: XCTestCase {
             XCTFail("Expected restore failure for corrupt gzip archive, got \(String(describing: failed))")
         }
         XCTAssertEqual(h.appSettings.crossfadeSeconds, 4)
-        XCTAssertEqual(h.stats.exportAll().map(\.month), ["2026-08"])
-        XCTAssertEqual(h.stats.exportAll().first?.tracks.first?.id, "local")
+        XCTAssertEqual(try h.stats.exportAll().map(\.month), ["2026-08"])
+        XCTAssertEqual(try h.stats.exportAll().first?.tracks.first?.id, "local")
     }
 
     @MainActor
@@ -854,7 +869,7 @@ final class DriveBackupTests: XCTestCase {
             ownerInstall: "inst-old",
             updatedAt: 1_749_500_000_000,
             versionName: "1.5",
-            months: ["2026-07": "hash"],
+            months: ["2026-07": try DriveBackupWire.encodeBucket(remoteBucket).hash],
             settings: ["crossfade_seconds": .int(9), "theme_mode": .string("LIGHT")]
         )
         try await h.api.seedManifest(remoteManifest)
@@ -881,7 +896,7 @@ final class DriveBackupTests: XCTestCase {
         }
         XCTAssertEqual(h.appSettings.crossfadeSeconds, 9)
         XCTAssertEqual(h.appSettings.themeMode, .light)
-        XCTAssertEqual(h.stats.exportAll().map(\.month), ["2026-07"])
+        XCTAssertEqual(try h.stats.exportAll().map(\.month), ["2026-07"])
 
         // Dedicated UserDefaults + Keychain isolation: Drive sign-in, schedule, cellular toggle,
         // and Keychain token survive wholesale AppSettings restore!
@@ -1046,7 +1061,7 @@ final class DriveBackupTests: XCTestCase {
         await h.coordinator.remove(device: ownDevice)
         XCTAssertEqual(h.coordinator.settings.frequency, .off)
         XCTAssertEqual(h.coordinator.settings.lastSyncAt, 0)
-        XCTAssertEqual(h.stats.exportAll().map(\.month), ["2026-08"])
+        XCTAssertEqual(try h.stats.exportAll().map(\.month), ["2026-08"])
         let ownManifestAfter = await h.api.storedData(named: DriveBackupWire.manifestFileName(deviceId: ownId))
         XCTAssertNil(ownManifestAfter)
     }
@@ -1298,8 +1313,18 @@ final class DriveBackupTests: XCTestCase {
         } else {
             XCTFail("Expected restore failure for mismatched bucket month, got \(String(describing: result))")
         }
-        XCTAssertEqual(h.stats.exportAll().map(\.month), ["2026-08"])
-        XCTAssertEqual(h.stats.exportAll().first?.tracks.map(\.id), ["local-1"])
+        XCTAssertEqual(try h.stats.exportAll().map(\.month), ["2026-08"])
+        XCTAssertEqual(try h.stats.exportAll().first?.tracks.map(\.id), ["local-1"])
+
+        // A replacement month uploaded before a manifest interruption has the
+        // right key but does not belong to the last committed snapshot.
+        let uncommitted = try DriveBackupWire.encodeBucket(ReplayStoredBucket(month: "2026-08"))
+        await h.api.seedMonth(deviceId: "bad-device", month: "2026-08", data: uncommitted.compressed)
+        if case .failed = await h.coordinator.restore(as: remoteDevice, confirmed: true) {
+            XCTAssertEqual(try h.stats.exportAll(), [localBucket])
+        } else {
+            XCTFail("Expected manifest hash mismatch")
+        }
     }
 
     @MainActor

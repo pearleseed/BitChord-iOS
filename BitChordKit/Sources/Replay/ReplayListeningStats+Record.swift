@@ -16,8 +16,17 @@ extension ReplayListeningStats {
     }
 
     public func replayRecord(_ song: Song, playedMs: Int64, countsAsPlay: Bool, at date: Date) {
+        mutationLock.lock()
+        defer { mutationLock.unlock() }
         if playedMs <= 0 && !countsAsPlay { return }
         if song.videoId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return }
+        do {
+            try recoverIfNeeded()
+        } catch {
+            let sample = PendingSample(song: song, milliseconds: playedMs, counts: countsAsPlay, date: date)
+            state.withLock { $0.pendingSamples.append(sample) }
+            return
+        }
         let month = ReplayMonth(date, calendar: calendar)
         preloadBucketIfNeeded(month)
         let needsMonthPrune = state.withLock { state -> Bool in
@@ -88,6 +97,13 @@ extension ReplayListeningStats {
     }
 
     public func noteMetadata(_ song: Song) {
+        mutationLock.lock()
+        defer { mutationLock.unlock() }
+        guard (try? recoverIfNeeded()) != nil else { return }
+        updateMetadata(song)
+    }
+
+    private func updateMetadata(_ song: Song) {
         let keysToLoad = months()
         for month in keysToLoad {
             preloadBucketIfNeeded(month)
@@ -146,6 +162,9 @@ extension ReplayListeningStats {
     }
 
     public func replayFlush() {
+        mutationLock.lock()
+        defer { mutationLock.unlock() }
+        guard (try? recoverIfNeeded()) != nil else { return }
         ioQueue.sync {
             ensureDiskPreparedOnIOQueue()
             let dirtyKeys = state.withLock { state -> [String] in
@@ -410,30 +429,22 @@ extension ReplayListeningStats {
         return bucket
     }
 
-    /// The month on disk, or nil when it has no record or is corrupt. Throws when a legacy file
-    /// is there but can't be read, so a caller can tell that apart from an empty month.
+    /// Only absence is empty. Preserve unreadable history for a later retry.
     func load(_ key: String) throws -> ReplayStoredBucket? {
-        if let db = openDatabase() {
-            // A read error must leave the bucket unread so the next flush can merge existing plays.
-            let rows = try db.query(
+        let bucket: ReplayStoredBucket?
+        if let db = openDatabase(),
+            let data = try db.query(
                 "SELECT payload FROM replay_months WHERE month_key = ? LIMIT 1",
-                bindings: [.text(key)]
-            ) { $0.data(0) }
-            if let data = rows.first {
-                do {
-                    return try JSONDecoder().decode(ReplayStoredBucket.self, from: data)
-                } catch is DecodingError {
-                    return nil
-                }
-            }
+                bindings: [.text(key)],
+                { $0.data(0) }
+            ).first
+        {
+            bucket = try JSONDecoder().decode(ReplayStoredBucket.self, from: data)
+        } else {
+            bucket = try store.load(ReplayStoredBucket.self, from: "\(key).json")
         }
-        do {
-            return try store.load(ReplayStoredBucket.self, from: "\(key).json")
-        } catch is DecodingError {
-            // Corrupt months are discarded (and overwritten on the next flush) rather than crashing
-            // the page: one bad file must not take the whole Replay with it.
-            return nil
-        }
+        if let bucket, bucket.month != key { throw BackupRestoreError.incompleteHistory }
+        return bucket
     }
 
     func read(_ key: String) -> ReplayStoredBucket? {

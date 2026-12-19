@@ -48,16 +48,28 @@ public final class ReplayListeningStats: ReplayListeningSink, Sendable {
     let now: @Sendable () -> Date
     let calendar: Calendar
     private let databaseLock = OSAllocatedUnfairLock<SQLiteSyncDatabase?>(initialState: nil)
+    struct PendingSample: Sendable {
+        let song: Song
+        let milliseconds: Int64
+        let counts: Bool
+        let date: Date
+    }
+
     struct State: Sendable {
         var open: [String: OpenBucket] = [:]
         var knownMonths: Set<ReplayMonth> = []
         var knownMonthsLoaded = false
         var offsetYearsMigrated = false
+        var recoveryPending = true
+        var pendingSamples: [PendingSample] = []
         var dirty: Set<String> = []
         var version: Int64 = 0
         var cached: Cached?
     }
 
+    // A restore spans several queue operations. Keep recording and snapshots outside that
+    // interval, while allowing the restore itself to call exportAll and importAll.
+    let mutationLock = NSRecursiveLock()
     let state = OSAllocatedUnfairLock(initialState: State())
     /// Serializes disk reads/writes separately from `state` so the lock is never held across file I/O.
     let ioQueue = DispatchQueue(label: "com.music.bitchord.Replay.StatsIO", qos: .utility)
@@ -246,7 +258,11 @@ extension ReplayListeningStats {
             {
                 diskMonths.formUnion(dbKeys.compactMap { ReplayMonth(key: $0) })
             }
-            diskMonths.formUnion(((try? store.fileNames()) ?? []).compactMap(ReplayMonth.init(fileName:)))
+            for name in (try? store.fileNames()) ?? [] {
+                guard let month = ReplayMonth(fileName: name) else { continue }
+                let attributes = try? store.url(for: name).resourceValues(forKeys: [.isDirectoryKey])
+                if attributes?.isDirectory != true { diskMonths.insert(month) }
+            }
             let finalDiskMonths = diskMonths
             state.withLock { state in
                 state.knownMonths.formUnion(finalDiskMonths)

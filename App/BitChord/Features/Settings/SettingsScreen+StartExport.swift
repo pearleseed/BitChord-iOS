@@ -54,7 +54,7 @@ final class SettingsRowController {
             defer { backupInProgress = false }
             do {
                 let data = try await Task.detached(priority: .userInitiated) { try Self.read(url) }.value
-                importStatus = SettingsBackup.importStatus(.success(try backup.restore(from: data)))
+                importStatus = SettingsBackup.importStatus(.success(try await backup.importArchive(from: data)))
             } catch {
                 importStatus = SettingsBackup.importStatus(.failure(error))
             }

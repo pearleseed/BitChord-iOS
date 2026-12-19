@@ -3,12 +3,18 @@ import Foundation
 
 /// Errors thrown by ``BackupRestorePolicy`` when a restore is declined or cannot be applied.
 public enum BackupRestoreError: Error, Hashable, LocalizedError, Sendable {
+    case incompleteHistory
+    case rollbackFailed
     case notConfirmed
     case notValidated
     case fileTooLarge(bytes: Int, limit: Int)
 
     public var errorDescription: String? {
         switch self {
+        case .incompleteHistory:
+            return "Listening history could not be read or saved completely. Please retry."
+        case .rollbackFailed:
+            return "Listening history recovery failed. The recovery copy was retained on this device."
         case .notConfirmed:
             return "Restore was cancelled before replacing local data"
         case .notValidated:
@@ -36,6 +42,15 @@ public enum BackupRestorePolicy {
     /// confirmed replacing local state.
     public static func mayReplace(validated: Bool, confirmed: Bool) -> Bool {
         validated && confirmed
+    }
+
+    private static func validateListening(_ buckets: [ReplayStoredBucket]) throws {
+        var seen = Set<String>()
+        for bucket in buckets {
+            guard ReplayMonth(key: bucket.month)?.key == bucket.month, seen.insert(bucket.month).inserted else {
+                throw BackupRestoreError.notValidated
+            }
+        }
     }
 
     /// Validates, confirms, and applies a manual JSON backup with rollback safety.
@@ -92,27 +107,58 @@ public enum BackupRestorePolicy {
             throw BackupRestoreError.notConfirmed
         }
 
-        let stagedListening = stats.exportAll()
+        try validateListening(listening)
         let stagedSettings = settings.exportPrefs()
-
         do {
-            if let applyListening {
-                try applyListening(listening)
-            } else {
-                try stats.importAll(listening)
+            try stats.withRecovery { _ in
+                if let applyListening {
+                    try applyListening(listening)
+                } else {
+                    try stats.importAll(listening)
+                }
+                if let applySettings {
+                    try applySettings(settingsValues)
+                } else {
+                    settings.importPrefs(settingsValues)
+                }
             }
-            if let applySettings {
-                try applySettings(settingsValues)
-            } else {
-                settings.importPrefs(settingsValues)
-            }
-            reloadSearchHistory?()
         } catch {
-            // Roll back both stores so a partial write never mixes two devices' data.
-            try? stats.importAll(stagedListening)
             settings.importPrefs(stagedSettings)
             reloadSearchHistory?()
             throw error
         }
+        reloadSearchHistory?()
+    }
+
+    /// Production imports only need the main actor for the nonthrowing preference update.
+    @MainActor
+    public static func restoreOffMain(
+        confirmed: Bool,
+        listening: [ReplayStoredBucket],
+        settingsValues: [String: SettingValue],
+        stats: ReplayListeningStats,
+        settings: AppSettings,
+        reloadSearchHistory: (@MainActor () -> Void)? = nil,
+        applyListening: (@MainActor ([ReplayStoredBucket]) throws -> Void)? = nil,
+        applySettings: (@MainActor ([String: SettingValue]) throws -> Void)? = nil,
+        expectedLocal: [ReplayStoredBucket]? = nil
+    ) async throws {
+        guard confirmed else { throw BackupRestoreError.notConfirmed }
+        if applyListening != nil || applySettings != nil {
+            try applyWithRollback(
+                validated: true, confirmed: true, listening: listening, settingsValues: settingsValues,
+                stats: stats, settings: settings, reloadSearchHistory: reloadSearchHistory,
+                applyListening: applyListening, applySettings: applySettings
+            )
+            return
+        }
+        try await Task.detached(priority: .userInitiated) {
+            try validateListening(listening)
+            try stats.withRecovery(expectedLocal: expectedLocal) { _ in
+                try stats.importAll(listening)
+            }
+        }.value
+        settings.importPrefs(settingsValues)
+        reloadSearchHistory?()
     }
 }

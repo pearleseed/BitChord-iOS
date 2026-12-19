@@ -55,7 +55,7 @@ struct BackupRestorePolicyTests {
             settings: settings.exportPrefs(),
             listening: stats.exportAll()
         )
-        let beforeStats = stats.exportAll()
+        let beforeStats = try stats.exportAll()
         let beforePrefs = settings.exportPrefs()
 
         #expect(throws: Error.self) {
@@ -68,7 +68,7 @@ struct BackupRestorePolicyTests {
             )
         }
 
-        #expect(stats.exportAll() == beforeStats)
+        #expect(try stats.exportAll() == beforeStats)
         #expect(settings.exportPrefs() == beforePrefs)
         #expect(settings.crossfadeSeconds == 5)
         #expect(settings.themeMode == .light)
@@ -131,7 +131,7 @@ struct BackupRestorePolicyTests {
         #expect(after == before)
         #expect(settings.crossfadeSeconds == 3)
         #expect(settings.themeMode == .light)
-        #expect(stats.exportAll().map(\.month) == ["2026-08"])
+        #expect(try stats.exportAll().map(\.month) == ["2026-08"])
     }
 
     private struct SeededState {
@@ -192,8 +192,8 @@ struct BackupRestorePolicyTests {
                 applySettings: { _ in throw SimulatedFailure.diskFull }
             )
         }
-        #expect(stats.exportAll().map(\.month) == ["2026-08"])
-        #expect(stats.exportAll().first?.tracks.first?.id == "orig")
+        #expect(try stats.exportAll().map(\.month) == ["2026-08"])
+        #expect(try stats.exportAll().first?.tracks.first?.id == "orig")
         #expect(settings.crossfadeSeconds == 4 && settings.themeMode == .light)
 
         #expect(throws: SimulatedFailure.diskFull) {
@@ -208,8 +208,8 @@ struct BackupRestorePolicyTests {
                 }
             )
         }
-        #expect(stats.exportAll().map(\.month) == ["2026-08"])
-        #expect(stats.exportAll().first?.tracks.first?.id == "orig")
+        #expect(try stats.exportAll().map(\.month) == ["2026-08"])
+        #expect(try stats.exportAll().first?.tracks.first?.id == "orig")
         #expect(settings.crossfadeSeconds == 4 && settings.themeMode == .light)
     }
 

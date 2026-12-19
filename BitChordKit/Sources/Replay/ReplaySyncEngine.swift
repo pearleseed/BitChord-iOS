@@ -37,8 +37,21 @@ public enum ReplaySyncPlanner {
             .filter { month, hash in synced[month] != hash || !remote.contains(month) }
             .keys
             .sorted()
-        let delete = remote.subtracting(local.keys).sorted()
-        return PushPlan(upload: upload, delete: delete)
+        return PushPlan(upload: upload, delete: expired(local: Set(local.keys), remote: remote))
+    }
+
+    /// Expiry is reproducible after interruption or restart. A replacement can
+    /// unlist a month, but only a full window of newer months can delete its file.
+    static func expired(local: Set<String>, remote: Set<String>) -> [String] {
+        guard local.count >= ReplayListeningStats.keepMonths, let oldest = local.min() else { return [] }
+        return remote.filter { ReplayMonth(key: $0)?.key == $0 && $0 < oldest }.sorted()
+    }
+
+    static func retained(
+        previous: [String: String], removed: Set<String>, expired: [String]
+    ) -> [String: String] {
+        let excluded = removed.union(expired)
+        return previous.filter { !excluded.contains($0.key) }
     }
 
     /// One peer device's months to fetch (listed in its manifest, present in Drive, and changed
@@ -136,6 +149,7 @@ public actor ReplaySyncEngine {
 
         var listing = DriveListing(files: try await api.listAll(accessToken: token))
         var forkedTo: String?
+        var previousMonths: [String: String] = [:]
 
         // Another install restored as this device since this install last synced. Keep only the
         // unsynced local delta (local - lastSynced) under a newly forked device partition.
@@ -146,21 +160,26 @@ public actor ReplaySyncEngine {
                 file: ownManifestFile,
                 expectedDeviceId: deviceId
             )
+            guard let ownManifest else { throw DriveAPIError.corruptArchive }
+            previousMonths = ownManifest.months
             if ReplaySyncPlanner.supersededBy(
                 identity: me,
                 manifest: ownManifest,
                 manifestAt: ownManifestFile.modifiedAt
             ) {
-                let unsynced: [ReplayStoredBucket] = stats.exportAll().compactMap { month in
-                    let left: ReplayStoredBucket
-                    if let before = readSyncedBucket(month: month.month), before.month == month.month {
-                        left = ReplayBucketMath.minus(month, before)
-                    } else {
-                        left = month
+                try stats.withRecovery { staged in
+                    let unsynced: [ReplayStoredBucket] = staged.compactMap { month in
+                        let left: ReplayStoredBucket
+                        if let before = readSyncedBucket(month: month.month), before.month == month.month {
+                            left = ReplayBucketMath.minus(month, before)
+                        } else {
+                            left = month
+                        }
+                        return ReplayBucketMath.isEmpty(left) ? nil : left
                     }
-                    return ReplayBucketMath.isEmpty(left) ? nil : left
+                    try stats.importAll(unsynced)
                 }
-                try replaceLocalStatsWithRollback(unsynced)
+                previousMonths = [:]
                 clearSynced()
                 let trimmed = me.deviceName.trimmingCharacters(in: .whitespacesAndNewlines)
                 let fallbackName = await defaultDeviceName()
@@ -184,7 +203,7 @@ public actor ReplaySyncEngine {
         var uploaded = 0
 
         if push {
-            let ownBuckets = stats.exportAll()
+            let (ownBuckets, removed) = try stats.pushSnapshot()
             var canonicalByMonth: [String: Data] = [:]
             var hashes: [String: String] = [:]
             for bucket in ownBuckets {
@@ -206,6 +225,9 @@ public actor ReplaySyncEngine {
                 synced: syncedHashes,
                 remote: Set(remoteOwn.keys)
             )
+            let retained = ReplaySyncPlanner.retained(
+                previous: previousMonths, removed: removed, expired: plan.delete)
+            hashes.merge(retained) { local, _ in local }
 
             for (index, month) in plan.upload.enumerated() {
                 try Task.checkCancellation()
@@ -226,14 +248,6 @@ public actor ReplaySyncEngine {
                 // Persisted per month right after upload so an interrupted sync resumes cleanly.
                 try writeSynced(month: month, data: rawBytes)
                 uploaded += 1
-            }
-
-            for month in plan.delete {
-                try Task.checkCancellation()
-                if let file = remoteOwn[month] {
-                    try await api.delete(accessToken: token, id: file.id)
-                }
-                removeSynced(month: month)
             }
 
             // Manifest written last so peers never read a month list ahead of its month files.
@@ -264,6 +278,14 @@ public actor ReplaySyncEngine {
                 existingId: listing.manifests[myId]?.id
             )
             me.adoptedManifestAt = written.modifiedAt
+            for month in plan.delete {
+                try Task.checkCancellation()
+                if let file = remoteOwn[month] {
+                    try await api.delete(accessToken: token, id: file.id)
+                }
+                removeSynced(month: month)
+            }
+
             listing = DriveListing(files: try await api.listAll(accessToken: token))
         }
 
@@ -311,7 +333,7 @@ public actor ReplaySyncEngine {
         let manifestData = try await api.download(accessToken: token, id: manifestFile.id)
         let manifest = try DriveBackupWire.decodeManifest(manifestData, expectedDeviceId: device.deviceId)
         let monthFiles = listing.months[device.deviceId] ?? [:]
-        let months = manifest.months.keys.filter { monthFiles[$0] != nil }.sorted()
+        let months = manifest.months.keys.sorted()
 
         var remoteByMonth: [String: ReplayStoredBucket] = [:]
         for (index, month) in months.enumerated() {
@@ -321,7 +343,7 @@ public actor ReplaySyncEngine {
                 throw DriveAPIError.corruptArchive
             }
             let compressed = try await api.download(accessToken: token, id: file.id, expectedBytes: file.sizeBytes)
-            let bucket = try DriveBackupWire.decodeBucket(compressed)
+            let bucket = try DriveBackupWire.decodeBucket(compressed, expectedHash: manifest.months[month])
             guard bucket.month == month else {
                 throw DriveAPIError.corruptArchive
             }
@@ -329,10 +351,8 @@ public actor ReplaySyncEngine {
         }
 
         onStep(.restoring)
-        let localByMonth: [String: ReplayStoredBucket] =
-            keepLocal
-            ? Dictionary(stats.exportAll().map { ($0.month, $0) }, uniquingKeysWith: { _, latest in latest })
-            : [:]
+        let local = keepLocal ? try stats.exportAll() : nil
+        let localByMonth = Dictionary(uniqueKeysWithValues: (local ?? []).map { ($0.month, $0) })
 
         let allMonths = Set(remoteByMonth.keys).union(localByMonth.keys).sorted()
         let combined: [ReplayStoredBucket] = allMonths.compactMap { month in
@@ -350,8 +370,7 @@ public actor ReplaySyncEngine {
             }
         }
 
-        try await BackupRestorePolicy.applyWithRollback(
-            validated: true,
+        try await BackupRestorePolicy.restoreOffMain(
             confirmed: confirmed,
             listening: combined,
             settingsValues: manifest.settings,
@@ -359,7 +378,8 @@ public actor ReplaySyncEngine {
             settings: appSettings,
             reloadSearchHistory: reloadSearchHistory,
             applyListening: applyListening,
-            applySettings: applySettings
+            applySettings: applySettings,
+            expectedLocal: local
         )
 
         // Reset synced snapshots to what came down from Drive so the follow-up push uploads any
@@ -466,7 +486,7 @@ public actor ReplaySyncEngine {
                 // Validate decode before storing so an unreadable peer month never breaks Replay.
                 if let raw = try? DriveGzip.decompress(compressed),
                     let decoded = try? ReplayBucketMath.decode(raw),
-                    decoded.month == month
+                    decoded.month == month, ReplayBucketMath.hash(raw) == device.manifest.months[month]
                 {
                     try peers.putMonth(
                         deviceId: device.deviceId,
@@ -519,16 +539,6 @@ public actor ReplaySyncEngine {
     private func removeSynced(month: String) {
         guard ReplayMonth(key: month) != nil else { return }
         try? FileManager.default.removeItem(at: syncedFileURL(for: month))
-    }
-
-    private func replaceLocalStatsWithRollback(_ buckets: [ReplayStoredBucket]) throws {
-        let staged = stats.exportAll()
-        do {
-            try stats.importAll(buckets)
-        } catch {
-            try? stats.importAll(staged)
-            throw error
-        }
     }
 
     private func defaultDeviceName() async -> String {

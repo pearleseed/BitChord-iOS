@@ -223,6 +223,22 @@ final class DeviceListeningTests: XCTestCase {
 
     // MARK: - Required Verbatim & Core Merge Interface
 
+    @MainActor func testBrokenMonthAbortsBeforeAnyDriveMutation() async throws {
+        let drive = SharedFakeDriveAPI()
+        let h = try makeDevice(name: "Phone", drive: drive)
+        try h.stats.importAll([ReplayStoredBucket(month: "2026-07"), ReplayStoredBucket(month: "2026-08")])
+        try await h.coordinator.completeSignIn(accessToken: "tok")
+        let db = try XCTUnwrap(h.stats.openDatabase())
+        let puts = await drive.putCallCount
+        let before = await drive.filesById.mapValues(\.data)
+        try db.execute("UPDATE replay_months SET payload = X'00' WHERE month_key = '2026-07'")
+        if case .failed = await h.coordinator.syncNow() {} else { XCTFail("Expected incomplete snapshot") }
+        let after = await drive.filesById.mapValues(\.data)
+        let total = await drive.putCallCount
+        XCTAssertEqual(total, puts)
+        XCTAssertTrue(before == after)
+    }
+
     func testSecondSyncIsIdempotent() {
         XCTAssertEqual(DeviceListening.mergedMinutes(local: 20, oldPeer: 10, latestPeer: 10), 30)
     }
@@ -473,13 +489,43 @@ final class DeviceListeningTests: XCTestCase {
         XCTAssertEqual(yearData.busiestDaySong?.videoId, "b")
 
         // CRITICAL INVARIANT: exportAll() exports ONLY local listening (never peer months or peer plays).
-        let exported = stats.exportAll()
+        let exported = try stats.exportAll()
         XCTAssertEqual(exported.map(\.month), ["2026-08"])
         XCTAssertEqual(exported.first?.tracks.first(where: { $0.id == "b" })?.milliseconds, 120_000)
         XCTAssertNil(exported.first?.tracks.first(where: { $0.id == "c" }))
     }
 
     // MARK: - ReplaySyncPlanner
+
+    @MainActor
+    func testRetentionDeletesOnlyAfterManifestCommit() async throws {
+        let drive = SharedFakeDriveAPI()
+        let phone = try makeDevice(name: "Phone", drive: drive)
+        let start = ReplayMonth(year: 2023, month: 1)
+        try phone.stats.importAll(
+            (0..<ReplayListeningStats.keepMonths).map {
+                ReplayStoredBucket(month: start.advanced(by: $0).key)
+            })
+        try await phone.coordinator.completeSignIn(accessToken: "tok")
+        let id = try XCTUnwrap(phone.coordinator.settings.identity.deviceId)
+        let name = DriveBackupWire.manifestFileName(deviceId: id)
+        let oldest = DriveBackupWire.monthFileName(deviceId: id, month: start.key)
+        let previous = await drive.storedData(named: name)
+        phone.stats.record(
+            makeSong(id: "new", title: "New"), playedMs: 123, countsAsPlay: true,
+            at: replayUTCDate(2026, 1, 1, 12))
+        await drive.resetPutTracking()
+        await drive.setFailOnPutAttempt(2)
+        if case .failed = await phone.coordinator.syncNow() {} else { XCTFail("Expected interrupted manifest") }
+        let after = await drive.storedData(named: name)
+        let retained = await drive.storedData(named: oldest)
+        XCTAssertNotNil(previous)
+        XCTAssertEqual(previous, after)
+        XCTAssertNotNil(retained)
+        _ = await phone.coordinator.syncNow()
+        let pruned = await drive.storedData(named: oldest)
+        XCTAssertNil(pruned)
+    }
 
     func testSyncPlannerPushPullAndSupersession() {
         let pushPlan = ReplaySyncPlanner.push(
@@ -488,7 +534,10 @@ final class DeviceListeningTests: XCTestCase {
             remote: ["2026-05", "2026-06", "2026-07"]
         )
         XCTAssertEqual(pushPlan.upload, ["2026-07", "2026-08"])
-        XCTAssertEqual(pushPlan.delete, ["2026-05"])
+        XCTAssertTrue(pushPlan.delete.isEmpty)
+        let previous = ["2026-05": "hash"]
+        XCTAssertEqual(ReplaySyncPlanner.retained(previous: previous, removed: [], expired: []), previous)
+        XCTAssertTrue(ReplaySyncPlanner.retained(previous: previous, removed: ["2026-05"], expired: []).isEmpty)
 
         // Missing from remote even though synced hash matches -> must re-upload.
         let reuploadPlan = ReplaySyncPlanner.push(
@@ -626,7 +675,7 @@ final class DeviceListeningTests: XCTestCase {
         }
         _ = await phoneC.coordinator.restore(as: updatedA, confirmed: true)
         XCTAssertEqual(phoneC.stats.summary(for: .allTime, today: today).minutes, 35)
-        XCTAssertEqual(phoneC.stats.exportAll().flatMap(\.tracks).map(\.milliseconds).reduce(0, +), 1_500_000)
+        XCTAssertEqual(try phoneC.stats.exportAll().flatMap(\.tracks).map(\.milliseconds).reduce(0, +), 1_500_000)
         XCTAssertNil(phoneC.peers.peers().first(where: { $0.deviceId == remoteA.deviceId }))
     }
 
@@ -670,7 +719,7 @@ final class DeviceListeningTests: XCTestCase {
             XCTAssertEqual(phoneA.coordinator.settings.identity.deviceName, "Phone A (2)")
             XCTAssertEqual(phoneA.coordinator.settings.forkedTo, "Phone A (2)")
             // Local export on forked Phone A holds ONLY the 12m unsynced delta.
-            let localDeltaMs = phoneA.stats.exportAll().flatMap(\.tracks).map(\.milliseconds).reduce(0, +)
+            let localDeltaMs = try phoneA.stats.exportAll().flatMap(\.tracks).map(\.milliseconds).reduce(0, +)
             XCTAssertEqual(localDeltaMs, 720_000)
             // Combined Replay on Phone A = 12m (local) + 30m (Phone B peer) = 42m!
             XCTAssertEqual(phoneA.stats.summary(for: .allTime, today: today).minutes, 42)
@@ -702,7 +751,7 @@ final class DeviceListeningTests: XCTestCase {
 
             _ = await phoneA.coordinator.syncNow()
             XCTAssertEqual(phoneA.coordinator.settings.forkedTo, "Phone A (2)")
-            XCTAssertTrue(phoneA.stats.exportAll().isEmpty)
+            XCTAssertTrue(try phoneA.stats.exportAll().isEmpty)
             XCTAssertEqual(phoneA.stats.summary(for: .allTime, today: today).minutes, 20)
             _ = await phoneB.coordinator.syncNow()
             XCTAssertEqual(phoneB.stats.summary(for: .allTime, today: today).minutes, 20)
@@ -906,7 +955,7 @@ final class DeviceListeningTests: XCTestCase {
         XCTAssertEqual(phoneB.peers.peers().count, 1)
 
         // Phone A prunes 2026-07 locally and syncs -> Phone B drops 2026-07 from its peer store.
-        let augOnly = phoneA.stats.exportAll().filter { $0.month == "2026-08" }
+        let augOnly = try phoneA.stats.exportAll().filter { $0.month == "2026-08" }
         try phoneA.stats.importAll(augOnly)
         _ = await phoneA.coordinator.syncNow()
         let afterDrop = await phoneB.coordinator.runSync(push: false)
@@ -958,7 +1007,7 @@ final class DeviceListeningTests: XCTestCase {
         }
         await phoneA.coordinator.remove(device: ownA)
         XCTAssertEqual(phoneA.coordinator.settings.frequency, .off)
-        XCTAssertEqual(phoneA.stats.exportAll().map(\.month), ["2026-08"])
+        XCTAssertEqual(try phoneA.stats.exportAll().map(\.month), ["2026-08"])
         XCTAssertFalse(FileManager.default.fileExists(atPath: phoneA.syncedDir.path(percentEncoded: false)))
 
         let reupload = await phoneA.coordinator.syncNow()
@@ -1027,7 +1076,7 @@ final class DeviceListeningTests: XCTestCase {
         XCTAssertEqual(phoneA.coordinator.settings.forkedTo, "Phone A (2)")
         XCTAssertEqual(phoneA.driveDefaults.string(forKey: "device_id"), forkedIdA)
         XCTAssertEqual(phoneA.driveDefaults.string(forKey: "forked_to"), "Phone A (2)")
-        XCTAssertEqual(phoneA.stats.exportAll().map(\.month), ["2026-07", "2026-08"])
+        XCTAssertEqual(try phoneA.stats.exportAll().map(\.month), ["2026-07", "2026-08"])
 
         // Retrying finishes manifest upload without re-forking or losing unsynced listening.
         let retryForkSync = await phoneA.coordinator.syncNow()
@@ -1075,7 +1124,7 @@ final class DeviceListeningTests: XCTestCase {
         XCTAssertEqual(recovered, .done(uploaded: 0, downloaded: 1))
         XCTAssertNotEqual(phoneC.coordinator.settings.identity.deviceId, originalIdC)
         XCTAssertEqual(phoneC.coordinator.settings.identity.deviceName, "Phone C (2)")
-        XCTAssertEqual(phoneC.stats.exportAll().flatMap(\.tracks).map(\.milliseconds), [420_000])
+        XCTAssertEqual(try phoneC.stats.exportAll().flatMap(\.tracks).map(\.milliseconds), [420_000])
         XCTAssertEqual(phoneC.stats.summary(for: .allTime, today: today).minutes, 17)
 
         _ = await phoneD.coordinator.syncNow()

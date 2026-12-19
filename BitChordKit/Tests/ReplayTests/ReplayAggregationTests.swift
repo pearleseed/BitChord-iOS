@@ -180,15 +180,16 @@ extension ReplayAggregationTests {
         XCTAssertTrue(stats.summary(for: .thisMonth, today: replayUTCDate(2026, 8, 14)).isEmpty)
     }
 
-    func testACorruptMonthIsReplacedOnTheNextFlush() throws {
+    func testACorruptMonthBlocksExportUntilRepaired() throws {
         let dir = try makeTemporaryDirectory()
         let store = JSONFileStore(directory: dir)
         try "not json".write(to: store.url(for: "2026-08.json"), atomically: true, encoding: .utf8)
         let stats = ReplayListeningStats(store: store, calendar: replayUTCCalendar())
         stats.record(replaySong("b"), playedMs: 30_000, countsAsPlay: true, at: replayUTCDate(2026, 8, 14, 17))
         stats.flush()
-        let august = try XCTUnwrap(stats.exportAll().first { $0.month == "2026-08" })
-        XCTAssertEqual(august.tracks.map(\.id), ["b"])
+        XCTAssertThrowsError(try stats.exportAll())
+        try store.save(ReplayStoredBucket(month: "2026-08"), to: "2026-08.json")
+        XCTAssertEqual(try stats.exportAll().first?.tracks.map(\.id), ["b"])
     }
 
     /// A month file that is there but can't be read for a moment (file protection before the
@@ -271,7 +272,7 @@ extension ReplayAggregationTests {
         let stats = ReplayListeningStats(
             store: JSONFileStore(directory: try makeTemporaryDirectory()), calendar: buddhist)
         stats.record(replaySong("a"), playedMs: 100_000, countsAsPlay: true, at: replayUTCDate(2026, 8, 14, 17))
-        XCTAssertEqual(stats.exportAll().map(\.month), ["2026-08"])
+        XCTAssertEqual(try stats.exportAll().map(\.month), ["2026-08"])
     }
 
     /// Months a Buddhist, Japanese or ROC calendar device filed under its own year (2569-10)
@@ -336,7 +337,7 @@ extension ReplayAggregationTests {
         let (stats, _) = try makeStats()
         let timestamp = replayUTCDate(2026, 8, 14, 17)
         stats.record(replaySong("a"), playedMs: 100_000, countsAsPlay: true, at: timestamp)
-        let exported = stats.exportAll()
+        let exported = try stats.exportAll()
         XCTAssertEqual(exported.count, 1)
 
         let dir = try makeTemporaryDirectory()
@@ -346,9 +347,8 @@ extension ReplayAggregationTests {
         // A replace, not a merge: the other device's month is gone, not doubled.
         let summary = other.summary(for: .thisMonth, today: timestamp)
         XCTAssertEqual(summary.songs.map(\.song.videoId), ["a"])
-        // Buckets from unparseable months are skipped.
-        try other.importAll([ReplayStoredBucket(month: "not-a-month")])
-        XCTAssertTrue(other.months().isEmpty)
+        XCTAssertThrowsError(try other.importAll([ReplayStoredBucket(month: "not-a-month")]))
+        XCTAssertEqual(try other.exportAll(), exported)
     }
 
     func testAMonthThatCannotBeWrittenFailsTheImport() throws {

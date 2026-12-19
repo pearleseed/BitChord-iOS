@@ -100,7 +100,7 @@ struct SettingsBackup {
     func export() async throws -> (data: Data, months: Int) {
         let preferences = settings.exportPrefs()
         return try await Task.detached(priority: .userInitiated) { [stats, versionName] in
-            let listening = stats.exportAll()
+            let listening = try stats.exportAll()
             let data = try ReplayBackup.encode(
                 versionName: versionName, settings: preferences, listening: listening)
             return (data, listening.count)
@@ -126,6 +126,18 @@ struct SettingsBackup {
             applyListening: applyListening,
             applySettings: applySettings
         )
+    }
+
+    func importArchive(from data: Data) async throws -> ReplayBackupFile.Summary {
+        let file = try await Task.detached(priority: .userInitiated) {
+            try BackupRestorePolicy.validateImportSize(data.count)
+            return try ReplayBackup.decode(data)
+        }.value
+        try await BackupRestorePolicy.restoreOffMain(
+            confirmed: true, listening: file.listening, settingsValues: file.settings,
+            stats: stats, settings: settings, reloadSearchHistory: { searchHistory.reload() }
+        )
+        return file.summary
     }
 
     // MARK: What the rows say afterwards
