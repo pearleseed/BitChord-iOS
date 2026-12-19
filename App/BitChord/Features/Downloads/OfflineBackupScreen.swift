@@ -45,7 +45,7 @@ struct OfflineBackupScreen: View {
         // Reloaded when the track changes (the one that just finished is usually whole by then),
         // without reordering what is on screen: playing from this list must not reshuffle it.
         .task(id: player.currentSong?.videoId) {
-            let fresh = await model.offlineBackup.songs()
+            let fresh = await model.offlineBackup.songs(kindOfConfig: { model.sourceRegistry.config($0)?.kind })
             songs = OfflineBackup.ordered(fresh, places: &places)
         }
         .accessibilityElement(children: .contain)

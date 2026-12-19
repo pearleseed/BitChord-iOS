@@ -22,6 +22,7 @@ struct HomeScreen: View {
     @State private var presentingAnnualReplay = false
     @State private var backdropTint = ArtworkTintModel(cache: .shared)
     @State private var weeklyHighlights = ReplayWeeklyHighlights()
+    @State var currentDayKey = HomeScreen.dayKey()
     @State private var viewportWidth: CGFloat = 390
 
     var gridEnabled: Bool { settings.homeShowTopPicks && !typeSize.isAccessibilitySize }
@@ -52,7 +53,10 @@ struct HomeScreen: View {
             refreshID += 1
         }
         .task(id: leadURL) { await backdropTint.load(leadURL, artPixels: ArtworkSize.card) }
-        .task(id: refreshID) { await loadWeeklyHighlights() }
+        .task(id: weeklyHighlightsRequest) { await loadWeeklyHighlights() }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+            currentDayKey = Self.dayKey()
+        }
         .task(id: personalRequest) { await loadPersonalization() }
         .sheet(isPresented: $showingControls) {
             HomeVisibilitySheet().environment(settings)
@@ -229,8 +233,11 @@ struct HomeScreen: View {
     }
 
     private func loadWeeklyHighlights() async {
+        let request = weeklyHighlightsRequest
         let stats = model.replayStats
-        let result = await Task.detached(priority: .utility) { stats.weeklyHighlights() }.value
+        let result = await Self.resolveWeeklyHighlights(for: request) {
+            await Task.detached(priority: .utility) { stats.weeklyHighlights() }.value
+        }
         guard !Task.isCancelled else { return }
         weeklyHighlights = result
     }

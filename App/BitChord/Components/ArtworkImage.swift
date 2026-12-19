@@ -37,9 +37,6 @@ final class ArtworkImageCache: Sendable {
         var fetches: [URL: Task<Data?, Never>] = [:]
         /// Decodes running, per memory key: rows showing the same cover at one size share one.
         var decodes: [String: Task<UIImage?, Never>] = [:]
-        /// Covers ``diskImage(for:pixels:)`` found missing or unreadable, so a body pass that asks
-        /// again costs nothing; cleared when a load puts the cover in memory.
-        var diskMisses: Set<String> = []
         var trimScheduled = false
     }
 
@@ -97,25 +94,9 @@ final class ArtworkImageCache: Sendable {
         memory.removeObject(forKey: Self.memoryKey(url, pixels) as NSString)
     }
 
-    /// The cover's disk copy decoded here and now, for the one frame that can't wait for a task:
-    /// a thumbnail-sized read, so a few milliseconds, and nil for anything not already on disk.
-    /// Tried once per cover: a hit is kept in memory and a miss is remembered, so a body pass that
-    /// asks again is a memory read either way.
-    func diskImage(for url: URL, pixels: Int) -> UIImage? {
-        let key = Self.memoryKey(url, pixels)
-        guard !url.isFileURL, !state.withLock({ $0.diskMisses.contains(key) }) else { return nil }
-        guard let data = try? Data(contentsOf: diskURL(for: url)), let image = Self.decode(data, pixels: pixels) else {
-            _ = state.withLock { $0.diskMisses.insert(key) }
-            return nil
-        }
-        remember(image, forKey: key)
-        return image
-    }
-
     private func remember(_ image: UIImage, forKey key: String) {
         let cost = Int(image.size.width * image.size.height * image.scale * image.scale * 4)
         memory.setObject(image, forKey: key as NSString, cost: cost)
-        _ = state.withLock { $0.diskMisses.remove(key) }
     }
 
     /// Memory, then disk, then the network, decoded for a box `pixels` on its long edge (nil: the

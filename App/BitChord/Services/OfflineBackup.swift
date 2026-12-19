@@ -1,5 +1,6 @@
 import AudioCache
 import BitChordCore
+import Downloads
 import Foundation
 import PlaybackPolicy
 import Sources
@@ -35,7 +36,8 @@ final class OfflineBackup {
 
     private let cache: AudioStreamCache?
     private let file: URL?
-    private var entries: [String: Entry]
+    private var entries: [String: Entry] = [:]
+    private var loadTask: Task<Void, Never>?
     private var saveTask: Task<Void, Never>?
     private var writeTask: Task<Void, Never>?
 
@@ -43,10 +45,34 @@ final class OfflineBackup {
     init(cache: AudioStreamCache?, file: URL?) {
         self.cache = cache
         self.file = file
-        entries =
-            file.flatMap { try? Data(contentsOf: $0) }.flatMap {
-                try? JSONDecoder().decode([String: Entry].self, from: $0)
-            } ?? [:]
+        if let file {
+            loadTask = Task { [weak self] in
+                let decoded = await Task.detached(priority: .utility) {
+                    guard let data = try? Data(contentsOf: file) else { return [String: Entry]() }
+                    return (try? JSONDecoder().decode([String: Entry].self, from: data)) ?? [:]
+                }.value
+                self?.mergeLoaded(decoded)
+            }
+        }
+    }
+
+    private func mergeLoaded(_ loaded: [String: Entry]) {
+        guard !loaded.isEmpty else { return }
+        for (id, diskEntry) in loaded {
+            if let current = entries[id], current.seenAt >= diskEntry.seenAt { continue }
+            entries[id] = diskEntry
+        }
+        trimEntries()
+    }
+
+    private func trimEntries() {
+        if entries.count > Self.limit {
+            for id in entries.sorted(by: { $0.value.seenAt < $1.value.seenAt }).prefix(entries.count - Self.limit).map(
+                \.key)
+            {
+                entries[id] = nil
+            }
+        }
     }
 
     /// The cache's name for `song`'s recording, or nil for a file on this device (never cached).
@@ -69,13 +95,7 @@ final class OfflineBackup {
             if index > 0, let known = entries[id], known.seenAt > seenAt { continue }
             entries[id] = Entry(song: song, seenAt: seenAt)
         }
-        if entries.count > Self.limit {
-            for id in entries.sorted(by: { $0.value.seenAt < $1.value.seenAt }).prefix(entries.count - Self.limit).map(
-                \.key)
-            {
-                entries[id] = nil
-            }
-        }
+        trimEntries()
         scheduleSave()
     }
 
@@ -126,50 +146,138 @@ final class OfflineBackup {
             .map(\.song)
     }
 
+    /// The source name shown on a row's second line for `key`: YouTube for the service's own copy
+    /// (`<id>`, its `#original` revert, or an itag pinned before resolving such as `#251`), the
+    /// configured source's own name for a track played straight from that source, and Addon for a
+    /// substitute or a quality upgrade.
+    static func sourceLabel(for key: AudioCacheKey, kindOfConfig: @MainActor (String) -> SourceKind?) -> String {
+        let kind: SourceKind?
+        if let separator = key.trackID.firstIndex(of: "|") {
+            kind = kindOfConfig(String(key.trackID[..<separator]))
+        } else {
+            kind = nil
+        }
+        return Self.resolvedSourceLabel(for: key, configKind: kind)
+    }
+
+    private nonisolated static func resolvedSourceLabel(for key: AudioCacheKey, configKind: SourceKind?) -> String {
+        if key.isSubstitute || PlaybackSourceFactory.isUpgradeCopy(key) {
+            return SourceKind.addon.label
+        }
+        if key.trackID.contains("|") {
+            return configKind?.label ?? SourceKind.addon.label
+        }
+        // An itag is ASCII digits only: `Character.isNumber` would also admit other scripts' digits.
+        let pinnedItag =
+            key.rendition.map { !$0.isEmpty && $0.unicodeScalars.allSatisfy { (48...57).contains($0.value) } } ?? false
+        return key.rendition == nil || key.rendition == "original" || pinnedItag
+            ? SourceKind.youtube.label : SourceKind.addon.label
+    }
+
     /// The songs that play with no connection, most recent first (the page then holds its rows in
-    /// place while open: ``ordered(_:places:)``).
-    func songs() async -> [Song] {
+    /// place while open: ``ordered(_:places:)``). Each row's `downloadFormat` names the largest of
+    /// its whole copies and the summed size of those copies, formatted as the Downloads page formats
+    /// sizes. Incomplete copies are not in `completeRenditions()`.
+    func songs(kindOfConfig: @MainActor (String) -> SourceKind? = { _ in nil }) async -> [Song] {
+        await loadTask?.value
         guard let cache else { return [] }
         // A download's own cache entry (`#download`) is the Downloads page's, not a played copy.
         // Per track, its whole copies; it is offered when the player would play one of them.
-        var whole: [String: [AudioCacheKey]] = [:]
+        var whole: [String: [AudioCacheRendition]] = [:]
         for rendition in await cache.completeRenditions() where rendition.key.rendition != "download" {
-            whole[rendition.key.trackID, default: []].append(rendition.key)
+            whole[rendition.key.trackID, default: []].append(rendition)
         }
         let downloads = savedSongs()
         let saved = Set(downloads.map(\.videoId))
         let atmos = atmosAllowed()
-        let recent =
-            entries
-            .filter { id, entry in
-                guard let keys = whole[id], !saved.contains(entry.song.videoId) else { return false }
-                let pinned = isPinned(entry.song.videoId)
-                return keys.contains { PlaybackSourceFactory.playsOffDisk($0, pinned: pinned, atmosAllowed: atmos) }
+        let pinnedByID: [String: Bool] = Dictionary(
+            entries.compactMap { id, entry in
+                guard whole[id] != nil else { return nil }
+                return (entry.song.videoId, isPinned(entry.song.videoId))
+            }, uniquingKeysWith: { first, _ in first })
+        var configKinds: [String: SourceKind] = [:]
+        for trackID in whole.keys {
+            if let separator = trackID.firstIndex(of: "|") {
+                let configID = String(trackID[..<separator])
+                if configKinds[configID] == nil, let kind = kindOfConfig(configID) {
+                    configKinds[configID] = kind
+                }
             }
-            .values.sorted { $0.seenAt > $1.seenAt }
-            .map(\.song)
+        }
+        let context = BuildContext(
+            entries: entries, whole: whole, downloads: downloads,
+            saved: saved, atmos: atmos, pinnedByID: pinnedByID, configKinds: configKinds)
+        return await Task.detached(priority: .utility) {
+            Self.buildSongList(context)
+        }.value
+    }
+
+    private struct BuildContext: Sendable {
+        let entries: [String: Entry]
+        let whole: [String: [AudioCacheRendition]]
+        let downloads: [Song]
+        let saved: Set<String>
+        let atmos: Bool
+        let pinnedByID: [String: Bool]
+        let configKinds: [String: SourceKind]
+    }
+
+    private nonisolated static func buildSongList(_ context: BuildContext) -> [Song] {
+        let recent =
+            context.entries
+            .filter { id, entry in
+                guard let copies = context.whole[id], !context.saved.contains(entry.song.videoId) else { return false }
+                let pinned = context.pinnedByID[entry.song.videoId] ?? false
+                return copies.contains {
+                    PlaybackSourceFactory.playsOffDisk($0.key, pinned: pinned, atmosAllowed: context.atmos)
+                }
+            }
+            .sorted { $0.value.seenAt > $1.value.seenAt }
         // A music video and its song version are both cached once one was converted to the other
         // (their lengths differ: a video runs longer). That pair is one row, the song. Only a
         // video with a non-video: two songs that share a title and credit are two rows. A video
         // whose song is downloaded is that row too, and it is the Downloads page's.
-        let downloadedKeys = Set(downloads.filter { !$0.isVideo }.map(Self.foldKey))
-        var listed: [Song] = []
+        let downloadedKeys = Set(context.downloads.filter { !$0.isVideo }.map(Self.nonisolatedFoldKey))
+        var listed: [(id: String, song: Song)] = []
         var firstRow: [String: Int] = [:]
-        for song in recent {
-            let key = Self.foldKey(song)
+        for (id, entry) in recent {
+            let song = entry.song
+            let key = Self.nonisolatedFoldKey(song)
             if song.isVideo, downloadedKeys.contains(key) { continue }
-            if let twin = firstRow[key], listed[twin].isVideo != song.isVideo {
-                if listed[twin].isVideo { listed[twin] = song }
+            if let twin = firstRow[key], listed[twin].song.isVideo != song.isVideo {
+                if listed[twin].song.isVideo { listed[twin] = (id, song) }
                 continue
             }
             if firstRow[key] == nil { firstRow[key] = listed.count }
-            listed.append(song)
+            listed.append((id, song))
         }
-        return listed
+        // The second line: the largest whole copy's source, and every whole copy's bytes summed.
+        // Ties go to the later key, so the label can't flip between visits on iteration order.
+        return listed.map { id, song in
+            guard let copies = context.whole[id],
+                let largest = copies.max(by: { ($0.contentLength, $0.key) < ($1.contentLength, $1.key) })
+            else { return song }
+            var formatted = song
+            let bytes = copies.reduce(Int64(0)) { $0 + $1.contentLength }
+            let configKind: SourceKind?
+            if let separator = largest.key.trackID.firstIndex(of: "|") {
+                configKind = context.configKinds[String(largest.key.trackID[..<separator])]
+            } else {
+                configKind = nil
+            }
+            let source = Self.resolvedSourceLabel(for: largest.key, configKind: configKind)
+            formatted.downloadFormat = "\(source) · \(DownloadStorageUsage.formatted(bytes))"
+            return formatted
+        }
     }
 
-    private static func foldKey(_ song: Song) -> String {
-        folded(song.title) + "\u{1F}" + folded(song.artist)
+    private nonisolated static func nonisolatedFoldKey(_ song: Song) -> String {
+        nonisolatedFolded(song.title) + "\u{1F}" + nonisolatedFolded(song.artist)
+    }
+
+    private nonisolated static func nonisolatedFolded(_ text: String) -> String {
+        text.trimmingCharacters(in: .whitespaces).folding(
+            options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
     }
 
     private static func folded(_ text: String) -> String {
@@ -193,6 +301,7 @@ final class OfflineBackup {
         saveTask?.cancel()
         saveTask = nil
         guard let file else { return }
+        await loadTask?.value
         let snapshot = entries
         let previous = writeTask
         let write = Task.detached(priority: .utility) {

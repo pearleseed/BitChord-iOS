@@ -449,8 +449,11 @@ private struct MiniPlayerArtwork: View {
                 ArtworkImage(outgoingURL, pixels: ArtworkSize.row, cornerRadius: artCorner)
                     .opacity(miniMix.outgoingOpacity)
             }
-            ArtworkImage(song: song, pixels: ArtworkSize.row, cornerRadius: artCorner)
-                .opacity(blendActive ? miniMix.incomingOpacity : 1)
+            ArtworkImage(song: song, pixels: ArtworkSize.row, cornerRadius: artCorner) { url, image in
+                guard player.currentSong?.videoId == song.videoId else { return }
+                PlayerArtworkLoader.retainStandIn(image, for: song, url: url)
+            }
+            .opacity(blendActive ? miniMix.incomingOpacity : 1)
         }
         .frame(width: artSize, height: artSize)
         .background {

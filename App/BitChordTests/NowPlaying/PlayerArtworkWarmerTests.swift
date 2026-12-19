@@ -96,4 +96,28 @@ final class PlayerArtworkWarmerTests: XCTestCase {
         XCTAssertTrue(loader.image === image)
         XCTAssertEqual(loader.url, url)
     }
+
+    func testStandInUsesRetainedThumbnailAfterMemoryPurgeWithoutStaleArtOrDiskDecode() throws {
+        defer { PlayerArtworkLoader.clearStandIn() }
+        let first = song("standinA")
+        let second = song("standinB")
+        let firstURL = try XCTUnwrap(
+            Artwork.resized(first.thumbnailUrl, to: ArtworkSize.row).flatMap(URL.init(string:)))
+        let thumbnail = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { context in
+            UIColor.systemTeal.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        }
+
+        // Cold miss returns nil without synchronously reading or decoding from disk.
+        ArtworkImageCache.shared.memory.removeAllObjects()
+        XCTAssertNil(PlayerArtworkLoader.standIn(for: first))
+
+        // Retained thumbnail survives memory cache purges (background pressure).
+        PlayerArtworkLoader.retainStandIn(thumbnail, for: first, url: firstURL)
+        ArtworkImageCache.shared.memory.removeAllObjects()
+        XCTAssertTrue(PlayerArtworkLoader.standIn(for: first) === thumbnail)
+
+        // Skipping to another song never returns the previous track's retained artwork.
+        XCTAssertNil(PlayerArtworkLoader.standIn(for: second))
+    }
 }

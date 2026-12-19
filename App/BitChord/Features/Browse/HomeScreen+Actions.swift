@@ -1,6 +1,7 @@
 import BitChordCore
 import InnerTube
 import PlaybackQueue
+import Replay
 import SwiftUI
 
 extension HomeScreen {
@@ -10,6 +11,28 @@ extension HomeScreen {
         let enabled: Bool
         var showHistory = true
         var hideVideos = false
+    }
+
+    struct WeeklyHighlightsRequest: Hashable, Sendable {
+        let enabled: Bool
+        let listener: String?
+        let dayKey: String
+        let refreshID: Int
+    }
+
+    nonisolated static func dayKey(for date: Date = Date(), calendar: Calendar = .current) -> String {
+        let components = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(
+            format: "%04d-%02d-%02d",
+            components.year ?? 2000, components.month ?? 1, components.day ?? 1)
+    }
+
+    static func resolveWeeklyHighlights(
+        for request: WeeklyHighlightsRequest,
+        fetch: @Sendable () async -> ReplayWeeklyHighlights
+    ) async -> ReplayWeeklyHighlights {
+        guard request.enabled else { return ReplayWeeklyHighlights() }
+        return await fetch()
     }
 
     var displayed: [HomeShelf] {
@@ -24,6 +47,14 @@ extension HomeScreen {
         }
         return account.compose(
             input, imported: imported + downloads, preferences: visibilityPreferences, grid: gridEnabled)
+    }
+
+    var weeklyHighlightsRequest: WeeklyHighlightsRequest {
+        WeeklyHighlightsRequest(
+            enabled: !settings.isHomeContentHidden(.highlights),
+            listener: model.accounts.listenerKey,
+            dayKey: currentDayKey,
+            refreshID: refreshID)
     }
 
     var personalRequest: PersonalRequest {

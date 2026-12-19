@@ -25,6 +25,7 @@ struct ArtworkImage: View {
     var cornerRadius: CGFloat = AppTheme.artCorner
     var placeholderSymbol: String = AppSymbol.musicNote
     var contentMode: ContentMode = .fill
+    var onImage: ((URL, UIImage) -> Void)?
 
     @State var image: UIImage?
     @State private var loadedURL: URL?
@@ -43,8 +44,12 @@ struct ArtworkImage: View {
     }
 
     /// A song's cover, resized to `pixels`.
-    init(song: Song?, pixels: Int, cornerRadius: CGFloat = AppTheme.artCorner, contentMode: ContentMode = .fill) {
+    init(
+        song: Song?, pixels: Int, cornerRadius: CGFloat = AppTheme.artCorner, contentMode: ContentMode = .fill,
+        onImage: ((URL, UIImage) -> Void)? = nil
+    ) {
         self.init(song?.thumbnailUrl, pixels: pixels, cornerRadius: cornerRadius, contentMode: contentMode)
+        self.onImage = onImage
     }
 
     init(
@@ -97,13 +102,17 @@ struct ArtworkImage: View {
                     if !keepsImage { image = nil }
                     return
                 }
-                if loadedURL == url, image != nil { return }
+                if loadedURL == url, let image {
+                    onImage?(url, image)
+                    return
+                }
                 let fetched = await ArtworkImageCache.shared.image(for: url, pixels: pixels)
                 guard !Task.isCancelled else { return }
                 withAnimation(.easeOut(duration: 0.2)) {
                     image = fetched
                     loadedURL = url
                 }
+                if let fetched { onImage?(url, fetched) }
             }
     }
 

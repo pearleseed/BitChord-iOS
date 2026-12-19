@@ -54,18 +54,38 @@ final class PlayerArtworkLoader {
         Artwork.resized(song?.thumbnailUrl, to: ArtworkSize.player).flatMap(URL.init(string:))
     }
 
+    private struct RetainedStandIn {
+        let videoId: String
+        let url: URL
+        let image: UIImage
+    }
+
+    private static var retainedStandIn: RetainedStandIn?
+
+    /// Keeps the current mini-player thumbnail in memory so expanding Now Playing after a memory
+    /// warning never reads or decodes from disk during view evaluation.
+    static func retainStandIn(_ image: UIImage, for song: Song, url: URL) {
+        retainedStandIn = RetainedStandIn(videoId: song.videoId, url: url, image: image)
+    }
+
+    static func clearStandIn() {
+        retainedStandIn = nil
+    }
+
     /// The mini player's cover: what the first frames of a flight show while the player's own
     /// 1200 px cover is still loading, instead of the placeholder tile over a cover the mini player
-    /// is plainly showing. From memory, else decoded from its file now: the memory cache is purged
-    /// behind the mini player's back (a stay in the background does it) while the bar keeps
-    /// drawing its copy, and a flight that waited for a task started with the tile.
+    /// is plainly showing. Uses only in-memory images (the retained mini-player thumbnail for this
+    /// track, then the image cache) so view evaluation never hits disk.
     static func standIn(for song: Song?) -> UIImage? {
-        guard let url = Artwork.resized(song?.thumbnailUrl, to: ArtworkSize.row).flatMap(URL.init(string:)) else {
+        guard let song,
+            let url = Artwork.resized(song.thumbnailUrl, to: ArtworkSize.row).flatMap(URL.init(string:))
+        else {
             return nil
         }
-        let cache = ArtworkImageCache.shared
-        return cache.memoryImage(for: url, pixels: ArtworkSize.row)
-            ?? cache.diskImage(for: url, pixels: ArtworkSize.row)
+        if let retained = retainedStandIn, retained.videoId == song.videoId, retained.url == url {
+            return retained.image
+        }
+        return ArtworkImageCache.shared.memoryImage(for: url, pixels: ArtworkSize.row)
     }
 
     /// Loads `url`, retrying a failure up to ``retries`` times. Call from `.task(id: url)`.

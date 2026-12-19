@@ -1,6 +1,8 @@
 import AudioCache
 import BitChordCore
+import Downloads
 import Playback
+import Sources
 import XCTest
 
 @testable import BitChord
@@ -265,5 +267,71 @@ extension OfflineBackupTests {
 
         await waitUntil("the track plays from disk") { harness.engine.isPlaying && harness.player.position > 0.5 }
         XCTAssertEqual(harness.player.currentSong?.videoId, "offlineOnly")
+    }
+
+    func testAsyncLoadOf2000EntriesMergesEarlyNotesAndFlushWaitsForLoad() async throws {
+        let directory = makeTemporaryDirectory(self)
+        let cache = try makeTestCache(in: directory)
+        let file = directory.appending(path: "offline-backup.json")
+        let base = Date(timeIntervalSince1970: 1_700_000_000)
+
+        let seed = OfflineBackup(cache: cache, file: file)
+        let initialSongs = (0..<OfflineBackup.limit).map { index in
+            song(String(format: "seed%06d", index))
+        }
+        seed.note(initialSongs, at: base)
+        await seed.flush()
+
+        let targetID = "seed000000"
+        let earlyID = "earlyNote01"
+        await fill(cache, .youtube(videoId: targetID))
+        await fill(cache, .youtube(videoId: earlyID))
+        await fill(cache, .youtube(videoId: "seed001999"))
+
+        // Relaunch and immediately note a new track and flush before the detached load finishes.
+        let relaunched = OfflineBackup(cache: cache, file: file)
+        relaunched.note([song(earlyID)], at: base.addingTimeInterval(100))
+        await relaunched.flush()
+
+        let listed = await relaunched.songs().map(\.videoId)
+        XCTAssertEqual(listed.first, earlyID, "early note ranks newest")
+        XCTAssertTrue(listed.contains(targetID), "disk entries survived early flush")
+        XCTAssertEqual(listed.count, 2, "limit of 2000 evicted seed001999 when earlyNote01 merged")
+    }
+
+    func testSongsFormatSourceLabelAndSummedCompleteBytes() async throws {
+        let cache = try makeTestCache(in: makeTemporaryDirectory(self))
+        let backup = OfflineBackup(cache: cache, file: nil)
+        backup.isPinned = { _ in false }
+        let now = Date()
+        let sourceTrackKey = SourceRegistry.trackKey(configId: "cfg1", trackId: "trk001")
+        backup.note([song("ytTrack0001")], at: now)
+        backup.note([song("subTrack001")], at: now.addingTimeInterval(-10))
+        backup.note(
+            [Song(videoId: sourceTrackKey, title: "Source Track", artist: "Artist")], at: now.addingTimeInterval(-20))
+
+        // YouTube track has two complete copies (summed) plus a partial download copy (excluded).
+        await fill(cache, .youtube(videoId: "ytTrack0001"), bytes: 100_000)
+        await fill(cache, .youtube(videoId: "ytTrack0001", rendition: "original"), bytes: 50_000)
+        await fill(cache, .youtube(videoId: "ytTrack0001", rendition: "download"), bytes: 999_000)
+
+        // Substitute track: larger substitute copy wins the source label.
+        await fill(cache, .youtube(videoId: "subTrack001"), bytes: 40_000)
+        await fill(cache, .substitute(videoId: "subTrack001", atmosAllowed: true), bytes: 300_000)
+
+        // Source-backed track resolved via kindOfConfig.
+        await fill(cache, AudioCacheKey.source("cfg1", track: "trk001"), bytes: 200_000)
+
+        let listed = await backup.songs(kindOfConfig: { $0 == "cfg1" ? .jioSaavn : nil })
+        let byID = Dictionary(uniqueKeysWithValues: listed.map { ($0.videoId, $0.downloadFormat) })
+        XCTAssertEqual(
+            byID["ytTrack0001"],
+            "\(SourceKind.youtube.label) · \(DownloadStorageUsage.formatted(150_000))")
+        XCTAssertEqual(
+            byID["subTrack001"],
+            "\(SourceKind.addon.label) · \(DownloadStorageUsage.formatted(340_000))")
+        XCTAssertEqual(
+            byID[sourceTrackKey],
+            "\(SourceKind.jioSaavn.label) · \(DownloadStorageUsage.formatted(200_000))")
     }
 }
