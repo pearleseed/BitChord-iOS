@@ -13,6 +13,15 @@
       "tintColor": "#E5404F",
       "versions": [
         {
+          "localizedDescription": "## What's new in 1.3.1\n\n- **Data integrity:** Added strict complete-snapshot checks for Replay and Google Drive sync to prevent failed local reads from deleting remote months, improved recovery after interrupted restores, guarded DownloadLibrary loads and writes with restart recovery, and checked all path aliases before pruning shared files.\n- **Performance:** Batched Download All queue snapshots to avoid repeated encoding on the main thread, updated only changed SQLite library rows, stopped permanent/terminal read-ahead retries while scoping speculative refusals, skipped hidden Home weekly highlight queries, switched mini-player opening artwork stand-ins to memory-only retention, and loaded Offline Backup asynchronously with source and total byte size summaries.\n- **Home consistency:** Preserved visible and unknown items on mixed Home shelves across content-type toggles, skipped mix preview fetches when Songs are hidden while keeping playlist navigation available, and unified Recents classification across all localized titles.\n- **Localization & Control Center:** Completed all 42 Browse strings and weekly chart axis labels across all 16 languages, and localized iOS 18+ Control Center **Play / Pause**, **Next**, and **Like** labels and descriptions from the app bundle.\n\n## Install on iOS 17 or later\n\nDownload `BitChord-1.3.1-17.ipa` and sideload it with AltStore, SideStore or Sideloadly. Keep the widget and share extensions enabled when signing.\n\n**SHA-256**\n\n`ecc1a9380f9e19eb8326d04f6b1422ce38aae46c9f954a305c9e6de1d0605ca6`",
+          "version": "1.3.1",
+          "buildVersion": "17",
+          "date": "2026-12-19T08:08:06Z",
+          "downloadURL": "https://github.com/pearleseed/BitChord-iOS/releases/download/v1.3.1/BitChord-1.3.1-17.ipa",
+          "size": 68623331,
+          "minOSVersion": "17.0"
+        },
+        {
           "localizedDescription": "## What's new in 1.3.0\n\n- Redesigned **Home** with Mood & Genre quick-access chips, a paginated 3×3 Quick Picks grid, Play All song lists, circular Artist carousels, and Mix & Playlist preview cards with 3-track inline previews.\n- Added personalized Home shelves (**Similar to**, **100% on repeat**, **Forgotten favorites**, and compact **From your library**), duplicate track filtering, and server-first ordering.\n- Added **BitChord Identity** touches: artwork-adaptive top and mix card gradients, a time-of-day **Discover** banner with **Surprise Me**, a 7-day **Weekly Listening** chart from stored Replay data, and customizable section order and content-type filters in **Home Controls**.\n- Refined animated Canvas transitions during Automix and improved lock-screen animated artwork tracking.\n\n## Install on iOS 17 or later\n\nDownload `BitChord-1.3.0-16.ipa` and sideload it with AltStore, SideStore or Sideloadly. Keep the widget and share extensions enabled when signing.\n\n**SHA-256**\n\n`82bf2992009b036d8d9d41299789a8b93ee7bc159c3ecdcbeeed0321088288e4`",
           "version": "1.3.0",
           "buildVersion": "16",
