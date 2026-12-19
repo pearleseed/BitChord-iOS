@@ -16,6 +16,7 @@ extension DownloadLibrary {
     /// report the space freed, covers included once nothing else uses them.
     @discardableResult
     public func delete(_ videoIds: [String]) -> DownloadDeletion {
+        guard recoverIndex() else { return DownloadDeletion() }
         var result = DownloadDeletion()
         var paths = Set<String>()
         for id in videoIds {
@@ -83,6 +84,10 @@ extension DownloadLibrary {
     /// asserts the files exist; which of these tracks is on disk is answered where it is read.
     public func rememberCollection(_ target: DownloadTarget, songs: [Song]) {
         guard !songs.isEmpty else { return }
+        guard recoverIndex() else {
+            pendingCollectionEdits.append { $0.rememberCollection(target, songs: songs) }
+            return
+        }
         var seen = Set<String>()
         let ids = songs.map(\.videoId).filter { seen.insert($0).inserted }
         let existing = collections[target.id]
@@ -113,6 +118,14 @@ extension DownloadLibrary {
         thumbnailUrl: String? = nil,
         profileKey: String? = nil
     ) {
+        guard recoverIndex() else {
+            pendingCollectionEdits.append {
+                $0.reconcileCollection(
+                    id: id, videoIds: videoIds, title: title, subtitle: subtitle,
+                    thumbnailUrl: thumbnailUrl, profileKey: profileKey)
+            }
+            return
+        }
         guard var existing = collections[id] else { return }
         var seen = Set<String>()
         existing.videoIds = videoIds.filter { seen.insert($0).inserted }
@@ -126,6 +139,10 @@ extension DownloadLibrary {
 
     /// Point a collection at its cached local cover (a path relative to the store root).
     public func rememberCollectionArtwork(id: String, artworkPath: String) {
+        guard recoverIndex() else {
+            pendingCollectionEdits.append { $0.rememberCollectionArtwork(id: id, artworkPath: artworkPath) }
+            return
+        }
         guard var existing = collections[id], existing.artworkPath != artworkPath else { return }
         existing.artworkPath = artworkPath
         collections[id] = existing
@@ -134,6 +151,10 @@ extension DownloadLibrary {
 
     /// Drop a release from the record without touching the files under it.
     public func forgetCollection(_ id: String) {
+        guard recoverIndex() else {
+            pendingCollectionEdits.append { $0.forgetCollection(id) }
+            return
+        }
         guard collections.removeValue(forKey: id) != nil else { return }
         persist()
     }
@@ -142,7 +163,7 @@ extension DownloadLibrary {
     /// download" an album or playlist card offers.
     @discardableResult
     public func deleteCollection(_ id: String) -> DownloadDeletion? {
-        guard let record = collections[id] else { return nil }
+        guard recoverIndex(), let record = collections[id] else { return nil }
         collections.removeValue(forKey: id)
         let result = delete(record.videoIds)
         persist()
@@ -265,13 +286,19 @@ extension DownloadLibrary {
     // MARK: Persistence
 
     func persist() {
+        guard recoverIndex() else { return }
         let snapshot = Persisted(saved: saved, records: records, collections: collections)
         let dbURL = store.records.url(for: Self.databaseFileName)
         DownloadsPersistenceActor.shared.scheduleLibrarySave(snapshot, databaseURL: dbURL)
     }
 
     /// Awaits completion of any queued background library persistence writes (for tests and app background hooks).
-    public func flushPersistence() async {
-        await DownloadsPersistenceActor.shared.flush()
+    @discardableResult
+    public func flushPersistence() async -> Bool {
+        if !loadedIndex {
+            guard recoverIndex() else { return false }
+            persist()
+        }
+        return await DownloadsPersistenceActor.shared.flushLibrary(at: store.records.url(for: Self.databaseFileName))
     }
 }

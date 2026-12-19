@@ -50,8 +50,7 @@ public struct DownloadStorageUsage: Hashable, Sendable {
 ///
 /// Main-actor isolated. Android guarded these maps with compare-and-set updates because four
 /// download workers finish at once; here every writer is on one actor, so "read the map, add my
-/// track, store it back" can't lose a track. Persisted as `library.json` in the store root after
-/// every change (small, and written atomically).
+/// track, store it back" can't lose a track. SQLite writes are coalesced by DownloadsPersistenceActor.
 @MainActor
 @Observable
 public final class DownloadLibrary {
@@ -80,6 +79,7 @@ public final class DownloadLibrary {
     /// a release header ask the narrower question. In memory only, as on Android.
     public internal(set) var requested: [String: Set<String>] = [:]
 
+    nonisolated static let recoveryFile = "library-pending.json"
     nonisolated static let fileName = "library.json"
     nonisolated static let databaseFileName = "library.sqlite3"
     nonisolated static let databaseMigrations = [
@@ -103,10 +103,36 @@ public final class DownloadLibrary {
     /// if present). A missing or unreadable legacy file is handled safely without data loss.
     public init(store: DownloadStore) {
         self.store = store
-        let loaded = Self.loadInitialState(store: store)
-        saved = loaded.saved
-        records = loaded.records
-        collections = loaded.collections
+        _ = recoverIndex()
+    }
+
+    @ObservationIgnored var pendingCollectionEdits: [(DownloadLibrary) -> Void] = []
+    @ObservationIgnored private(set) var loadedIndex = false
+
+    /// Never use an incomplete index to replace the database or reclaim files.
+    @discardableResult
+    func recoverIndex() -> Bool {
+        guard !loadedIndex else { return true }
+        do {
+            let loaded = try Self.loadInitialState(store: store)
+            saved = loaded.saved.merging(saved) { _, pending in pending }
+            records = loaded.records.merging(records) { _, pending in pending }
+            collections = loaded.collections.merging(collections) { stored, pending in
+                var merged = pending
+                let ids = Set(pending.videoIds)
+                merged.videoIds += stored.videoIds.filter { !ids.contains($0) }
+                merged.artworkPath = pending.artworkPath ?? stored.artworkPath
+                return merged
+            }
+            loadedIndex = true
+            let edits = pendingCollectionEdits
+            pendingCollectionEdits.removeAll()
+            for edit in edits { edit(self) }
+            return true
+        } catch {
+            DebugLog.e("Downloads", "library unavailable, deferring changes", error: error)
+            return false
+        }
     }
 
 }
@@ -121,103 +147,49 @@ extension DownloadLibrary {
 
     typealias Persisted = DownloadLibraryPersisted
 
-    private static func loadInitialState(store: DownloadStore) -> Persisted {
-        let dbURL = store.records.url(for: databaseFileName)
-        let db = try? SQLiteSyncDatabase(url: dbURL, migrations: databaseMigrations)
+    private static func loadInitialState(store: DownloadStore) throws -> Persisted {
+        let db = try SQLiteSyncDatabase(url: store.records.url(for: databaseFileName), migrations: databaseMigrations)
         let legacyURL = store.records.url(for: fileName)
-
-        var result = Persisted()
-        if let db {
-            let decoder = JSONDecoder()
-            if let savedRows = try? db.query(
-                "SELECT video_id, path FROM library_saved",
-                {
-                    ($0.string(0) ?? "", $0.string(1) ?? "")
-                })
-            {
-                for (id, path) in savedRows where !id.isEmpty {
-                    result.saved[id] = path
-                }
-            }
-            if let recordRows = try? db.query(
-                "SELECT video_id, payload FROM library_records",
-                {
-                    ($0.string(0) ?? "", $0.data(1))
-                })
-            {
-                for (id, data) in recordRows where !id.isEmpty {
-                    if let rec = try? decoder.decode(SavedTrackRecord.self, from: data) {
-                        result.records[id] = rec
-                    }
-                }
-            }
-            if let colRows = try? db.query(
-                "SELECT collection_id, payload FROM library_collections",
-                {
-                    ($0.string(0) ?? "", $0.data(1))
-                })
-            {
-                for (id, data) in colRows where !id.isEmpty {
-                    if let col = try? decoder.decode(SavedCollection.self, from: data) {
-                        result.collections[id] = col
-                    }
-                }
-            }
+        let decoder = JSONDecoder()
+        // A failed SQLite commit retains its complete replacement. Replay it before
+        // the manager uses the index to reclaim files from an earlier session.
+        if let pending = try store.records.load(Persisted.self, from: recoveryFile) {
+            try db.transaction { try pending.replace(in: $0) }
+            try store.records.remove(recoveryFile)
+            return pending
         }
-
-        // One-time import from legacy library.json when SQLite has not been populated yet.
-        if result.saved.isEmpty && result.records.isEmpty && result.collections.isEmpty,
-            FileManager.default.fileExists(atPath: legacyURL.path)
-        {
-            do {
-                if let legacy = try store.records.load(Persisted.self, from: fileName) {
-                    result = legacy
-                    if let db {
-                        let encoder = JSONEncoder()
-                        let imported = try? db.transaction { conn -> Bool in
-                            for (id, path) in legacy.saved {
-                                try conn.execute(
-                                    "INSERT OR REPLACE INTO library_saved (video_id, path) VALUES (?, ?)",
-                                    bindings: [.text(id), .text(path)]
-                                )
-                            }
-                            for (id, rec) in legacy.records {
-                                if let data = try? encoder.encode(rec) {
-                                    try conn.execute(
-                                        "INSERT OR REPLACE INTO library_records (video_id, payload) VALUES (?, ?)",
-                                        bindings: [.text(id), .blob(data)]
-                                    )
-                                }
-                            }
-                            for (id, col) in legacy.collections {
-                                if let data = try? encoder.encode(col) {
-                                    try conn.execute(
-                                        """
-                                        INSERT OR REPLACE INTO library_collections (collection_id, payload)
-                                        VALUES (?, ?)
-                                        """,
-                                        bindings: [.text(id), .blob(data)]
-                                    )
-                                }
-                            }
-                            let savedCount =
-                                (try? conn.query("SELECT COUNT(*) FROM library_saved") { $0.int(0) })?.first ?? 0
-                            return savedCount >= legacy.saved.count
-                        }
-                        if imported == true {
-                            let migratedURL = legacyURL.appendingPathExtension("migrated")
-                            if !FileManager.default.fileExists(atPath: migratedURL.path) {
-                                try? FileManager.default.moveItem(at: legacyURL, to: migratedURL)
-                            }
-                        }
+        var migrated = false
+        let result = try db.transaction { conn -> Persisted in
+            var index = Persisted()
+            index.saved = Dictionary(
+                uniqueKeysWithValues: try conn.query("SELECT video_id, path FROM library_saved") {
+                    guard let id = $0.string(0), let path = $0.string(1), !id.isEmpty, !path.isEmpty else {
+                        throw CocoaError(.fileReadCorruptFile)
                     }
-                }
-            } catch {
-                DebugLog.e("Downloads", "download library unreadable; starting empty", error: error)
-                try? FileManager.default.moveItem(at: legacyURL, to: legacyURL.appendingPathExtension("corrupt"))
-            }
+                    return (id, path)
+                })
+            index.records = Dictionary(
+                uniqueKeysWithValues: try conn.query("SELECT video_id, payload FROM library_records") {
+                    let record = try decoder.decode(SavedTrackRecord.self, from: $0.data(1))
+                    guard record.videoId == $0.string(0) else { throw CocoaError(.fileReadCorruptFile) }
+                    return (record.videoId, record)
+                })
+            index.collections = Dictionary(
+                uniqueKeysWithValues: try conn.query("SELECT collection_id, payload FROM library_collections") {
+                    let collection = try decoder.decode(SavedCollection.self, from: $0.data(1))
+                    guard collection.id == $0.string(0) else { throw CocoaError(.fileReadCorruptFile) }
+                    return (collection.id, collection)
+                })
+            guard index.saved.isEmpty, index.records.isEmpty, index.collections.isEmpty,
+                let legacy = try store.records.load(Persisted.self, from: fileName)
+            else { return index }
+            try legacy.write(to: conn)
+            migrated = true
+            return legacy
         }
-
+        if migrated {
+            try? FileManager.default.moveItem(at: legacyURL, to: legacyURL.appendingPathExtension("migrated"))
+        }
         return result
     }
 

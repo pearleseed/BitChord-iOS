@@ -146,6 +146,7 @@ extension SavedListSyncCoordinator {
         }
 
         var result = SavedListSyncResult()
+        guard manager.library.recoverIndex() else { return result }
         var queuedThisPass = Set<String>()
         var likedCompletedCleanly = false
         var playlistsCompletedCleanly = false
@@ -383,17 +384,20 @@ extension SavedListSyncCoordinator {
             }
         }
 
-        var toDelete: [String] = []
-        for id in candidates {
-            if syncState.manualVideoIds.contains(id) { continue }
-            if library.records[id]?.origin == .imported { continue }
-            if collectionTracks.contains(id) { continue }
-            if otherProfileTracks.contains(id) { continue }
-            toDelete.append(id)
+        let eligible = candidates.filter { id in
+            !syncState.manualVideoIds.contains(id) && library.records[id]?.origin != .imported
+                && !collectionTracks.contains(id) && !otherProfileTracks.contains(id)
+        }
+        // Automatic cleanup may remove a path only if every alias is eligible.
+        var protectedPaths = Set(library.saved.compactMap { eligible.contains($0.key) ? nil : $0.value })
+        protectedPaths.formUnion(library.records.compactMap { eligible.contains($0.key) ? nil : $0.value.path })
+        let toDelete = eligible.filter { id in
+            guard let path = library.saved[id] ?? library.records[id]?.path else { return true }
+            return !protectedPaths.contains(path)
         }
         guard !toDelete.isEmpty else { return 0 }
-        let deleted = library.delete(toDelete).deletedFiles
-        for id in toDelete {
+        let deleted = library.delete(Array(toDelete)).deletedFiles
+        for id in toDelete where library.saved[id] == nil && library.records[id] == nil {
             profileState.likedOwnedVideoIds.remove(id)
             profileState.playlistOwnedVideoIds.remove(id)
         }

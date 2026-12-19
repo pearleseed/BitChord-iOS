@@ -67,6 +67,7 @@ extension DownloadManager {
 
     /// One track, start to finish.
     private func perform(_ original: DownloadJob) async throws {
+        guard library.recoverIndex() else { throw DownloadError("Download library unavailable. Try again later.") }
         var job = original
         let song = job.song
         let store = library.store

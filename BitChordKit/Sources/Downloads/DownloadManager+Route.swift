@@ -199,8 +199,8 @@ extension DownloadManager {
         do {
             jobs = try library.store.records.load([DownloadJob].self, from: Self.queueFile) ?? []
         } catch {
-            DebugLog.e("Downloads", "download queue unreadable; dropping it", error: error)
-            jobs = []
+            DebugLog.e("Downloads", "download queue unavailable, skipping cleanup", error: error)
+            return
         }
         transport.discardResults(keepingPrefixes: Set(jobs.map { $0.key + "@" }))
         reclaimOrphans(keeping: jobs)
@@ -219,6 +219,7 @@ extension DownloadManager {
     /// Reclaims unreferenced files in `Tracks/` left behind by crashes or abandoned transfers,
     /// preserving every file referenced by the library (downloads & imports) and active/queued jobs.
     private func reclaimOrphans(keeping jobs: [DownloadJob]) {
+        guard library.recoverIndex() else { return }
         let referenced = Set(library.saved.values).union(library.records.values.map(\.path))
         var activeParts = Set<String>()
         for job in jobs {

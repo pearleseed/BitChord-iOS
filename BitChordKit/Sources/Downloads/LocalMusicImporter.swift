@@ -115,6 +115,12 @@ public final class LocalMusicImporter {
     /// Files found by walking a folder go through ``LocalMediaFilter/isEligibleLocalMusic`` when
     /// `filterNonMusicAudio` is enabled, because a folder is where voice notes and ringtones hide.
     public func importItems(at urls: [URL], filterNonMusicAudio: Bool? = nil) async -> LocalImportResult {
+        guard library.recoverIndex() else {
+            return LocalImportResult(
+                skipped: urls.map {
+                    .init(name: $0.lastPathComponent, reason: "Download library unavailable. Try again later.")
+                })
+        }
         let shouldFilter = filterNonMusicAudio ?? self.filterNonMusicAudio
         var result = LocalImportResult()
         for url in urls {

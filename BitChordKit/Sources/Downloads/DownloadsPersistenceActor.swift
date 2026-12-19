@@ -19,6 +19,7 @@ public actor DownloadsPersistenceActor {
 
     private let pending = OSAllocatedUnfairLock(initialState: PendingQueue())
     private var libraryDatabases: [URL: SQLiteDatabase] = [:]
+    private var failedLibraries: [URL: DownloadLibraryPersisted] = [:]
     private var drainTask: Task<Void, Never>?
 
     public init() {}
@@ -54,14 +55,22 @@ public actor DownloadsPersistenceActor {
     }
 
     public func flush() async {
-        while true {
-            if let drainTask {
-                await drainTask.value
-            }
-            let hasMore = pending.withLock { !$0.saves.isEmpty || !$0.libraries.isEmpty }
-            if !hasMore { return }
-            await drain()
+        ensureDraining()
+        while let task = drainTask {
+            await task.value
+            ensureDraining()
         }
+    }
+
+    func flushLibrary(at url: URL) async -> Bool {
+        await flush()
+        if let snapshot = failedLibraries.removeValue(forKey: url) {
+            pending.withLock { queue in
+                if queue.libraries[url] == nil { queue.libraries[url] = snapshot }
+            }
+            await flush()
+        }
+        return failedLibraries[url] == nil
     }
 
     private func ensureDraining() {
@@ -109,40 +118,21 @@ public actor DownloadsPersistenceActor {
     }
 
     private func writeLibrarySnapshot(_ snapshot: DownloadLibraryPersisted, to dbURL: URL) async {
+        let store = JSONFileStore(directory: dbURL.deletingLastPathComponent())
+        let recovery = DownloadLibrary.recoveryFile
         do {
             let db = try database(for: dbURL)
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.sortedKeys]
-            let encodedRecords = snapshot.records.mapValues { try? encoder.encode($0) }
-            let encodedCollections = snapshot.collections.mapValues { try? encoder.encode($0) }
-            try await db.transaction { conn in
-                try conn.execute("DELETE FROM library_saved")
-                for (videoId, path) in snapshot.saved {
-                    try conn.execute(
-                        "INSERT INTO library_saved (video_id, path) VALUES (?, ?)",
-                        bindings: [.text(videoId), .text(path)]
-                    )
-                }
-
-                try conn.execute("DELETE FROM library_records")
-                for (videoId, data) in encodedRecords {
-                    guard let data else { continue }
-                    try conn.execute(
-                        "INSERT INTO library_records (video_id, payload) VALUES (?, ?)",
-                        bindings: [.text(videoId), .blob(data)]
-                    )
-                }
-
-                try conn.execute("DELETE FROM library_collections")
-                for (collectionId, data) in encodedCollections {
-                    guard let data else { continue }
-                    try conn.execute(
-                        "INSERT INTO library_collections (collection_id, payload) VALUES (?, ?)",
-                        bindings: [.text(collectionId), .blob(data)]
-                    )
-                }
-            }
+            if store.exists(recovery) { try store.save(snapshot, to: recovery) }
+            try await db.transaction { try snapshot.replace(in: $0) }
+            if store.exists(recovery) { try store.remove(recovery) }
+            failedLibraries[dbURL] = nil
         } catch {
+            failedLibraries[dbURL] = snapshot
+            do {
+                try store.save(snapshot, to: recovery)
+            } catch {
+                DebugLog.e("Downloads", "could not stage download library recovery", error: error)
+            }
             DebugLog.e("Downloads", "could not persist download library SQLite", error: error)
         }
     }
@@ -158,6 +148,34 @@ public actor DownloadsPersistenceActor {
             }
         } else {
             try? FileManager.default.removeItem(at: url)
+        }
+    }
+}
+
+extension DownloadLibraryPersisted {
+    func replace(in conn: SQLiteConnection) throws {
+        try conn.execute("DELETE FROM library_saved")
+        try conn.execute("DELETE FROM library_records")
+        try conn.execute("DELETE FROM library_collections")
+        try write(to: conn)
+    }
+
+    func write(to conn: SQLiteConnection) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        for (id, path) in saved {
+            try conn.execute(
+                "INSERT INTO library_saved (video_id, path) VALUES (?, ?)", bindings: [.text(id), .text(path)])
+        }
+        for (id, record) in records {
+            try conn.execute(
+                "INSERT INTO library_records (video_id, payload) VALUES (?, ?)",
+                bindings: [.text(id), .blob(try encoder.encode(record))])
+        }
+        for (id, collection) in collections {
+            try conn.execute(
+                "INSERT INTO library_collections (collection_id, payload) VALUES (?, ?)",
+                bindings: [.text(id), .blob(try encoder.encode(collection))])
         }
     }
 }

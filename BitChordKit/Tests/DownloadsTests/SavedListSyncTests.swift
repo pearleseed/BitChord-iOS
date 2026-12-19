@@ -779,3 +779,26 @@ private actor AsyncGate {
         openContinuation = nil
     }
 }
+
+extension SavedListSyncTests {
+    func testManualAliasProtectsFileWhenLikeRemoved() async throws {
+        let harness = DownloadHarness(root: try makeTemporaryDirectory())
+        harness.serveYouTube(pattern(500))
+        harness.settings.autoDownloadLikedSongs = true
+        let remote = StubSavedListRemote()
+        let liked = LockedSongsBox([song("shared"), song("keep")])
+        remote.firstPage["VLLM"] = { _ in SavedListPage(songs: liked.songs) }
+        let sync = SavedListSyncCoordinator(
+            settings: harness.settings, network: harness.network, manager: harness.manager, remote: remote)
+        sync.setProfileKey("profile")
+        _ = await sync.reconcileManual()
+        await harness.manager.waitUntilIdle()
+        let file = try XCTUnwrap(harness.library.savedFileURL(for: "shared"))
+        harness.library.remember(asked: song("alias"), fetched: song("shared"), file: file)
+        sync.markManualTracks(["alias"])
+        liked.replace(with: [song("keep")])
+        let result = await sync.reconcileManual()
+        XCTAssertEqual(result.prunedCount, 0)
+        XCTAssertEqual(harness.library.savedFileURL(for: "alias"), file)
+    }
+}
