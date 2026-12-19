@@ -13,6 +13,15 @@
       "tintColor": "#E5404F",
       "versions": [
         {
+          "localizedDescription": "## What's new in 1.3.0\n\n- Redesigned **Home** with Mood & Genre quick-access chips, a paginated 3×3 Quick Picks grid, Play All song lists, circular Artist carousels, and Mix & Playlist preview cards with 3-track inline previews.\n- Added personalized Home shelves (**Similar to**, **100% on repeat**, **Forgotten favorites**, and compact **From your library**), duplicate track filtering, and server-first ordering.\n- Added **BitChord Identity** touches: artwork-adaptive top and mix card gradients, a time-of-day **Discover** banner with **Surprise Me**, a 7-day **Weekly Listening** chart from stored Replay data, and customizable section order and content-type filters in **Home Controls**.\n- Refined animated Canvas transitions during Automix and improved lock-screen animated artwork tracking.\n\n## Install on iOS 17 or later\n\nDownload `BitChord-1.3.0-16.ipa` and sideload it with AltStore, SideStore or Sideloadly. Keep the widget and share extensions enabled when signing.\n\n**SHA-256**\n\n`82bf2992009b036d8d9d41299789a8b93ee7bc159c3ecdcbeeed0321088288e4`",
+          "version": "1.3.0",
+          "buildVersion": "16",
+          "date": "2026-12-19T02:09:08Z",
+          "downloadURL": "https://github.com/pearleseed/BitChord-iOS/releases/download/v1.3.0/BitChord-1.3.0-16.ipa",
+          "size": 68527026,
+          "minOSVersion": "17.0"
+        },
+        {
           "localizedDescription": "## What's new in 1.2.2\n\n- Now Playing brings the playback buttons closer to the volume slider, softens the glass controls and improves text contrast on bright artwork.\n- Added a large Home Screen widget and a Lock Screen widget. On iOS 18 or later, you can also play or pause, skip ahead and like tracks from Control Center.\n- Follow Listen Together sessions with a Live Activity on supported iPhones.\n- Simplified the Account and Listen Together screens and updated percentage formatting to follow the selected language.\n\n## Install on iOS 17 or later\n\nDownload `BitChord-1.2.2-15.ipa` and sideload it with AltStore, SideStore or Sideloadly. Keep the widget and share extensions enabled when signing.\n\n**SHA-256**\n\n`0a610583b3c58e63b49d891f12a4629d4da2c39a8f3bbee685e3cf4b52f621f9`",
           "version": "1.2.2",
           "buildVersion": "15",
