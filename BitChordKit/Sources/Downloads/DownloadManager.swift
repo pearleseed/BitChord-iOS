@@ -140,6 +140,10 @@ public final class DownloadManager {
     @ObservationIgnored var monitorTask: Task<Void, Never>?
     @ObservationIgnored var terminated = false
 
+    #if DEBUG
+        @ObservationIgnored var onQueueSnapshot: ((Int) -> Void)?
+    #endif
+
     static let queueFile = "queue.json"
     /// The extensions a saved file can carry that say, on their own, that a lossless request has
     /// already been answered. `m4a` is deliberately absent: it may be ALAC or the AAC a High
@@ -253,16 +257,18 @@ extension DownloadManager {
     ///   Carried no further than ``session``, which is the only thing that has to say *why* forty
     ///   tracks are in the queue.
     public func enqueue(_ song: Song, from: String? = nil) {
-        enqueueTrack(song, from: from, recordManual: true)
+        onManualDownload?([song.videoId])
+        guard !isQueuedOrRunning(song.videoId) else { return }
+        enqueueBatch([song], from: from)
     }
 
-    private func enqueueTrack(_ song: Song, from: String?, recordManual: Bool) {
-        let id = song.videoId
-        if recordManual { onManualDownload?([id]) }
-        guard !isQueuedOrRunning(id) else { return }
-        pending.append(DownloadJob(id: UUID(), song: song, from: from, progress: nil))
-        active[id] = .queued
-        session.queued(song, from: from)
+    /// The caller has already removed duplicates. Publish one ordered snapshot per request.
+    private func enqueueBatch(_ songs: [Song], from: String?) {
+        guard !songs.isEmpty else { return }
+        let jobs = songs.map { DownloadJob(id: UUID(), song: $0, from: from, progress: nil) }
+        pending.append(contentsOf: jobs)
+        for song in songs { active[song.videoId] = .queued }
+        session.queuedBatch(jobs)
         persistQueue()
         startWorkers()
     }
@@ -301,13 +307,14 @@ extension DownloadManager {
         }
         var outcome = DownloadRequestOutcome()
         var toQueue: [Song] = []
+        let queued = Set(pending.map { $0.song.videoId }).union(running.keys)
         var seen = Set<String>()
         for var song in requested where seen.insert(song.videoId).inserted {
             if library.savedFileURL(for: song.videoId) != nil {
                 outcome.alreadyDownloaded += 1
                 continue
             }
-            if isQueuedOrRunning(song.videoId) {
+            if queued.contains(song.videoId) {
                 outcome.alreadyQueued += 1
                 continue
             }
@@ -316,7 +323,7 @@ extension DownloadManager {
             }
             toQueue.append(song)
         }
-        for song in toQueue { enqueueTrack(song, from: from, recordManual: false) }
+        enqueueBatch(toQueue, from: from)
         outcome.queued = toQueue.count
 
         if let target {

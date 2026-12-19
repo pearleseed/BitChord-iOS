@@ -174,6 +174,9 @@ extension DownloadManager {
     func persistQueue() {
         guard !terminated else { return }
         let jobs = running.values.map(\.job).sorted { $0.id.uuidString < $1.id.uuidString } + pending
+        #if DEBUG
+            onQueueSnapshot?(jobs.count)
+        #endif
         let records = library.store.records
         if jobs.isEmpty {
             DownloadsPersistenceActor.shared.scheduleRemove(from: records, fileName: Self.queueFile)
@@ -207,11 +210,13 @@ extension DownloadManager {
         guard !jobs.isEmpty else { return }
         // Resumable ones first: they have bytes on disk already.
         let ordered = jobs.filter { $0.progress != nil } + jobs.filter { $0.progress == nil }
-        for job in ordered where !isQueuedOrRunning(job.song.videoId) {
+        var known = Set(pending.map { $0.song.videoId }).union(running.keys)
+        let restored = ordered.filter { known.insert($0.song.videoId).inserted }
+        for job in restored {
             pending.append(job)
             active[job.song.videoId] = .queued
-            session.queued(job.song, from: job.from)
         }
+        session.queuedBatch(restored)
         DebugLog.i("Downloads", "resuming \(pending.count) downloads")
         startWorkers()
     }

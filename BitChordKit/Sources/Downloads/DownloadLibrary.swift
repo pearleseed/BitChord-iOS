@@ -1,6 +1,7 @@
 import BitChordCore
 import Foundation
 import Observation
+import os
 
 // Ports the record-keeping half of download/Downloads.kt (saved, savedMetadata, collections,
 // requested, getDownloadedSongs, getCollectionSongs, delete, …) plus the imported-file side of
@@ -106,6 +107,7 @@ public final class DownloadLibrary {
         _ = recoverIndex()
     }
 
+    @ObservationIgnored let committed = OSAllocatedUnfairLock(initialState: DownloadLibraryPersisted())
     @ObservationIgnored var pendingCollectionEdits: [(DownloadLibrary) -> Void] = []
     @ObservationIgnored private(set) var loadedIndex = false
 
@@ -115,6 +117,7 @@ public final class DownloadLibrary {
         guard !loadedIndex else { return true }
         do {
             let loaded = try Self.loadInitialState(store: store)
+            committed.withLock { $0 = loaded }
             saved = loaded.saved.merging(saved) { _, pending in pending }
             records = loaded.records.merging(records) { _, pending in pending }
             collections = loaded.collections.merging(collections) { stored, pending in

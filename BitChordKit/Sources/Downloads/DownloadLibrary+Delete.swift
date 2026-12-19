@@ -289,7 +289,7 @@ extension DownloadLibrary {
         guard recoverIndex() else { return }
         let snapshot = Persisted(saved: saved, records: records, collections: collections)
         let dbURL = store.records.url(for: Self.databaseFileName)
-        DownloadsPersistenceActor.shared.scheduleLibrarySave(snapshot, databaseURL: dbURL)
+        DownloadsPersistenceActor.shared.scheduleLibrarySave(snapshot, committed: committed, databaseURL: dbURL)
     }
 
     /// Awaits completion of any queued background library persistence writes (for tests and app background hooks).

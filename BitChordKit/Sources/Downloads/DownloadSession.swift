@@ -125,20 +125,27 @@ public final class DownloadSession {
     /// failed download retried from the manager is the same errand, and two rows for one song would
     /// leave the failure on screen next to its own retry.
     public func queued(_ song: Song, from: String? = nil) {
+        markQueued([(song, from)])
+    }
+
+    func queuedBatch(_ jobs: [DownloadJob]) {
+        markQueued(jobs.map { ($0.song, $0.from) })
+    }
+
+    private func markQueued(_ batch: [(Song, String?)]) {
+        guard !batch.isEmpty else { return }
         var items = state.items
-        if let existing = items.firstIndex(where: { $0.videoId == song.videoId }) {
-            items[existing] = Item(
-                videoId: song.videoId,
-                song: song,
-                progress: .queued,
-                from: from ?? items[existing].from,
-                sequence: items[existing].sequence
-            )
-        } else {
-            items.append(Item(videoId: song.videoId, song: song, progress: .queued, from: from, sequence: tick()))
+        var positions = Dictionary(uniqueKeysWithValues: items.indices.map { (items[$0].videoId, $0) })
+        for (song, from) in batch {
+            if let index = positions[song.videoId] {
+                items[index] = Item(
+                    videoId: song.videoId, song: song, progress: .queued, from: from ?? items[index].from,
+                    sequence: items[index].sequence)
+            } else {
+                positions[song.videoId] = items.count
+                items.append(Item(videoId: song.videoId, song: song, progress: .queued, from: from, sequence: tick()))
+            }
         }
-        // Not settledAt: nothing has settled. But a new ask does mean the batch the user last
-        // signed off on is no longer the batch in hand.
         state.items = items
     }
 
