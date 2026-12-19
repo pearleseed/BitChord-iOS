@@ -250,7 +250,9 @@ private struct SyncedLyricStripLine: View {
             )
         } else {
             Text(item.text)
-                .foregroundStyle(.white.opacity(item.instrumental ? AppTheme.foregroundOpacity(0.78, contrast: contrast) : 1))
+                .foregroundStyle(
+                    .white.opacity(item.instrumental ? AppTheme.foregroundOpacity(0.78, contrast: contrast) : 1)
+                )
                 .lineLimit(1)
                 .truncationMode(.tail)
         }

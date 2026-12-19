@@ -16,6 +16,23 @@ final class PlayerArtworkWarmerTests: XCTestCase {
             thumbnailUrl: "https://covers.test/\(UUID().uuidString)/\(id)-w120-h120.png")
     }
 
+    func testCancelledLoadCannotPublishLateArtwork() async throws {
+        let url = try XCTUnwrap(PlayerArtworkLoader.url(for: song("repeat")))
+        let (entered, signal) = AsyncStream<Void>.makeStream()
+        let loader = PlayerArtworkLoader { _ in
+            signal.yield()
+            try? await Task.sleep(for: .seconds(10))
+            return UIImage()
+        }
+        let task = Task { await loader.load(url) }
+        var iterator = entered.makeAsyncIterator()
+        _ = await iterator.next()
+        task.cancel()
+        await task.value
+        XCTAssertNil(loader.image)
+        XCTAssertEqual(loader.attempt, 0)
+    }
+
     func testOnlyTheNeighboursOfTheCurrentTrackAreWarmed() {
         let songs = ["a", "b", "c", "d", "e"].map(song)
         let state = PlaybackQueueState(songs: songs, currentIndex: 2)

@@ -64,14 +64,14 @@ extension PortraitPlayer {
                 let pose = portraitPose(main: main, hero: hero)
                 ZStack {
                     if !(main && hero) {
-                        PlayerSleeve(
+                        PlayerArtworkSurface(
+                            style: .sleeve,
                             image: cover,
                             mixOutgoingImage: main ? model.activeMixOutgoingImage : nil,
                             mixProgress: main ? model.activeMixProgress : 0,
-                            canvas: main ? model.canvas.canvas : nil,
+                            canvas: main ? model.canvas : nil,
                             isPlaying: player.isPlaying,
                             pausedForTransition: router.nowPlaying.isMoving,
-                            onCanvasRendered: { model.canvas.rendered = $0 },
                             onCanvasFrame: canvasFrameHandler(main: true)
                         )
                         .docked(

@@ -89,7 +89,9 @@ enum NowPlayingInfoBuilder {
         var animatedArtworks: [NowPlayingAnimatedArtwork] = []
     }
 
-    static func info(_ snapshot: Snapshot) -> [String: Any] {
+    static func info(
+        _ snapshot: Snapshot, supportedKeys: Set<AnimatedArtworkKey>? = nil
+    ) -> [String: Any] {
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: snapshot.item.title,
             // What the lock screen draws under the title. A synced lyric line may stand in for the
@@ -123,7 +125,7 @@ enum NowPlayingInfoBuilder {
             // an iOS lock-screen surface there is no equivalent of. Available keys are read from
             // the system at runtime; tests inject the set instead (see `animatedArtworkKey`).
             #if os(iOS)
-                let supported = runtimeSupportedKeys()
+                let supported = supportedKeys ?? runtimeSupportedKeys()
                 for animated in snapshot.animatedArtworks {
                     guard let key = animatedArtworkKey(for: animated.pixels, isAllowed: true, supportedKeys: supported),
                         let dictionaryKey = systemKey(for: key), info[dictionaryKey] == nil

@@ -1,5 +1,12 @@
 # Release notes
 
+## 1.3.0 (16) · December 19, 2026
+
+- Redesigned **Home** with Mood & Genre quick-access chips, a paginated 3×3 Quick Picks grid, Play All song lists, circular Artist carousels, and Mix & Playlist preview cards with 3-track inline previews.
+- Added personalized Home shelves (**Similar to**, **100% on repeat**, **Forgotten favorites**, and compact **From your library**), duplicate track filtering, and server-first ordering.
+- Added **BitChord Identity** touches: artwork-adaptive top and mix card gradients, a time-of-day **Discover** banner with **Surprise Me**, a 7-day **Weekly Listening** chart from stored Replay data, and customizable section order and content-type filters in **Home Controls**.
+- Refined animated Canvas transitions during Automix and improved lock-screen animated artwork tracking.
+
 ## 1.2.2 (15) · December 18, 2026
 
 - Now Playing brings the playback buttons closer to the volume slider, softens the glass controls and improves text contrast on bright artwork.

@@ -9,11 +9,15 @@ import SwiftUI
 struct BrowseSectionHeader: View {
     let title: String
     var subtitle: String = ""
-    /// Only Recents carries a trailing control (its layout toggle).
+    /// Optional layout toggle or playback action.
     var trailing: AnyView?
+    var artwork: String?
 
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
+            if let artwork {
+                CroppedArtwork(raw: artwork, pixels: ArtworkSize.row, width: 44).clipShape(Circle())
+            }
             VStack(alignment: .leading, spacing: 0) {
                 Text(ShelfLocalization.title(title))
                     .font(BrowseFont.headline)
@@ -42,15 +46,17 @@ struct HomeShelfRow: View {
     let onOpen: (ShelfItem) -> Void
     /// Nil where a card has nothing behind it to act on (Explore's mood pages).
     var onMenu: ((ShelfItem) -> Void)?
+    var compact = false
     @Environment(\.navigationZoomNamespace) private var zoomNamespace
 
     var body: some View {
+        let cardWidth: CGFloat = compact ? 126 : BrowseMetrics.shelfCardWidth
         VStack(alignment: .leading, spacing: 0) {
             BrowseSectionHeader(title: shelf.title, subtitle: shelf.subtitle)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: BrowseMetrics.cardSpacing) {
                     ForEach(Array(shelf.items.enumerated()), id: \.offset) { index, item in
-                        HomeShelfCard(item: item)
+                        HomeShelfCard(item: item, width: cardWidth)
                             .cardZoomSource(for: item, in: zoomNamespace)
                             .cardGestures(item: item, onOpen: onOpen, onMenu: onMenu)
                             .prefetchingCovers(after: index, in: shelf.items, ahead: 6, pixels: ArtworkSize.card) {
@@ -79,12 +85,13 @@ extension View {
 /// `ShelfCard`: square artwork, one-line title, one-line subtitle.
 struct HomeShelfCard: View {
     let item: ShelfItem
+    var width: CGFloat = BrowseMetrics.shelfCardWidth
 
     var body: some View {
         let isVideo = HomeVisibility.isVideoItem(item)
         VStack(alignment: .leading, spacing: 0) {
             CroppedArtwork(
-                raw: item.thumbnailUrl, pixels: ArtworkSize.card, width: BrowseMetrics.shelfCardWidth,
+                raw: item.thumbnailUrl, pixels: ArtworkSize.card, width: width,
                 isVideo: isVideo, cornerRadius: 12)
             Text(item.title)
                 .font(BrowseFont.title)
@@ -96,26 +103,10 @@ struct HomeShelfCard: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
-        .frame(width: BrowseMetrics.shelfCardWidth, alignment: .leading)
+        .frame(width: width, alignment: .leading)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("shelfCard")
-    }
-}
-
-/// `HeroShelf`: the lead shelf's big cards, 70% of the page wide so the next one peeks in.
-struct HeroShelf: View {
-    let shelf: HomeShelf
-    let width: CGFloat
-    let onOpen: (ShelfItem) -> Void
-    var onMenu: ((ShelfItem) -> Void)?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            BrowseSectionHeader(title: shelf.title, subtitle: shelf.subtitle)
-            HeroCardsRow(items: shelf.items, width: width, onOpen: onOpen, onMenu: onMenu)
-        }
-        .padding(.bottom, BrowseMetrics.shelfBottom)
     }
 }
 
@@ -199,12 +190,16 @@ struct RecentShelf: View {
     var onMenu: ((ShelfItem) -> Void)?
 
     @Environment(AppSettings.self) private var settings
+    var headerArtwork: String?
+    var playGroup: (() -> Void)?
     private static let tracksPerColumn = 4
 
     var body: some View {
-        let isList = settings.homeRecentsViewType == .list
+        let isList = playGroup != nil || settings.homeRecentsViewType == .list
         VStack(alignment: .leading, spacing: 0) {
-            BrowseSectionHeader(title: shelf.title, subtitle: shelf.subtitle, trailing: AnyView(toggle(isList: isList)))
+            BrowseSectionHeader(
+                title: shelf.title, subtitle: shelf.subtitle, trailing: AnyView(headerAction(isList: isList)),
+                artwork: headerArtwork)
             if isList {
                 let columnWidth = BrowseMetrics.trackColumnWidth(width)
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -235,6 +230,20 @@ struct RecentShelf: View {
         }
     }
 
+    @ViewBuilder
+    private func headerAction(isList: Bool) -> some View {
+        if let playGroup {
+            Button(tr(.play), systemImage: AppSymbol.play, action: playGroup)
+                .font(.subheadline.weight(.semibold))
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .tint(AppTheme.prominentAction)
+                .accessibilityLabel("\(tr(.play)) \(ShelfLocalization.title(shelf.title))")
+        } else {
+            toggle(isList: isList)
+        }
+    }
+
     private func toggle(isList: Bool) -> some View {
         Button {
             Haptics.shared.play(.select)
@@ -253,7 +262,7 @@ struct RecentShelf: View {
 }
 
 /// `RecentTrackRow`: a compact track row with a More button (the long-press menu).
-private struct RecentTrackRow: View {
+struct RecentTrackRow: View {
     let item: ShelfItem
     let onOpen: (ShelfItem) -> Void
     var onMenu: ((ShelfItem) -> Void)?
@@ -343,109 +352,36 @@ extension ShelfItem {
     }
 }
 
-/// Top-of-Home action pills for opening the Mixes destination and customizing Home visibility.
 struct HomeQuickAccessRow: View {
     let onOpenMixes: () -> Void
-    let onOpenControls: () -> Void
-    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
-
-    var body: some View {
-        let stroke = AppTheme.borderStroke(.clear, contrast: colorSchemeContrast)
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 10) {
-                Button(action: onOpenMixes) {
-                    Label(tr(.mixes), systemImage: "square.stack.3d.up")
-                        .font(BrowseFont.label)
-                }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.capsule)
-                .tint(.primary)
-                .overlay {
-                    if colorSchemeContrast == .increased {
-                        Capsule().strokeBorder(stroke.color, lineWidth: stroke.width)
-                    }
-                }
-                .accessibilityIdentifier("home.mixes")
-
-                Button(action: onOpenControls) {
-                    Label(tr(.homeControls), systemImage: "slider.horizontal.3")
-                        .font(BrowseFont.label)
-                }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.capsule)
-                .tint(.primary)
-                .overlay {
-                    if colorSchemeContrast == .increased {
-                        Capsule().strokeBorder(stroke.color, lineWidth: stroke.width)
-                    }
-                }
-                .accessibilityIdentifier("home.controls")
-            }
-            .padding(.horizontal, BrowseMetrics.gutter)
-            .padding(.vertical, 6)
-        }
-    }
-}
-
-/// Compact sheet allowing the listener to toggle Home shelf visibility directly from Home.
-struct HomeVisibilitySheet: View {
+    @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
-    @Environment(\.dismiss) private var dismiss
+    @State private var moods: [MoodGenre] = []
 
     var body: some View {
-        @Bindable var settings = settings
-        NavigationStack {
-            List {
-                Toggle(isOn: $settings.homeShowRecents) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(tr(.homeShowRecents))
-                        Text(tr(.homeShowRecentsSubtitle))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                Button(tr(.mixes), systemImage: "square.stack.3d.up", action: onOpenMixes)
+                    .tint(AppTheme.prominentAction)
+                    .accessibilityIdentifier("home.mixes")
+                if settings.homeShowMoods {
+                    ForEach(moods) { mood in
+                        Button(mood.title) { model.router.open(.moodGenre(mood)) }
+                            .tint(.primary)
                     }
-                }
-                .accessibilityIdentifier("home.toggle.recents")
-
-                Toggle(isOn: $settings.homeShowTopPicks) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(tr(.homeShowTopPicks))
-                        Text(tr(.homeShowTopPicksSubtitle))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .accessibilityIdentifier("home.toggle.topPicks")
-
-                Toggle(isOn: $settings.homeShowMoods) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(tr(.homeShowMoods))
-                        Text(tr(.homeShowMoodsSubtitle))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .accessibilityIdentifier("home.toggle.moods")
-
-                Toggle(isOn: $settings.homeHideVideos) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(tr(.homeHideVideos))
-                        Text(tr(.homeHideVideosSubtitle))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .accessibilityIdentifier("home.toggle.hideVideos")
-            }
-            .navigationTitle(tr(.homeControlsTitle))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(tr(.done)) { dismiss() }
                 }
             }
+            .font(.subheadline.weight(.semibold))
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .padding(.horizontal, BrowseMetrics.gutter)
+            .padding(.vertical, 8)
         }
-        .adaptiveSheetBackground()
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
+        .task(id: settings.homeShowMoods) {
+            guard settings.homeShowMoods else { return }
+            let sections = try? await model.repository.moodAndGenres()
+            guard !Task.isCancelled else { return }
+            moods = Array((sections?.first?.items ?? []).prefix(12))
+        }
     }
 }

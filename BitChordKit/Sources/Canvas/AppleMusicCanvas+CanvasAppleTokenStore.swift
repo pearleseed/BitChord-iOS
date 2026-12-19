@@ -36,7 +36,8 @@ public actor CanvasAppleTokenStore {
             let html = await http.get(
                 AppleMusicCanvas.webPlayer, headers: ["User-Agent": CanvasHTTP.userAgent])
         else {
-            retryAfter = now.addingTimeInterval(Self.retryInterval)
+            // A transport failure does not mean the page format changed.
+            retryAfter = now.addingTimeInterval(10)
             return nil
         }
 

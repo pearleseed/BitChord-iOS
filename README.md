@@ -15,22 +15,22 @@ Play your library offline, blend tracks with Automix and revisit your year in mu
 [![License](https://img.shields.io/github/license/pearleseed/BitChord-iOS?style=for-the-badge&labelColor=0d1117)](LICENSE)
 [![Platform](https://img.shields.io/badge/iOS-17%2B-0d1117?style=for-the-badge)](#requirements)
 
-[Install](#install) · [What’s new](#version-122) · [Features](#features) · [Build](#building-from-source) · [Credits](#credits)
+[Install](#install) · [What’s new](#version-130) · [Features](#features) · [Build](#building-from-source) · [Credits](#credits)
 
 </div>
 
-## Version 1.2.2
+## Version 1.3.0
 
 | Try it | Where to look |
 | --- | --- |
-| Control playback | Add the large Now Playing widget to the Home Screen or use the Lock Screen widget. On iOS 18 or later, add Play/Pause, Next Track or Like to Control Center. |
-| Follow a listening party | Open Listen Together and join a room to see its Live Activity on supported iPhones. |
+| Explore faster | Open **Home** for Mood chips, a 3×3 Quick Picks grid, Play All song lists and Mix preview cards. |
+| Discover & track your week | Tap **Surprise Me** on the time-of-day Discover banner and view your 7-day **Weekly Listening** chart on Home. |
+| Customize Home | Tap the sliders button on **Home** to toggle content types and reorder sections. |
 | Jump to a highlight | Open **...** in Now Playing and tap **Best Part** when a highlight is available. |
-| Relive a year | Open **Replay** from Home. Explore monthly patterns, listen to short clips and share a year poster. |
-| Follow a mix | Watch the waveform during an Automix transition. Choose artwork transitions separately for the full player and mini player in Settings. |
-| Bring your own music | Use **+** in Local Music to choose files. Export eligible single-file tracks from the song menu. |
+| Follow a mix | Watch the waveform and smoother animated Canvas transitions during Automix. |
+| Control playback | Add the large Home Screen widget, Lock Screen widget or iOS 18 Control Center buttons. |
 
-[Release notes](CHANGELOG.md) · [Download 1.2.2](https://github.com/pearleseed/BitChord-iOS/releases/tag/v1.2.2)
+[Release notes](CHANGELOG.md) · [Download 1.3.0](https://github.com/pearleseed/BitChord-iOS/releases/tag/v1.3.0)
 
 ## Requirements
 

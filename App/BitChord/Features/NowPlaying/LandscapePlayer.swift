@@ -179,7 +179,7 @@ struct LandscapePlayer: View {
     /// The sleeve, once, above the player and outside its fade, and the stats on its foot. Paused,
     /// scrubbing and playing are its three settled poses.
     ///
-    /// Drawn as the full-bleed banner (``PlayerHeroBanner``), not the square card: the slot is the
+    /// Drawn as the full-bleed banner (``PlayerArtworkSurface``), not the square card: the slot is the
     /// whole column, so a square sleeve centred in it would letterbox. The banner fills it, crops
     /// to cover like the card does, and blends into the actions row under it the same way it
     /// blends into the portrait deck — `dissolves: true` is what buys that gradient foot, on both
@@ -197,14 +197,14 @@ struct LandscapePlayer: View {
                         height: 0)
                 )
                 ZStack {
-                    PlayerHeroBanner(
+                    PlayerArtworkSurface(
+                        style: .landscape,
                         image: image,
                         mixOutgoingImage: model.activeMixOutgoingImage,
                         mixProgress: model.activeMixProgress,
-                        canvas: model.canvas.canvas,
+                        canvas: model.canvas,
                         isPlaying: player.isPlaying,
-                        pausedForTransition: router.nowPlaying.isMoving,
-                        onCanvasRendered: { model.canvas.rendered = $0 }
+                        pausedForTransition: router.nowPlaying.isMoving
                     )
                     .docked(open: rect, shape: ArtworkShape(corner: 0, castsShadow: false, dissolves: true), pose: pose)
                     .animation(

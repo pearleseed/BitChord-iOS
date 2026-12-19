@@ -105,4 +105,25 @@ final class QuickPreferenceTests: XCTestCase {
         XCTAssertFalse(settings.showDetailArtwork)
         XCTAssertEqual(settings.appFont, .rounded)
     }
+
+    func testHomeCustomizationPersistenceAndBackup() {
+        let defaults = makeEphemeralDefaults()
+        func reopen() -> AppSettings { AppSettings(defaults: defaults, credentials: InMemoryCredentialStore()) }
+        let settings = reopen()
+        settings.homeSectionOrder = [.discover, .mixes, .quickPicks]
+        settings.homeHiddenContentTypes = [.artists, .highlights]
+        let backup = reopen().exportPrefs()
+        XCTAssertEqual(
+            backup["home_section_order"],
+            .string("discover,mixes,quickPicks,recents,library,playlists,albums,artists"))
+        XCTAssertEqual(backup["home_hidden_content_types"], .string("artists,highlights"))
+        _ = settings.importPrefs(["prioritize_spotify_canvas": .bool(true)])
+        XCTAssertEqual(settings.homeSectionOrder, HomeSectionKind.defaultOrder)
+        XCTAssertTrue(settings.homeHiddenContentTypes.isEmpty)
+        _ = settings.importPrefs(backup)
+        XCTAssertEqual(
+            settings.homeSectionOrder,
+            [.discover, .mixes, .quickPicks, .recents, .library, .playlists, .albums, .artists])
+        XCTAssertEqual(settings.homeHiddenContentTypes, [.artists, .highlights])
+    }
 }

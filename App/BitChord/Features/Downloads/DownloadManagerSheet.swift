@@ -51,7 +51,9 @@ struct DownloadManagerList: View {
                     if state.busy {
                         ProgressView(value: state.fraction)
                             .tint(.accentColor)
-                            .accessibilityLabel(tr(.downloadsProgress(LanguageBundle.percent(Int(state.fraction * 100)))))
+                            .accessibilityLabel(
+                                tr(.downloadsProgress(LanguageBundle.percent(Int(state.fraction * 100))))
+                            )
                             .accessibilityIdentifier("downloadManager.progress")
                     }
                 }

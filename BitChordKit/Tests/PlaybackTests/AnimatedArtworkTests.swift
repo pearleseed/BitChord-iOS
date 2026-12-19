@@ -140,6 +140,31 @@ final class AnimatedArtworkPreviewTests: XCTestCase {
                     subtitleOverride: nil, artwork: still, animatedArtworks: clips))
         }
 
+        // Simulator runtimes can advertise no keys. Exercise the real dictionary
+        // builder for each possible capability set without changing the runtime tests.
+        func testOnlyOfferedRenditionsArePublished() throws {
+            let resource = Bundle.module.url(forResource: "Fixtures/tall-first-frame-red", withExtension: "mp4")
+            let file = try XCTUnwrap(resource)
+            let clips = [
+                NowPlayingAnimatedArtwork(fileURL: file, pixels: CGSize(width: 720, height: 720), artworkID: "square"),
+                NowPlayingAnimatedArtwork(fileURL: file, pixels: CGSize(width: 720, height: 960), artworkID: "tall")
+            ]
+            let snapshot = NowPlayingInfoBuilder.Snapshot(
+                item: item, position: 0, duration: 90, isPlaying: true, rate: 1,
+                subtitleOverride: nil, artwork: still, animatedArtworks: clips)
+            let capabilities: [Set<NowPlayingInfoBuilder.AnimatedArtworkKey>] = [
+                [], [.square], [.tall], [.square, .tall]
+            ]
+            for keys in capabilities {
+                let info = NowPlayingInfoBuilder.info(snapshot, supportedKeys: keys)
+                XCTAssertTrue(publishedStill(of: info) === still)
+                for shape in NowPlayingInfoBuilder.AnimatedArtworkKey.allCases {
+                    let key = try XCTUnwrap(NowPlayingInfoBuilder.systemKey(for: shape))
+                    XCTAssertEqual(info[key] is MPMediaItemAnimatedArtwork, keys.contains(shape))
+                }
+            }
+        }
+
         func testTheAnimatedCoverLandsUnderItsKeyAndKeepsTheStillCover() throws {
             try XCTSkipUnless(
                 NowPlayingInfoBuilder.runtimeSupportedKeys().contains(.square),

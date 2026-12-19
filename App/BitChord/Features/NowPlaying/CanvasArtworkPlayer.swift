@@ -42,9 +42,8 @@ final class PlayerCanvasModel {
 
     private(set) var canvas: CanvasArtwork?
     /// Whether the clip has a frame on screen right now.
-    var rendered = false
-    /// The decoded clip's width over height, 0 until known.
-    var aspect: CGFloat = 0
+    var rendered: Bool { canvas.map { mix.isDisplayed($0) } ?? false }
+    let mix = CanvasMix()
 
     /// The identity a clip is kept across: title and artist, not the video id. A version switch
     /// swaps the video id for another cut of the same song, and a canvas is searched for by title
@@ -63,7 +62,9 @@ final class PlayerCanvasModel {
     func load(
         for song: Song?, allowed: Bool, spotifyFirst: Bool, spotifyDisabled: Bool = false, lookup: PlayerCanvasLookup
     ) async {
+        guard !Task.isCancelled else { return }
         guard let song, allowed, song.localUri == nil else {
+            mix.reset()
             setCanvas(nil)
             identity = nil
             return
@@ -99,10 +100,6 @@ final class PlayerCanvasModel {
 
     private func setCanvas(_ next: CanvasArtwork?) {
         guard next != canvas else { return }
-        if next?.url != canvas?.url {
-            rendered = false
-            aspect = 0
-        }
         canvas = next
     }
 }
@@ -137,7 +134,7 @@ enum PlayerCanvasPosters {
     @discardableResult
     static func load(for canvas: CanvasArtwork) async -> UIImage? {
         if let image = cached(for: canvas) { return image }
-        guard let file = PlayerCanvasClips.cache.cachedLocalClip(for: canvas),
+        guard let file = PlayerCanvasClips.cache.cachedLocalClip(for: CanvasArtwork(url: canvas.url)),
             let frame = await firstFrame(of: file)
         else { return nil }
         let image = UIImage(cgImage: frame)
@@ -165,6 +162,7 @@ struct PlayerCanvasView: View {
     var isPlaying: Bool
     /// Halts decoding while the sleeve collapses into a panel and back; the last frame stays up.
     var pausedForTransition = false
+    var decoders: CanvasDecoderPool?
     var contentMode: ContentMode = .fill
     var onRenderedChange: (Bool) -> Void = { _ in }
     var onAspectChange: (CGFloat) -> Void = { _ in }
@@ -180,6 +178,7 @@ struct PlayerCanvasView: View {
 
     var body: some View {
         PlayerCanvasClipView(
+            decoders: decoders,
             url: source,
             fallback: canvas.fallbackUrl.flatMap(URL.init(string:)),
             playing: isPlaying && app.isInForeground && !pausedForTransition,
@@ -212,7 +211,13 @@ struct PlayerCanvasView: View {
             poster = PlayerCanvasPosters.cached(for: canvas)
             if poster == nil { await showPoster() }
             guard !Task.isCancelled else { return }
-            let fetched = await PlayerCanvasClips.cache.fetchClip(for: canvas, session: BitChordHTTP.session)
+            // Reuse the lock screen's assembled MP4 instead of opening a second HLS stream.
+            let fetched: URL
+            if let local = PlayerCanvasClips.cache.cachedLocalClip(for: CanvasArtwork(url: canvas.url)) {
+                fetched = local
+            } else {
+                fetched = await PlayerCanvasClips.cache.fetchClip(for: canvas, session: BitChordHTTP.session)
+            }
             // A cancelled fetch still answers (with the remote URL); the next clip's task owns `source`.
             guard !Task.isCancelled else { return }
             source = fetched
@@ -230,6 +235,7 @@ struct PlayerCanvasView: View {
 
 /// The AVPlayerLayer behind ``PlayerCanvasView``.
 struct PlayerCanvasClipView: UIViewRepresentable {
+    var decoders: CanvasDecoderPool?
     let url: URL?
     let fallback: URL?
     let playing: Bool
@@ -241,6 +247,7 @@ struct PlayerCanvasClipView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> PlayerCanvasUIView {
         let view = PlayerCanvasUIView()
+        view.decoders = decoders
         view.playerLayer.videoGravity = gravity
         return view
     }

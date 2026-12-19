@@ -108,6 +108,8 @@ extension AppSettings {
         case homeShowTopPicks = "home_show_top_picks"
         case homeShowMoods = "home_show_moods"
         case homeHideVideos = "home_hide_videos"
+        case homeSectionOrder = "home_section_order"
+        case homeHiddenContentTypes = "home_hidden_content_types"
         case pinnedPlaylists = "pinned_playlists"
         case searchHistory = "search_history"
 
@@ -196,7 +198,8 @@ extension AppSettings {
                 .lyricsSourcesSeen,
                 .lyricsSourceOrder, .localMusicSort, .downloadedMusicSort, .librarySort,
                 .detailSongSorts, .localMusicViewType, .downloadedMusicViewType,
-                .homeRecentsViewType, .pinnedPlaylists, .searchHistory, .webdavUrl,
+                .homeRecentsViewType, .homeSectionOrder, .homeHiddenContentTypes, .pinnedPlaylists, .searchHistory,
+                .webdavUrl,
                 .webdavUsername, .smbHost, .smbShare, .smbBasePath, .smbUsername, .lastfmUsername,
                 .lastfmEndpoint, .discordUsername, .discordName, .discordAvatar, .discordStatus,
                 .discordActivityType, .discordActivityName, .discordButton1Text,

@@ -48,25 +48,23 @@ public actor CanvasRepository {
     /// The player mounts this when a lookup misses and there is nothing to animate.
     public static let cacheCapacity = 64
 
-    /// A settled answer for one track or release.
-    ///
-    /// `withAlbum` records whether the album name was known when this was worked out. It is
-    /// the one thing that can turn a miss into a hit later: the album is what makes the
-    /// catalogue searches land, and on the player it resolves a beat after the track starts. A
-    /// miss reached without it is therefore provisional; everything else is final.
+    /// A negative result can be a transient network failure. Share it briefly,
+    /// and reopen it immediately when a better album credit arrives.
     struct Entry: Sendable {
         var artwork: CanvasArtwork?
-        var withAlbum: Bool
+        var album: String?
+        var resolvedAt = Date()
 
-        /// Whether this answer can stand in for a lookup that now knows `withAlbum`.
-        /// A hit is a hit — the album could only have confirmed it. A miss stands too, unless
-        /// it was reached blind and there is now an album name to try, which is the one case
-        /// worth spending a second round of requests on.
-        func isReusable(nowWithAlbum: Bool) -> Bool {
-            artwork != nil || withAlbum || !nowWithAlbum
+        func isReusable(for requested: String?) -> Bool {
+            if let artwork {
+                guard let requested, let found = artwork.album, !found.isBlankForCanvas else { return true }
+                return found.normalizedForCanvasMatch == requested.normalizedForCanvasMatch
+            }
+            return (requested == nil || requested == album) && Date().timeIntervalSince(resolvedAt) < 60
         }
     }
 
+    private let network: (any NetworkStatusProviding)?
     private let apple: AppleMusicCanvas
     private let tidal: TidalCanvas
     private let community: CommunityCanvas
@@ -82,7 +80,7 @@ public actor CanvasRepository {
     private struct InFlight {
         var id = UUID()
         var task: Task<CanvasArtwork?, Never>
-        var withAlbum: Bool
+        var album: String?
     }
     private var inFlight: [String: InFlight] = [:]
 
@@ -92,8 +90,10 @@ public actor CanvasRepository {
         appleTokens: CanvasAppleTokenStore? = nil,
         storefront: String? = nil,
         countryCode: String? = nil,
+        network: (any NetworkStatusProviding)? = nil,
         spotifyEnabled: @escaping @Sendable () async -> Bool = { true }
     ) {
+        self.network = network
         self.spotifyEnabled = spotifyEnabled
         apple = AppleMusicCanvas(session: session, storefront: storefront, tokens: appleTokens)
         tidal = TidalCanvas(session: session, countryCode: countryCode)
@@ -110,6 +110,7 @@ public actor CanvasRepository {
         community: CommunityCanvas,
         spotify: SpotifyCanvas
     ) {
+        self.network = nil
         self.apple = apple
         self.tidal = tidal
         self.community = community
@@ -136,26 +137,48 @@ public actor CanvasRepository {
         // after the player opens, and keying on it made the late arrival look like a different
         // question and run the whole chain a second time. `Entry.isReusable` decides when the
         // earlier answer still stands instead.
-        let album = song.albumName
+        let album = song.albumName.flatMap { $0.isBlankForCanvas ? nil : $0 }
         let enabled = await spotifyEnabled()
-        let key = lookupKey(base: "song|\(song.videoId)", spotifyFirst: spotifyFirst, enabled: enabled)
-        return await resolve(key: key, enabled: enabled, withAlbum: album != nil) {
+        let key = lookupKey(base: Self.songKey(song), spotifyFirst: spotifyFirst, enabled: enabled)
+        return await resolve(key: key, enabled: enabled, album: album) {
             if enabled && spotifyFirst {
                 await self.firstHit(
                     { enabled ? await self.spotify.search(title: title, artist: artist, album: album) : nil },
-                    { await self.apple.search(title: title, artist: artist, album: album) },
+                    { await self.appleClip(title: title, artist: artist, album: album) },
                     { await self.tidal.search(title: title, artist: artist, album: album) },
                     { await self.community.search(title: title, artist: artist, album: album) },
                     accept: { $0.matches(title: title, artist: artist, album: album) })
             } else {
                 await self.firstHit(
-                    { await self.apple.search(title: title, artist: artist, album: album) },
+                    { await self.appleClip(title: title, artist: artist, album: album) },
                     { await self.tidal.search(title: title, artist: artist, album: album) },
                     { await self.community.search(title: title, artist: artist, album: album) },
                     { enabled ? await self.spotify.search(title: title, artist: artist, album: album) : nil },
                     accept: { $0.matches(title: title, artist: artist, album: album) })
             }
         }
+    }
+
+    // Queue metadata can be corrected without changing videoId. A miss for the
+    // provisional credit must not suppress the real query on either surface.
+    private static func songKey(_ song: Song) -> String {
+        [song.videoId, song.title, song.artist].joined(separator: "\u{1F}")
+    }
+
+    private func appleClip(title: String, artist: String, album: String?) async -> CanvasArtwork? {
+        if let hit = await apple.search(title: title, artist: artist, album: album),
+            hit.matches(title: title, artist: artist, album: album)
+        {
+            return hit
+        }
+        // Motion is attached to the release. Track titles can differ across
+        // catalogues, so only reuse a release with the exact album and artist.
+        guard let album, var release = await apple.searchAlbum(album: album, artist: artist),
+            release.album != nil, release.artist != nil,
+            release.matches(title: album, artist: artist, album: album)
+        else { return nil }
+        release.title = title
+        return release
     }
 
     /// A canvas already worked out for `song`, without going near the network.
@@ -165,7 +188,9 @@ public actor CanvasRepository {
     /// to arrive back at the same clip.
     public func cached(_ song: Song, spotifyFirst: Bool = false) async -> CanvasArtwork? {
         let enabled = await spotifyEnabled()
-        return cache[lookupKey(base: "song|\(song.videoId)", spotifyFirst: spotifyFirst, enabled: enabled)]?.artwork
+        let key = lookupKey(base: Self.songKey(song), spotifyFirst: spotifyFirst, enabled: enabled)
+        guard let entry = cache[key], entry.isReusable(for: song.albumName) else { return nil }
+        return entry.artwork
     }
 
     /// The canvas for a release, for the album page's header artwork.
@@ -182,7 +207,7 @@ public actor CanvasRepository {
         return await resolve(
             key: lookupKey(
                 base: "album|\(name)|\(credit)", spotifyFirst: spotifyFirst, enabled: enabled), enabled: enabled,
-            withAlbum: true
+            album: name
         ) {
             if enabled && spotifyFirst {
                 await self.firstHit(
@@ -221,14 +246,17 @@ public actor CanvasRepository {
     }
 
     private func resolve(
-        key: String, enabled: Bool, withAlbum: Bool, lookUp: @escaping @Sendable () async -> CanvasArtwork?
+        key: String, enabled: Bool, album: String?, lookUp: @escaping @Sendable () async -> CanvasArtwork?
     ) async -> CanvasArtwork? {
-        if let entry = cache[key], entry.isReusable(nowWithAlbum: withAlbum) {
+        if let entry = cache[key], entry.isReusable(for: album) {
             touch(key)
             return entry.artwork
         }
+        // NetworkMonitor starts offline until the first path arrives. A cached
+        // hit still works, but an offline lookup must never seed a negative entry.
+        guard network?.status.isOnline != false else { return nil }
         // A blind lookup can't answer for one that now knows the album, same as a stored miss.
-        if let running = inFlight[key], running.withAlbum || !withAlbum {
+        if let running = inFlight[key], running.album == album || album == nil {
             return await running.task.value
         }
         let id = UUID()
@@ -236,25 +264,21 @@ public actor CanvasRepository {
             let found = await lookUp()
             // An eligibility change can turn an otherwise successful lookup into a
             // miss. Do not let that result suppress a future Spotify lookup.
-            guard await self.spotifyEnabled() == enabled else {
+            guard await self.spotifyEnabled() == enabled, found != nil || self.network?.status.isOnline != false else {
                 if self.inFlight[key]?.id == id { self.inFlight[key] = nil }
                 return nil
             }
-            self.settle(key: key, id: id, entry: Entry(artwork: found, withAlbum: withAlbum))
+            self.settle(key: key, id: id, entry: Entry(artwork: found, album: album))
             return found
         }
-        inFlight[key] = InFlight(id: id, task: task, withAlbum: withAlbum)
+        inFlight[key] = InFlight(id: id, task: task, album: album)
         return await task.value
     }
 
     private func settle(key: String, id: UUID, entry: Entry) {
-        if inFlight[key]?.id == id { inFlight[key] = nil }
-        // A lookup that began blind can finish after the album-aware one; its miss must not
-        // replace a clip already found, or an answer reached knowing more.
-        if entry.artwork == nil, let held = cache[key], held.artwork != nil || held.withAlbum {
-            touch(key)
-            return
-        }
+        // A superseded request may finish last, even with a different release.
+        guard inFlight[key]?.id == id else { return }
+        inFlight[key] = nil
         store(key: key, entry: entry)
     }
 

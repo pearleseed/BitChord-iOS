@@ -103,6 +103,28 @@ final class CurrentTrackCanvasTests: XCTestCase {
         return (service, sink, cache)
     }
 
+    func testStandbyOnlyWarmsLocalFilesAndNeverPublishesThem() async throws {
+        try XCTSkipUnless(carriesAnAnimatedCover, "this runtime takes no animated artwork")
+        let (service, sink, _) = makeService(tallSkip: nil)
+        let next = CanvasArtwork(url: "https://clips.test/next.m3u8", tallUrl: "https://clips.test/tall.m3u8")
+        await service.preload(next)
+        XCTAssertTrue(sink.seen.isEmpty)
+        let tall = try XCTUnwrap(next.tallUrl.flatMap(URL.init(string:)))
+        XCTAssertEqual(RecordingURLProtocol.requests, next.playbackURLs + [tall])
+    }
+
+    func testCorrectedCreditsAndAlbumRestartBothCanvasLookups() {
+        func key(_ song: Song) -> CurrentTrackCanvas.Key {
+            CurrentTrackCanvas.key(song: song, allowed: true, spotifyFirst: false)
+        }
+        var provisional = song
+        provisional.artist = ""
+        XCTAssertNotEqual(key(provisional), key(song))
+        provisional = song
+        provisional.albumName = "Wrong album"
+        XCTAssertNotEqual(key(provisional), key(song))
+    }
+
     /// The switch off, or Wi-Fi-only on a metered network: no lookup, no download, nothing
     /// published — the still cover stands.
     func testADisallowedCanvasReachesNeitherTheLookupNorTheDownload() async throws {

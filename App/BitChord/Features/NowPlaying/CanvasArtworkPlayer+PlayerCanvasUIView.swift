@@ -44,6 +44,7 @@ final class PlayerCanvasUIView: UIView {
     var onAspect: (CGFloat) -> Void = { _ in }
     var onFrame: ((ArtworkPixels) -> Void)?
 
+    weak var decoders: CanvasDecoderPool?
     var player: AVQueuePlayer?
     private var looper: AVPlayerLooper?
     private var mountState = PlayerCanvasMountState()
@@ -73,6 +74,7 @@ final class PlayerCanvasUIView: UIView {
     }
 
     func start(_ url: URL) {
+        decoders?.acquire(self)
         let asset = AVURLAsset(url: url)
         let item = AVPlayerItem(asset: asset)
         let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [
@@ -84,6 +86,13 @@ final class PlayerCanvasUIView: UIView {
         player.isMuted = true
         player.preventsDisplaySleepDuringVideoPlayback = false
         player.allowsExternalPlayback = false
+        configureLooping(player: player, item: item, url: url)
+        self.player = player
+        observe(player: player)
+        if wantsPlay { player.play() }
+    }
+
+    private func configureLooping(player: AVQueuePlayer, item: AVPlayerItem, url: URL) {
         if url.pathExtension.lowercased() == "m3u8" {
             // AVPlayerLooper can't loop an HLS playlist; going back to zero at the end can, as long
             // as the queue keeps the finished item rather than advancing past it.
@@ -91,15 +100,19 @@ final class PlayerCanvasUIView: UIView {
             player.insert(item, after: nil)
             endObserver = NotificationCenter.default.addObserver(
                 forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main
-            ) { [weak player] _ in
-                player?.seek(to: .zero)
-                player?.play()
+            ) { [weak self, weak player] _ in
+                MainActor.assumeIsolated {
+                    guard let self, let player, self.player === player else { return }
+                    player.seek(to: .zero)
+                    if self.wantsPlay { player.play() }
+                }
             }
         } else {
             looper = AVPlayerLooper(player: player, templateItem: item)
         }
-        self.player = player
+    }
 
+    private func observe(player: AVQueuePlayer) {
         // The looper plays copies of its template item; the output follows whichever is current,
         // attached before that copy decodes so a read on first display finds a buffer waiting.
         let playerID = ObjectIdentifier(player)
@@ -110,11 +123,14 @@ final class PlayerCanvasUIView: UIView {
             }
         }
         attachOutput(to: player.currentItem)
-        statusObservation = player.observe(\.currentItem?.status, options: [.new]) { [weak self] observed, _ in
-            guard observed.currentItem?.status == .failed else { return }
+        statusObservation = player.observe(\.currentItem?.status, options: [.initial, .new]) { [weak self] _, _ in
             Task { @MainActor [weak self] in
                 guard let self, let player = self.player, ObjectIdentifier(player) == playerID else { return }
-                self.failed()
+                if player.currentItem?.status == .failed {
+                    self.failed()
+                } else if !self.wantsPlay, player.status == .readyToPlay, player.currentItem?.status == .readyToPlay {
+                    player.preroll(atRate: 1) { _ in }
+                }
             }
         }
         playerLayer.player = player
@@ -127,7 +143,6 @@ final class PlayerCanvasUIView: UIView {
                 self.displayChanged(ready)
             }
         }
-        if wantsPlay { player.play() }
     }
 
     private func attachOutput(to item: AVPlayerItem?) {
@@ -159,6 +174,7 @@ final class PlayerCanvasUIView: UIView {
     }
 
     func setPlaying(_ playing: Bool) {
+        guard wantsPlay != playing else { return }
         wantsPlay = playing
         if playing { player?.play() } else { player?.pause() }
         // Called on every SwiftUI update; only a real change may touch the pending read.
@@ -234,19 +250,61 @@ final class PlayerCanvasUIView: UIView {
         endObserver = nil
         looper?.disableLooping()
         looper = nil
+        player?.cancelPendingPrerolls()
         player?.pause()
         if let output = videoOutput, let attachedItem, attachedItem.outputs.contains(where: { $0 === output }) {
             attachedItem.remove(output)
         }
         attachedItem = nil
-        player?.removeAllItems()
+        playerLayer.player = nil
+        if let player {
+            player.removeAllItems()
+            decoders?.retire(self, player: player)
+        }
         player = nil
         videoOutput = nil
-        playerLayer.player = nil
     }
 
     func tearDown() {
         tearDownPlayer()
         mountState.reset()
+    }
+}
+
+/// Per Now Playing surface. A rotation or dock change may mount the replacement
+/// view before SwiftUI dismantles the old ones. Detach the oldest decoder first.
+@MainActor
+final class CanvasDecoderPool {
+    private struct Slot {
+        weak var owner: PlayerCanvasUIView?
+    }
+
+    private var slots: [Slot] = []
+    private var retired: [AVQueuePlayer] = []
+    private var releaseTask: Task<Void, Never>?
+    var isMixing = false
+
+    func acquire(_ view: PlayerCanvasUIView) {
+        slots.removeAll { $0.owner == nil || $0.owner === view }
+        if slots.count == 2 {
+            let previous = slots.removeFirst().owner
+            previous?.tearDown()
+        }
+        slots.append(Slot(owner: view))
+    }
+
+    func retire(_ view: PlayerCanvasUIView, player: AVQueuePlayer) {
+        slots.removeAll { $0.owner == nil || $0.owner === view }
+        // Items and outputs have already been detached. Bound even the empty
+        // player shells during a burst of skips and release off the final frame.
+        if retired.count == 2 { retired.removeFirst() }
+        retired.append(player)
+        releaseTask?.cancel()
+        releaseTask = Task { [weak self] in
+            repeat {
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            } while self?.isMixing == true
+            self?.retired.removeAll()
+        }
     }
 }

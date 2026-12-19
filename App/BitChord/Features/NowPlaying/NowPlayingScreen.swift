@@ -2,6 +2,7 @@ import BitChordCore
 import Canvas
 import ListenTogether
 import Lyrics
+import Playback
 import PlaybackPolicy
 import PlaybackQueue
 import SwiftUI
@@ -134,7 +135,7 @@ struct NowPlayingScreen: View {
         .onChange(of: ObjectIdentifier(app.currentLyrics), initial: true) {
             model.attachLyrics(app.currentLyrics)
         }
-        .task(id: PlayerArtworkLoader.url(for: player.currentSong)) {
+        .task(id: artworkKey) {
             let targetURL = PlayerArtworkLoader.url(for: player.currentSong)
             let targetTrackID = player.currentSong?.videoId
             await model.artwork.load(targetURL)
@@ -144,15 +145,27 @@ struct NowPlayingScreen: View {
             else { return }
             model.rememberRenderedArtwork(model.artwork.image, for: targetTrackID)
         }
+        .task(id: model.canvas.mix.request) {
+            guard let request = model.canvas.mix.request, canvasMixAllowed else { return }
+            async let still: Void = warmIncomingCover(request.song)
+            await model.canvas.mix.prepare(request, lookup: app.canvas)
+            if !Task.isCancelled, model.canvas.mix.request == request, let clip = model.canvas.mix.incoming {
+                await app.currentCanvas.preload(clip)
+            }
+            await still
+        }
+        .onChange(of: settings.disableSpotifyCanvas) { _, disabled in
+            if disabled { model.canvas.mix.reset() }
+        }
+        .onChange(of: canvasMixAllowed) { _, allowed in
+            if !allowed { model.canvas.mix.reset() }
+        }
         .task(id: model.mixTransitionID) {
             await model.loadMixOutgoingArtworkIfNeeded()
         }
         .background {
             if playerMixPolicy.allowsCoverBlend {
-                MixHandoffObserver { handoff in
-                    model.syncMix(
-                        handoff: handoff, currentTrackID: player.currentSong?.videoId, policy: playerMixPolicy)
-                }
+                MixHandoffObserver(onUpdate: syncArtworkHandoff)
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
@@ -207,8 +220,7 @@ struct NowPlayingScreen: View {
                 model.trackDidChange(
                     to: player.currentSong?.videoId, entryID: player.currentSong?.id, handoff: handoff)
                 if playerMixPolicy.allowsCoverBlend {
-                    model.syncMix(
-                        handoff: handoff, currentTrackID: player.currentSong?.videoId, policy: playerMixPolicy)
+                    syncArtworkHandoff(handoff)
                 }
             }
             // Initial too: opened mid-track, the stream already playing is what an upgrade is judged
@@ -230,6 +242,7 @@ struct NowPlayingScreen: View {
             .onDisappear {
                 UIApplication.shared.isIdleTimerDisabled = false
                 playerAccessibilityFocused = false
+                model.canvas.mix.reset()
                 router.nowPlaying.playerDidDisappear()
                 AccessibilityNotification.ScreenChanged(nil).post()
             }
@@ -262,9 +275,11 @@ struct NowPlayingScreen: View {
                 }
             #endif
     }
+}
 
+extension NowPlayingScreen {
     @ViewBuilder
-    private func sheetContent(_ sheet: NowPlayingSheet) -> some View {
+    fileprivate func sheetContent(_ sheet: NowPlayingSheet) -> some View {
         switch sheet {
         case .output:
             AudioOutputSheet(
@@ -301,8 +316,33 @@ struct NowPlayingScreen: View {
         }
     }
 
+    private func warmIncomingCover(_ song: Song) async {
+        guard let url = PlayerArtworkLoader.url(for: song), !Task.isCancelled else { return }
+        _ = await ArtworkImageCache.shared.image(for: url)
+    }
+
+    private var canvasMixAllowed: Bool {
+        canvasAllowed && app.isInForeground && playerMixPolicy.allowsCoverBlend
+    }
+
+    private func syncArtworkHandoff(_ handoff: TransitionHandoff?) {
+        model.syncMix(handoff: handoff, currentTrackID: player.currentSong?.videoId, policy: playerMixPolicy)
+        guard let handoff, handoff.phase == .armed, canvasMixAllowed,
+            handoff.id == model.mixCover.lastObservedID, handoff.id > model.mixCover.skipThroughID,
+            handoff.outgoingTrackID == player.currentSong?.videoId,
+            let item = player.engine.upcomingItem, item.id == handoff.incomingItemID, let song = item.song
+        else { return }
+        model.canvas.mix.arm(
+            handoff, song: song, current: model.canvas.canvas,
+            spotifyFirst: settings.prioritizeSpotifyCanvas, spotifyDisabled: settings.disableSpotifyCanvas)
+    }
+
+    private var artworkKey: String {
+        "\(player.currentSong?.videoId ?? "")|\(player.currentSong?.thumbnailUrl ?? "")"
+    }
+
     private var meshKey: String {
-        "\(player.currentSong?.videoId ?? "")|\(player.currentSong?.thumbnailUrl ?? "")|\(settings.legacyMeshGradient)"
+        "\(artworkKey)|\(settings.legacyMeshGradient)"
     }
 
     private var canvasAllowed: Bool {
@@ -311,10 +351,11 @@ struct NowPlayingScreen: View {
             network: app.network.status)
     }
 
-    private var canvasKey: String {
-        let song = player.currentSong
-        return
-            "\(song?.videoId ?? "")|\(song?.albumName ?? "")|\(canvasAllowed)|\(settings.prioritizeSpotifyCanvas)|\(settings.disableSpotifyCanvas)"
+    private var canvasKey: CurrentTrackCanvas.Key {
+        CurrentTrackCanvas.key(
+            song: player.currentSong, allowed: canvasAllowed,
+            spotifyFirst: settings.prioritizeSpotifyCanvas, spotifyDisabled: settings.disableSpotifyCanvas,
+            online: app.network.status.isOnline)
     }
 
     private var highlightKey: String {

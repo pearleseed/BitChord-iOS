@@ -168,6 +168,19 @@ public final class AppearancePreferences {
     public var homeHideVideos: Bool = false {
         didSet { io.write(.homeHideVideos, homeHideVideos) }
     }
+    public var homeSectionOrder: [HomeSectionKind] = HomeSectionKind.defaultOrder {
+        didSet {
+            let normalized = HomeSectionKind.normalizedOrder(homeSectionOrder)
+            if homeSectionOrder != normalized {
+                homeSectionOrder = normalized
+                return
+            }
+            io.write(.homeSectionOrder, HomeSectionKind.encodeOrder(normalized))
+        }
+    }
+    public var homeHiddenContentTypes: Set<HomeContentType> = [] {
+        didSet { io.write(.homeHiddenContentTypes, HomeContentType.encodeHidden(homeHiddenContentTypes)) }
+    }
     public var librarySort: LibrarySort = .default {
         didSet { io.write(.librarySort, librarySort.rawValue) }
     }
@@ -197,7 +210,9 @@ public final class AppearancePreferences {
     init(io: DefaultsPreferenceIO) {
         self.io = io
     }
+}
 
+extension AppearancePreferences {
     func readAll() {
         themeMode = io.readEnum(.themeMode, default: .dark)
         showNerdStats = io.readBool(.showNerdStats, default: false)
@@ -226,7 +241,10 @@ public final class AppearancePreferences {
         canvasOverCellular = io.readBool(.canvasOverCellular, default: false)
         spotifyCanvasAutoHide = io.readBool(.spotifyCanvasAutoHide, default: true)
         prioritizeSpotifyCanvas = io.readBool(.prioritizeSpotifyCanvas, default: false)
+        readLyricsAndHome()
+    }
 
+    private func readLyricsAndHome() {
         syncedLyrics = io.readBool(.syncedLyrics, default: true)
         lyricsBlur = io.readBool(.lyricsBlur, default: true)
         letterByLetterLyrics = io.readBool(.letterByLetterLyrics, default: true)
@@ -247,6 +265,8 @@ public final class AppearancePreferences {
         homeShowTopPicks = io.readBool(.homeShowTopPicks, default: true)
         homeShowMoods = io.readBool(.homeShowMoods, default: true)
         homeHideVideos = io.readBool(.homeHideVideos, default: false)
+        homeSectionOrder = HomeSectionKind.parseOrder(io.readString(.homeSectionOrder))
+        homeHiddenContentTypes = HomeContentType.parseHidden(io.readString(.homeHiddenContentTypes))
         librarySort = io.readEnum(.librarySort, default: .default)
         detailSongSorts = readDetailSongSorts()
         pinnedPlaylists = (io.readString(.pinnedPlaylists) ?? "")

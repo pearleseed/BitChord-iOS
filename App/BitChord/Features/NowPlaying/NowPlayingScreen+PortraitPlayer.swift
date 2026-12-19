@@ -57,14 +57,14 @@ extension PortraitPlayer {
             backdrop(main: main, seam: hero ? bannerHeight : 0)
                 .dockFade()
             if hero, bannerHeight > 0 {
-                PlayerHeroBanner(
+                PlayerArtworkSurface(
+                    style: .banner,
                     image: cover,
                     mixOutgoingImage: model.activeMixOutgoingImage,
                     mixProgress: model.activeMixProgress,
-                    canvas: main ? model.canvas.canvas : nil,
+                    canvas: main ? model.canvas : nil,
                     isPlaying: player.isPlaying,
                     pausedForTransition: moving,
-                    onCanvasRendered: { model.canvas.rendered = $0 },
                     onCanvasFrame: canvasFrameHandler(main: main)
                 )
                 .docked(

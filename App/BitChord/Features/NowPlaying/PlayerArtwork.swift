@@ -70,6 +70,7 @@ final class PlayerArtworkLoader {
 
     /// Loads `url`, retrying a failure up to ``retries`` times. Call from `.task(id: url)`.
     func load(_ url: URL?) async {
+        guard !Task.isCancelled else { return }
         if url != self.url {
             self.url = url
             attempt = 0
@@ -82,13 +83,14 @@ final class PlayerArtworkLoader {
             return
         }
         while !Task.isCancelled {
-            if let fetched = await fetch(url) {
-                guard url == self.url else { return }
+            let fetched = await fetch(url)
+            guard !Task.isCancelled, url == self.url else { return }
+            if let fetched {
                 image = fetched
                 return
             }
-            guard url == self.url, attempt < Self.retries else {
-                if url == self.url { image = nil }
+            guard attempt < Self.retries else {
+                image = nil
                 return
             }
             attempt += 1
@@ -163,117 +165,78 @@ final class PlayerArtworkWarmer {
     }
 }
 
-// MARK: - Sleeve
+// MARK: - Now Playing artwork
 
-/// The square cover card: the picture or the placeholder tile, and the clip over it. Its size,
-/// corners and shadow are the dock's (`.docked`). The shadow is only cast once there is a picture:
-/// on the flat placeholder tile a shadow reads as a second, darker square.
-struct PlayerSleeve: View {
+/// Both roles stay in the same keyed stack, so promoting a prepared video
+/// preserves its player layer, first frame and playback position.
+struct PlayerArtworkSurface: View {
+    enum Style { case sleeve, banner, landscape }
+
+    let style: Style
     let image: UIImage?
-    /// Outgoing cover blended underneath during an active Automix artwork transition.
     var mixOutgoingImage: UIImage?
     var mixProgress: Double = 0
-    /// The clip, when it plays inside the sleeve rather than as the banner.
-    var canvas: CanvasArtwork?
+    var canvas: PlayerCanvasModel?
     var isPlaying = false
     var pausedForTransition = false
-    var onCanvasRendered: (Bool) -> Void = { _ in }
     var onCanvasFrame: ((ArtworkPixels) -> Void)?
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
-        let blendActive = mixOutgoingImage != nil && mixProgress >= 0 && mixProgress < 1
-        // Overlays of a flexible base, so a filled picture can't size the sleeve: `scaledToFill`
-        // reports the size that covers the box, so a 16:9 cover laid out in a ZStack made the
-        // sleeve wider than its square, and the frame around it then centred the overflow.
-        Color.black.opacity(0.18)
+        let blending = mixOutgoingImage != nil && mixProgress < 1
+        let audioProgress = blending ? max(0, mixProgress) : 1
+        let progress = canvas?.mix.window?.reveal(audioProgress) ?? audioProgress
+        let layers =
+            canvas?.mix.layers(
+                current: canvas?.canvas, portrait: style == .banner, progress: audioProgress) ?? []
+        let liveIncoming = canvas?.mix.sealed == true && layers.contains { $0.aboveCover }
+        // Overlays keep a filled image from widening the dock's proposed bounds.
+        Color.black.opacity(style == .sleeve ? 0.18 : 0)
             .overlay {
-                if blendActive, let outgoing = mixOutgoingImage {
-                    Image(uiImage: outgoing)
-                        .resizable()
-                        .scaledToFill()
-                        .opacity(max(0, 1 - mixProgress))
+                ZStack {
+                    if blending, let mixOutgoingImage {
+                        Color.clear.overlay { Image(uiImage: mixOutgoingImage).resizable().scaledToFill() }
+                    }
+                    Color.clear.overlay { still }
+                        .opacity(liveIncoming && blending ? 0 : progress)
+                        .zIndex(2)
+                    ForEach(layers) { layer in
+                        clip(layer)
+                            .opacity(layer.opacity)
+                            .zIndex(layer.aboveCover ? 3 : 1)
+                            .transition(.identity)
+                    }
                 }
             }
-            .overlay {
-                if let image {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                        .opacity(blendActive ? min(max(mixProgress, 0), 1) : 1)
-                        .transition(.opacity)
-                } else {
-                    Image(systemName: AppSymbol.musicNote)
-                        .font(.largeTitle.weight(.medium))
-                        .foregroundStyle(.white.opacity(0.35))
-                        .opacity(blendActive ? min(max(mixProgress, 0), 1) : 1)
-                }
-            }
-            .overlay {
-                if let canvas {
-                    PlayerCanvasView(
-                        canvas: canvas,
-                        isPlaying: isPlaying,
-                        pausedForTransition: pausedForTransition,
-                        onRenderedChange: onCanvasRendered,
-                        onFrame: onCanvasFrame
-                    )
-                }
-            }
-            .animation(.easeOut(duration: 0.25), value: image == nil)
     }
-}
 
-// MARK: - Full-bleed banner
+    @ViewBuilder private var still: some View {
+        if let image {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFill()
+                .contentTransition(.opacity)
+                .animation(
+                    reduceMotion || mixOutgoingImage != nil ? nil : .easeInOut(duration: 0.24),
+                    value: ObjectIdentifier(image))
+        } else if style == .sleeve {
+            Image(systemName: AppSymbol.musicNote)
+                .font(.largeTitle.weight(.medium))
+                .foregroundStyle(.white.opacity(0.35))
+        }
+    }
 
-/// The artwork edge to edge, running up behind the status bar and dissolving into the backdrop
-/// where the sleeve's bottom edge would have been — so the screen carries on in the colours the
-/// artwork ended in. The clip, when there is one, plays here instead of in the sleeve. Its size,
-/// dissolve and corners are the dock's (`.docked`).
-struct PlayerHeroBanner: View {
-    let image: UIImage?
-    /// Outgoing cover blended underneath during an active Automix artwork transition.
-    var mixOutgoingImage: UIImage?
-    var mixProgress: Double = 0
-    var canvas: CanvasArtwork?
-    var isPlaying = false
-    var pausedForTransition = false
-    var onCanvasRendered: (Bool) -> Void = { _ in }
-    var onCanvasFrame: ((ArtworkPixels) -> Void)?
-
-    var body: some View {
-        let blendActive = mixOutgoingImage != nil && mixProgress >= 0 && mixProgress < 1
-        // Overlays of a flexible clear base, so the filled picture can't size the banner.
-        Color.clear
-            .overlay {
-                if blendActive, let outgoing = mixOutgoingImage {
-                    Image(uiImage: outgoing)
-                        .resizable()
-                        .scaledToFill()
-                        .opacity(max(0, 1 - mixProgress))
-                }
-            }
-            .overlay {
-                if let image {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                        .opacity(blendActive ? min(max(mixProgress, 0), 1) : 1)
-                        .transition(.opacity)
-                }
-            }
-            .overlay {
-                if let canvas {
-                    PlayerCanvasView(
-                        canvas: canvas,
-                        isPlaying: isPlaying,
-                        pausedForTransition: pausedForTransition,
-                        onRenderedChange: onCanvasRendered,
-                        onFrame: onCanvasFrame
-                    )
-                    .dockClipFade()
-                }
-            }
-            .animation(.easeOut(duration: 0.3), value: image == nil)
+    @ViewBuilder private func clip(_ layer: CanvasMix.Layer) -> some View {
+        let video = PlayerCanvasView(
+            canvas: layer.clip, isPlaying: isPlaying,
+            pausedForTransition: pausedForTransition || layer.paused,
+            decoders: canvas?.mix.decoders,
+            onRenderedChange: { [weak canvas] ready in
+                canvas?.mix.display(layer.id, ready: ready)
+            },
+            onFrame: layer.aboveCover && !layer.paused ? onCanvasFrame : nil)
+        if style == .sleeve { video } else { video.dockClipFade() }
     }
 }
 

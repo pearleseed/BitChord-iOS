@@ -1,3 +1,4 @@
+import AVFoundation
 import BitChordCore
 import XCTest
 
@@ -92,6 +93,24 @@ final class LiveCanvasTests: XCTestCase {
         let found = await repository.canvasFor(song)
         report("repository", track: "Blinding Lights — The Weeknd", found)
         XCTAssertNotNil(found, "at least one no-login source should cover this release")
+    }
+
+    func testAppleMotionClipDecodesFromTheLockScreenCache() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let cache = CanvasClipCache(directory: directory)
+        let song = Song(videoId: "live", title: "Blinding Lights", artist: "The Weeknd", albumName: "After Hours")
+        let result = await CanvasRepository(storefront: "vn").canvasFor(song)
+        let artwork = try XCTUnwrap(result)
+        for url in [artwork.url, artwork.tallUrl].compactMap({ $0 }) {
+            let clip = CanvasArtwork(url: url)
+            let local = await cache.fetchLocalClip(for: clip)
+            let file = try XCTUnwrap(local)
+            let generator = AVAssetImageGenerator(asset: AVURLAsset(url: file))
+            let frame = try await generator.image(at: .zero).image
+            XCTAssertGreaterThan(frame.width, 0)
+            XCTAssertEqual(cache.cachedLocalClip(for: clip), file)
+        }
     }
 
     func testSpotifyMissesCleanlyWithoutACookie() async {

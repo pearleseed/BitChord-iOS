@@ -1,6 +1,222 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "home_content_albums" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Albums" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Album" } }
+      }
+    },
+    "home_content_artists" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Artists" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Nghệ sĩ" } }
+      }
+    },
+    "home_content_discover" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Discover Banner" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Banner khám phá" } }
+      }
+    },
+    "home_content_highlights" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Weekly Highlights" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Tổng kết tuần" } }
+      }
+    },
+    "home_content_playlists" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Playlists" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Danh sách phát" } }
+      }
+    },
+    "home_content_songs" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Songs" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Bài hát" } }
+      }
+    },
+    "home_controls_content_types" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Content Types" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Loại nội dung" } }
+      }
+    },
+    "home_controls_reorder" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Reorder" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Sắp xếp" } }
+      }
+    },
+    "home_controls_reset_order" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Reset Order" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Đặt lại thứ tự" } }
+      }
+    },
+    "home_controls_section_order" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Section Order" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Thứ tự mục" } }
+      }
+    },
+    "home_controls_visibility" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Visibility" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Hiển thị" } }
+      }
+    },
+    "home_discover_afternoon_subtitle" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Keep your momentum going with fresh picks." } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Giữ nhịp hứng khởi với những gợi ý mới mẻ." } }
+      }
+    },
+    "home_discover_afternoon_title" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Afternoon Focus" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Tập trung buổi chiều" } }
+      }
+    },
+    "home_discover_evening_subtitle" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Ease into the night with something new." } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Thả lỏng cuối ngày với một giai điệu mới." } }
+      }
+    },
+    "home_discover_evening_title" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Evening Unwind" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Thư giãn buổi tối" } }
+      }
+    },
+    "home_discover_eyebrow" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "DISCOVER" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "KHÁM PHÁ" } }
+      }
+    },
+    "home_discover_morning_subtitle" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Start the day with tracks you haven't overplayed." } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Bắt đầu ngày mới với những bài hát tươi mới." } }
+      }
+    },
+    "home_discover_morning_title" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Morning Kickstart" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Khởi đầu ngày mới" } }
+      }
+    },
+    "home_discover_night_subtitle" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Queue up a quiet discovery for late hours." } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Một danh sách nhạc dịu nhẹ cho đêm muộn." } }
+      }
+    },
+    "home_discover_night_title" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Late Night Listening" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Nghe nhạc đêm muộn" } }
+      }
+    },
+    "home_discover_surprise_me" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Surprise Me" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Ngẫu nhiên thú vị" } }
+      }
+    },
+    "home_discover_weekend_subtitle" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Something different for your weekend rotation." } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Đổi gió cho danh sách nghe nhạc cuối tuần." } }
+      }
+    },
+    "home_discover_weekend_title" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Weekend Soundtrack" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Giai điệu cuối tuần" } }
+      }
+    },
+    "home_section_albums" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Albums & Releases" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Album & phát hành mới" } }
+      }
+    },
+    "home_section_artists" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Artists" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Nghệ sĩ" } }
+      }
+    },
+    "home_section_discover" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Discover & Highlights" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Khám phá & nổi bật" } }
+      }
+    },
+    "home_section_library" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "From Your Library" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Từ thư viện của bạn" } }
+      }
+    },
+    "home_section_mixes" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Mixes & Previews" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Mix & xem trước" } }
+      }
+    },
+    "home_section_playlists" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Playlists" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Danh sách phát" } }
+      }
+    },
+    "home_section_quick_picks" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Quick Picks & Songs" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Lựa chọn nhanh & bài hát" } }
+      }
+    },
+    "home_section_recents" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Recents" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Gần đây" } }
+      }
+    },
+    "home_weekly_active_days" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "%lld/7 days" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "%lld/7 ngày" } }
+      }
+    },
+    "home_weekly_eyebrow" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "THIS WEEK" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "TUẦN NÀY" } }
+      }
+    },
+    "home_weekly_minutes" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "%lld min" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "%lld phút" } }
+      }
+    },
+    "home_weekly_peak" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Peak: %@" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Cao nhất: %@" } }
+      }
+    },
+    "home_weekly_title" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Weekly Listening" } },
+        "vi" : { "stringUnit" : { "state" : "translated", "value" : "Nghe nhạc tuần này" } }
+      }
+    },
     "search_filter_all" : {
       "comment" : "Search filter pill: every kind of result (SearchFilter.ALL's label on Android).",
       "extractionState" : "stale",

@@ -99,7 +99,7 @@ final class AnimatedCoverArtTests: XCTestCase {
         XCTAssertNil(model.canvas, "the last song's clip came back after the skip")
     }
 
-    func testTheClipViewRendersOverTheSleeve() throws {
+    func testTheClipViewRendersOverTheSleeve() async throws {
         let harness = PlayerHarness(test: self)
         let app = makeNowPlayingApp(settings: harness.settings)
         let clip = CanvasArtwork(url: "https://clips.test/c.mp4")
@@ -107,9 +107,15 @@ final class AnimatedCoverArtTests: XCTestCase {
             UIColor.red.setFill()
             context.fill(CGRect(x: 0, y: 0, width: 64, height: 64))
         }
+        let model = PlayerCanvasModel(albumSettle: 0)
+        await model.load(
+            for: Song(videoId: "c", title: "Song", artist: "Artist"), allowed: true,
+            spotifyFirst: false, lookup: FakeLookup(clip: clip))
         let host = hostAndLayOut(
-            PlayerSleeve(image: still, canvas: clip, isPlaying: true).frame(width: 300, height: 300)
-                .nowPlayingEnvironment(app: app, harness: harness),
+            PlayerArtworkSurface(style: .sleeve, image: still, canvas: model, isPlaying: true).frame(
+                width: 300, height: 300
+            )
+            .nowPlayingEnvironment(app: app, harness: harness),
             size: CGSize(width: 320, height: 320)
         )
         assertRendered(host)

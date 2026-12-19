@@ -12,56 +12,57 @@ enum ShelfLocalization {
         candidates.contains { text.caseInsensitiveCompare($0) == .orderedSame }
     }
 
+    private static let titleTable: [([String], LocalizedStringResource)] = [
+        (["Recents", "Recently played", "Gần đây", "最近"], .shelfRecents),
+        (["Playlists", "Danh sách phát", "再生リスト"], .playlists),
+        (["Albums", "Album", "アルバム"], .albums),
+        (["Artists", "Nghệ sĩ", "アーティスト"], .artists),
+        (["Subscriptions", "Đã đăng ký", "登録チャンネル"], .subscriptions),
+        (
+            [
+                "Trending community playlists", "Danh sách phát cộng đồng thịnh hành",
+                "Danh sách phát thịnh hành trong cộng đồng người dùng", "急上昇のコミュニティ再生リスト"
+            ], .shelfTrendingCommunityPlaylists
+        ),
+        (
+            [
+                "Featured playlists for you", "Danh sách phát đề xuất cho bạn",
+                "Danh sách phát nổi bật dành cho bạn", "おすすめの再生リスト"
+            ], .shelfFeaturedPlaylistsForYou
+        ),
+        (["Quick picks", "Lựa chọn nhanh", "Chọn nhanh đài phát", "クイック ミックス"], .shelfQuickPicks),
+        (["Listen again", "Nghe lại", "もう一度聴く"], .shelfListenAgain),
+        (["Mixed for you", "Dành riêng cho bạn", "ミックス"], .shelfMixedForYou),
+        (["Forgotten favorites", "Giai điệu quen thuộc", "よく聴いたお気に入りの曲"], .shelfForgottenFavorites),
+        (["Recommended music videos", "Video âm nhạc đề xuất", "おすすめのミュージック ビデオ"], .shelfRecommendedMusicVideos),
+        (["From your library", "Từ thư viện của bạn", "ライブラリから"], .shelfFromYourLibrary),
+        (["Charts", "Bảng xếp hạng", "チャート"], .shelfCharts),
+        (["New releases", "Bản phát hành mới", "最新リリース"], .shelfNewReleases),
+        (["Top music videos", "Video âm nhạc hàng đầu", "人気のミュージック ビデオ"], .shelfTopMusicVideos),
+        (["For you", "Dành cho bạn", "あなたへのおすすめ"], .shelfForYou),
+        (["Hits today", "Today's Hits", "Bản hit hôm nay", "今日のヒット曲"], .shelfHitsToday),
+        (["Artists on the rise", "Nghệ sĩ đang lên"], .shelfArtistsOnTheRise),
+        (["Concerts", "Buổi hòa nhạc", "コンサート"], .shelfConcerts),
+        (["Trending", "Thịnh hành", "急上昇"], .shelfTrending)
+    ]
+
     /// A shelf heading in the app's language.
     static func title(_ title: String) -> String {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        if matches(trimmed, "Recents", "Recently played", "Gần đây", "最近") { return tr(.shelfRecents) }
-        if matches(trimmed, "Playlists", "Danh sách phát", "再生リスト") { return tr(.playlists) }
-        if matches(trimmed, "Albums", "Album", "アルバム") { return tr(.albums) }
-        if matches(trimmed, "Artists", "Nghệ sĩ", "アーティスト") { return tr(.artists) }
-        if matches(trimmed, "Subscriptions", "Đã đăng ký", "登録チャンネル") { return tr(.subscriptions) }
-        if matches(
-            trimmed, "Trending community playlists", "Danh sách phát cộng đồng thịnh hành",
-            "Danh sách phát thịnh hành trong cộng đồng người dùng", "急上昇のコミュニティ再生リスト")
-        {
-            return tr(.shelfTrendingCommunityPlaylists)
-        }
-        if matches(
-            trimmed, "Featured playlists for you", "Danh sách phát đề xuất cho bạn",
-            "Danh sách phát nổi bật dành cho bạn", "おすすめの再生リスト")
-        {
-            return tr(.shelfFeaturedPlaylistsForYou)
-        }
-        if matches(trimmed, "Quick picks", "Lựa chọn nhanh", "Chọn nhanh đài phát", "クイック ミックス") {
-            return tr(.shelfQuickPicks)
+        if let entry = titleTable.first(where: { candidates, _ in
+            candidates.contains { trimmed.caseInsensitiveCompare($0) == .orderedSame }
+        }) {
+            return tr(entry.1)
         }
         if matches(trimmed, "100% on repeat") {
             return tr(.shelf100OnRepeat(LanguageBundle.percent(100)))
         }
-        if matches(trimmed, "Listen again", "Nghe lại", "もう一度聴く") { return tr(.shelfListenAgain) }
-        if matches(trimmed, "Mixed for you", "Dành riêng cho bạn", "ミックス") { return tr(.shelfMixedForYou) }
-        if let rest = trimmed.droppingPrefix("Similar to") { return tr(.shelfSimilarTo(rest)) }
-        if let rest = trimmed.droppingPrefix("Tương tự như") { return tr(.shelfSimilarTo(rest)) }
-        if matches(trimmed, "Forgotten favorites", "Giai điệu quen thuộc", "よく聴いたお気に入りの曲") {
-            return tr(.shelfForgottenFavorites)
+        if let rest = trimmed.droppingPrefix("Similar to") ?? trimmed.droppingPrefix("Tương tự như") {
+            return tr(.shelfSimilarTo(rest))
         }
-        if matches(trimmed, "Recommended music videos", "Video âm nhạc đề xuất", "おすすめのミュージック ビデオ") {
-            return tr(.shelfRecommendedMusicVideos)
-        }
-        if matches(trimmed, "From your library", "Từ thư viện của bạn", "ライブラリから") { return tr(.shelfFromYourLibrary) }
-        if matches(trimmed, "Charts", "Bảng xếp hạng", "チャート") { return tr(.shelfCharts) }
-        if matches(trimmed, "New releases", "Bản phát hành mới", "最新リリース") { return tr(.shelfNewReleases) }
-        if matches(trimmed, "Top music videos", "Video âm nhạc hàng đầu", "人気のミュージック ビデオ") {
-            return tr(.shelfTopMusicVideos)
-        }
-        if matches(trimmed, "For you", "Dành cho bạn", "あなたへのおすすめ") { return tr(.shelfForYou) }
-        if matches(trimmed, "Hits today", "Today's Hits", "Bản hit hôm nay", "今日のヒット曲") { return tr(.shelfHitsToday) }
-        if matches(trimmed, "Artists on the rise", "Nghệ sĩ đang lên") { return tr(.shelfArtistsOnTheRise) }
-        if matches(trimmed, "Concerts", "Buổi hòa nhạc", "コンサート") { return tr(.shelfConcerts) }
         if trimmed.lowercased().hasPrefix("shorts") || matches(trimmed, "Shorts nổi bật", "ショート") {
             return tr(.shelfShorts)
         }
-        if matches(trimmed, "Trending", "Thịnh hành", "急上昇") { return tr(.shelfTrending) }
         return title
     }
 

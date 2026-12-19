@@ -73,6 +73,51 @@ enum BrowseStrings {
 
     static var topResult: String { tr("search_top_result") }
     static var sectionMore: String { tr("search_section_more") }
+    static var discoverEyebrow: String { tr("home_discover_eyebrow") }
+    static var surpriseMe: String { tr("home_discover_surprise_me") }
+    static var weeklyEyebrow: String { tr("home_weekly_eyebrow") }
+    static var weeklyTitle: String { tr("home_weekly_title") }
+    static var controlsVisibility: String { tr("home_controls_visibility") }
+    static var controlsContentTypes: String { tr("home_controls_content_types") }
+    static var controlsSectionOrder: String { tr("home_controls_section_order") }
+    static var controlsReorder: String { tr("home_controls_reorder") }
+    static var controlsResetOrder: String { tr("home_controls_reset_order") }
+
+    static func weeklyMinutes(_ minutes: Int64) -> String {
+        String(format: tr("home_weekly_minutes"), locale: LanguageBundle.locale, minutes)
+    }
+
+    static func weeklyActiveDays(_ days: Int) -> String {
+        String(format: tr("home_weekly_active_days"), locale: LanguageBundle.locale, Int64(days))
+    }
+
+    static func weeklyPeak(_ dayLabel: String) -> String {
+        String(format: tr("home_weekly_peak"), locale: LanguageBundle.locale, dayLabel)
+    }
+
+    static func sectionName(_ kind: HomeSectionKind) -> String {
+        switch kind {
+        case .quickPicks: return tr("home_section_quick_picks")
+        case .mixes: return tr("home_section_mixes")
+        case .recents: return tr("home_section_recents")
+        case .discover: return tr("home_section_discover")
+        case .library: return tr("home_section_library")
+        case .playlists: return tr("home_section_playlists")
+        case .albums: return tr("home_section_albums")
+        case .artists: return tr("home_section_artists")
+        }
+    }
+
+    static func contentTypeName(_ type: HomeContentType) -> String {
+        switch type {
+        case .songs: return tr("home_content_songs")
+        case .albums: return tr("home_content_albums")
+        case .playlists: return tr("home_content_playlists")
+        case .artists: return tr("home_content_artists")
+        case .discover: return tr("home_content_discover")
+        case .highlights: return tr("home_content_highlights")
+        }
+    }
 
     static func filterLabel(_ filter: SearchFilter) -> String {
         switch filter {

@@ -7,20 +7,6 @@ import Observation
 import Playback
 import UIKit
 
-/// The lock-screen animated cover: the playing track's Canvas clip, resolved here and handed to
-/// the engine for `MPMediaItemAnimatedArtwork`. Follows the player from `start()`
-/// like ``CurrentTrackLyrics`` does, and deliberately not the player screen — the lock screen is
-/// where the motion shows, whether or not Now Playing is open.
-///
-/// iOS-only on purpose: Android's engine publishes no animated artwork, so there is no port to
-/// mirror. iOS 26+ takes it (`NowPlayingInfoBuilder` gates the publish); below that the still
-/// cover stays as it always was and nothing here is even asked for.
-///
-/// What makes it onto the lock screen is decided by the pure key choice in
-/// `NowPlayingInfoBuilder.animatedArtworkKey` — this side's job is only to fetch under
-/// ``CanvasPolicy``, read the clip's true pixel size, and publish nothing when any part fails:
-/// a miss, a metered network under Wi-Fi-only, a 9:16 clip, or a fetch that ends a stream
-/// instead of a file all leave the still artwork exactly as it was.
 /// Why the lock screen has (or lacks) an animated cover, for the nerd-stats overlay.
 /// Diagnostic only: one test on a device shows which link in the chain broke.
 @MainActor
@@ -29,6 +15,8 @@ final class LockArtDiagnostic {
     var decision = "idle"
 }
 
+/// Follows the audio item independently of the player UI. Only the current
+/// item's local files can be published to the system, even during an AutoMix.
 @MainActor
 final class CurrentTrackCanvas {
     /// The last decision, for the nerd-stats overlay.
@@ -54,10 +42,11 @@ final class CurrentTrackCanvas {
         /// change, so the resolver has to run again for it.
         var itemID: String?
         var videoId: String?
-        /// Whether the album is known yet: it often lands a beat after the track opens, and a
-        /// lookup run without it is only a provisional miss in CanvasRepository, retried once
-        /// asked again with the album (as the player screen's canvas key does).
-        var hasAlbum: Bool
+        var title: String?
+        var artist: String?
+        var album: String?
+        var localURI: String?
+        var online = true
         var allowed: Bool
         var spotifyFirst: Bool
         var spotifyDisabled = false
@@ -65,11 +54,13 @@ final class CurrentTrackCanvas {
 
     /// The key for what one turn of policy and track state asks about, as the tracker reads it.
     static func key(
-        itemID: String? = nil, song: Song?, allowed: Bool, spotifyFirst: Bool, spotifyDisabled: Bool = false
+        itemID: String? = nil, song: Song?, allowed: Bool, spotifyFirst: Bool, spotifyDisabled: Bool = false,
+        online: Bool = true
     ) -> Key {
         Key(
-            itemID: itemID, videoId: song?.videoId, hasAlbum: song?.albumName?.isEmpty == false,
-            allowed: allowed, spotifyFirst: spotifyFirst, spotifyDisabled: spotifyDisabled)
+            itemID: itemID, videoId: song?.videoId, title: song?.title, artist: song?.artist,
+            album: song?.albumName, localURI: song?.localUri,
+            online: online, allowed: allowed, spotifyFirst: spotifyFirst, spotifyDisabled: spotifyDisabled)
     }
 
     private var tracker: ChangeTracker?
@@ -110,10 +101,11 @@ final class CurrentTrackCanvas {
             { [weak app] in
                 Self.key(
                     itemID: app?.player.engine.currentItem?.id,
-                    song: app?.player.currentSong,
+                    song: Self.playingSong(in: app),
                     allowed: Self.allowed(for: app),
                     spotifyFirst: app?.settings.prioritizeSpotifyCanvas ?? false,
-                    spotifyDisabled: app?.settings.disableSpotifyCanvas ?? false)
+                    spotifyDisabled: app?.settings.disableSpotifyCanvas ?? false,
+                    online: app?.network.status.isOnline ?? false)
             },
             apply: { [weak self, weak app] key in
                 guard let self, let app else { return }
@@ -121,7 +113,10 @@ final class CurrentTrackCanvas {
                 // still in flight for the last track must stop counting as wanted before it can
                 // land its clip on this one.
                 self.rekey(key)
-                Task { [weak self] in await self?.apply(from: app) }
+                Task { [weak self] in
+                    guard let self, self.tracker != nil else { return }
+                    await self.apply(from: app)
+                }
             })
         // The network is not an observable AppModel member, so a metered flip re-applies here.
         // A flutter of statuses resolves a burst of tasks; each is idempotent, and the loader's
@@ -131,7 +126,10 @@ final class CurrentTrackCanvas {
         networkTask = Task { [weak self, weak app] in
             for await _ in network.statusUpdates() {
                 guard let app else { return }
-                Task { [weak self] in await self?.apply(from: app) }
+                Task { [weak self] in
+                    guard let self, self.tracker != nil else { return }
+                    await self.apply(from: app)
+                }
             }
         }
     }
@@ -139,20 +137,32 @@ final class CurrentTrackCanvas {
     func stopFollowing() {
         tracker?.cancel()
         tracker = nil
+        loader?.cancel()
+        loader = nil
+        wanted = nil
         networkTask?.cancel()
         networkTask = nil
     }
 
     // MARK: - Resolving
 
+    /// The engine can switch decks one observation turn before the queue.
+    /// Never tag the previous song's clip with the new engine item ID.
+    private static func playingSong(in app: AppModel?) -> Song? {
+        guard let app, let item = app.player.engine.currentItem else { return nil }
+        let queued = app.player.currentSong
+        return queued?.videoId == item.trackID ? queued : item.song
+    }
+
     /// Re-resolves for what is playing now. Called when the tracked key changes or the network
     /// status does; idempotent across repeats of the same key.
     func apply(from app: AppModel) async {
-        let song = app.player.currentSong
+        let song = Self.playingSong(in: app)
         let allowed = Self.allowed(for: app)
         await update(
             itemID: app.player.engine.currentItem?.id, song: song, allowed: allowed,
-            spotifyFirst: app.settings.prioritizeSpotifyCanvas, spotifyDisabled: app.settings.disableSpotifyCanvas)
+            spotifyFirst: app.settings.prioritizeSpotifyCanvas, spotifyDisabled: app.settings.disableSpotifyCanvas,
+            online: app.network.status.isOnline)
     }
 
     /// Makes `key` the wanted one; on a change, drops the in-flight resolve and the last clip.
@@ -167,11 +177,13 @@ final class CurrentTrackCanvas {
     }
 
     /// What one turn of policy and track state resolves to. Test entry point.
-    func update(itemID: String? = nil, song: Song?, allowed: Bool, spotifyFirst: Bool, spotifyDisabled: Bool = false)
-        async
-    {
+    func update(
+        itemID: String? = nil, song: Song?, allowed: Bool, spotifyFirst: Bool,
+        spotifyDisabled: Bool = false, online: Bool = true
+    ) async {
         let key = Self.key(
-            itemID: itemID, song: song, allowed: allowed, spotifyFirst: spotifyFirst, spotifyDisabled: spotifyDisabled)
+            itemID: itemID, song: song, allowed: allowed, spotifyFirst: spotifyFirst,
+            spotifyDisabled: spotifyDisabled, online: online)
         rekey(key)
         // Nothing without canvas: the switch off, Wi-Fi-only on a metered network, or a local
         // file (the same rule the player screen's canvas follows). Nothing at all is reached,
@@ -194,71 +206,95 @@ final class CurrentTrackCanvas {
             diagnostic.decision = "skipped: iOS below 26"
             return
         }
+        if let loader {
+            await loader.value
+            return
+        }
         diagnostic.decision = "looking up a clip"
         let tag = key
         let loader = Task { [weak self] in
             guard let self else { return }
             await self.resolve(song, spotifyFirst: spotifyFirst, for: tag)
+            if self.stillWanted(tag) { self.loader = nil }
         }
         self.loader = loader
         await loader.value
     }
 
+    /// The foreground standby already downloads progressive video. HLS needs
+    /// a separate local rendition for MediaPlayer. Never publish a standby.
+    func preload(_ clip: CanvasArtwork) async {
+        guard #available(iOS 26.0, *), clip.isHLS, !Task.isCancelled else { return }
+        _ = await cache.fetchLocalClip(for: CanvasArtwork(url: clip.url), session: session)
+        if !Task.isCancelled, tallSkip() == nil, let tall = clip.tallUrl {
+            _ = await cache.fetchLocalClip(for: CanvasArtwork(url: tall), session: session)
+        }
+    }
+
     private func resolve(_ song: Song, spotifyFirst: Bool, for tag: Key) async {
         let canvas = await lookup.lookUpCanvas(for: song, spotifyFirst: spotifyFirst)
-        guard stillWanted(tag) else { return }
-        guard let canvas else {
-            diagnostic.decision = "no clip for this track"
+        guard stillWanted(tag), let canvas else {
+            if stillWanted(tag) { diagnostic.decision = "no clip for this track" }
             return
         }
         var (main, mainNote) = await localClip(canvas, song: song, for: tag)
         guard stillWanted(tag) else { return }
-        // The builder puts each clip under the key its own shape selects; a shape it can't place
-        // stays out there — which is exactly what a 9:16 Spotify Canvas clip did before this: it
-        // fits neither the square key nor the 3:4 tall key, so it was silently dropped and the
-        // lock screen fell back to the plain static cover. When there's no proper tall rendition
-        // (`canvas.tallUrl`) to use instead, crop the 9:16 clip itself down to 3:4 so it has
-        // somewhere to land.
-        var croppedForTall: NowPlayingAnimatedArtwork?
-        if let clip = main, canvas.tallUrl == nil, clip.pixels.height > 0,
-            clip.pixels.width / clip.pixels.height < 0.68
-        {
-            let cropped = await Self.croppedForTallKey(clip, cache: cache)
-            guard stillWanted(tag) else { return }
-            if let cropped {
-                croppedForTall = cropped
-                main = nil // the original 9:16 file still fits neither key; only the crop does
-                mainNote += " (9:16, cropped to 3:4 for the lock screen)"
-            }
+        let cropped = await maybeCropTall(main, canvas: canvas, for: tag)
+        guard stillWanted(tag) else { return }
+        if cropped != nil {
+            main = nil
+            mainNote += " (9:16, cropped to 3:4 for the lock screen)"
         }
         var published = main != nil
         if let main { publish([main]) }
-        // Ready before the player is next opened, so the sheet rises with the clip's own frame.
-        await PlayerCanvasPosters.load(for: canvas)
+        let (tallNote, publishedTall) = await resolveTallRendition(
+            canvas, song: song, main: main, cropped: cropped, for: tag)
         guard stillWanted(tag) else { return }
-        // The 3:4 rendition beside it, for the iPhone's full-screen lock screen, under the same
-        // switch and Wi-Fi rule the gate above already applied.
-        var tallNote = "no tall clip"
-        if let skip = tallSkip() {
-            tallNote = skip
-        } else if let tallUrl = canvas.tallUrl {
-            let (tall, note) = await localClip(CanvasArtwork(url: tallUrl), song: song, for: tag)
-            guard stillWanted(tag) else { return }
-            tallNote = note
-            if let tall {
-                publish([main, tall].compactMap { $0 })
-                published = true
-            }
-        } else if let cropped = croppedForTall {
-            tallNote = "cropped from the 9:16 clip"
-            publish([main, cropped].compactMap { $0 })
-            published = true
-        }
+        published = published || publishedTall
+        await loadPosters(for: canvas, tag: tag)
+        guard stillWanted(tag) else { return }
         diagnostic.decision =
             "clip \(mainNote) · 3x4: \(tallNote)"
             + (published ? " · handed to the engine" : ": skipped")
     }
 
+    private func maybeCropTall(
+        _ clip: NowPlayingAnimatedArtwork?, canvas: CanvasArtwork, for tag: Key
+    ) async -> NowPlayingAnimatedArtwork? {
+        guard let clip, canvas.tallUrl == nil, tallSkip() == nil, clip.pixels.height > 0,
+            clip.pixels.width / clip.pixels.height < 0.68
+        else { return nil }
+        return await Self.croppedForTallKey(clip, cache: cache)
+    }
+
+    private func resolveTallRendition(
+        _ canvas: CanvasArtwork, song: Song, main: NowPlayingAnimatedArtwork?,
+        cropped: NowPlayingAnimatedArtwork?, for tag: Key
+    ) async -> (String, Bool) {
+        if let skip = tallSkip() { return (skip, false) }
+        if let tallUrl = canvas.tallUrl {
+            let (tall, note) = await localClip(CanvasArtwork(url: tallUrl), song: song, for: tag)
+            guard stillWanted(tag) else { return (note, false) }
+            guard let tall else { return (note, false) }
+            publish([main, tall].compactMap { $0 })
+            return (note, true)
+        }
+        if let cropped {
+            publish([main, cropped].compactMap { $0 })
+            return ("cropped from the 9:16 clip", true)
+        }
+        return ("no tall clip", false)
+    }
+
+    private func loadPosters(for canvas: CanvasArtwork, tag: Key) async {
+        // Decoding posters must never delay the lock screen's tall rendition.
+        await PlayerCanvasPosters.load(for: canvas)
+        guard stillWanted(tag), canvas.tallUrl != nil, tallSkip() == nil else { return }
+        await PlayerCanvasPosters.load(for: canvas.rendition(portrait: true))
+    }
+}
+
+extension CurrentTrackCanvas {
     /// Center-crops a 9:16 clip down to the 3:4 the system's tall key accepts, caching the result
     /// under its own entry (tagged off the original clip's file, so it shares eviction with the
     /// rest of the cache) — the export runs once per clip, not once per publish.

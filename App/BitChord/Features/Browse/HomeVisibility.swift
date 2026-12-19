@@ -7,17 +7,23 @@ struct HomeVisibilityPreferences: Hashable, Sendable {
     var showTopPicks: Bool
     var showMoods: Bool
     var hideVideos: Bool
+    var sectionOrder: [HomeSectionKind]
+    var hiddenContentTypes: Set<HomeContentType>
 
     init(
         showRecents: Bool = true,
         showTopPicks: Bool = true,
         showMoods: Bool = true,
-        hideVideos: Bool = false
+        hideVideos: Bool = false,
+        sectionOrder: [HomeSectionKind] = HomeSectionKind.defaultOrder,
+        hiddenContentTypes: Set<HomeContentType> = []
     ) {
         self.showRecents = showRecents
         self.showTopPicks = showTopPicks
         self.showMoods = showMoods
         self.hideVideos = hideVideos
+        self.sectionOrder = HomeSectionKind.normalizedOrder(sectionOrder)
+        self.hiddenContentTypes = hiddenContentTypes
     }
 
     @MainActor
@@ -26,7 +32,9 @@ struct HomeVisibilityPreferences: Hashable, Sendable {
             showRecents: settings.homeShowRecents,
             showTopPicks: settings.homeShowTopPicks,
             showMoods: settings.homeShowMoods,
-            hideVideos: settings.homeHideVideos
+            hideVideos: settings.homeHideVideos,
+            sectionOrder: settings.homeSectionOrder,
+            hiddenContentTypes: settings.homeHiddenContentTypes
         )
     }
 }
@@ -97,8 +105,23 @@ enum HomeVisibility {
             if !preferences.showTopPicks && TopPicks.isTopPicksShelf(shelf) { return nil }
             if !preferences.showMoods && isMoodsShelf(shelf) { return nil }
             if preferences.hideVideos && isVideoShelf(shelf) { return nil }
+            if !preferences.hiddenContentTypes.isEmpty,
+                let kind = contentType(for: shelf),
+                preferences.hiddenContentTypes.contains(kind)
+            {
+                return nil
+            }
 
-            let items = preferences.hideVideos ? shelf.items.filter { !isVideoItem($0) } : shelf.items
+            let items = shelf.items.filter { item in
+                if preferences.hideVideos && isVideoItem(item) { return false }
+                if !preferences.hiddenContentTypes.isEmpty,
+                    let itemKind = contentType(for: item),
+                    preferences.hiddenContentTypes.contains(itemKind)
+                {
+                    return false
+                }
+                return true
+            }
             guard !items.isEmpty else { return nil }
             return HomeShelf(
                 title: shelf.title,
@@ -165,6 +188,40 @@ enum HomeVisibility {
             default:
                 return false
             }
+        }
+    }
+
+    static func contentType(for item: ShelfItem) -> HomeContentType? {
+        if item.videoId?.isEmpty == false { return .songs }
+        switch item.shelfBrowseItem?.type {
+        case .artist: return .artists
+        case .album: return .albums
+        case .playlist: return .playlists
+        case .other, nil: return nil
+        }
+    }
+
+    static func contentType(for shelf: HomeShelf) -> HomeContentType? {
+        guard !shelf.items.isEmpty else { return nil }
+        if isRecentsShelf(shelf) { return nil }
+        if shelf.items.allSatisfy({ $0.videoId?.isEmpty == false }) { return .songs }
+        let types = Set(shelf.items.compactMap { $0.shelfBrowseItem?.type })
+        if types == [.artist] { return .artists }
+        if types == [.album] { return .albums }
+        if types == [.playlist] { return .playlists }
+        return nil
+    }
+
+    static func sectionKind(for shelf: HomeShelf) -> HomeSectionKind {
+        let title = shelf.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if isRecentsShelf(shelf) { return .recents }
+        if title == "from your library" || title == "từ thư viện của bạn" { return .library }
+        if HomePersonalization.isMix(shelf) { return .mixes }
+        switch contentType(for: shelf) {
+        case .artists: return .artists
+        case .albums: return .albums
+        case .playlists: return .playlists
+        case .songs, .discover, .highlights, nil: return .quickPicks
         }
     }
 

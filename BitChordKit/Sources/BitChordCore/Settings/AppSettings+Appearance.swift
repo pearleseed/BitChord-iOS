@@ -200,6 +200,24 @@ extension AppSettings {
         get { appearance.homeHideVideos }
         set { appearance.homeHideVideos = newValue }
     }
+    public var homeSectionOrder: [HomeSectionKind] {
+        get { appearance.homeSectionOrder }
+        set { appearance.homeSectionOrder = HomeSectionKind.normalizedOrder(newValue) }
+    }
+    public var homeHiddenContentTypes: Set<HomeContentType> {
+        get { appearance.homeHiddenContentTypes }
+        set { appearance.homeHiddenContentTypes = newValue }
+    }
+    public func isHomeContentHidden(_ type: HomeContentType) -> Bool {
+        appearance.homeHiddenContentTypes.contains(type)
+    }
+    public func setHomeContentHidden(_ type: HomeContentType, hidden: Bool) {
+        if hidden {
+            appearance.homeHiddenContentTypes.insert(type)
+        } else {
+            appearance.homeHiddenContentTypes.remove(type)
+        }
+    }
     public var librarySort: LibrarySort {
         get { appearance.librarySort }
         set { appearance.librarySort = newValue }

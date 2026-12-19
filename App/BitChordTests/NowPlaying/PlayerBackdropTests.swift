@@ -67,7 +67,7 @@ final class ArtworkBackgroundTests: XCTestCase {
             UIColor.red.setFill()
             context.fill(CGRect(x: 0, y: 0, width: 600, height: 600))
         }
-        let banner = hostAndLayOut(PlayerHeroBanner(image: square), size: window)
+        let banner = hostAndLayOut(PlayerArtworkSurface(style: .banner, image: square), size: window)
         XCTAssertLessThanOrEqual(banner.sizeThatFits(in: window).width, window.width)
     }
 }

@@ -9,7 +9,7 @@ import XCTest
 final class CanvasRepositoryTests: XCTestCase {
     private func repository(
         _ stub: URLProtocolStub,
-        appleFixture: String? = "apple-search-inline.json"
+        appleFixture: String? = "apple-search-inline.json", network: FakeNetworkMonitor? = nil
     ) async throws -> (CanvasRepository, CanvasAppleTokenStore) {
         let session = stub.makeSession()
         let appleTokens = CanvasAppleTokenStore(session: session)
@@ -21,12 +21,53 @@ final class CanvasRepositoryTests: XCTestCase {
         }
         stub.register(host: "api.tidal.com", response: .status(404))
         stub.register(host: "vivimusicanvas.mkmdevilmi.workers.dev", response: .status(404))
-        let repository = CanvasRepository(session: session, appleTokens: appleTokens)
+        let repository = CanvasRepository(session: session, appleTokens: appleTokens, network: network)
         return (repository, appleTokens)
     }
 
     private var blindingLights: Song {
         Song(videoId: "vid123", title: "Blinding Lights", artist: "The Weeknd", albumName: "After Hours")
+    }
+
+    func testOfflineStartDoesNotCacheAMissAndOfflineReplayKeepsTheHit() async throws {
+        let stub = URLProtocolStub()
+        let network = FakeNetworkMonitor(.offline)
+        let (repository, _) = try await self.repository(stub, network: network)
+        let offline = await repository.canvasFor(blindingLights)
+        XCTAssertNil(offline)
+        XCTAssertTrue(stub.requests.isEmpty)
+        network.send(.wifi)
+        let online = await repository.canvasFor(blindingLights)
+        XCTAssertNotNil(online)
+        network.send(.offline)
+        let replay = await repository.canvasFor(blindingLights)
+        XCTAssertEqual(replay, online)
+    }
+
+    func testCorrectedArtistReopensMissForSameVideo() async throws {
+        let stub = URLProtocolStub()
+        defer { withExtendedLifetime(stub) {} }
+        let (repository, _) = try await self.repository(stub)
+        var provisional = blindingLights
+        provisional.artist = "Unknown Artist"
+        let miss = await repository.canvasFor(provisional)
+        XCTAssertNil(miss)
+        let corrected = await repository.canvasFor(blindingLights)
+        XCTAssertNotNil(corrected)
+    }
+
+    func testExactAlbumCanSupplyMotionWhenSongSearchMisses() async throws {
+        let stub = URLProtocolStub()
+        let (repository, _) = try await self.repository(stub)
+        stub.register(host: "amp-api.music.apple.com") { request in
+            if request.url?.query?.contains("types=albums") == true {
+                return .text(try CanvasFixture.text("apple-search-albums.json"))
+            }
+            return .text("{}")
+        }
+        let result = await repository.canvasFor(blindingLights)
+        XCTAssertTrue(result?.url.contains("after-hours-square") == true)
+        XCTAssertEqual(result?.title, blindingLights.title)
     }
 
     func testFirstHitWinsAndHitsAreCached() async throws {
@@ -210,16 +251,19 @@ final class CanvasRepositoryTests: XCTestCase {
     }
 
     func testEntryReuseRule() {
-        let hit = CanvasRepository.Entry(artwork: CanvasArtwork(url: "https://example.com/a.mp4"), withAlbum: false)
-        XCTAssertTrue(hit.isReusable(nowWithAlbum: false))
-        XCTAssertTrue(hit.isReusable(nowWithAlbum: true), "a hit is a hit")
+        let hit = CanvasRepository.Entry(artwork: CanvasArtwork(url: "https://example.com/a.mp4"), album: nil)
+        XCTAssertTrue(hit.isReusable(for: nil))
+        XCTAssertTrue(hit.isReusable(for: "After Hours"), "a hit is a hit")
 
-        let blindMiss = CanvasRepository.Entry(artwork: nil, withAlbum: false)
-        XCTAssertTrue(blindMiss.isReusable(nowWithAlbum: false))
+        let blindMiss = CanvasRepository.Entry(artwork: nil, album: nil)
+        XCTAssertTrue(blindMiss.isReusable(for: nil))
         XCTAssertFalse(
-            blindMiss.isReusable(nowWithAlbum: true), "the provisional miss is reopened once the album lands")
+            blindMiss.isReusable(for: "After Hours"), "the provisional miss is reopened once the album lands")
 
-        let informedMiss = CanvasRepository.Entry(artwork: nil, withAlbum: true)
-        XCTAssertTrue(informedMiss.isReusable(nowWithAlbum: true))
+        var informedMiss = CanvasRepository.Entry(artwork: nil, album: "After Hours")
+        XCTAssertTrue(informedMiss.isReusable(for: "After Hours"))
+        XCTAssertFalse(informedMiss.isReusable(for: "Corrected Album"))
+        informedMiss.resolvedAt = Date(timeIntervalSinceNow: -61)
+        XCTAssertFalse(informedMiss.isReusable(for: "After Hours"))
     }
 }

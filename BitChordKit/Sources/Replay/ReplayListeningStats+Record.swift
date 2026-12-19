@@ -306,7 +306,7 @@ extension ReplayListeningStats {
     }
 
     /// Local bucket first, then every synced peer's copy of `month`.
-    private func mergedBuckets(for month: ReplayMonth) -> [ReplayStoredBucket] {
+    func mergedBuckets(for month: ReplayMonth) -> [ReplayStoredBucket] {
         var list: [ReplayStoredBucket] = []
         if let local = read(month.key) {
             list.append(local)

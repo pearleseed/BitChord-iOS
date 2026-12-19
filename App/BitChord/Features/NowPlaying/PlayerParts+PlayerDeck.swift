@@ -35,9 +35,6 @@ struct PlayerDeck: View {
                     withAnimation(reduceMotion ? nil : NowPlayingMotion.collapse) { model.panes.openLyrics() }
                 }
             }
-            if !simple, !model.panes.lyricsOpen, settings.smartFadeEnabled, let preview = player.automixPreview {
-                PlayerMixPreviewSlot(preview: preview, currentTrackID: song.videoId, reduceMotion: reduceMotion)
-            }
             PlayerScrubberView(
                 scrub: model.scrub, loading: player.isSwappingVersion,
                 badge: simple ? nil : PlayerQuality.badge(player: player, app: app),

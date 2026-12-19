@@ -173,6 +173,7 @@ final class AppModel {
             cookie: { [settings] in await settings.spotifySpdcToken },
             harvester: SpotifyTokenHarvester(enabled: { [settings] in !settings.disableSpotifyCanvas }),
             enabled: { [settings] in await !settings.disableSpotifyCanvas }),
+        network: network,
         spotifyEnabled: { [settings] in await !settings.disableSpotifyCanvas })
 
     var partyStore: PartyServerStore { socialCoordinator.partyStore }
@@ -269,8 +270,10 @@ final class AppModel {
 
         wireCoordinatorLinks()
     }
+}
 
-    private func wireCoordinatorLinks() {
+extension AppModel {
+    func wireCoordinatorLinks() {
         let sources = playbackCoordinator.sources
         sources.savedFile = { [weak self] song in self?.savedFile(for: song) }
         sources.forgetMissing = { [weak self] song in self?.downloadLibrary.forgetMissing(song.videoId) }

@@ -207,7 +207,13 @@ final class NowPlayingModel {
     /// Synchronizes Now Playing's cover-blend state with the engine handoff and clears any
     /// obsolete outgoing cover synchronously.
     func syncMix(handoff: TransitionHandoff?, currentTrackID: String?, policy: MixPresentationPolicy) {
+        if let handoff, handoff.id < mixCover.lastObservedID { return }
         mixCover.apply(handoff: handoff, currentTrackID: currentTrackID, policy: policy)
+        if let handoff, mixCover.isBlending {
+            canvas.mix.advance(handoff)
+        } else if handoff?.phase != .armed || !policy.allowsCoverBlend {
+            canvas.mix.reset()
+        }
         if mixTransitionID != mixCover.activeTransitionID {
             mixTransitionID = mixCover.activeTransitionID
         }
@@ -254,6 +260,7 @@ final class NowPlayingModel {
     /// Suppresses the current transition generation when cover blending is disabled or degraded
     /// (Reduce Motion / Low Power Mode) without requiring a handoff read in the view body.
     func suppressMixForPolicyChange() {
+        canvas.mix.reset()
         mixCover.suppressCurrentGeneration()
         if mixTransitionID != nil { mixTransitionID = nil }
         mixOutgoingImage = nil
@@ -262,6 +269,7 @@ final class NowPlayingModel {
 
     /// Drops any active cover blend immediately on a user skip so obsolete artwork never lingers.
     func invalidateMixForSkip() {
+        canvas.mix.reset()
         mixCover.invalidateForSkip()
         if mixTransitionID != nil { mixTransitionID = nil }
         mixOutgoingImage = nil
@@ -341,34 +349,6 @@ extension NowPlayingModel {
         else { return }
         highlightTrackID = song.videoId
         highlightMs = found
-    }
-
-    /// Seeks to the verified highlight for `song`, clamped to `[0, duration]` when `duration > 0`.
-    /// Returns the seek target when a seek was dispatched, or `nil` when refused.
-    @discardableResult
-    func jumpToHighlight(
-        for song: Song?,
-        duration: TimeInterval,
-        showBestPart: Bool,
-        seek: (TimeInterval) -> Void
-    ) -> TimeInterval? {
-        guard let ms = highlightStartMs(for: song?.videoId, showBestPart: showBestPart) else { return nil }
-        let target = Self.clampedHighlightSeconds(ms: ms, duration: duration)
-        seek(target)
-        return target
-    }
-
-    /// Shared Best Part tap handler for the player's song actions menu.
-    @discardableResult
-    func jumpToHighlight(for song: Song, player: PlayerController, showBestPart: Bool) -> TimeInterval? {
-        let effectiveDuration = player.duration > 0 ? player.duration : Double(song.durationMillis) / 1_000.0
-        guard
-            let target = jumpToHighlight(
-                for: song, duration: effectiveDuration, showBestPart: showBestPart,
-                seek: { player.seek(to: $0) })
-        else { return nil }
-        Haptics.shared.play(.select)
-        return target
     }
 
     /// A new track: the swipe, the scrub and the revert cue belonged to the last one, and the
