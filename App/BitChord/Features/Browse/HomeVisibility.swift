@@ -204,12 +204,9 @@ enum HomeVisibility {
     static func contentType(for shelf: HomeShelf) -> HomeContentType? {
         guard !shelf.items.isEmpty else { return nil }
         if isRecentsShelf(shelf) { return nil }
-        if shelf.items.allSatisfy({ $0.videoId?.isEmpty == false }) { return .songs }
-        let types = Set(shelf.items.compactMap { $0.shelfBrowseItem?.type })
-        if types == [.artist] { return .artists }
-        if types == [.album] { return .albums }
-        if types == [.playlist] { return .playlists }
-        return nil
+        let kinds = shelf.items.map(contentType(for:))
+        guard let first = kinds.first, let single = first else { return nil }
+        return kinds.allSatisfy { $0 == single } ? single : nil
     }
 
     static func sectionKind(for shelf: HomeShelf) -> HomeSectionKind {

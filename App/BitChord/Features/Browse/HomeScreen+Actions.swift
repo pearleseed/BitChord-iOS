@@ -121,7 +121,7 @@ extension HomeScreen {
     @ViewBuilder
     func shelfView(index: Int, shelf: HomeShelf, width: CGFloat) -> some View {
         let open: (ShelfItem) -> Void = { item in openItem(item, shelfTitle: shelf.title) }
-        if shelf.title.caseInsensitiveCompare(Self.recentsTitle) == .orderedSame {
+        if HomeVisibility.isRecentsShelf(shelf) {
             RecentShelf(shelf: shelf, width: width, onOpen: open, onMenu: openMenu)
         } else if !shelf.items.isEmpty && shelf.items.allSatisfy({ $0.videoId?.isEmpty == false }) {
             let picks = index == 0 && gridEnabled ? HomeDiscovery.picks(shelf) : []

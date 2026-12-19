@@ -12,8 +12,26 @@ struct HomeMixPreview: View {
     let onMenu: (ShelfItem) -> Void
     @State private var pages: [String: YTMusicRepository.SongPage] = [:]
     @Environment(AppModel.self) private var model
+    @Environment(AppSettings.self) private var settings
+
+    struct PreviewRequest: Hashable {
+        let id: String
+        let fetchSongs: Bool
+    }
+
+    static func visibleSongs(
+        in page: YTMusicRepository.SongPage?, hideVideos: Bool, hideSongs: Bool
+    ) -> [Song] {
+        guard !hideSongs else { return [] }
+        return (page?.songs ?? []).filter { !hideVideos || !$0.isVideo }
+    }
+
+    nonisolated static func filterContinuation(_ songs: [Song], hideVideos: Bool) -> [Song] {
+        songs.filter { !hideVideos || !$0.isVideo }
+    }
 
     var body: some View {
+        let hideSongs = settings.isHomeContentHidden(.songs)
         VStack(spacing: 0) {
             BrowseSectionHeader(title: shelf.title, subtitle: shelf.subtitle)
             ScrollView(.horizontal, showsIndicators: false) {
@@ -25,8 +43,8 @@ struct HomeMixPreview: View {
                             onOpen: onOpen, onMenu: onMenu
                         )
                         .frame(width: min(420, width * 0.86))
-                        .task(id: id) {
-                            guard pages[id] == nil, !id.isEmpty,
+                        .task(id: PreviewRequest(id: id, fetchSongs: !hideSongs)) {
+                            guard !hideSongs, pages[id] == nil, !id.isEmpty,
                                 let page = try? await model.repository.browseSongs(browseId: id),
                                 !Task.isCancelled
                             else { return }
@@ -59,8 +77,10 @@ private struct HomeMixPreviewCard: View {
     private var artworkURL: URL? { item.thumbnailUrl.flatMap(URL.init(string:)) }
 
     private var visibleSongs: [Song] {
-        let hideVideos = settings.homeHideVideos
-        return (page?.songs ?? []).filter { !hideVideos || !$0.isVideo }
+        HomeMixPreview.visibleSongs(
+            in: page,
+            hideVideos: settings.homeHideVideos,
+            hideSongs: settings.isHomeContentHidden(.songs))
     }
 
     var body: some View {
@@ -144,7 +164,7 @@ private struct HomeMixPreviewCard: View {
             QueueContinuation.Source(browseId: item.browseId, nextToken: token) { next in
                 let more = try await repository.moreSongs(token: next)
                 return QueueContinuation.Page(
-                    songs: more.songs.filter { !hideVideos || !$0.isVideo },
+                    songs: HomeMixPreview.filterContinuation(more.songs, hideVideos: hideVideos),
                     continuation: more.continuation)
             }
         }

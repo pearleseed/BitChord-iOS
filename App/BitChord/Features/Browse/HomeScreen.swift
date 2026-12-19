@@ -255,6 +255,4 @@ struct HomeScreen: View {
             applyDebugLaunch()
         #endif
     }
-
-    static let recentsTitle = "Recents"
 }
