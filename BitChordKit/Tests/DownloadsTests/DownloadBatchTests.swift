@@ -62,6 +62,18 @@ extension DownloadBatchTests {
             library.saved = Dictionary(uniqueKeysWithValues: (0..<count).map { ("id-\($0)", "Tracks/\($0)") })
             library.persist()
             await library.flushPersistence()
+            let db = try SQLiteSyncDatabase(url: library.store.records.url(for: DownloadLibrary.databaseFileName))
+            try db.execute("CREATE TABLE IF NOT EXISTS changes_log (id TEXT)")
+            try db.execute("DELETE FROM changes_log")
+            try db.execute(
+                "CREATE TRIGGER IF NOT EXISTS log_change AFTER INSERT ON library_saved BEGIN INSERT INTO changes_log VALUES (NEW.video_id); END"
+            )
+            let track = song("id-0")
+            let file = library.store.tracksDirectory.appending(path: "updated")
+            library.remember(asked: track, fetched: track, file: file)
+            library.rememberCollection(DownloadTarget(id: "list", title: "List-\(count)"), songs: [track])
+            await library.flushPersistence()
+            XCTAssertEqual(try db.query("SELECT id FROM changes_log") { $0.string(0) }, ["id-0"])
             var seed = UInt64(count)
             for step in 0..<40 {
                 seed = seed &* 6_364_136_223_846_793_005 &+ 1
@@ -72,7 +84,27 @@ extension DownloadBatchTests {
             }
             let success = await library.flushPersistence()
             XCTAssertTrue(success)
-            XCTAssertEqual(DownloadLibrary(store: library.store).saved, library.saved)
+            let reopened = DownloadLibrary(store: library.store)
+            XCTAssertEqual(reopened.saved, library.saved)
+            XCTAssertEqual(reopened.records, library.records)
+            XCTAssertEqual(reopened.collections, library.collections)
         }
+    }
+}
+
+extension DownloadBatchTests {
+    func testCancelAndResumeBatchAfterRelaunch() async throws {
+        let harness = DownloadHarness(root: try makeTemporaryDirectory(), network: .cellular, workers: 2)
+        harness.settings.wifiOnlyDownloads = true
+        harness.serveYouTube(pattern(500))
+        harness.manager.download([song("one"), song("two"), song("three")])
+        harness.manager.cancel("two")
+        await harness.manager.flushPersistence()
+        harness.terminate()
+        harness.launch()
+        XCTAssertEqual(harness.manager.pending.map { $0.song.videoId }, ["one", "three"])
+        harness.network.send(.wifi)
+        await harness.manager.waitUntilIdle()
+        XCTAssertEqual(Set(harness.library.saved.keys), ["one", "three"])
     }
 }
