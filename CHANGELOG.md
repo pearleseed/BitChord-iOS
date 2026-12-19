@@ -1,5 +1,11 @@
 # Release notes
 
+## 1.3.2 (18) · December 19, 2026
+
+- **Automix continuity:** Normalized BPM-stretched crossfade overlap timing, added gradual post-blend tempo release (`.releasingTempo`), added host-clock synchronized start with verified preroll and delayed handoff until incoming media advances, routed outgoing crossfade gain through the audio tap to eliminate ~369 ms outgoing-deck stutters, and deferred next-track preloading until transitions finish.
+- **Inline downloads:** Added per-row inline download progress, cancel, retry, and saved controls across Home, Search, Album/Playlist, and Collections rows, and refined Song Actions sheet download dismissal.
+- **Energy & runtime efficiency:** Slept periodic playback timers when idle or paused, skipped redundant stats and Now Playing updates, and reduced idle animation, frame, and watcher wakeups across Lyrics, Canvas, Browse skeletons, stream opening, Automix analysis, and LastPlayed persistence.
+
 ## 1.3.1 (17) · December 19, 2026
 
 - **Data integrity:** Added strict complete-snapshot checks for Replay and Google Drive sync to prevent failed local reads from deleting remote months, improved recovery after interrupted restores, guarded DownloadLibrary loads and writes with restart recovery, and checked all path aliases before pruning shared files.
