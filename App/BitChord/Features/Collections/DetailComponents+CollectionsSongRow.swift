@@ -5,15 +5,14 @@ import Theming
 
 /// One track on a page or list (Common.kt's SongRow): the artwork or, on an album, the sleeve's own
 /// track number; the title (accent while it's the current track); artist and download format; the
-/// downloaded tick; the now-playing glyph; the duration; and the ⋮ menu. Tap plays, hold or ⋮ opens
+/// now-playing glyph; the duration; and the ⋮ menu. Tap plays, hold or ⋮ opens
 /// the song menu, a sideways swipe queues it.
 struct CollectionsSongRow: View {
     let song: Song
     var trackNumber: Int?
     var subtitleColor: Color = .secondary
     var titleColor: Color = .primary
-    /// Nil leaves downloaded rows unmarked (a page that is itself a reading of this device).
-    var downloadedTint: Color? = .accentColor
+    var announcesDownload = true
     var activeTint: Color = .accentColor
     var swipeToQueue = true
     let onTap: () -> Void
@@ -49,9 +48,6 @@ struct CollectionsSongRow: View {
                     .foregroundStyle(subtitleColor)
                     .padding(.leading, 8)
             }
-            if let downloadedTint {
-                SongDownloadButton(song: song, tint: downloadedTint)
-            }
             Button {
                 Haptics.shared.play(.tap)
                 onMore()
@@ -82,7 +78,7 @@ struct CollectionsSongRow: View {
         .animation(.easeInOut(duration: 0.2), value: isCurrent)
         .modifier(
             SongRowAccessibility(
-                song: song, isCurrent: isCurrent, showsDownload: downloadedTint != nil, onTap: onTap, onMore: onMore)
+                song: song, isCurrent: isCurrent, announcesDownload: announcesDownload, onTap: onTap, onMore: onMore)
         )
         .accessibilityAction(named: Text(player.settings.swipeToPlayNext ? tr(.playNext) : tr(.addToQueue))) {
             player.queueFromSwipe(song)
@@ -138,7 +134,6 @@ struct CompactSongRow: View {
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            SongDownloadButton(song: song, tint: palette.accentColor)
             Button {
                 Haptics.shared.play(.tap)
                 onMore()
@@ -170,28 +165,22 @@ struct SongRowAccessibility: ViewModifier {
     let song: Song
     let isCurrent: Bool
     @Environment(AppModel.self) private var model
-    var showsDownload = true
+    var announcesDownload = true
     let onTap: () -> Void
     let onMore: () -> Void
 
     func body(content: Content) -> some View {
-        let store = model.collectionsStore
-        let phase = showsDownload ? SongDownloadPhase.read(song, from: store.service) : nil
+        let saved = announcesDownload && model.collectionsStore.service.isDownloaded(song.videoId)
         content
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(DetailText.songRowLabel(song))
             .accessibilityValue(
-                [isCurrent ? tr(.nowPlaying) : nil, phase == .saved ? tr(.downloaded) : nil]
+                [isCurrent ? tr(.nowPlaying) : nil, saved ? tr(.downloaded) : nil]
                     .compactMap { $0 }.joined(separator: ", ")
             )
             .accessibilityAddTraits(.isButton)
             .accessibilityIdentifier("songRow")
             .accessibilityAction { onTap() }
-            .accessibilityActions {
-                if let phase, phase != .saved {
-                    Button(phase.label) { phase.perform(song, in: store) }
-                }
-            }
             .accessibilityAction(named: Text(tr(.more)), onMore)
     }
 }
@@ -218,7 +207,6 @@ struct SuggestedSongRow: View {
             }
             .padding(.leading, 14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            SongDownloadButton(song: song, tint: palette.accentColor)
             Button {
                 Haptics.shared.play(.toggleOn)
                 onAdd()

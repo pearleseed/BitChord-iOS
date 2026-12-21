@@ -65,7 +65,7 @@ public struct CanvasArtwork: Codable, Hashable, Sendable {
             title == nil || wantTitle.isBlankForCanvas
             || title!.normalizedForCanvasMatch == wantTitle.normalizedForCanvasMatch
 
-        let titleArtists = wantArtist.canvasArtists
+        let titleArtists = CanvasText.cleanedArtist(wantArtist).canvasArtists
         let ourArtists = (artist ?? "").canvasArtists
         let artistOk =
             artist == nil || wantArtist.isBlankForCanvas
@@ -146,6 +146,15 @@ enum CanvasText {
             options: .caseInsensitive
         )
     }()
+
+    /// YouTube auto-generated channels append this label to the artist credit.
+    static func cleanedArtist(_ value: String) -> String {
+        let credit = cleanedTrackText(value)
+        let suffix = " - Topic"
+        guard credit.hasSuffix(suffix) else { return credit }
+        let artist = String(credit.dropLast(suffix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+        return artist.isEmpty ? credit : artist
+    }
 
     /// YouTube Music titles carry packaging the catalogue services never see — "| Official
     /// Video", bracketed tags, "(Lyrical)". Searching with it finds nothing and matching

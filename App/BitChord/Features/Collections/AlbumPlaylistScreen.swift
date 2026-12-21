@@ -110,13 +110,8 @@ extension AlbumPlaylistScreen {
                 songs: page.songs.value ?? [], suggested: page.suggestedSongs,
                 sort: settings.detailSongSort(for: browseId), query: query),
             DetailTrackList.init)
-        let suggested = tracks.suggested
-        // Every row qualifies on a page that is itself a reading of this device, where the badge
-        // would say nothing. Imported local catalogue playlists hold YouTube catalogue tracks rather
-        // than offline files, so they keep the badge check.
-        let downloadedTint: Color? =
-            (LocalBrowseID.isLocal(browseId) && !LocalBrowseID.isCataloguePlaylist(browseId))
-            ? nil : palette.accentColor
+        // VoiceOver can skip the downloaded status on pages containing only offline files.
+        let announcesDownload = !LocalBrowseID.isLocal(browseId) || LocalBrowseID.isCataloguePlaylist(browseId)
 
         ScrollViewReader { reader in
             ScrollView {
@@ -142,21 +137,8 @@ extension AlbumPlaylistScreen {
                         }
                         trackRows(
                             page: page, palette: palette, queue: tracks.rows, numbers: tracks.numbers,
-                            downloadedTint: downloadedTint)
-                        if !suggested.isEmpty {
-                            DetailSectionHeading(title: tr(.suggested), palette: palette)
-                            ForEach(Array(suggested.enumerated()), id: \.element.videoId) { index, song in
-                                SuggestedSongRow(song: song, palette: palette) {
-                                    player.play(suggested, startAt: index, source: source(page))
-                                } onMore: {
-                                    openSongMenu(song, page: page)
-                                } onAdd: {
-                                    Task { await store.addSuggestedSong(browseId, song: song) }
-                                }
-                                .prefetchingCovers(after: index, in: suggested) { [$0.thumbnailUrl] }
-                                if index < suggested.count - 1 { RowDivider(color: palette.dividerColor) }
-                            }
-                        }
+                            announcesDownload: announcesDownload)
+                        suggestedRows(tracks.suggested, page: page, palette: palette)
                     }
                 }
                 .padding(.bottom, detailBottomInset(bottomInset: bottomInset, isPlaying: player.currentSong != nil))
@@ -175,6 +157,24 @@ extension AlbumPlaylistScreen {
                 let viewport = size.height + topInset
                 let anchor = UnitPoint(x: 0.5, y: viewport > 0 ? min(0.5, (topInset + 8) / viewport) : 0)
                 withAnimation(.smooth(duration: 0.3)) { reader.scrollTo("search", anchor: anchor) }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func suggestedRows(_ suggested: [Song], page: DetailPage, palette: ArtworkPalette) -> some View {
+        if !suggested.isEmpty {
+            DetailSectionHeading(title: tr(.suggested), palette: palette)
+            ForEach(Array(suggested.enumerated()), id: \.element.videoId) { index, song in
+                SuggestedSongRow(song: song, palette: palette) {
+                    player.play(suggested, startAt: index, source: source(page))
+                } onMore: {
+                    openSongMenu(song, page: page)
+                } onAdd: {
+                    Task { await store.addSuggestedSong(browseId, song: song) }
+                }
+                .prefetchingCovers(after: index, in: suggested) { [$0.thumbnailUrl] }
+                if index < suggested.count - 1 { RowDivider(color: palette.dividerColor) }
             }
         }
     }

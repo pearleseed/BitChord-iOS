@@ -47,9 +47,14 @@ final class AnimatedCoverArtTests: XCTestCase {
         await model.load(for: song, allowed: false, spotifyFirst: false, lookup: FakeLookup(clip: clip))
         XCTAssertNil(model.canvas)
 
-        // A file on the device never gets one.
+        // A standalone file without a download record stays private.
         var local = song
         local.localUri = "file:///music/a.m4a"
+        await model.load(for: local, allowed: true, spotifyFirst: false, lookup: FakeLookup(clip: clip))
+        XCTAssertNil(model.canvas)
+
+        local.videoId = "local:import:recording"
+        local.localPath = "/music/a.m4a"
         await model.load(for: local, allowed: true, spotifyFirst: false, lookup: FakeLookup(clip: clip))
         XCTAssertNil(model.canvas)
     }

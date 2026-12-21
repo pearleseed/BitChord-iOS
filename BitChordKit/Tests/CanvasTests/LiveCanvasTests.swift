@@ -89,7 +89,7 @@ final class LiveCanvasTests: XCTestCase {
         // No Spotify cookie: Apple, Tidal and the community index alone.
         let repository = CanvasRepository()
         let song = Song(
-            videoId: "live1", title: "Blinding Lights", artist: "The Weeknd", albumName: "After Hours")
+            videoId: "live1", title: "Blinding Lights", artist: "The Weeknd - Topic", albumName: "After Hours")
         let found = await repository.canvasFor(song)
         report("repository", track: "Blinding Lights — The Weeknd", found)
         XCTAssertNotNil(found, "at least one no-login source should cover this release")

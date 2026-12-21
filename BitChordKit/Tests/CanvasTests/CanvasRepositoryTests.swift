@@ -44,6 +44,16 @@ final class CanvasRepositoryTests: XCTestCase {
         XCTAssertEqual(replay, online)
     }
 
+    func testYouTubeTopicChannelMatchesTheCatalogueArtist() async throws {
+        let stub = URLProtocolStub()
+        let (repository, _) = try await self.repository(stub)
+        var song = blindingLights
+        song.artist = "The Weeknd - Topic"
+        let clip = await repository.canvasFor(song)
+        XCTAssertEqual(clip?.artist, "The Weeknd")
+        XCTAssertFalse(stub.requests.first?.url?.absoluteString.contains("Topic") == true)
+    }
+
     func testCorrectedArtistReopensMissForSameVideo() async throws {
         let stub = URLProtocolStub()
         defer { withExtendedLifetime(stub) {} }

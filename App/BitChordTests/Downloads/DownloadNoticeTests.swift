@@ -172,100 +172,47 @@ final class DownloadNoticeTests: XCTestCase {
 }
 
 extension DownloadNoticeTests {
-    func testInlineButtonStartsAndCancelsThroughRenderedControl() async throws {
+    func testSongMenuStartsAndCancelsOnlyItsSong() async throws {
         let model = makeModel(self, network: FakeNetworkStatusProvider(.cellular))
-        let song = CollectionsFixtures.song("inlineButton", "One")
-        let screen = await host(SongDownloadButton(song: song), model: model, inScene: true)
-        func tap(_ phase: SongDownloadPhase) async throws {
-            let button = await screen.view.control(identifier: "songRow.download", label: phase.label)
+        let song = CollectionsFixtures.song("menu", "One")
+        let other = CollectionsFixtures.song("other", "Two")
+        let screen = await host(
+            SongDownloadRow(song: song, isOffline: false, accent: .accentColor, onStart: {}),
+            model: model, inScene: true)
+        func tap(_ label: String) async throws {
+            let button = await screen.view.control(identifier: "songActions.download", label: label)
             XCTAssertTrue(try XCTUnwrap(button).accessibilityActivate())
         }
-        try await tap(.available)
+        try await tap(tr(.download))
         XCTAssertEqual(model.downloads.active[song.videoId], .queued)
-        await waitUntil("the button explains the Wi-Fi hold") {
-            screen.view.renderedLabels.contains(SongDownloadPhase.waitingForWiFi.label)
+        model.collectionsStore.download(other)
+        let waiting = DownloadNotice.queuedRowLabel(waitingForWiFi: true)
+        await waitUntil("the menu explains the Wi-Fi hold") {
+            screen.view.renderedLabels.contains { $0.hasPrefix(waiting) }
         }
-        try await tap(.waitingForWiFi)
+        try await tap(waiting)
         XCTAssertNil(model.downloads.active[song.videoId])
+        XCTAssertEqual(model.downloads.active[other.videoId], .queued)
+        model.collectionsStore.service.cancelDownload(other.videoId)
         XCTAssertNil(model.player.currentSong)
     }
 
-    func testInlineDownloadTracksSharedQueueAndCancelsOnlyItsSong() throws {
-        let model = makeModel(self, network: FakeNetworkStatusProvider(.cellular))
-        let store = CollectionsStore.shared(for: model)
-        let song = CollectionsFixtures.song("inline", "One")
-        let other = CollectionsFixtures.song("other", "Two")
-        func phase() throws -> SongDownloadPhase {
-            try XCTUnwrap(SongDownloadPhase.read(song, from: store.service))
-        }
-
-        XCTAssertEqual(try phase(), .available)
-        try phase().perform(song, in: store)
-        store.download(other)
-        XCTAssertEqual(try phase(), .waitingForWiFi)
-        try phase().perform(song, in: store)
-        XCTAssertEqual(try phase(), .available)
-        XCTAssertEqual(store.service.downloadState(other.videoId), .queued)
-        store.service.cancelDownload(other.videoId)
-    }
-
-    func testInlineDownloadProgressAndEligibility() {
-        let service = FakeCollectionsService()
-        var song = CollectionsFixtures.song("inline", "One")
-        func phase() -> SongDownloadPhase? { SongDownloadPhase.read(song, from: service) }
-
-        service.downloads[song.videoId] = .queued
-        XCTAssertEqual(phase(), .queued)
-        service.downloads[song.videoId] = .running(fraction: 0)
-        XCTAssertEqual(phase(), .preparing)
-        service.downloads[song.videoId] = .running(fraction: 0.42)
-        XCTAssertEqual(phase(), .transferring(0.42))
-        service.downloads[song.videoId] = .failed(reason: "Offline")
-        XCTAssertEqual(phase(), .failed("Offline"))
-        service.downloads[song.videoId] = nil
-        service.downloaded.insert(song.videoId)
-        XCTAssertEqual(phase(), .saved)
-        service.downloaded.removeAll()
-        song.localUri = "file:///Music/One.mp3"
-        XCTAssertNil(phase())
-    }
-
-    func testAlbumRowsExposeProgressAndKeepPlaybackSeparate() async throws {
-        let (model, store, service) = makeCollectionsTestModel(self)
-        let songs = (1...6).map { CollectionsFixtures.song("row\($0)", "Track \($0)", duration: "3:45") }
-        service.downloads = [
-            "row2": .queued, "row3": .running(fraction: 0), "row4": .running(fraction: 0.42),
-            "row5": .failed(reason: "Offline")
-        ]
-        service.downloaded.insert("row6")
-        var played: String?
-        var requested: String?
-        store.enqueueDownloads = { songs, _ in requested = songs.first?.videoId }
+    func testAlbumRowsKeepDownloadsInMoreMenu() async throws {
+        let (model, _, service) = makeCollectionsTestModel(self)
+        let song = CollectionsFixtures.song("track", "Track", duration: "3:45")
+        var played = false
         let screen = await host(
-            VStack(spacing: 0) {
-                ForEach(songs.indices, id: \.self) { index in
-                    CollectionsSongRow(song: songs[index], trackNumber: index + 1) {
-                        played = songs[index].videoId
-                    } onMore: {
-                    }
-                }
+            CollectionsSongRow(song: song, trackNumber: 1) {
+                played = true
+            } onMore: {
+                model.router.present(.songActions(song))
             }, model: model, inScene: true)
-        let row = try XCTUnwrap(screen.view.element(labelContaining: "Track 4"))
+        let row = try XCTUnwrap(screen.view.element(labelContaining: "Track"))
         let actions = row.accessibilityCustomActions?.map(\.name) ?? []
-        XCTAssertTrue(actions.contains(SongDownloadPhase.transferring(0.42).label), "\(actions)")
+        XCTAssertTrue(actions.contains(tr(.more)))
+        XCTAssertFalse(actions.contains(tr(.download)))
         XCTAssertTrue(row.accessibilityActivate())
-        XCTAssertEqual(played, "row4")
-        XCTAssertNil(requested)
-        let failed = try XCTUnwrap(SongDownloadPhase.read(songs[4], from: service))
-        failed.perform(songs[4], in: store)
-        XCTAssertEqual(requested, "row5")
-
-        let window = try XCTUnwrap(screen.view.window)
-        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
-            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
-        }
-        let attachment = XCTAttachment(image: image)
-        attachment.lifetime = .keepAlways
-        add(attachment)
+        XCTAssertTrue(played)
+        XCTAssertNil(service.downloadState(song.videoId))
     }
 }

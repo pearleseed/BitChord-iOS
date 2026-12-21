@@ -137,6 +137,24 @@ final class CurrentTrackCanvasTests: XCTestCase {
         XCTAssertTrue(RecordingURLProtocol.requests.isEmpty, "no download was started")
     }
 
+    func testDownloadedTrackKeepsCanvasInPlayerAndOnLockScreen() async throws {
+        try XCTSkipUnless(carriesAnAnimatedCover)
+        var downloaded = song
+        downloaded.localUri = "file:///downloads/a.m4a"
+        downloaded.localPath = "/downloads/a.m4a"
+        downloaded.downloadFormat = "M4A"
+        let clip = CanvasArtwork(url: "https://clips.test/download.mp4")
+        let lookup = FakeLookup(clip: clip)
+        let model = PlayerCanvasModel(albumSettle: 0)
+        await model.load(for: downloaded, allowed: true, spotifyFirst: false, lookup: lookup)
+        XCTAssertEqual(model.canvas, clip)
+
+        let (service, sink, cache) = makeService(lookup: lookup)
+        let stored = try XCTUnwrap(cache.store(Data([1]), for: try XCTUnwrap(URL(string: clip.url))))
+        await service.update(song: downloaded, allowed: true, spotifyFirst: false)
+        XCTAssertEqual(sink.clips.last?.first?.fileURL, stored)
+    }
+
     /// A local song carries its own audio and no catalogue canvas; the rule the player screen
     /// follows applies to the lock screen too. A lookup miss publishes nothing but a nil.
     func testALocalSongNeverAsksForAClip() async throws {

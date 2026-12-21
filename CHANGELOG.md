@@ -1,5 +1,11 @@
 # Release notes
 
+## 1.3.3 (19) · December 21, 2026
+
+- **Animated covers** now work for supported tracks saved in Downloads, including during Automix and on compatible iOS 26 or later Lock Screens.
+- **YouTube Music** tracks credited to channels ending in “ - Topic” now use the artist name when looking up animated covers.
+- **Song lists** have fewer buttons. Open **More (…)** on a song to download it. VoiceOver still announces saved tracks in mixed lists.
+
 ## 1.3.2 (18) · December 19, 2026
 
 - **Automix continuity:** Normalized BPM-stretched crossfade overlap timing, added gradual post-blend tempo release (`.releasingTempo`), added host-clock synchronized start with verified preroll and delayed handoff until incoming media advances, routed outgoing crossfade gain through the audio tap to eliminate ~369 ms outgoing-deck stutters, and deferred next-track preloading until transitions finish.

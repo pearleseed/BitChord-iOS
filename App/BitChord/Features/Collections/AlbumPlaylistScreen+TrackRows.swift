@@ -10,7 +10,7 @@ extension AlbumPlaylistScreen {
     @ViewBuilder
     func trackRows(
         page: DetailPage, palette: ArtworkPalette, queue: [Song], numbers: [String: Int],
-        downloadedTint: Color?
+        announcesDownload: Bool
     ) -> some View {
         switch page.songs {
         case .loading:
@@ -31,7 +31,7 @@ extension AlbumPlaylistScreen {
                     trackNumber: numbered ? numbers[song.videoId] : nil,
                     subtitleColor: palette.onBackgroundVariantColor,
                     titleColor: palette.onBackgroundColor,
-                    downloadedTint: downloadedTint,
+                    announcesDownload: announcesDownload,
                     activeTint: palette.accentColor
                 ) {
                     player.play(queue, startAt: position, source: source(page), continuation: continuation(for: page))

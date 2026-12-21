@@ -46,6 +46,7 @@ final class CurrentTrackCanvas {
         var artist: String?
         var album: String?
         var localURI: String?
+        var canLookUpCanvas = false
         var online = true
         var allowed: Bool
         var spotifyFirst: Bool
@@ -59,7 +60,7 @@ final class CurrentTrackCanvas {
     ) -> Key {
         Key(
             itemID: itemID, videoId: song?.videoId, title: song?.title, artist: song?.artist,
-            album: song?.albumName, localURI: song?.localUri,
+            album: song?.albumName, localURI: song?.localUri, canLookUpCanvas: song?.canLookUpCanvas ?? false,
             online: online, allowed: allowed, spotifyFirst: spotifyFirst, spotifyDisabled: spotifyDisabled)
     }
 
@@ -185,9 +186,7 @@ final class CurrentTrackCanvas {
             itemID: itemID, song: song, allowed: allowed, spotifyFirst: spotifyFirst,
             spotifyDisabled: spotifyDisabled, online: online)
         rekey(key)
-        // Nothing without canvas: the switch off, Wi-Fi-only on a metered network, or a local
-        // file (the same rule the player screen's canvas follows). Nothing at all is reached,
-        // let alone downloaded.
+        // Apply the same policy as the player before starting any lookup or download.
         guard let song else {
             diagnostic.decision = "no song"
             return
@@ -196,7 +195,7 @@ final class CurrentTrackCanvas {
             diagnostic.decision = "skipped: canvas off or Wi-Fi-only on a metered network"
             return
         }
-        guard song.localUri == nil else {
+        guard song.canLookUpCanvas else {
             diagnostic.decision = "skipped: a local file"
             return
         }

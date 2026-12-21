@@ -130,7 +130,7 @@ public actor CanvasRepository {
         if song.videoId.isBlankForCanvas, song.localUri != nil || song.localPath != nil { return nil }
 
         let title = CanvasText.cleanedTrackText(song.title)
-        let artist = CanvasText.cleanedTrackText(song.artist)
+        let artist = CanvasText.cleanedArtist(song.artist)
         if title.isBlankForCanvas || artist.isBlankForCanvas { return nil }
 
         // Keyed on the track alone. The album is deliberately not part of this: it arrives
@@ -200,7 +200,7 @@ public actor CanvasRepository {
     /// picking a song and hoping it sits on the right edition.
     public func canvasForAlbum(_ album: String, artist: String, spotifyFirst: Bool = false) async -> CanvasArtwork? {
         let name = CanvasText.cleanedTrackText(album)
-        let credit = CanvasText.cleanedTrackText(artist)
+        let credit = CanvasText.cleanedArtist(artist)
         if name.isBlankForCanvas || credit.isBlankForCanvas { return nil }
 
         let enabled = await spotifyEnabled()

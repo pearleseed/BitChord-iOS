@@ -72,7 +72,7 @@ final class CanvasMix {
         spotifyFirst: Bool, spotifyDisabled: Bool
     ) {
         guard handoff.phase == .armed, handoff.isSmartMix, handoff.id != generation,
-            song.videoId == handoff.incomingTrackID, song.localUri == nil
+            song.videoId == handoff.incomingTrackID, song.canLookUpCanvas
         else { return }
         reset()
         generation = handoff.id

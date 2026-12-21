@@ -2,6 +2,7 @@ import AVFoundation
 import BitChordCore
 import Canvas
 import CoreImage
+import Downloads
 import Observation
 import SwiftUI
 import Theming
@@ -13,6 +14,17 @@ import UIKit
 // progressive MP4 served from CanvasClipCache, seek-to-zero for Apple's HLS.
 
 // MARK: - Which clip
+
+extension Song {
+    /// DownloadLibrary supplies both paths for saved catalogue tracks. Keep
+    /// imported recordings and network-library filenames out of public searches.
+    var canLookUpCanvas: Bool {
+        guard !LocalMusicImporter.isImportedID(videoId) else { return false }
+        guard let localUri else { return localPath == nil }
+        return localPath != nil && URL(string: localUri)?.isFileURL == true
+            && !videoId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+}
 
 /// Where a canvas comes from; the repository in the app, a fake in tests.
 protocol PlayerCanvasLookup: Sendable {
@@ -63,7 +75,7 @@ final class PlayerCanvasModel {
         for song: Song?, allowed: Bool, spotifyFirst: Bool, spotifyDisabled: Bool = false, lookup: PlayerCanvasLookup
     ) async {
         guard !Task.isCancelled else { return }
-        guard let song, allowed, song.localUri == nil else {
+        guard let song, allowed, song.canLookUpCanvas else {
             mix.reset()
             setCanvas(nil)
             identity = nil

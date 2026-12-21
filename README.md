@@ -19,10 +19,11 @@ Play your library offline, blend tracks with Automix and revisit your year in mu
 
 </div>
 
-## Version 1.3.2
+## Version 1.3.3
 
 | Try it | Where to look |
 | --- | --- |
+| See animated covers | Play a supported track, including one saved in Downloads. Animated covers also appear on compatible Lock Screens with iOS 26 or later. |
 | Explore faster | Open **Home** for Mood chips, a 3×3 Quick Picks grid, Play All song lists and Mix preview cards. |
 | Discover & track your week | Tap **Surprise Me** on the time-of-day Discover banner and view your 7-day **Weekly Listening** chart on Home. |
 | Customize Home | Tap the sliders button on **Home** to toggle content types and reorder sections. |
@@ -30,7 +31,7 @@ Play your library offline, blend tracks with Automix and revisit your year in mu
 | Follow a mix | Watch the waveform and smoother animated Canvas transitions during Automix. |
 | Control playback | Add the large Home Screen widget, Lock Screen widget or iOS 18 Control Center buttons. |
 
-[Release notes](CHANGELOG.md) · [Download 1.3.2](https://github.com/pearleseed/BitChord-iOS/releases/tag/v1.3.2)
+[Release notes](CHANGELOG.md) · [Download 1.3.3](https://github.com/pearleseed/BitChord-iOS/releases/tag/v1.3.3)
 
 ## Requirements
 
