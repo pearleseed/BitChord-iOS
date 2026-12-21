@@ -13,6 +13,15 @@
       "tintColor": "#E5404F",
       "versions": [
         {
+          "localizedDescription": "## What's new in 1.3.3\n\n- **Animated covers** now work for supported tracks saved in Downloads, including during Automix and on compatible iOS 26 or later Lock Screens.\n- **YouTube Music** tracks credited to channels ending in “ - Topic” now use the artist name when looking up animated covers.\n- **Song lists** have fewer buttons. Open **More (…)** on a song to download it. VoiceOver still announces saved tracks in mixed lists.\n\n## Install on iOS 17 or later\n\nDownload `BitChord-1.3.3-19.ipa` and sideload it with AltStore, SideStore or Sideloadly. Keep the widget and share extensions enabled when signing.\n\n**SHA-256**\n\n`a7b2fb7d2c1ec6536a8ec7fc2ab74c36ebcdcd65ce6b5b90f50b2d75a6f6ebfa`",
+          "version": "1.3.3",
+          "buildVersion": "19",
+          "date": "2026-12-21T10:20:44Z",
+          "downloadURL": "https://github.com/pearleseed/BitChord-iOS/releases/download/v1.3.3/BitChord-1.3.3-19.ipa",
+          "size": 68653134,
+          "minOSVersion": "17.0"
+        },
+        {
           "localizedDescription": "## What's new in 1.3.2\n\n- **Automix continuity:** Normalized BPM-stretched crossfade overlap timing, added gradual post-blend tempo release (`.releasingTempo`), added host-clock synchronized start with verified preroll and delayed handoff until incoming media advances, routed outgoing crossfade gain through the audio tap to eliminate ~369 ms outgoing-deck stutters, and deferred next-track preloading until transitions finish.\n- **Inline downloads:** Added per-row inline download progress, cancel, retry, and saved controls across Home, Search, Album/Playlist, and Collections rows, and refined Song Actions sheet download dismissal.\n- **Energy & runtime efficiency:** Slept periodic playback timers when idle or paused, skipped redundant stats and Now Playing updates, and reduced idle animation, frame, and watcher wakeups across Lyrics, Canvas, Browse skeletons, stream opening, Automix analysis, and LastPlayed persistence.\n\n## Install on iOS 17 or later\n\nDownload `BitChord-1.3.2-18.ipa` and sideload it with AltStore, SideStore or Sideloadly. Keep the widget and share extensions enabled when signing.\n\n**SHA-256**\n\n`8b38340b783a21a6804498d469904cf277ac20a46998fbe41d4699026d2d4920`",
           "version": "1.3.2",
           "buildVersion": "18",
