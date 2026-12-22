@@ -9,6 +9,7 @@
         @State private var sample: [Song] = []
         @State private var index = 0
         @State private var trace = LoadingTrace()
+        @State private var expectedItem: String?
         @State private var tapped: TimeInterval?
         @State private var elapsed: TimeInterval?
         @State private var status = "Loading signed-out search results"
@@ -24,12 +25,17 @@
                         trace = LoadingTrace()
                         trace.mark("tap")
                         tapped = MonotonicClock.uptimeSeconds()
-                        BrowseNavigator(app: model).playSearchHit(song)
+                        elapsed = nil
+                        LoadingTrace.$startup.withValue(trace) {
+                            BrowseNavigator(app: model).playSearchHit(song)
+                        }
+                        expectedItem = model.player.currentSong.map { PlayerController.itemID(for: $0) }
                     }
                     if let elapsed {
                         Text(String(elapsed)).accessibilityIdentifier("startup.elapsed")
                     }
                     Button("Next") {
+                        expectedItem = nil
                         tapped = nil
                         elapsed = nil
                         index = (index + 1) % sample.count
@@ -42,6 +48,7 @@
                 let player = model.player
                 guard let tapped, elapsed == nil, position > 0, position > previous,
                     let current = player.currentSong, current.videoId == sample[index].videoId,
+                    PlayerController.itemID(for: current) == expectedItem, player.position == position,
                     let item = player.engine.currentItem,
                     PlaybackSourceFactory.baseItemID(item.id) == PlayerController.itemID(for: current)
                 else { return }

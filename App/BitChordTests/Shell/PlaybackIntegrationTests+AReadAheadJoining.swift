@@ -17,6 +17,24 @@ import os
 
 extension ReadAheadWiringTests {
 
+    func testExpiredSharedLookupRefreshesBeforeOpeningWithoutCache() async throws {
+        let stale = ResolvedStream(
+            url: URL(string: "https://example.com/expired")!, origin: .addon, expiresAt: .distantPast)
+        let fresh = ResolvedStream(url: URL(string: "https://example.com/fresh")!, origin: .addon)
+        let resolver = SequenceResolver([stale, fresh])
+        let factory = PlaybackSourceFactory(
+            resolver: resolver, youTube: nil, cache: nil, facts: StreamFactsBook(),
+            request: { Self.queueOnly }, atmosAllowed: { true })
+        factory.isPinnedToOriginal = { _ in false }
+        let song = Song(videoId: "expiredJoin", title: "Expired", artist: "Artist")
+        guard case .resolvedAsset(let open) = factory.item(for: song).source else { return XCTFail() }
+        let opened = try await open()
+        XCTAssertEqual(opened.asset.url, fresh.url)
+        XCTAssertEqual(resolver.requests.count, 2)
+        XCTAssertEqual(resolver.requests.last?.waitsForSources, true)
+        XCTAssertEqual(resolver.requests.last?.readsAheadFromSources, false)
+    }
+
     func testSkipWakesPreloadWithoutWaitingForThePoll() async {
         let signal = QueueChangeSignal()
         let started = AppAsyncSignal()

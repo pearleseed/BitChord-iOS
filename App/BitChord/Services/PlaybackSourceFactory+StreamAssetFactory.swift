@@ -33,7 +33,11 @@ extension PlaybackSourceFactory {
         let soundingWait = self.soundingWait
         let premiumEnabled = self.premiumEnabled
         return { [weak self] in
-            let trace = LoadingTrace()
+            #if DEBUG
+                let trace = LoadingTrace.startup ?? LoadingTrace()
+            #else
+                let trace = LoadingTrace()
+            #endif
             trace.mark("open")
             defer { trace.mark(Task.isCancelled ? "cancelled" : "open ended") }
             let wanted = request()
@@ -236,7 +240,23 @@ extension PlaybackSourceFactory {
                         + (picked.belowRequest ? " (below request)" : ""), about: song.videoId)
             }
             var stamped = picked
-            if let id = picked.sourceConfigId, !resolver.permitsPlayback(sourceID: id) {
+            // Cached progressive audio refreshes on the first byte read, preserving the
+            // selected source. A plain asset has no such hook, so renew it before opening.
+            let disabled = picked.sourceConfigId.map { !resolver.permitsPlayback(sourceID: $0) } ?? false
+            var needsFallback = disabled
+            if !disabled, let renew = refind, picked.isExpired(),
+                cache == nil || picked.isHLS || SourcePlaylistLoader.handles(picked.url)
+            {
+                if let fresh = try? await renew(), !fresh.isExpired(margin: 0),
+                    fresh.sourceConfigId.map({ resolver.permitsPlayback(sourceID: $0) }) ?? true
+                {
+                    stamped = fresh
+                } else {
+                    needsFallback = true
+                }
+                try Task.checkCancellation()
+            }
+            if needsFallback {
                 readAheadStreams.forget(song.videoId)
                 stamped = try await resolver.resolveStream(for: song, request: wanted)
                 refind = nil

@@ -91,3 +91,35 @@ Kỳ vọng sau mỗi bước là đúng nhóm có chạy, không có ca thất 
 ## Quyết định phát hành
 
 So sánh từng thay đổi với cùng bản gốc. Nếu kết quả dao động lớn hơn mức cải thiện, tăng số vòng và đo lại. Loại thay đổi nếu phát sai bài, sai clip, tăng lỗi hoặc ngắt tiếng, tăng dữ liệu mạng tính phí hay làm chậm nhạc để đổi lấy hình ảnh. Ngân sách thử nghiệm trên Wi-Fi là tối đa 5% byte tăng thêm mỗi bài. Đối chiếu bộ nhớ đỉnh, CPU và năng lượng trong một phiên nghe 15 phút có chuyển bài. Giữ bảng trước/sau theo từng nhóm và hoàn tác riêng thay đổi gây hồi quy.
+
+## Kết quả triển khai ngày 22/12/2026
+
+Đã triển khai đánh thức tác vụ chờ khi chuyển bài, giới hạn thời gian chờ theo ngân sách còn lại, dùng chung video đang tải, nhận ngay kết quả tra cứu album đang chạy và mở video đã lưu trước khi tạo poster. Home hủy yêu cầu cũ khi đổi tài khoản. Search hủy hai tác vụ gợi ý khi gửi truy vấn.
+
+Khi đang mở nhạc, màn hình khóa và tác vụ dự phòng nhường băng thông cho âm thanh trong tối đa khoảng 1,5 giây với HLS chưa lưu. Có thể thấy ảnh động màn hình khóa muộn hơn trong tình huống này. Trình phát vẫn được mở HLS trực tiếp. Giữ nguyên thứ tự nguồn và khoảng chờ 700 ms khi chưa có album lẫn tác vụ tra cứu để dùng chung.
+
+### Kết quả đo phát nhạc
+
+Xcode 27.3, simulator BitChord Startup V1, iOS 27.2, Debug, đăng xuất. Mỗi lần chạy lấy 20 kết quả tìm kiếm trực tuyến, xóa cache âm thanh rồi phát lại đúng 20 bài trong cùng tiến trình. Các lần chạy có thể khác danh sách bài, điều kiện mạng, cache ngoài âm thanh và tải máy. Thời gian tính từ lúc chạm đến lúc vị trí phát tăng. Đơn vị là giây.
+
+| Phiên bản thử | Trung vị lần đầu | p95 lần đầu | Lâu nhất | Trong 3 giây | Trung vị phát lại | p95 phát lại |
+|---|---:|---:|---:|---:|---:|---:|
+| Trước thay đổi | 1,73 | 7,16 | 10,24 | 15/20 | 0,68 | 0,85 |
+| Gộp tải và đánh thức khi chuyển bài | 2,38 | 6,32 | 7,96 | 14/20 | 0,72 | 1,25 |
+| Thử trì hoãn video màn hình khóa cả MP4 và HLS | 1,45 | 4,71 | 5,23 | 16/20 | 0,67 | 0,87 |
+| Chỉ trì hoãn HLS nền chưa lưu | 1,62 | 3,39 | 6,01 | 18/20 | 0,70 | 1,36 |
+
+Cả bốn lượt đều trượt điều kiện mọi bài phải phát trong 3 giây ở lần đầu. Tất cả bài phát lại đều dưới 3 giây. Lượt cuối có p95 lần đầu thấp hơn nhưng p95 phát lại cao hơn bản gốc. Mẫu nhỏ và có biến động lớn, chưa thể quy chênh lệch cho riêng thay đổi mã. Lượt đo cuối chạy trước điều chỉnh cách làm mới URL hết hạn cho nguồn tải trước. Nhánh đó được kiểm tra riêng bằng nguồn giả.
+
+### Kiểm thử có kiểm soát
+
+Xcode báo thành công cho các nhóm được chọn. Tổng cộng 248 ca đạt, 7 ca Canvas dùng dịch vụ thật bị bỏ qua, không có lỗi kiểm thử trong nhóm này. Bài đo phát nhạc trực tuyến chạy riêng và vẫn trượt ngưỡng 3 giây.
+
+- Hai nơi cần cùng clip MP4 chỉ tải 1 lần thay vì 2. Hai lần ghép HLS đồng thời dùng 4 yêu cầu thay vì 8, giữ nguyên nội dung tệp.
+- Khi một nơi hủy, nơi đó rời ngay trong khi nơi còn lại vẫn tải được video. Tắt mạng chặn việc tham gia tra cứu đang chạy.
+- Bài thử với khoảng chờ album giả lập 1 giây trả kết quả có sẵn trong dưới 0,5 giây. Đây là thời gian chọn clip. Chưa đo thời gian giải mã khung hình đầu trên iPhone.
+- Kiểm tra giới hạn chờ khi mở nhạc, thông báo chuyển bài, chuyển liên tục 20 lần, hủy yêu cầu Home cũ và hủy gợi ý khi gửi tìm kiếm.
+
+### Phạm vi còn cần xác minh
+
+Chưa đo trên iPhone thật, mạng tính phí, mức tiêu thụ pin, bộ nhớ đỉnh, tỷ lệ khớp ảnh động và số byte mỗi bài trong phiên nghe dài. Chưa có p95 độc lập cho chuyển bài, Home, Search hoặc khung hình động đầu tiên. Giữ nguyên cấu hình chất lượng và ngưỡng kiểm thử 3 giây. Chưa áp dụng truy vấn nhiều nhà cung cấp song song hoặc dời tác vụ Replay vì chưa đo được lợi ích so với chi phí.
