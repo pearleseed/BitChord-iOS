@@ -8,6 +8,7 @@
         @Environment(AppModel.self) private var model
         @State private var sample: [Song] = []
         @State private var index = 0
+        @State private var trace = LoadingTrace()
         @State private var tapped: TimeInterval?
         @State private var elapsed: TimeInterval?
         @State private var status = "Loading signed-out search results"
@@ -20,6 +21,8 @@
                     let song = sample[index]
                     Text(song.videoId).accessibilityIdentifier("startup.id")
                     SongRow(song: song) {
+                        trace = LoadingTrace()
+                        trace.mark("tap")
                         tapped = MonotonicClock.uptimeSeconds()
                         BrowseNavigator(app: model).playSearchHit(song)
                     }
@@ -42,6 +45,7 @@
                     let item = player.engine.currentItem,
                     PlaybackSourceFactory.baseItemID(item.id) == PlayerController.itemID(for: current)
                 else { return }
+                trace.mark("position advanced")
                 elapsed = MonotonicClock.uptimeSeconds() - tapped
             }
         }

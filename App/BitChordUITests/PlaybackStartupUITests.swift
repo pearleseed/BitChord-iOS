@@ -24,7 +24,7 @@ final class PlaybackStartupUITests: XCTestCase {
                 row.tap()
                 let result = app.staticTexts["startup.elapsed"]
                 let seconds = result.waitForExistence(timeout: 10) ? Double(result.label) : nil
-                let line = "\(pass) \(id) \(seconds.map { String($0) } ?? "timeout")"
+                let line = "\(pass) sample-\(index) \(seconds.map { String($0) } ?? "timeout")"
                 print(line)
                 report += line + "\n"
                 times.append(seconds ?? .infinity)
