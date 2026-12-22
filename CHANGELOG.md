@@ -1,5 +1,11 @@
 # Release notes
 
+## 1.3.4 (20) · December 22, 2026
+
+- **Faster playback startup & skipping:** Wakes preloaded stream waiters as soon as the queue advances, keeps startup waits within their remaining budget, and refreshes expired direct stream URLs before opening.
+- **Smarter animated covers:** Shares in-flight progressive clip downloads, HLS assemblies, and album-aware lookups across Now Playing and the Lock Screen, mounts cached clips before extracting posters, releases cancelled consumers promptly, and briefly yields background HLS assembly while audio starts.
+- **Cleaner Home & Search loading:** Cancels superseded Home requests on account switches and stops pending search suggestions and typeahead work as soon as a search is submitted.
+
 ## 1.3.3 (19) · December 21, 2026
 
 - **Animated covers** now work for supported tracks saved in Downloads, including during Automix and on compatible iOS 26 or later Lock Screens.
