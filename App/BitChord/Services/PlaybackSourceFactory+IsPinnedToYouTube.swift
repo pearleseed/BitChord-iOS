@@ -54,6 +54,7 @@ extension PlaybackSourceFactory {
         let readAheadStreams = self.readAheadStreams
         let scope = readAheadScope()
         let segmented = self.segmented
+        let queueChanges = self.queueChanges
         let soundingWait = self.soundingWait
         let unmetered = isUnmetered()
         let wantsPremium = premiumEnabled() && (request.maxKbps ?? Int.max) >= 256
@@ -100,7 +101,7 @@ extension PlaybackSourceFactory {
             // Started after the playing track's start, not alongside it: on a weak link the start
             // has the connection to itself (Android waits 8 s before reading ahead at all).
             let holdForStart: @Sendable () async -> Void = {
-                await PlaybackSourceFactory.held(until: { await sounding(song.videoId) }, atMost: soundingWait)
+                await PlaybackSourceFactory.held(until: { await sounding(song.videoId) }, atMost: soundingWait, changes: queueChanges)
             }
             let warmUp: @Sendable () async throws -> Void
             if request.readsAheadFromSources, !refused {
@@ -228,12 +229,9 @@ extension PlaybackSourceFactory {
     /// Returns once `ready` says so, `cap` has passed, or the caller is cancelled.
     nonisolated static func held(
         until ready: @escaping @Sendable () async -> Bool, atMost cap: Duration,
-        poll: Duration = .milliseconds(250)
+        poll: Duration = .milliseconds(250), changes: QueueChangeSignal? = nil
     ) async {
-        let deadline = ContinuousClock.now + cap
-        while ContinuousClock.now < deadline, !(await ready()) {
-            guard (try? await Task.sleep(for: poll)) != nil else { return }
-        }
+        await QueueChangeSignal.wait(until: ready, deadline: .now + cap, poll: poll, changes: changes)
     }
 
     /// `waiting`'s answer, or nil as soon as `isPlaying` says the row has started (or `waiting`
@@ -242,9 +240,9 @@ extension PlaybackSourceFactory {
     /// awaiting a task's value ignores the waiter's cancellation.)
     nonisolated static func waitedFor(
         _ waiting: Task<ResolvedStream, Error>, until isPlaying: @escaping @Sendable () async -> Bool,
-        poll: Duration = .milliseconds(150)
+        poll: Duration = .milliseconds(150), changes: QueueChangeSignal? = nil
     ) async -> ResolvedStream? {
-        await waitForSharedSource({ try? await waiting.value }, until: isPlaying, poll: poll)
+        await waitForSharedSource({ try? await waiting.value }, until: isPlaying, poll: poll, changes: changes)
     }
 }
 
@@ -254,16 +252,14 @@ nonisolated func waitForSharedSource<Value: Sendable>(
     _ resolve: @escaping @Sendable () async -> Value?,
     until listening: (@Sendable () async -> Bool)?,
     poll: Duration = .milliseconds(150),
-    grace: Duration = .zero
+    grace: Duration = .zero, changes: QueueChangeSignal? = nil
 ) async -> Value? {
     guard !Task.isCancelled else { return nil }
     let once = OneShotContinuation<Value?>()
     let watcher = listening.map { listening in
         Task {
             do {
-                while !Task.isCancelled, await !listening() {
-                    try await Task.sleep(for: poll)
-                }
+                await QueueChangeSignal.wait(until: listening, deadline: nil, poll: poll, changes: changes)
                 if grace > .zero { try await Task.sleep(for: grace) }
                 guard !Task.isCancelled else { return }
                 once.resume(returning: nil)
@@ -278,5 +274,55 @@ nonisolated func waitForSharedSource<Value: Sendable>(
         }
     } onCancel: {
         once.resume(returning: nil)
+    }
+}
+
+/// Wake outstanding preload checks on a skip. Polling still covers changes in playback
+/// position and callers without a controller. Only timers are cancelled, never shared resolves.
+nonisolated final class QueueChangeSignal: Sendable {
+    private struct State: Sendable {
+        var generation = 0
+        var timers: [UUID: Task<Void, Error>] = [:]
+    }
+    private let state = OSAllocatedUnfairLock(initialState: State())
+
+    func notify() {
+        let timers = state.withLock { state in
+            state.generation &+= 1
+            return state.timers.values
+        }
+        for timer in timers { timer.cancel() }
+    }
+
+    static func wait(
+        until ready: @Sendable () async -> Bool, deadline: ContinuousClock.Instant?,
+        poll: Duration, changes: QueueChangeSignal?
+    ) async {
+        while !Task.isCancelled {
+            if let deadline, deadline <= .now { return }
+            // Snapshot before testing readiness so a skip during the actor hop is not lost.
+            let generation = changes?.state.withLock { $0.generation }
+            if await ready() { return }
+            let next = ContinuousClock.now + poll
+            let wake = min(deadline ?? next, next)
+            guard let changes else {
+                try? await Task.sleep(until: wake, clock: .continuous)
+                continue
+            }
+            let id = UUID()
+            let timer = changes.state.withLock { state -> Task<Void, Error>? in
+                guard state.generation == generation else { return nil }
+                let timer = Task { try await Task.sleep(until: wake, clock: .continuous) }
+                state.timers[id] = timer
+                return timer
+            }
+            guard let timer else { continue }
+            await withTaskCancellationHandler {
+                _ = await timer.result
+            } onCancel: {
+                timer.cancel()
+            }
+            changes.state.withLock { $0.timers[id] = nil }
+        }
     }
 }

@@ -73,6 +73,7 @@ final class PlaybackSourceFactory {
     /// are fetched on, so the track is whole for its next play and the offline backup.
     var isUnmetered: () -> Bool = { false }
     /// Whether `videoId` is still the track playing.
+    let queueChanges = QueueChangeSignal()
     var isPlaying: (String) -> Bool = { _ in false }
     /// How long a segmented copy plays before its missing parts are fetched: past the start, and
     /// past a skip.

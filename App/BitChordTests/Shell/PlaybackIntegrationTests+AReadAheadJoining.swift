@@ -11,10 +11,37 @@ import PlaybackPolicy
 import PlaybackQueue
 import Sources
 import XCTest
+import os
 
 @testable import BitChord
 
 extension ReadAheadWiringTests {
+
+    func testSkipWakesPreloadWithoutWaitingForThePoll() async {
+        let signal = QueueChangeSignal()
+        let started = AppAsyncSignal()
+        let ready = OSAllocatedUnfairLock(initialState: false)
+        let hold = Task {
+            await PlaybackSourceFactory.held(
+                until: {
+                    let result = ready.withLock { $0 }
+                    await started.signal()
+                    return result
+                }, atMost: .seconds(2), poll: .seconds(1), changes: signal)
+        }
+        await started.wait()
+        let start = ContinuousClock.now
+        ready.withLock { $0 = true }
+        signal.notify()
+        await hold.value
+        XCTAssertLessThan(ContinuousClock.now - start, .milliseconds(500))
+    }
+
+    func testHoldRespectsRemainingStartupBudget() async {
+        let start = ContinuousClock.now
+        await PlaybackSourceFactory.held(until: { false }, atMost: .milliseconds(20), poll: .seconds(1))
+        XCTAssertLessThan(ContinuousClock.now - start, .milliseconds(500))
+    }
 
     /// The engine's early open of the next row can start its lookup before read-ahead does; the
     /// read-ahead joining it still gets the track's opening onto disk.

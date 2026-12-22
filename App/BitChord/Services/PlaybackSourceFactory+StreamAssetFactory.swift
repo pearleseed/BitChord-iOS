@@ -29,9 +29,13 @@ extension PlaybackSourceFactory {
         let lookupJoinWait = self.lookupJoinWait
         let canSubstitute = self.canSubstitute
         let quickCopy = self.quickCopy
+        let queueChanges = self.queueChanges
         let soundingWait = self.soundingWait
         let premiumEnabled = self.premiumEnabled
         return { [weak self] in
+            let trace = LoadingTrace()
+            trace.mark("open")
+            defer { trace.mark(Task.isCancelled ? "cancelled" : "open ended") }
             let wanted = request()
             let atmos = atmosAllowed()
             let wantsPremium = premiumEnabled() && (wanted.maxKbps ?? Int.max) >= 256
@@ -69,6 +73,7 @@ extension PlaybackSourceFactory {
                     }
                 }
                 if let cachedKey {
+                    trace.mark("disk hit")
                     TrackLog.d(
                         PlaybackSourceFactory.logCategory,
                         "'\(song.title)' is whole on disk (\(cachedKey)); no resolve, \(TrackLog.ms(since: started))ms",
@@ -114,6 +119,7 @@ extension PlaybackSourceFactory {
                 let found = readAheadStreams.stream(for: song.videoId, request: wanted, atmosAllowed: atmos)
             {
                 // The copy read-ahead found plays from its first second, with nothing resolved again.
+                trace.mark("read ahead hit")
                 picked = found
                 refind = quickFind ?? waitingRace
                 TrackLog.d(
@@ -132,7 +138,7 @@ extension PlaybackSourceFactory {
                                 factory.map { $0.isSounding() || $0.isPlaying(song.videoId) } ?? true
                             }
                         },
-                        atMost: soundingWait)
+                        atMost: soundingWait, changes: queueChanges)
                     try Task.checkCancellation()
                 }
                 // Queue only: a row opened ahead of time (the engine's gapless preload), one a look
@@ -161,7 +167,8 @@ extension PlaybackSourceFactory {
                         // As long as the lookup takes while nobody is listening yet; once the row is
                         // playing, until `lookupJoinWait` after the lookup started.
                         var found = await PlaybackSourceFactory.waitedFor(
-                            lookup.task, until: { await MainActor.run { factory?.isPlaying(song.videoId) ?? true } })
+                            lookup.task, until: { await MainActor.run { factory?.isPlaying(song.videoId) ?? true } },
+                            changes: queueChanges)
                         try Task.checkCancellation()
                         if found == nil {
                             let left = lookupJoinWait - (ContinuousClock.now - lookup.startedAt)
@@ -190,7 +197,8 @@ extension PlaybackSourceFactory {
                         let lookup = readAheadStreams.lookUp(
                             song.videoId, request: wanted, atmosAllowed: atmos, resolve: quickFind)
                         let found = await PlaybackSourceFactory.waitedFor(
-                            lookup.task, until: { await MainActor.run { factory?.isPlaying(song.videoId) ?? true } })
+                            lookup.task, until: { await MainActor.run { factory?.isPlaying(song.videoId) ?? true } },
+                            changes: queueChanges)
                         try Task.checkCancellation()
                         if let found {
                             picked = found
@@ -239,6 +247,7 @@ extension PlaybackSourceFactory {
                 stamped.expiresAt = min(
                     stamped.expiresAt ?? .distantFuture, Date().addingTimeInterval(ReadAheadStreams.freshness))
             }
+            trace.mark("stream ready")
             let stream = stamped
             let refindAhead = refind
             facts.record(itemID: itemID, stream: stream)

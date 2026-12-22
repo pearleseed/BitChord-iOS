@@ -109,6 +109,7 @@ extension PlayerController {
     // MARK: - Queue → engine
 
     func queueDidChangeItem(_ change: QueueItemChange) {
+        sources.queueChanges.notify()
         guard let song = change.song else {
             engine.stop()
             currentStream = nil
