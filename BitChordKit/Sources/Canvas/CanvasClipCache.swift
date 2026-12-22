@@ -26,6 +26,7 @@ public final class CanvasClipCache: Sendable {
     /// to outlive one player screen's worth of looping, not a library.
     public static let defaultLimitBytes: Int64 = 150 * 1024 * 1024
 
+    private let downloads = ClipDownloads()
     private let directory: URL
     private let limitBytes: Int64
     private let lock = OSAllocatedUnfairLock<Void>()
@@ -88,19 +89,30 @@ public final class CanvasClipCache: Sendable {
             return URL(string: "about:blank") ?? URL(fileURLWithPath: "/dev/null")
         }
         if primary.isCanvasHLS { return primary }
-        if let cached = localFile(for: primary) { return cached }
-        do {
-            let (downloadedURL, response) = try await session.download(from: primary)
-            defer { try? FileManager.default.removeItem(at: downloadedURL) }
-            let status = (response as? HTTPURLResponse)?.statusCode ?? -1
-            let fileSize = (try? downloadedURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-            if status / 100 == 2, fileSize > 0, let stored = storeFile(at: downloadedURL, for: primary) {
-                return stored
+        return await download(primary, session: session) ?? primary
+    }
+
+    private func download(_ url: URL, session: URLSession) async -> URL? {
+        let key = url.isCanvasHLS ? url.appendingPathExtension("mp4") : url
+        if let cached = localFile(for: key) { return cached }
+        guard !Task.isCancelled else { return nil }
+        return await downloads.file(for: url) { [self] in
+            // A previous transfer can finish between the fast disk check and registration.
+            if let cached = localFile(for: key) { return cached }
+            if url.isCanvasHLS {
+                let staging = directory.appending(path: ".\(UUID().uuidString).mp4")
+                defer { try? FileManager.default.removeItem(at: staging) }
+                guard await HLSClipAssembler.assembleToFile(from: url, destination: staging, session: session),
+                    !Task.isCancelled else { return nil }
+                return storeFile(at: staging, for: key)
             }
-        } catch {
-            // Fall through to streaming the remote URL.
+            guard let (file, response) = try? await session.download(from: url) else { return nil }
+            defer { try? FileManager.default.removeItem(at: file) }
+            guard !Task.isCancelled, let http = response as? HTTPURLResponse, 200..<300 ~= http.statusCode,
+                (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0 > 0
+            else { return nil }
+            return storeFile(at: file, for: key)
         }
-        return primary
     }
 
     /// The clip for `artwork` as a local file, for a caller that can't take a stream (the lock
@@ -113,20 +125,7 @@ public final class CanvasClipCache: Sendable {
     ) async -> URL? {
         // The fallback rendition gets its turn when the primary can't be had, as on the player.
         for url in artwork.playbackURLs where !Task.isCancelled {
-            if url.isCanvasHLS {
-                let key = url.appendingPathExtension("mp4")
-                if let cached = localFile(for: key) { return cached }
-                let staging = directory.appending(path: ".\(UUID().uuidString).mp4")
-                if await HLSClipAssembler.assembleToFile(from: url, destination: staging, session: session) {
-                    if let stored = storeFile(at: staging, for: key) {
-                        return stored
-                    }
-                    try? FileManager.default.removeItem(at: staging)
-                }
-            } else {
-                let served = await fetchClip(for: CanvasArtwork(url: url.absoluteString), session: session)
-                if served.isFileURL { return served }
-            }
+            if let file = await download(url, session: session) { return file }
         }
         return nil
     }
@@ -235,5 +234,40 @@ public final class CanvasClipCache: Sendable {
 extension URL {
     fileprivate var isCanvasHLS: Bool {
         absoluteString.lowercased().contains(".m3u8")
+    }
+}
+
+/// Each screen owns one interest. A skip cancels the transfer only when the last interest leaves.
+private actor ClipDownloads {
+    private struct Flight {
+        let task: Task<URL?, Never>
+        var consumers: Set<UUID>
+    }
+
+    private var pending: [URL: Flight] = [:]
+
+    func file(for url: URL, start: @escaping @Sendable () async -> URL?) async -> URL? {
+        guard !Task.isCancelled else { return nil }
+        let id = UUID()
+        let task: Task<URL?, Never>
+        if let running = pending[url]?.task {
+            pending[url]?.consumers.insert(id)
+            task = running
+        } else {
+            task = Task { await start() }
+            pending[url] = Flight(task: task, consumers: [id])
+        }
+        return await withTaskCancellationHandler {
+            let file = await task.value
+            if pending[url]?.consumers.contains(id) == true { pending[url] = nil }
+            return Task.isCancelled ? nil : file
+        } onCancel: {
+            Task { await self.release(id, for: url) }
+        }
+    }
+
+    private func release(_ id: UUID, for url: URL) {
+        guard pending[url]?.consumers.remove(id) != nil, pending[url]?.consumers.isEmpty == true else { return }
+        pending.removeValue(forKey: url)?.task.cancel()
     }
 }

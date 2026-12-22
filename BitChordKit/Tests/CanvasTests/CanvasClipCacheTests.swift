@@ -76,6 +76,26 @@ final class CanvasClipCacheTests: XCTestCase {
         XCTAssertLessThanOrEqual(cache.currentBytes, 24)
     }
 
+    func testConcurrentPlayerAndLockScreenShareMP4() async throws {
+        let stub = URLProtocolStub()
+        let session = stub.makeSession()
+        let bytes = Data("video".utf8)
+        stub.register(host: "example.com", path: "/shared.mp4", response: .data(bytes, delay: 0.2))
+        let cache = try cache()
+        let clip = CanvasArtwork(url: "https://example.com/shared.mp4")
+        let player = Task { await cache.fetchClip(for: clip, session: session) }
+        for _ in 0..<100 where stub.requests.isEmpty { try await Task.sleep(for: .milliseconds(2)) }
+        async let lockScreen = cache.fetchLocalClip(for: clip, session: session)
+        try await Task.sleep(for: .milliseconds(50))
+        player.cancel()
+        let result = await lockScreen
+        let file = try XCTUnwrap(result)
+        XCTAssertEqual(try Data(contentsOf: file), bytes)
+        let replay = await cache.fetchClip(for: clip, session: session)
+        XCTAssertEqual(replay, file)
+        XCTAssertEqual(stub.requests.count, 1)
+    }
+
     func testFetchClipDownloadsProgressiveClipsOnce() async throws {
         let stub = URLProtocolStub()
         let bytes = Data("mp4-bytes".utf8)
@@ -118,7 +138,11 @@ final class CanvasClipCacheTests: XCTestCase {
         let cache = try cache()
         let artwork = CanvasArtwork(url: "https://example.com/apple/clip.m3u8")
 
-        let joined = await cache.fetchLocalClip(for: artwork, session: stub.makeSession())
+        let session = stub.makeSession()
+        async let standby = cache.fetchLocalClip(for: artwork, session: session)
+        let joined = await cache.fetchLocalClip(for: artwork, session: session)
+        let duplicate = await standby
+        XCTAssertEqual(duplicate, joined)
         let first = try XCTUnwrap(joined)
         XCTAssertEqual(first.pathExtension, "mp4", "AVFoundation reads the file by its extension")
         XCTAssertEqual(try Data(contentsOf: first), Data("initseg".utf8))
