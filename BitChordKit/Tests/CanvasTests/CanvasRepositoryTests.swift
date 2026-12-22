@@ -198,7 +198,8 @@ final class CanvasRepositoryTests: XCTestCase {
 
     func testExistingLookupOnlyJoinsCompatibleAlbumAndPriority() async throws {
         let stub = URLProtocolStub()
-        let (repository, _) = try await self.repository(stub)
+        let network = FakeNetworkMonitor(.wifi)
+        let (repository, _) = try await self.repository(stub, network: network)
         let host = "amp-api.music.apple.com"
         stub.register(host: host) { _ in
             .text(try CanvasFixture.text("apple-search-inline.json"), delay: 0.3)
@@ -212,6 +213,10 @@ final class CanvasRepositoryTests: XCTestCase {
         let otherOrder = await repository.existingLookup(for: blind, spotifyFirst: true)
         blind.albumName = "Different album"
         let otherAlbum = await repository.existingLookup(for: blind, spotifyFirst: false)
+        network.send(.offline)
+        let offline = await repository.existingLookup(for: song, spotifyFirst: false)
+        XCTAssertNil(offline)
+        network.send(.wifi)
         XCTAssertNil(otherAlbum)
         XCTAssertNil(otherOrder)
         let hit = await first.value

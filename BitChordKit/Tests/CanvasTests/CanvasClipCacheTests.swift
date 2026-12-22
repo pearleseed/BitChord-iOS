@@ -80,14 +80,17 @@ final class CanvasClipCacheTests: XCTestCase {
         let stub = URLProtocolStub()
         let session = stub.makeSession()
         let bytes = Data("video".utf8)
-        stub.register(host: "example.com", path: "/shared.mp4", response: .data(bytes, delay: 0.2))
+        stub.register(host: "example.com", path: "/shared.mp4", response: .data(bytes, delay: 0.7))
         let cache = try cache()
         let clip = CanvasArtwork(url: "https://example.com/shared.mp4")
         let player = Task { await cache.fetchClip(for: clip, session: session) }
         for _ in 0..<100 where stub.requests.isEmpty { try await Task.sleep(for: .milliseconds(2)) }
         async let lockScreen = cache.fetchLocalClip(for: clip, session: session)
         try await Task.sleep(for: .milliseconds(50))
+        let start = ContinuousClock.now
         player.cancel()
+        _ = await player.value
+        XCTAssertLessThan(ContinuousClock.now - start, .milliseconds(350))
         let result = await lockScreen
         let file = try XCTUnwrap(result)
         XCTAssertEqual(try Data(contentsOf: file), bytes)

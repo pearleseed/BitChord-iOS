@@ -240,8 +240,8 @@ extension URL {
 /// Each screen owns one interest. A skip cancels the transfer only when the last interest leaves.
 private actor ClipDownloads {
     private struct Flight {
-        let task: Task<URL?, Never>
-        var consumers: Set<UUID>
+        let task: Task<Void, Never>
+        var consumers: [UUID: CheckedContinuation<URL?, Never>]
     }
 
     private var pending: [URL: Flight] = [:]
@@ -249,25 +249,28 @@ private actor ClipDownloads {
     func file(for url: URL, start: @escaping @Sendable () async -> URL?) async -> URL? {
         guard !Task.isCancelled else { return nil }
         let id = UUID()
-        let task: Task<URL?, Never>
-        if let running = pending[url]?.task {
-            pending[url]?.consumers.insert(id)
-            task = running
-        } else {
-            task = Task { await start() }
-            pending[url] = Flight(task: task, consumers: [id])
-        }
         return await withTaskCancellationHandler {
-            let file = await task.value
-            if pending[url]?.consumers.contains(id) == true { pending[url] = nil }
-            return Task.isCancelled ? nil : file
+            await withCheckedContinuation { waiter in
+                if pending[url] != nil {
+                    pending[url]?.consumers[id] = waiter
+                } else {
+                    let task = Task {
+                        let file = await start()
+                        // The last consumer may have cancelled and a new flight taken its place.
+                        guard !Task.isCancelled, let finished = pending.removeValue(forKey: url) else { return }
+                        for consumer in finished.consumers.values { consumer.resume(returning: file) }
+                    }
+                    pending[url] = Flight(task: task, consumers: [id: waiter])
+                }
+            }
         } onCancel: {
             Task { await self.release(id, for: url) }
         }
     }
 
     private func release(_ id: UUID, for url: URL) {
-        guard pending[url]?.consumers.remove(id) != nil, pending[url]?.consumers.isEmpty == true else { return }
-        pending.removeValue(forKey: url)?.task.cancel()
+        guard let waiter = pending[url]?.consumers.removeValue(forKey: id) else { return }
+        if pending[url]?.consumers.isEmpty == true { pending.removeValue(forKey: url)?.task.cancel() }
+        waiter.resume(returning: nil)
     }
 }

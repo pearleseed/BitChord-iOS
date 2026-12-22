@@ -185,7 +185,9 @@ public actor CanvasRepository {
     public func existingLookup(for song: Song, spotifyFirst: Bool) async -> Task<CanvasArtwork?, Never>? {
         let enabled = await spotifyEnabled()
         let key = lookupKey(base: Self.songKey(song), spotifyFirst: spotifyFirst, enabled: enabled)
-        guard let running = inFlight[key], song.albumName == nil || running.album == song.albumName else { return nil }
+        guard network?.status.isOnline != false, let running = inFlight[key],
+            song.albumName == nil || running.album == song.albumName
+        else { return nil }
         return running.task
     }
 

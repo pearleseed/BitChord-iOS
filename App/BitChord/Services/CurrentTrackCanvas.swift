@@ -64,6 +64,7 @@ final class CurrentTrackCanvas {
             online: online, allowed: allowed, spotifyFirst: spotifyFirst, spotifyDisabled: spotifyDisabled)
     }
 
+    var audioStarting: @MainActor @Sendable () -> Bool = { false }
     private var tracker: ChangeTracker?
     private var networkTask: Task<Void, Never>?
     private var wanted: Key?
@@ -90,6 +91,10 @@ final class CurrentTrackCanvas {
             lookup: app.canvas,
             cache: PlayerCanvasClips.cache
         ) { [weak app] in app?.player.engine.nowPlayingAnimatedArtworks = $0 }
+        audioStarting = { [weak app] in
+            guard let player = app?.player else { return false }
+            return player.playWhenReady && !player.isPlaying && player.position < 1
+        }
     }
 
     /// Follows `player` from now on, resolving as the track or the policy changes — through the
@@ -220,10 +225,22 @@ final class CurrentTrackCanvas {
         await loader.value
     }
 
+    /// Leave the initial bandwidth to audio. A cached clip, a paused player or a foreground
+    /// video need not wait. Bound the hold so a stalled track cannot starve the lock screen.
+    private func yieldToAudioIfNeeded(_ clip: CanvasArtwork) async {
+        guard clip.isHLS, audioStarting(), cache.cachedLocalClip(for: clip) == nil else { return }
+        let deadline = ContinuousClock.now + .milliseconds(1500)
+        while audioStarting(), ContinuousClock.now < deadline {
+            do { try await Task.sleep(for: .milliseconds(75)) } catch { return }
+        }
+    }
+
     /// The foreground standby already downloads progressive video. HLS needs
     /// a separate local rendition for MediaPlayer. Never publish a standby.
     func preload(_ clip: CanvasArtwork) async {
         guard #available(iOS 26.0, *), clip.isHLS, !Task.isCancelled else { return }
+        await yieldToAudioIfNeeded(clip)
+        guard !Task.isCancelled else { return }
         _ = await cache.fetchLocalClip(for: CanvasArtwork(url: clip.url), session: session)
         if !Task.isCancelled, tallSkip() == nil, let tall = clip.tallUrl {
             _ = await cache.fetchLocalClip(for: CanvasArtwork(url: tall), session: session)
@@ -231,11 +248,15 @@ final class CurrentTrackCanvas {
     }
 
     private func resolve(_ song: Song, spotifyFirst: Bool, for tag: Key) async {
+        let trace = LoadingTrace()
+        trace.mark("lock screen requested")
         let canvas = await lookup.lookUpCanvas(for: song, spotifyFirst: spotifyFirst)
         guard stillWanted(tag), let canvas else {
             if stillWanted(tag) { diagnostic.decision = "no clip for this track" }
             return
         }
+        await yieldToAudioIfNeeded(canvas)
+        guard stillWanted(tag) else { return }
         var (main, mainNote) = await localClip(canvas, song: song, for: tag)
         guard stillWanted(tag) else { return }
         let cropped = await maybeCropTall(main, canvas: canvas, for: tag)
@@ -245,7 +266,10 @@ final class CurrentTrackCanvas {
             mainNote += " (9:16, cropped to 3:4 for the lock screen)"
         }
         var published = main != nil
-        if let main { publish([main]) }
+        if let main {
+            publish([main])
+            trace.mark("lock screen published")
+        }
         let (tallNote, publishedTall) = await resolveTallRendition(
             canvas, song: song, main: main, cropped: cropped, for: tag)
         guard stillWanted(tag) else { return }

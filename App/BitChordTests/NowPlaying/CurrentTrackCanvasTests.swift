@@ -103,6 +103,21 @@ final class CurrentTrackCanvasTests: XCTestCase {
         return (service, sink, cache)
     }
 
+    func testCancelledStandbyDoesNotStartHLSWhileAudioIsOpening() async throws {
+        try XCTSkipUnless(carriesAnAnimatedCover)
+        let (service, _, _) = makeService()
+        service.audioStarting = { true }
+        let clip = CanvasArtwork(url: "https://clips.test/standby.m3u8")
+        let standby = Task { await service.preload(clip) }
+        try await Task.sleep(for: .milliseconds(100))
+        standby.cancel()
+        await standby.value
+        XCTAssertTrue(RecordingURLProtocol.requests.isEmpty)
+        service.audioStarting = { false }
+        await service.preload(clip)
+        XCTAssertEqual(RecordingURLProtocol.requests, clip.playbackURLs)
+    }
+
     func testStandbyOnlyWarmsLocalFilesAndNeverPublishesThem() async throws {
         try XCTSkipUnless(carriesAnAnimatedCover, "this runtime takes no animated artwork")
         let (service, sink, _) = makeService(tallSkip: nil)
