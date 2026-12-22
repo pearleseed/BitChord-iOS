@@ -107,16 +107,10 @@ final class PlayerCanvasModel {
         // The album name lands a moment after the player opens and is what makes the catalogue
         // searches match. Give it that moment; if it arrives the task restarts, and a track with
         // no album still gets its search a beat later.
-        if canvas == nil, song.albumName == nil, albumSettle > 0 {
-            if let pending = await lookup.existingLookup(for: song, spotifyFirst: spotifyFirst) {
-                let found = await pending.value
-                guard !Task.isCancelled, identity == key else { return }
-                if let found { setCanvas(found) }
-                trace.mark("canvas joined")
-                return
-            }
-            try? await Task.sleep(for: .seconds(albumSettle))
-            guard !Task.isCancelled else { return }
+        if await settleOrJoinLookup(
+            for: song, key: key, spotifyFirst: spotifyFirst, lookup: lookup, trace: trace)
+        {
+            return
         }
         let found = await lookup.lookUpCanvas(for: song, spotifyFirst: spotifyFirst)
         guard !Task.isCancelled, identity == key else { return }
@@ -124,6 +118,21 @@ final class PlayerCanvasModel {
         // playing clip out from under itself.
         trace.mark(found == nil ? "canvas missing" : "canvas found")
         if let found { setCanvas(found) }
+    }
+
+    private func settleOrJoinLookup(
+        for song: Song, key: String, spotifyFirst: Bool, lookup: PlayerCanvasLookup, trace: LoadingTrace
+    ) async -> Bool {
+        guard canvas == nil, song.albumName == nil, albumSettle > 0 else { return false }
+        if let pending = await lookup.existingLookup(for: song, spotifyFirst: spotifyFirst) {
+            let found = await pending.value
+            guard !Task.isCancelled, identity == key else { return true }
+            if let found { setCanvas(found) }
+            trace.mark("canvas joined")
+            return true
+        }
+        try? await Task.sleep(for: .seconds(albumSettle))
+        return Task.isCancelled
     }
 
     private func setCanvas(_ next: CanvasArtwork?) {

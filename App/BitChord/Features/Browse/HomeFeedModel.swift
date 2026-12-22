@@ -106,18 +106,19 @@ final class HomeFeedModel {
         if generation == mine { firstPage = nil }
     }
 
+    private enum FirstPagePart: Sendable {
+        case feed(continuation: String?, shelves: [HomeShelf])
+        case feedError(Error)
+        case recent(HomeShelf?)
+        case supplement([HomeShelf]?)
+    }
+
     private func fetchFirstPage(
         _ catalog: BrowseCatalog, signedIn: Bool, mine: Int, hadSnapshot: Bool, trace: LoadingTrace
     ) async {
         guard generation == mine else { return }
-        enum Part: Sendable {
-            case feed(continuation: String?, shelves: [HomeShelf])
-            case feedError(Error)
-            case recent(HomeShelf?)
-            case supplement([HomeShelf]?)
-        }
 
-        await withTaskGroup(of: Part.self) { group in
+        await withTaskGroup(of: FirstPagePart.self) { group in
             group.addTask {
                 do {
                     let feed = try await catalog.home()
@@ -142,22 +143,7 @@ final class HomeFeedModel {
                     group.cancelAll()
                     return
                 }
-                switch part {
-                case .feed(let nextToken, let shelves):
-                    shelfRequestSettled(mine)
-                    continuation = nextToken
-                    publish(shelves)
-                case .feedError(let error):
-                    shelfRequestSettled(mine)
-                    publishLoadError(error)
-                case .recent(let recent):
-                    recentlyPlayedLoading = false
-                    if let recent { publish([recent], prepend: true) }
-                case .supplement(let shelves):
-                    shelfRequestSettled(mine)
-                    guard let shelves else { continue }
-                    publish(shelves)
-                }
+                apply(part, mine: mine)
                 if awaitingFirstShelf, state.value?.isEmpty == false {
                     awaitingFirstShelf = false
                     trace.mark("home first shelf")
@@ -170,6 +156,25 @@ final class HomeFeedModel {
         // the listener's own shelves stay up instead.
         if hadSnapshot, generation == mine, loadError == nil, !seenTitles.isEmpty, let shelves = state.value {
             state = .success(shelves.filter { seenTitles.contains($0.feedKey) })
+        }
+    }
+
+    private func apply(_ part: FirstPagePart, mine: Int) {
+        switch part {
+        case .feed(let nextToken, let shelves):
+            shelfRequestSettled(mine)
+            continuation = nextToken
+            publish(shelves)
+        case .feedError(let error):
+            shelfRequestSettled(mine)
+            publishLoadError(error)
+        case .recent(let recent):
+            recentlyPlayedLoading = false
+            if let recent { publish([recent], prepend: true) }
+        case .supplement(let shelves):
+            shelfRequestSettled(mine)
+            guard let shelves else { return }
+            publish(shelves)
         }
     }
 

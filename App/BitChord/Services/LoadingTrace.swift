@@ -14,7 +14,8 @@ nonisolated struct LoadingTrace: Sendable {
     func mark(_ stage: StaticString) {
         #if DEBUG
             let ms = Int((MonotonicClock.uptimeSeconds() - start) * 1000)
-            Self.log.debug("\(attempt.uuidString, privacy: .public) \(String(describing: stage), privacy: .public) \(ms)ms")
+            Self.log.debug(
+                "\(attempt.uuidString, privacy: .public) \(String(describing: stage), privacy: .public) \(ms)ms")
         #endif
     }
 }

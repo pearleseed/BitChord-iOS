@@ -274,6 +274,9 @@ final class CanvasRepositoryTests: XCTestCase {
         XCTAssertEqual(kept, aware, "the late blind miss left the stored clip alone")
     }
 
+}
+
+extension CanvasRepositoryTests {
     func testAlbumLookupAsksForTheReleaseDirectly() async throws {
         let stub = URLProtocolStub()
         let session = stub.makeSession()

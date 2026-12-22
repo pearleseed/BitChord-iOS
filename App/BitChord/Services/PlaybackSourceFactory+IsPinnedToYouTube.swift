@@ -101,7 +101,8 @@ extension PlaybackSourceFactory {
             // Started after the playing track's start, not alongside it: on a weak link the start
             // has the connection to itself (Android waits 8 s before reading ahead at all).
             let holdForStart: @Sendable () async -> Void = {
-                await PlaybackSourceFactory.held(until: { await sounding(song.videoId) }, atMost: soundingWait, changes: queueChanges)
+                await PlaybackSourceFactory.held(
+                    until: { await sounding(song.videoId) }, atMost: soundingWait, changes: queueChanges)
             }
             let warmUp: @Sendable () async throws -> Void
             if request.readsAheadFromSources, !refused {

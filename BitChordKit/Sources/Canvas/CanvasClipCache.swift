@@ -103,7 +103,8 @@ public final class CanvasClipCache: Sendable {
                 let staging = directory.appending(path: ".\(UUID().uuidString).mp4")
                 defer { try? FileManager.default.removeItem(at: staging) }
                 guard await HLSClipAssembler.assembleToFile(from: url, destination: staging, session: session),
-                    !Task.isCancelled else { return nil }
+                    !Task.isCancelled
+                else { return nil }
                 return storeFile(at: staging, for: key)
             }
             guard let (file, response) = try? await session.download(from: url) else { return nil }

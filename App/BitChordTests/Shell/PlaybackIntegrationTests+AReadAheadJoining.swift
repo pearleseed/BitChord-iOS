@@ -27,7 +27,9 @@ extension ReadAheadWiringTests {
             request: { Self.queueOnly }, atmosAllowed: { true })
         factory.isPinnedToOriginal = { _ in false }
         let song = Song(videoId: "expiredJoin", title: "Expired", artist: "Artist")
-        guard case .resolvedAsset(let open) = factory.item(for: song).source else { return XCTFail() }
+        guard case .resolvedAsset(let open) = factory.item(for: song).source else {
+            return XCTFail("Expected resolvedAsset source")
+        }
         let opened = try await open()
         XCTAssertEqual(opened.asset.url, fresh.url)
         XCTAssertEqual(resolver.requests.count, 2)
