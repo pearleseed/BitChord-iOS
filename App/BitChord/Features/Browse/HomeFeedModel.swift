@@ -33,6 +33,7 @@ final class HomeFeedModel {
     private var pagingMore = false
     private var pendingShelves = 0
     private var seenTitles: Set<String> = []
+    @ObservationIgnored private var firstPage: Task<Void, Never>?
     private var generation = 0
     private let supplementIds: [String]
 
@@ -51,6 +52,8 @@ final class HomeFeedModel {
 
     /// Clears the loaded Home state (e.g. when resetting across profile transitions).
     func reset() {
+        firstPage?.cancel()
+        firstPage = nil
         generation += 1
         loadedFor = nil
         continuation = nil
@@ -65,6 +68,9 @@ final class HomeFeedModel {
 
     /// Loads the first page, keeping any shelves already available for this listener.
     func load(_ catalog: BrowseCatalog, listener: String?, signedIn: Bool) async {
+        firstPage?.cancel()
+        let trace = LoadingTrace()
+        trace.mark("home requested")
         let previous = isLoaded(for: listener) ? state.value : nil
         if listener == nil {
             snapshots.removeAll()
@@ -86,6 +92,24 @@ final class HomeFeedModel {
         recentlyPlayedLoading = signedIn && snapshot == nil
         pendingShelves = 1 + supplementIds.count
 
+        if snapshot != nil { trace.mark("home snapshot") }
+        // A change of listener invalidates all outstanding branches, including supplements.
+        let task = Task {
+            await fetchFirstPage(catalog, signedIn: signedIn, mine: mine, hadSnapshot: snapshot != nil, trace: trace)
+        }
+        firstPage = task
+        await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
+        if generation == mine { firstPage = nil }
+    }
+
+    private func fetchFirstPage(
+        _ catalog: BrowseCatalog, signedIn: Bool, mine: Int, hadSnapshot: Bool, trace: LoadingTrace
+    ) async {
+        guard generation == mine else { return }
         enum Part: Sendable {
             case feed(continuation: String?, shelves: [HomeShelf])
             case feedError(Error)
@@ -112,25 +136,31 @@ final class HomeFeedModel {
                     .supplement(try? await catalog.homeSupplement(browseId: browseId))
                 }
             }
+            var awaitingFirstShelf = !hadSnapshot
             for await part in group {
+                guard generation == mine else {
+                    group.cancelAll()
+                    return
+                }
                 switch part {
                 case .feed(let nextToken, let shelves):
                     shelfRequestSettled(mine)
-                    guard generation == mine else { continue }
                     continuation = nextToken
                     publish(shelves)
                 case .feedError(let error):
                     shelfRequestSettled(mine)
-                    guard generation == mine else { continue }
                     publishLoadError(error)
                 case .recent(let recent):
-                    guard generation == mine else { continue }
                     recentlyPlayedLoading = false
                     if let recent { publish([recent], prepend: true) }
                 case .supplement(let shelves):
                     shelfRequestSettled(mine)
-                    guard generation == mine, let shelves else { continue }
+                    guard let shelves else { continue }
                     publish(shelves)
+                }
+                if awaitingFirstShelf, state.value?.isEmpty == false {
+                    awaitingFirstShelf = false
+                    trace.mark("home first shelf")
                 }
             }
         }
@@ -138,7 +168,7 @@ final class HomeFeedModel {
         // page ends as a load from scratch would have. If nothing was published (every request
         // failed or came back empty, which leaves a load from scratch on its skeleton or an error),
         // the listener's own shelves stay up instead.
-        if snapshot != nil, generation == mine, loadError == nil, !seenTitles.isEmpty, let shelves = state.value {
+        if hadSnapshot, generation == mine, loadError == nil, !seenTitles.isEmpty, let shelves = state.value {
             state = .success(shelves.filter { seenTitles.contains($0.feedKey) })
         }
     }

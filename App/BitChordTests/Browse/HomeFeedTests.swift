@@ -231,6 +231,7 @@ extension HomeFeedTests {
         catalog.homeAnswer = {
             await loadStarted.signal()
             await loadGate.wait()
+            XCTAssertTrue(Task.isCancelled, "Stop spending bandwidth on the previous account")
             return HomeFeed(shelves: [shelf("Old account", ["a"])], continuation: nil)
         }
         let feed = HomeFeedModel(supplementIds: [])
