@@ -46,6 +46,12 @@ extension SearchModel {
     }
 
     func runSearch() {
+        suggestTask?.cancel()
+        typeaheadTask?.cancel()
+        suggestions = []
+        typeahead = []
+        let trace = LoadingTrace()
+        trace.mark("search submitted")
         let query = self.query
         guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             newestRequestId += 1
@@ -76,6 +82,7 @@ extension SearchModel {
         previewRows = preview
         resultsAreFinal = exact != nil
         if let exact {
+            trace.mark("search cache hit")
             session = Session(key: key, requestId: id, filter: filter, continuation: exact.continuation)
             catalogOutcome = .loaded
         } else {
@@ -113,6 +120,7 @@ extension SearchModel {
                 outcome = .failure(error)
             }
             guard id == newestRequestId else { return }
+            trace.mark("search response")
             previewRows = nil
             switch outcome {
             case .success(let page):

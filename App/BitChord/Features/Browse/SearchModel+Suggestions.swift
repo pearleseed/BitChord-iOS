@@ -27,11 +27,7 @@ extension SearchModel {
                 return
             }
             let page = try? await catalog.searchTypeahead(input: input)
-            guard !Task.isCancelled else { return }
-            guard query == input else {
-                typeahead = []
-                return
-            }
+            guard !Task.isCancelled, stillWanted(input) else { return }
             typeahead = Array((page?.rows ?? []).prefix(Self.typeaheadMaxResults))
         }
     }

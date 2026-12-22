@@ -20,6 +20,16 @@ extension SearchTests {
         SearchModel(catalog: catalog, suggestDelay: .milliseconds(5), typeaheadDelay: .milliseconds(10))
     }
 
+    func testSubmissionCancelsBothCompletionRequests() throws {
+        let search = model(makeStubbedRepository())
+        search.onQueryChange("daft punk")
+        let suggestions = try XCTUnwrap(search.suggestTask)
+        let typeahead = try XCTUnwrap(search.typeaheadTask)
+        search.submit()
+        XCTAssertTrue(suggestions.isCancelled)
+        XCTAssertTrue(typeahead.isCancelled)
+    }
+
     // MARK: - Against the real InnerTube client over recorded answers
 
     func testSubmittingASearchShowsTheTopResultAndGroupedSectionsFromAStubbedInnerTube() async throws {
