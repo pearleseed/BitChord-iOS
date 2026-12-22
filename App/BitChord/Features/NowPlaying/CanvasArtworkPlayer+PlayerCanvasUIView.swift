@@ -83,7 +83,11 @@ final class PlayerCanvasUIView: UIView {
         }
     }
 
+    private var displayTrace = LoadingTrace()
+
     func start(_ url: URL) {
+        displayTrace = LoadingTrace()
+        displayTrace.mark("decoder started")
         decoders?.acquire(self)
         let asset = AVURLAsset(url: url)
         let item = AVPlayerItem(asset: asset)
@@ -166,6 +170,7 @@ final class PlayerCanvasUIView: UIView {
 
     private func displayChanged(_ ready: Bool) {
         guard player != nil, ready != displayed else { return }
+        if ready { displayTrace.mark("frame ready") }
         displayed = ready
         onRendered(ready)
         if ready { reportAspect() }

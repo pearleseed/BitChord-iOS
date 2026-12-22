@@ -29,8 +29,13 @@ extension Song {
 /// Where a canvas comes from; the repository in the app, a fake in tests.
 protocol PlayerCanvasLookup: Sendable {
     /// Anything already settled for this track, without a network request.
+    func existingLookup(for song: Song, spotifyFirst: Bool) async -> Task<CanvasArtwork?, Never>?
     func cachedCanvas(for song: Song, spotifyFirst: Bool) async -> CanvasArtwork?
     func lookUpCanvas(for song: Song, spotifyFirst: Bool) async -> CanvasArtwork?
+}
+
+extension PlayerCanvasLookup {
+    func existingLookup(for song: Song, spotifyFirst: Bool) async -> Task<CanvasArtwork?, Never>? { nil }
 }
 
 extension CanvasRepository: PlayerCanvasLookup {
@@ -89,17 +94,27 @@ final class PlayerCanvasModel {
         // Anything settled for this track paints at once. Across a version switch the clip found
         // for the last cut is carried over — but only while it still answers to what is playing:
         // `matches` is what stops a preserved clip from being a different song's that shares a title.
+        let trace = LoadingTrace()
+        trace.mark("canvas requested")
         let cached = await lookup.cachedCanvas(for: song, spotifyFirst: spotifyFirst)
         let carried =
             canvas?.matches(title: song.title, artist: song.artist, album: song.albumName) == true ? canvas : nil
         // A skip during the lookup: the next track's load has taken over.
         guard !Task.isCancelled, identity == key else { return }
         setCanvas(cached ?? carried)
+        if cached != nil { trace.mark("canvas cached") }
 
         // The album name lands a moment after the player opens and is what makes the catalogue
         // searches match. Give it that moment; if it arrives the task restarts, and a track with
         // no album still gets its search a beat later.
         if canvas == nil, song.albumName == nil, albumSettle > 0 {
+            if let pending = await lookup.existingLookup(for: song, spotifyFirst: spotifyFirst) {
+                let found = await pending.value
+                guard !Task.isCancelled, identity == key else { return }
+                if let found { setCanvas(found) }
+                trace.mark("canvas joined")
+                return
+            }
             try? await Task.sleep(for: .seconds(albumSettle))
             guard !Task.isCancelled else { return }
         }
@@ -107,6 +122,7 @@ final class PlayerCanvasModel {
         guard !Task.isCancelled, identity == key else { return }
         // Keep what an earlier pass found if this one comes back empty, rather than pulling a
         // playing clip out from under itself.
+        trace.mark(found == nil ? "canvas missing" : "canvas found")
         if let found { setCanvas(found) }
     }
 
@@ -221,7 +237,9 @@ struct PlayerCanvasView: View {
             rendered = false
             source = nil
             poster = PlayerCanvasPosters.cached(for: canvas)
-            if poster == nil { await showPoster() }
+            // Mount a cached video immediately. Extracting its poster can run while it decodes.
+            let trace = LoadingTrace()
+            trace.mark("clip requested")
             guard !Task.isCancelled else { return }
             // Reuse the lock screen's assembled MP4 instead of opening a second HLS stream.
             let fetched: URL
@@ -233,6 +251,7 @@ struct PlayerCanvasView: View {
             // A cancelled fetch still answers (with the remote URL); the next clip's task owns `source`.
             guard !Task.isCancelled else { return }
             source = fetched
+            trace.mark("clip source ready")
             // A clip this fetch brought down.
             if poster == nil { await showPoster() }
         }

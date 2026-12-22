@@ -181,6 +181,14 @@ public actor CanvasRepository {
         return release
     }
 
+    /// A foreground player without album metadata can join the lock screen's search immediately.
+    public func existingLookup(for song: Song, spotifyFirst: Bool) async -> Task<CanvasArtwork?, Never>? {
+        let enabled = await spotifyEnabled()
+        let key = lookupKey(base: Self.songKey(song), spotifyFirst: spotifyFirst, enabled: enabled)
+        guard let running = inFlight[key], song.albumName == nil || running.album == song.albumName else { return nil }
+        return running.task
+    }
+
     /// A canvas already worked out for `song`, without going near the network.
     ///
     /// Lets a caller paint what it knows before it starts waiting on anything — reopening the

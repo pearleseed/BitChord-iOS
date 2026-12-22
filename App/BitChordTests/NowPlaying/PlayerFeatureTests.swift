@@ -24,6 +24,28 @@ final class AnimatedCoverArtTests: XCTestCase {
         func lookUpCanvas(for song: Song, spotifyFirst: Bool) async -> CanvasArtwork? { clip }
     }
 
+    private struct PendingLookup: PlayerCanvasLookup {
+        let clip: CanvasArtwork
+        func cachedCanvas(for song: Song, spotifyFirst: Bool) async -> CanvasArtwork? { nil }
+        func existingLookup(for song: Song, spotifyFirst: Bool) async -> Task<CanvasArtwork?, Never>? {
+            Task { clip }
+        }
+        func lookUpCanvas(for song: Song, spotifyFirst: Bool) async -> CanvasArtwork? {
+            XCTFail("An existing lookup already owns this request")
+            return nil
+        }
+    }
+
+    func testAlbumWaitJoinsExistingLookup() async {
+        let song = Song(videoId: "pending", title: "Blinding Lights", artist: "The Weeknd")
+        let clip = CanvasArtwork(url: "https://clips.test/a.mp4", title: song.title, artist: song.artist)
+        let model = PlayerCanvasModel(albumSettle: 1)
+        let start = ContinuousClock.now
+        await model.load(for: song, allowed: true, spotifyFirst: false, lookup: PendingLookup(clip: clip))
+        XCTAssertEqual(model.canvas, clip)
+        XCTAssertLessThan(ContinuousClock.now - start, .milliseconds(500))
+    }
+
     func testTheClipIsOffWhenSwitchedOffAndWiFiOnlyKeepsItOffCellular() {
         let wifi = NetworkStatus(interface: .wifi)
         let cellular = NetworkStatus(interface: .cellular, isExpensive: true)

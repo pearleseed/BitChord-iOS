@@ -196,6 +196,30 @@ final class CanvasRepositoryTests: XCTestCase {
         XCTAssertEqual(stub2.requests.count, afterHit)
     }
 
+    func testExistingLookupOnlyJoinsCompatibleAlbumAndPriority() async throws {
+        let stub = URLProtocolStub()
+        let (repository, _) = try await self.repository(stub)
+        let host = "amp-api.music.apple.com"
+        stub.register(host: host) { _ in
+            .text(try CanvasFixture.text("apple-search-inline.json"), delay: 0.3)
+        }
+        let song = blindingLights
+        let first = Task { await repository.canvasFor(song) }
+        for _ in 0..<100 where stub.requests.isEmpty { try await Task.sleep(for: .milliseconds(2)) }
+        var blind = song
+        blind.albumName = nil
+        let running = await repository.existingLookup(for: blind, spotifyFirst: false)
+        let otherOrder = await repository.existingLookup(for: blind, spotifyFirst: true)
+        blind.albumName = "Different album"
+        let otherAlbum = await repository.existingLookup(for: blind, spotifyFirst: false)
+        XCTAssertNil(otherAlbum)
+        XCTAssertNil(otherOrder)
+        let hit = await first.value
+        let shared = await running?.value
+        XCTAssertNotNil(hit)
+        XCTAssertEqual(shared, hit)
+    }
+
     func testAskingForATrackAlreadyBeingLookedUpWaitsForThatLookup() async throws {
         let appleHost = "amp-api.music.apple.com"
         let soloStub = URLProtocolStub()
