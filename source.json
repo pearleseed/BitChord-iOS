@@ -13,6 +13,15 @@
       "tintColor": "#E5404F",
       "versions": [
         {
+          "localizedDescription": "## What's new in 1.3.4\n\n- **Faster playback startup & skipping:** Wakes preloaded stream waiters as soon as the queue advances, keeps startup waits within their remaining budget, and refreshes expired direct stream URLs before opening.\n- **Smarter animated covers:** Shares in-flight progressive clip downloads, HLS assemblies, and album-aware lookups across Now Playing and the Lock Screen, mounts cached clips before extracting posters, releases cancelled consumers promptly, and briefly yields background HLS assembly while audio starts.\n- **Cleaner Home & Search loading:** Cancels superseded Home requests on account switches and stops pending search suggestions and typeahead work as soon as a search is submitted.\n\n## Install on iOS 17 or later\n\nDownload `BitChord-1.3.4-20.ipa` and sideload it with AltStore, SideStore or Sideloadly. Keep the widget and share extensions enabled when signing.\n\n**SHA-256**\n\n`cbf3273a28f4a2419e5e185d93e33a48efd1394d00974c6efb889101bbc4c3f3`",
+          "version": "1.3.4",
+          "buildVersion": "20",
+          "date": "2026-12-22T10:08:27Z",
+          "downloadURL": "https://github.com/pearleseed/BitChord-iOS/releases/download/v1.3.4/BitChord-1.3.4-20.ipa",
+          "size": 68684799,
+          "minOSVersion": "17.0"
+        },
+        {
           "localizedDescription": "## What's new in 1.3.3\n\n- **Animated covers** now work for supported tracks saved in Downloads, including during Automix and on compatible iOS 26 or later Lock Screens.\n- **YouTube Music** tracks credited to channels ending in “ - Topic” now use the artist name when looking up animated covers.\n- **Song lists** have fewer buttons. Open **More (…)** on a song to download it. VoiceOver still announces saved tracks in mixed lists.\n\n## Install on iOS 17 or later\n\nDownload `BitChord-1.3.3-19.ipa` and sideload it with AltStore, SideStore or Sideloadly. Keep the widget and share extensions enabled when signing.\n\n**SHA-256**\n\n`a7b2fb7d2c1ec6536a8ec7fc2ab74c36ebcdcd65ce6b5b90f50b2d75a6f6ebfa`",
           "version": "1.3.3",
           "buildVersion": "19",
